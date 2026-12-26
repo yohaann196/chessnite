@@ -3,7 +3,7 @@ import { Actor, type ActorOptions, type StatusId } from '../actors/actor';
 import { separate, stepActor, type MoveWorld } from '../actors/motion';
 import { ActorView, chestMuzzle, type ActorAssets } from '../actors/view';
 import { Emitter } from '../core/emitter';
-import { ULT_COST } from '../data/pieces';
+import { PROMOTE_AT, ULT_COST } from '../data/pieces';
 import type { Mat } from '../data/props';
 import { DEFAULT_SKIN } from '../data/skins';
 import { isLightTile } from '../data/world';
@@ -56,7 +56,7 @@ export class Sim {
 
   // ---------------------------------------------------------------- damage
   damage(t: Actor, amount: number, o: DamageOptions = {}): number {
-    if (!t.alive || t.untouchable && o.kind !== 'storm' || amount <= 0) return 0; const src = o.src ?? null, kind = o.kind ?? 'shot'; let d = amount * t.takenMul; let crit = o.crit ?? false; const at = o.at ?? t.centre(new THREE.Vector3());
+    if (!t.alive || t.untouchable && o.kind !== 'storm' || amount <= 0) return 0; const src = o.src ?? null, kind = o.kind ?? 'shot'; let d = amount * t.takenMul * (src?.kind === 'bot' && t.kind === 'bot' ? this.botDuel : 1); let crit = o.crit ?? false; const at = o.at ?? t.centre(new THREE.Vector3());
     if (src && kind !== 'dot' && kind !== 'storm') {
       if (!crit && src.critBonus > 0 && Math.random() < src.critBonus) crit = true; if (src.piece === 'bishop' && kind === 'shot' && isLightTile(t.pos.x, t.pos.z) === (src.data.dark !== true)) d *= 1.2;
       if (src.piece === 'queen' && kind === 'shot') { if (src.comboTarget === t.id && src.comboT > 0) src.combo++; else src.combo = 1; src.comboTarget = t.id; src.comboT = 3; if (src.combo >= 3) { crit = true; src.combo = 0; } }
@@ -74,8 +74,12 @@ export class Sim {
   }
   kill(t: Actor, src: Actor | null, kind: DamageKind = 'shot') {
     if (!t.alive) return; t.alive = false; t.deadT = 0; t.hp = 0; t.motion = null; t.emote = null; if (t.moveMode === 'glide' || t.moveMode === 'dive') t.moveMode = 'air'; const frozen = t.has('freeze'); t.status.clear(); this.fx.shatter(t.centre(new THREE.Vector3()), t.team === 2 && t.kind !== 'bot' ? '#3a3342' : CROWN[t.piece], t.piece, src?.skin.shot.color ?? '#9fe8ff'); this.sfx('capture', t.pos, t.kind === 'boss' ? 1 : 0.8); if (frozen) this.sfx('icebreak', t.pos, 0.8);
-    if (src && src !== t) { src.kills++; src.streak++; src.ult = Math.min(ULT_COST, src.ult + 45); } this.on.emit('kill', t, src, kind); if (src && src.piece === 'pawn' && src.streak >= 8 && (src.kind === 'player' || src.kind === 'bot') && !src.data.promoted) this.promote(src);
+    if (src && src !== t) { src.kills++; src.streak++; src.ult = Math.min(ULT_COST, src.ult + 45); } this.on.emit('kill', t, src, kind); if (src && src.piece === 'pawn' && src.streak >= PROMOTE_AT && (src.kind === 'player' || src.kind === 'bot') && !src.data.promoted) this.promote(src, this.queenTime);
   }
+  /** Damage computer opponents do to each other, so their duels last long enough to walk in on. */
+  botDuel = 1;
+  /** How long a promoted pawn stays a queen. */
+  queenTime = 60;
   promote(a: Actor, seconds = 60) { a.data.promoted = true; a.data.was = [a.piece, a.skin.id]; a.data.until = this.time + seconds; const q = (a.data.queenSkin as string) ?? DEFAULT_SKIN.queen; this.transform(a, 'queen', q); a.hp = a.maxHp; this.fx.tiles(a.pos.x, a.pos.z, 9, '#ffb0f8', 1); this.fx.explosion(a.centre(new THREE.Vector3()), 3, '#ff9df5', '#ffffff', false); this.sfx('promote', a.pos, 1); this.on.emit('promote', a, true); }
   heal(t: Actor, n: number, quiet = false) { if (!t.alive) return 0; const k = Math.min(n, t.maxHp - t.hp); if (k <= 0) return 0; t.hp += k; if (!quiet) { this.on.emit('heal', t, k, false); this.fx.heal(t.centre(new THREE.Vector3())); } return k; }
   addShield(t: Actor, n: number, cap = t.maxShield) { const k = Math.min(n, Math.max(0, cap - t.shield)); if (k <= 0) return 0; t.shield += k; this.on.emit('heal', t, k, true); this.fx.heal(t.centre(new THREE.Vector3()), '#6fd3ff'); return k; }
@@ -112,7 +116,7 @@ export class Sim {
   update(dt: number, cam: THREE.PerspectiveCamera) {
     this.time += dt; for (const a of this.actors) { a.age += dt; a.lastHurt += dt; a.comboT -= dt; a.busy -= dt; if (!a.alive) { a.deadT += dt; } }
     for (const a of [...this.actors]) if (!a.alive && a.deadT > 2.1 && a !== this.player && !a.data.keep) this.despawn(a);
-    for (const a of this.actors) { a.brain?.update(dt); this.think(a, dt); stepActor(a, dt, this.mw); } separate(this.actors); this.shots.update(dt); this.zones.update(dt); this.abilities.update(dt);
+    for (const a of this.actors) { a.brain?.tick(dt); this.think(a, dt); stepActor(a, dt, this.mw); } separate(this.actors); this.shots.update(dt); this.zones.update(dt); this.abilities.update(dt);
     for (let i = this.falling.length - 1; i >= 0; i--) { const f = this.falling[i]; f.t += dt; const k = Math.min(1, f.t / 1.15), an = k * k * 1.45; f.g.quaternion.setFromAxisAngle(f.ax, an).multiply(f.q); if (f.t - dt < 1.15 && f.t >= 1.15) { const tip = new THREE.Vector3(-f.ax.z, 0, f.ax.x); for (let q = 1; q < 5; q++) this.fx.particles.emit({ sprite: ['leaf', 'puff'], n: 8, at: v.set(f.it.x + tip.x * q * 1.6, f.it.y + 0.7, f.it.z + tip.z * q * 1.6), box: 0.8, spray: 2.4, up: 1.6, life: 1.1, size: 0.3, color: f.it.tint, glow: 0, gravity: 4, drag: 1.5, spin: 5 }); this.sfx('treeland', f.g.position, 0.9); if (this.player && this.player.dist(f.it) < 14) this.fx.onShake?.(f.g.position, 0.25); } if (f.t > 1.6) f.g.scale.multiplyScalar(Math.exp(-dt * 7)); if (f.t > 2.2) { f.g.removeFromParent(); this.falling.splice(i, 1); } }
     this.views(dt, cam);
   }

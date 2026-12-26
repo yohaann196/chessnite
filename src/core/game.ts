@@ -14,6 +14,7 @@ import { Fx } from '../fx/fx';
 import { Loot } from '../modes/loot';
 import { Overlay } from '../ui/overlay';
 import { resetHud, toast, ui } from '../ui/state';
+import { fogU } from '../world/fog';
 import { loadWorldAssets, World } from '../world/world';
 import { BASE } from './assets';
 import { CameraRig } from './cameraRig';
@@ -23,8 +24,10 @@ import { QUALITY, type Quality, type QualityId } from './quality';
 import { Renderer } from './renderer';
 import { SaveFile } from './save';
 
+export type MarkIcon = 'quest' | 'side' | 'camp' | 'boss' | 'shrine' | 'shop' | 'place' | 'ally' | 'talk' | 'drop';
+export interface Marker { x: number; z: number; icon: MarkIcon; label?: string; dim?: boolean; color?: string; /** shown on the small map and compass too */ near?: boolean }
 /** A way to play: lobby, adventure or battle royale. */
-export interface Mode { id: 'lobby' | 'adventure' | 'royale'; enter(): void; update(dt: number): void; exit(): void; interactables(): Interactable[]; /** draw your own camera instead of following the player */ camera?(dt: number): boolean; crosshair: boolean; bossId?: number; key?(k: 'map' | 'quests' | 'pause'): boolean }
+export interface Mode { id: 'lobby' | 'adventure' | 'royale'; enter(): void; update(dt: number): void; exit(): void; interactables(): Interactable[]; /** draw your own camera instead of following the player */ camera?(dt: number): boolean; crosshair: boolean; bossId?: number; markers?(): Marker[]; key?(k: 'map' | 'quests' | 'pause'): boolean }
 
 /** Owns every system and runs the frame. */
 export class Game {
@@ -41,7 +44,7 @@ export class Game {
   setQuality(id: QualityId) { this.qualityId = id; this.quality = QUALITY[id]; this.world.setQuality(this.quality); this.resize(); }
   resize() { this.w = Math.max(1, innerWidth); this.h = Math.max(1, innerHeight); this.rig.cam.aspect = this.w / this.h; this.rig.cam.updateProjectionMatrix(); this.renderer.configure(this.quality, this.world.scene, this.rig.cam, this.w, this.h); this.overlay.resize(this.w, this.h); this.fx.particles.budget = this.quality.bloom ? 1 : 0.6; this.sim.viewDist = this.quality.lod > 1 ? 170 : this.quality.lod > 0.7 ? 140 : 105; this.sim.maxViews = this.quality.lod > 0.7 ? 40 : 26; }
   /** Leave the current mode and start another. */
-  start(m: Mode) { this.mode?.exit(); this.sim.clear(); this.loot.clear(); this.build.clear(); this.items.clear(); this.path.hide(); this.overlay.clear(); this.overlay.waypoints = []; this.rig.shot = null; this.paused = false; this.sim.regrow(-1, -1); resetHud(); ui.overlay.value = null; this.mode = m; m.enter(); this.syncHud(true); }
+  start(m: Mode) { this.mode?.exit(); this.sim.clear(); this.loot.clear(); this.build.clear(); this.items.clear(); this.path.hide(); this.overlay.clear(); this.overlay.waypoints = []; this.rig.shot = null; this.paused = false; this.sim.regrow(-1, -1); this.sim.queenTime = 60; this.sim.botDuel = 1; fogU.uStorm.value.w = 0; resetHud(); ui.overlay.value = null; this.mode = m; m.enter(); this.syncHud(true); }
   slow(k: number, t: number) { this.slowK = k; this.slowT = t; }
   run() { this.resize(); addEventListener('resize', () => this.resize()); this.last = performance.now(); const loop = (now: number) => { if (this.stopped) return; this.raf = requestAnimationFrame(loop); const ms = Math.min(200, now - this.last); this.last = now; this.adapt(ms); this.frame(Math.min(0.05, ms / 1000)); }; this.raf = requestAnimationFrame(loop); }
   halt() { this.stopped = true; cancelAnimationFrame(this.raf); }
@@ -61,7 +64,7 @@ export class Game {
     const i = this.input, o = ui.overlay.value; if (this.mode?.id === 'lobby') return; if (i.pressed('pause')) { if (o && o !== 'dead' && o !== 'results') this.closeOverlay(); else if (!o) this.pause(); } if (i.pressed('map') && !(this.mode?.key?.('map') ?? false)) { if (o === 'map') this.closeOverlay(); else if (!o) this.openOverlay('map'); } if (i.pressed('quests') && !(this.mode?.key?.('quests') ?? false)) { if (o === 'quests') this.closeOverlay(); else if (!o) this.openOverlay('quests'); } if (i.pressed('help')) { if (o === 'help') this.closeOverlay(); else if (!o) this.openOverlay('help'); }
   }
   pause() { if (ui.overlay.value) return; this.openOverlay('pause'); }
-  openOverlay(o: NonNullable<typeof ui.overlay.value>, freeze = true) { ui.overlay.value = o; this.input.enabled = false; this.player.frozen = true; this.input.release(); if (freeze && !(this.mode?.id === 'royale')) this.paused = o === 'pause' || o === 'map' || o === 'quests' || o === 'settings' || o === 'help'; this.audio.play('ui_open', null, 0.4); }
+  openOverlay(o: NonNullable<typeof ui.overlay.value>, freeze = true) { ui.overlay.value = o; this.input.enabled = false; this.player.frozen = true; this.input.release(); if (freeze) this.paused = o === 'pause' || o === 'settings' || o === 'help' || (this.mode?.id !== 'royale' && (o === 'map' || o === 'quests')); this.audio.play('ui_open', null, 0.4); }
   closeOverlay() { ui.overlay.value = null; this.input.enabled = true; this.player.frozen = false; this.paused = false; this.input.capture(); this.audio.play('ui_close', null, 0.4); }
   play() { this.input.enabled = true; this.player.frozen = false; this.input.capture(); }
   /** Bend the grass around whoever is closest to the camera. */

@@ -19,7 +19,7 @@ export const PIECE: Record<PieceId, PieceInfo> = {
     q: { name: 'Double Step', text: 'Dash two steps in the direction you are moving. Two charges.', cd: 5, charges: 2 },
     f: { name: 'En Passant', text: 'Slip through whoever is in front of you, striking everyone you pass.', cd: 9 },
     x: { name: 'Pawn Storm', text: 'A full rank of spectral pawns marches forward and tramples the enemy.', cd: 0 },
-    passive: { name: 'Promotion', text: 'Eight captures without dying promote you to a Queen.' }, bars: { power: 2, reach: 3, speed: 3, health: 3, tricky: 1 },
+    passive: { name: 'Promotion', text: 'Every capture moves you up a rank. Six in one life take you to the eighth, and you become a Queen.' }, bars: { power: 2, reach: 3, speed: 3, health: 3, tricky: 1 },
   },
   knight: {
     id: 'knight', name: 'Knight', role: 'Flanker', value: 3, blurb: 'Shoots around the corner you are hiding behind.',
@@ -69,3 +69,5 @@ export const PIECE: Record<PieceId, PieceInfo> = {
 };
 /** Ultimate charge needed, in damage dealt. */
 export const ULT_COST = 520;
+/** Captures in one life that take a pawn from the second rank to the eighth. */
+export const PROMOTE_AT = 6;
