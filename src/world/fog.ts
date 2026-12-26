@@ -1,0 +1,31 @@
+import * as THREE from 'three';
+
+/** Shared by the sky and every fogged material: distance haze that thins with height and glows toward the sun. */
+export const fogU = { uFogSun: { value: new THREE.Vector3(0, 1, 0) }, uFogGlow: { value: new THREE.Color(0, 0, 0) }, uStorm: { value: new THREE.Vector4(0, 0, 1e6, 0) }, uStormColor: { value: new THREE.Color('#7a2bd6') } };
+export const withFog = (s: { uniforms: Record<string, THREE.IUniform> }) => { Object.assign(s.uniforms, fogU); };
+let done = false;
+export function installFog() {
+  if (done) return; done = true; const C = THREE.ShaderChunk as unknown as Record<string, string>;
+  C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogView;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\n vFogView = mvPosition.xyz;\n#endif';
+  C.fog_pars_fragment = /* glsl */ `#ifdef USE_FOG
+    uniform vec3 fogColor; varying vec3 vFogView; uniform vec3 uFogSun, uFogGlow; uniform vec4 uStorm; uniform vec3 uStormColor;
+    #ifdef FOG_EXP2
+      uniform float fogDensity;
+    #else
+      uniform float fogNear; uniform float fogFar;
+    #endif
+    vec3 applyFog(vec3 col, vec3 viewPos) {
+      vec3 w = (vec4(viewPos, 0.) * viewMatrix).xyz; float d = length(w); vec3 dir = w / max(d, .001);
+      #ifdef FOG_EXP2
+        float dens = fogDensity;
+      #else
+        float dens = 1. / fogFar;
+      #endif
+      float y = cameraPosition.y + w.y; float hf = mix(1.35, .55, clamp((y * .5 + cameraPosition.y * .5) / 110., 0., 1.)); float x = d * dens * hf; float f = 1. - exp(-x * x - x * .22);
+      vec3 fc = fogColor + uFogGlow * pow(max(dot(dir, uFogSun), 0.), 6.); col = mix(col, fc, f);
+      if (uStorm.w > 0.) { vec2 p = cameraPosition.xz + w.xz; float o = length(p - uStorm.xy) - uStorm.z; float s = smoothstep(-2., 14., o) * uStorm.w; col = mix(col, uStormColor * (.35 + .65 * dot(col, vec3(.3, .5, .2))), s * .62); }
+      return col;
+    }
+  #endif`;
+  C.fog_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogView);\n#endif';
+}

@@ -1,0 +1,13 @@
+import * as THREE from 'three';
+import type { Placed } from '../data/layout.ts';
+
+const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), ax = new THREE.Vector3(); const UP = new THREE.Vector3(0, 1, 0); const RAD = Math.PI / 180;
+/** Prefabs tagged water, flat or bridge sit at an absolute height instead of on the ground. */
+export const isAbsolute = (p: Placed) => p.tag === 'water' || p.tag === 'flat' || p.tag === 'bridge';
+/** World matrix of a placed prefab; the baker and the game share it. */
+export function placeMatrix(p: Placed, ground: (x: number, z: number) => number, out = new THREE.Matrix4()) {
+  v.set(p.x, (isAbsolute(p) ? 0 : ground(p.x, p.z)) + (p.y ?? 0), p.z); q1.setFromAxisAngle(UP, p.ry * RAD);
+  if (p.tilt) { const a = (p.tiltDir ?? 0) * RAD; ax.set(Math.cos(a), 0, -Math.sin(a)); q1.premultiply(q2.setFromAxisAngle(ax, p.tilt * RAD)); }
+  if (Array.isArray(p.s)) s.set(p.s[0], p.s[1], p.s[2]); else s.setScalar(p.s ?? 1);
+  return out.compose(v, q1, s);
+}
