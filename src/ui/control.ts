@@ -14,8 +14,8 @@ export const app: { game: Game | null } = { game: null };
 /** The piece and skin shown on the pedestal; not necessarily owned. */
 export const shown = signal<{ piece: PieceId; skin: string }>({ piece: save.data.piece, skin: save.data.skins[save.data.piece] });
 export const demo = signal(false);
-/** Shop window: a different legendary each day. */
-const FEATURED = (() => { const l = SKINS.filter((s) => s.rarity === 'legendary' && s.price > 0); return l[Math.floor(Date.now() / 864e5) % l.length]; })();
+/** Shop window: a different legendary each day, skipping what you own. */
+const featured = () => { const all = SKINS.filter((s) => s.price > 0), left = all.filter((s) => !save.owns(s.id)), top = left.filter((s) => s.rarity === 'legendary'), l = top.length ? top : left.length ? left : all; return l[Math.floor(Date.now() / 864e5) % l.length]; };
 export const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** For the tests and for tinkering from the console. */
@@ -41,7 +41,7 @@ export const lobby = () => (app.game?.mode instanceof Lobby ? app.game.mode : nu
 export const adventure = () => (app.game?.mode instanceof Adventure ? app.game.mode : null);
 export const royale = () => (app.game?.mode instanceof Royale ? app.game.mode : null);
 
-export function tab(t: Tab) { if (ui.tab.value === t) return; ui.tab.value = t; demo.value = false; lobby()?.setDemo(false); click('ui_tab'); if (t === 'shop') { const s = SKIN[shown.value.skin].price > 0 ? SKIN[shown.value.skin] : FEATURED; show(s.piece, s.id); } else if (t !== 'locker') show(save.data.piece, save.data.skins[save.data.piece]); }
+export function tab(t: Tab) { if (ui.tab.value === t) return; ui.tab.value = t; demo.value = false; lobby()?.setDemo(false); click('ui_tab'); if (t === 'shop') { const s = save.owns(shown.value.skin) ? featured() : SKIN[shown.value.skin]; show(s.piece, s.id); } else if (t !== 'locker') show(save.data.piece, save.data.skins[save.data.piece]); }
 /** Put a piece and skin on the pedestal. */
 export function show(piece: PieceId, skin: string) { shown.value = { piece, skin }; lobby()?.show(piece, skin); }
 export function choosePiece(p: PieceId) { save.data.piece = p; save.touch(); ui.save.value++; show(p, save.data.skins[p]); }
