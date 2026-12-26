@@ -1,12 +1,22 @@
 import * as THREE from 'three';
 
 /** Shared by the sky and every fogged material: distance haze that thins with height and glows toward the sun. */
-export const fogU = { uFogSun: { value: new THREE.Vector3(0, 1, 0) }, uFogGlow: { value: new THREE.Color(0, 0, 0) }, uStorm: { value: new THREE.Vector4(0, 0, 1e6, 0) }, uStormColor: { value: new THREE.Color('#7a2bd6') } };
-export const withFog = (s: { uniforms: Record<string, THREE.IUniform> }) => { Object.assign(s.uniforms, fogU); };
+export const fogU = {
+  uFogSun: { value: new THREE.Vector3(0, 1, 0) },
+  uFogGlow: { value: new THREE.Color(0, 0, 0) },
+  uStorm: { value: new THREE.Vector4(0, 0, 1e6, 0) },
+  uStormColor: { value: new THREE.Color('#7a2bd6') },
+};
+export const withFog = (s: { uniforms: Record<string, THREE.IUniform> }) => {
+  Object.assign(s.uniforms, fogU);
+};
 let done = false;
 export function installFog() {
-  if (done) return; done = true; const C = THREE.ShaderChunk as unknown as Record<string, string>;
-  C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogView;\n#endif'; C.fog_vertex = '#ifdef USE_FOG\n vFogView = mvPosition.xyz;\n#endif';
+  if (done) return;
+  done = true;
+  const C = THREE.ShaderChunk as unknown as Record<string, string>;
+  C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogView;\n#endif';
+  C.fog_vertex = '#ifdef USE_FOG\n vFogView = mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = /* glsl */ `#ifdef USE_FOG
     uniform vec3 fogColor; varying vec3 vFogView; uniform vec3 uFogSun, uFogGlow; uniform vec4 uStorm; uniform vec3 uStormColor;
     #ifdef FOG_EXP2

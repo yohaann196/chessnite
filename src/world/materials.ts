@@ -12,7 +12,10 @@ export const worldU = {
   /** where terrain blocks the sun, 0..1 over the 1024 m square */
   uSunMask: { value: null as THREE.Texture | null },
 };
-const METAL = LAYERS.indexOf('propmetal'), CHECK = LAYERS.indexOf('checker'), MARBLE = LAYERS.indexOf('marble'), FLAT = LAYERS.indexOf('flat');
+const METAL = LAYERS.indexOf('propmetal'),
+  CHECK = LAYERS.indexOf('checker'),
+  MARBLE = LAYERS.indexOf('marble'),
+  FLAT = LAYERS.indexOf('flat');
 
 const PERTURB = /* glsl */ `
 vec3 wmPerturb(vec3 N, vec3 p, vec2 uv, vec2 n) {
@@ -22,16 +25,26 @@ vec3 wmPerturb(vec3 N, vec3 p, vec2 uv, vec2 n) {
 }`;
 
 /** Fades direct light where a mountain stands between this point and the sun. */
-export const SUN_MASK = '#include <lights_fragment_begin>\n{ float sm = texture(uSunMask, (vWPos.xz + 512.) / 1024.).r; reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm; }';
+export const SUN_MASK =
+  '#include <lights_fragment_begin>\n{ float sm = texture(uSunMask, (vWPos.xz + 512.) / 1024.).r; reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm; }';
 
 /** Opaque kit material: one texture array for every building, prop, trunk and rock. Instance alpha below 1 adds snow. */
 export function layerMaterial(color: THREE.DataArrayTexture, nr: THREE.DataArrayTexture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   m.onBeforeCompile = (s) => {
-    withFog(s); Object.assign(s.uniforms, { uLayers: { value: color }, uLayersNR: { value: nr }, uLamp: worldU.uLamp, uTime: worldU.uTime, uSunMask: worldU.uSunMask });
+    withFog(s);
+    Object.assign(s.uniforms, {
+      uLayers: { value: color },
+      uLayersNR: { value: nr },
+      uLamp: worldU.uLamp,
+      uTime: worldU.uTime,
+      uSunMask: worldU.uSunMask,
+    });
     s.vertexShader = `attribute vec4 _data;\nflat out int vLayer; out float vGlow; out vec2 vLUv; out vec3 vWPos;\n${s.vertexShader}`
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = int(_data.x + .5); vGlow = _data.y / 255.; vLUv = uv;')
-      .replace('#include <project_vertex>', `#include <project_vertex>
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
         { vec4 w = vec4(transformed, 1.);
         #ifdef USE_BATCHING
           w = batchingMatrix * w;
@@ -39,20 +52,31 @@ export function layerMaterial(color: THREE.DataArrayTexture, nr: THREE.DataArray
         #ifdef USE_INSTANCING
           w = instanceMatrix * w;
         #endif
-        vWPos = (modelMatrix * w).xyz; }`);
-    s.fragmentShader = `precision highp sampler2DArray;\nuniform sampler2DArray uLayers, uLayersNR; uniform sampler2D uSunMask; uniform float uLamp, uTime;\nflat in int vLayer; in float vGlow; in vec2 vLUv; in vec3 vWPos;\nfloat wmSnow; vec3 wmNR;\n${PERTURB}\n${s.fragmentShader}`
-      .replace('#include <color_fragment>', /* glsl */ `
+        vWPos = (modelMatrix * w).xyz; }`,
+      );
+    s.fragmentShader =
+      `precision highp sampler2DArray;\nuniform sampler2DArray uLayers, uLayersNR; uniform sampler2D uSunMask; uniform float uLamp, uTime;\nflat in int vLayer; in float vGlow; in vec2 vLUv; in vec3 vWPos;\nfloat wmSnow; vec3 wmNR;\n${PERTURB}\n${s.fragmentShader}`
+        .replace(
+          '#include <color_fragment>',
+          /* glsl */ `
         vec3 wmTex = texture(uLayers, vec3(vLUv, float(vLayer))).rgb; wmNR = texture(uLayersNR, vec3(vLUv, float(vLayer))).rgb;
         diffuseColor.rgb *= wmTex * pow(vColor.rgb, vec3(2.2));
         wmSnow = (1. - vColor.a) * smoothstep(.35, .75, normalize(cross(dFdx(vWPos), dFdy(vWPos))).y + (wmTex.g - .5) * .3);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.90, .94, 1.), clamp(wmSnow * 1.3, 0., 1.));`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(wmNR.b, .06, 1.);')
-      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = vLayer == ${METAL} ? .55 : 0.;`)
-      .replace('#include <normal_fragment_maps>', `if (vLayer != ${FLAT} && vLayer != ${MARBLE}) normal = wmPerturb(normal, -vViewPosition, vLUv, (wmNR.rg * 2. - 1.) * ${'(vLayer == ' + CHECK + ' ? .5 : 1.)'} * (gl_FrontFacing ? 1. : -1.));`)
-      .replace('#include <lights_fragment_begin>', SUN_MASK)
-      .replace('#include <emissivemap_fragment>', `
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.90, .94, 1.), clamp(wmSnow * 1.3, 0., 1.));`,
+        )
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(wmNR.b, .06, 1.);')
+        .replace('#include <metalnessmap_fragment>', `float metalnessFactor = vLayer == ${METAL} ? .55 : 0.;`)
+        .replace(
+          '#include <normal_fragment_maps>',
+          `if (vLayer != ${FLAT} && vLayer != ${MARBLE}) normal = wmPerturb(normal, -vViewPosition, vLUv, (wmNR.rg * 2. - 1.) * ${'(vLayer == ' + CHECK + ' ? .5 : 1.)'} * (gl_FrontFacing ? 1. : -1.));`,
+        )
+        .replace('#include <lights_fragment_begin>', SUN_MASK)
+        .replace(
+          '#include <emissivemap_fragment>',
+          `
         totalEmissiveRadiance += diffuseColor.rgb * vGlow * vGlow * (vGlow > .98 ? 2.6 : .25 + uLamp * 2.2);
-        diffuseColor.rgb *= 1. - vGlow * .5;`);
+        diffuseColor.rgb *= 1. - vGlow * .5;`,
+        );
   };
   m.customProgramCacheKey = () => 'layers';
   return m;
@@ -69,18 +93,37 @@ vec3 wmWind(vec3 p, vec3 root, float w) {
 export function leafMaterial(leaves: THREE.DataArrayTexture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, alphaTest: 0.5 });
   m.onBeforeCompile = (s) => {
-    withFog(s); Object.assign(s.uniforms, { uLeaves: { value: leaves }, uTime: worldU.uTime, uWind: worldU.uWind, uSunDir: worldU.uSunDir, uSunColor: worldU.uSunColor, uSunMask: worldU.uSunMask });
-    s.vertexShader = `attribute vec4 _data;\nuniform float uTime; uniform vec3 uWind;\nflat out int vLayer; out vec2 vLUv; out vec3 vWPos;\n${WIND}\n${s.vertexShader}`
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = int(_data.x + .5); vLUv = uv; float wmW = _data.y / 255.;')
-      .replace('#include <project_vertex>', LEAF_PROJECT.replace('mvPosition = modelViewMatrix', 'vWPos = (modelMatrix * mvPosition).xyz; mvPosition = modelViewMatrix'));
-    s.fragmentShader = `precision highp sampler2DArray;\nuniform sampler2DArray uLeaves; uniform sampler2D uSunMask; uniform vec3 uSunDir, uSunColor;\nflat in int vLayer; in vec2 vLUv; in vec3 vWPos;\n${s.fragmentShader}`
-      .replace('#include <lights_fragment_begin>', SUN_MASK)
-      .replace('#include <color_fragment>', /* glsl */ `
+    withFog(s);
+    Object.assign(s.uniforms, {
+      uLeaves: { value: leaves },
+      uTime: worldU.uTime,
+      uWind: worldU.uWind,
+      uSunDir: worldU.uSunDir,
+      uSunColor: worldU.uSunColor,
+      uSunMask: worldU.uSunMask,
+    });
+    s.vertexShader =
+      `attribute vec4 _data;\nuniform float uTime; uniform vec3 uWind;\nflat out int vLayer; out vec2 vLUv; out vec3 vWPos;\n${WIND}\n${s.vertexShader}`
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = int(_data.x + .5); vLUv = uv; float wmW = _data.y / 255.;')
+        .replace(
+          '#include <project_vertex>',
+          LEAF_PROJECT.replace('mvPosition = modelViewMatrix', 'vWPos = (modelMatrix * mvPosition).xyz; mvPosition = modelViewMatrix'),
+        );
+    s.fragmentShader =
+      `precision highp sampler2DArray;\nuniform sampler2DArray uLeaves; uniform sampler2D uSunMask; uniform vec3 uSunDir, uSunColor;\nflat in int vLayer; in vec2 vLUv; in vec3 vWPos;\n${s.fragmentShader}`
+        .replace('#include <lights_fragment_begin>', SUN_MASK)
+        .replace(
+          '#include <color_fragment>',
+          /* glsl */ `
         vec4 lf = texture(uLeaves, vec3(vLUv, float(vLayer))); vec2 dq = fwidth(vLUv) * 512.; float lod = log2(max(max(dq.x, dq.y), 1.));
-        diffuseColor.rgb *= lf.rgb * (vLayer > 2 ? vec3(min(1., max(vColor.r, max(vColor.g, vColor.b)) * 1.25)) : vColor.rgb); diffuseColor.a = lf.a * (1. + lod * .22);`)
-      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-      .replace('#include <emissivemap_fragment>', /* glsl */ `
-        { vec3 V = normalize(vViewPosition), L = normalize((viewMatrix * vec4(uSunDir, 0.)).xyz); float back = pow(clamp(dot(-V, L) * .5 + .5, 0., 1.), 3.); totalEmissiveRadiance += diffuseColor.rgb * uSunColor * (back * .22 + .03); }`);
+        diffuseColor.rgb *= lf.rgb * (vLayer > 2 ? vec3(min(1., max(vColor.r, max(vColor.g, vColor.b)) * 1.25)) : vColor.rgb); diffuseColor.a = lf.a * (1. + lod * .22);`,
+        )
+        .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+        .replace(
+          '#include <emissivemap_fragment>',
+          /* glsl */ `
+        { vec3 V = normalize(vViewPosition), L = normalize((viewMatrix * vec4(uSunDir, 0.)).xyz); float back = pow(clamp(dot(-V, L) * .5 + .5, 0., 1.), 3.); totalEmissiveRadiance += diffuseColor.rgb * uSunColor * (back * .22 + .03); }`,
+        );
   };
   m.customProgramCacheKey = () => 'leaves';
   return m;
@@ -102,9 +145,15 @@ export function leafDepthMaterial(leaves: THREE.DataArrayTexture) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide, alphaTest: 0.4 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uLeaves: { value: leaves }, uTime: worldU.uTime, uWind: worldU.uWind });
-    s.vertexShader = `attribute vec4 _data;\nuniform float uTime; uniform vec3 uWind;\nflat out int vLayer; out vec2 vLUv;\n${WIND}\n${s.vertexShader}`
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = int(_data.x + .5); vLUv = uv; float wmW = _data.y / 255.;').replace('#include <project_vertex>', LEAF_PROJECT);
-    s.fragmentShader = `precision highp sampler2DArray;\nuniform sampler2DArray uLeaves;\nflat in int vLayer; in vec2 vLUv;\n${s.fragmentShader}`.replace('#include <map_fragment>', 'diffuseColor.a = texture(uLeaves, vec3(vLUv, float(vLayer))).a;');
+    s.vertexShader =
+      `attribute vec4 _data;\nuniform float uTime; uniform vec3 uWind;\nflat out int vLayer; out vec2 vLUv;\n${WIND}\n${s.vertexShader}`
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = int(_data.x + .5); vLUv = uv; float wmW = _data.y / 255.;')
+        .replace('#include <project_vertex>', LEAF_PROJECT);
+    s.fragmentShader =
+      `precision highp sampler2DArray;\nuniform sampler2DArray uLeaves;\nflat in int vLayer; in vec2 vLUv;\n${s.fragmentShader}`.replace(
+        '#include <map_fragment>',
+        'diffuseColor.a = texture(uLeaves, vec3(vLUv, float(vLayer))).a;',
+      );
   };
   m.customProgramCacheKey = () => 'leaves-depth';
   return m;

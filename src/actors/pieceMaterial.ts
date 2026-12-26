@@ -10,8 +10,17 @@ export const SLOT_INDEX: Record<SlotName, number> = { skin: 1, head: 2, clothA: 
 const EYES: Record<EyeStyle, number> = { round: 0, angry: 1, visor: 2, happy: 3, star: 4, hollow: 5 };
 const N = 9;
 
-export interface PieceTextures { mask: THREE.Texture; detail: THREE.Texture; normal: THREE.Texture }
-export interface FaceInfo { center: [number, number, number]; size: number; mode: 'front' | 'sides' | 'none'; spread?: number }
+export interface PieceTextures {
+  mask: THREE.Texture;
+  detail: THREE.Texture;
+  normal: THREE.Texture;
+}
+export interface FaceInfo {
+  center: [number, number, number];
+  size: number;
+  mode: 'front' | 'sides' | 'none';
+  spread?: number;
+}
 
 const VERT_HEAD = /* glsl */ `
 attribute vec4 _data;
@@ -194,9 +203,16 @@ export class PieceMaterial extends THREE.MeshStandardMaterial {
     uGhost: { value: 0 },
   };
 
-  constructor(tex?: PieceTextures, private skinned = true) {
+  constructor(
+    tex?: PieceTextures,
+    private skinned = true,
+  ) {
     super({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
-    if (tex) { this.u.uMask.value = tex.mask; this.u.uDetail.value = tex.detail; this.normalMap = tex.normal; }
+    if (tex) {
+      this.u.uMask.value = tex.mask;
+      this.u.uDetail.value = tex.detail;
+      this.normalMap = tex.normal;
+    }
   }
 
   applyLook(look: PieceLook) {
@@ -208,7 +224,8 @@ export class PieceMaterial extends THREE.MeshStandardMaterial {
   }
 
   setSlot(i: number, s: SlotStyle) {
-    const a = new THREE.Color(s.color), b = new THREE.Color(s.color2 ?? s.color);
+    const a = new THREE.Color(s.color),
+      b = new THREE.Color(s.color2 ?? s.color);
     this.u.uSlotA.value[i].set(a.r, a.g, a.b, s.rough ?? 0.8);
     this.u.uSlotB.value[i].set(b.r, b.g, b.b, s.metal ?? 0);
     this.u.uSlotC.value[i].set(s.glow ?? 0, PATTERNS[s.pattern ?? 'none'], s.scale ?? 1, s.speed ?? 1);
@@ -224,26 +241,46 @@ export class PieceMaterial extends THREE.MeshStandardMaterial {
     withFog(shader);
     Object.assign(shader.uniforms, this.u);
     const C = THREE.ShaderChunk;
-    shader.vertexShader = VERT_HEAD + shader.vertexShader
-      .replace('#include <begin_vertex>', /* glsl */ `
+    shader.vertexShader =
+      VERT_HEAD +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        /* glsl */ `
         vec3 transformed = position; vSlot = int(_data.x + .5); vCapeT = _data.y / 255.; vAtlas = _data.z / 255.; vBind = position; vBindN = normal; vAtlasUv = uv;
         float pmCw = vCapeT * vCapeT;
         transformed += pmCw * uCape + pmCw * vec3(sin(uTime * 2.1 + position.x * 5.) * .02, 0., sin(uTime * 2.7 + position.y * 4. + position.x * 7.) * .035);
-        transformed += normal * uInflate;`);
-    shader.fragmentShader = FRAG_HEAD + shader.fragmentShader
-      .replace('#include <color_fragment>', FRAG_BODY)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(pmRough, .04, 1.);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pmMetal;')
-      .replace('#include <normal_fragment_maps>', C.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * vAtlas;') + `
-        if (dot(pmNrm, pmNrm) > 0.) normal = normalize(normal + pmNrm * .35);`)
-      .replace('#include <emissivemap_fragment>', /* glsl */ `
+        transformed += normal * uInflate;`,
+      );
+    shader.fragmentShader =
+      FRAG_HEAD +
+      shader.fragmentShader
+        .replace('#include <color_fragment>', FRAG_BODY)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(pmRough, .04, 1.);')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = pmMetal;')
+        .replace(
+          '#include <normal_fragment_maps>',
+          C.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * vAtlas;') +
+            `
+        if (dot(pmNrm, pmNrm) > 0.) normal = normalize(normal + pmNrm * .35);`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          /* glsl */ `
         totalEmissiveRadiance += pmEmit;
         { float f = pow(1. - clamp(abs(dot(normalize(vViewPosition), normal)), 0., 1.), 3.2); totalEmissiveRadiance += uRim.rgb * uRim.a * f * (.35 + .65 * clamp(normal.y * .5 + .6, 0., 1.)); }
-        totalEmissiveRadiance = mix(totalEmissiveRadiance, uFlash.rgb, uFlash.a); diffuseColor.rgb *= 1. - uFlash.a * .7;`)
-      .replace('#include <aomap_fragment>', `
-        reflectedLight.indirectDiffuse *= pmDet.b; reflectedLight.indirectSpecular *= pmDet.b;`)
-      .replace('#include <opaque_fragment>', C.opaque_fragment + `
-        if (uGhost > 0.) { float f = pow(1. - clamp(abs(dot(normalize(vViewPosition), normal)), 0., 1.), 1.6); gl_FragColor = vec4(mix(gl_FragColor.rgb, uRim.rgb * (.25 + f * 2.2), uGhost), mix(1., .18 + f * .8, uGhost)); }`);
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, uFlash.rgb, uFlash.a); diffuseColor.rgb *= 1. - uFlash.a * .7;`,
+        )
+        .replace(
+          '#include <aomap_fragment>',
+          `
+        reflectedLight.indirectDiffuse *= pmDet.b; reflectedLight.indirectSpecular *= pmDet.b;`,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          C.opaque_fragment +
+            `
+        if (uGhost > 0.) { float f = pow(1. - clamp(abs(dot(normalize(vViewPosition), normal)), 0., 1.), 1.6); gl_FragColor = vec4(mix(gl_FragColor.rgb, uRim.rgb * (.25 + f * 2.2), uGhost), mix(1., .18 + f * .8, uGhost)); }`,
+        );
   };
 
   override customProgramCacheKey = () => `piece-${this.skinned ? 1 : 0}`;
@@ -253,9 +290,14 @@ export class PieceMaterial extends THREE.MeshStandardMaterial {
 export function pieceDepthMaterial(src: PieceMaterial): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uCape = src.u.uCape; s.uniforms.uTime = src.u.uTime;
-    s.vertexShader = 'attribute vec4 _data;\nuniform vec3 uCape;\nuniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>',
-      'vec3 transformed = position; float pmC = _data.y / 255.; transformed += pmC * pmC * uCape;');
+    s.uniforms.uCape = src.u.uCape;
+    s.uniforms.uTime = src.u.uTime;
+    s.vertexShader =
+      'attribute vec4 _data;\nuniform vec3 uCape;\nuniform float uTime;\n' +
+      s.vertexShader.replace(
+        '#include <begin_vertex>',
+        'vec3 transformed = position; float pmC = _data.y / 255.; transformed += pmC * pmC * uCape;',
+      );
   };
   m.customProgramCacheKey = () => 'piece-depth';
   return m;

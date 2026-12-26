@@ -1,47 +1,411 @@
 /** Keyboard, mouse, gamepad and touch, merged into one set of actions. */
-export type Action = 'fire' | 'aim' | 'jump' | 'sprint' | 'crouch' | 'reload' | 'q' | 'f' | 'x' | 'interact' | 'build' | 'pickaxe' | 'emote' | 'i1' | 'i2' | 'i3' | 'i4' | 'map' | 'quests' | 'pause' | 'left' | 'right' | 'fwd' | 'back' | 'next' | 'prev' | 'rotate' | 'help';
+export type Action =
+  | 'fire'
+  | 'aim'
+  | 'jump'
+  | 'sprint'
+  | 'crouch'
+  | 'reload'
+  | 'q'
+  | 'f'
+  | 'x'
+  | 'interact'
+  | 'build'
+  | 'pickaxe'
+  | 'emote'
+  | 'i1'
+  | 'i2'
+  | 'i3'
+  | 'i4'
+  | 'map'
+  | 'quests'
+  | 'pause'
+  | 'left'
+  | 'right'
+  | 'fwd'
+  | 'back'
+  | 'next'
+  | 'prev'
+  | 'rotate'
+  | 'help';
 const KEYS: Record<string, Action> = {
-  KeyW: 'fwd', KeyS: 'back', KeyA: 'left', KeyD: 'right', ArrowUp: 'fwd', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right', Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyC: 'crouch', KeyR: 'reload', KeyQ: 'q', KeyF: 'f', KeyX: 'x', KeyE: 'interact',
-  KeyB: 'build', KeyG: 'pickaxe', KeyT: 'emote', Digit1: 'i1', Digit2: 'i2', Digit3: 'i3', Digit4: 'i4', KeyM: 'map', Tab: 'quests', KeyJ: 'quests', Escape: 'pause', KeyP: 'pause', KeyH: 'help', KeyZ: 'rotate',
+  KeyW: 'fwd',
+  KeyS: 'back',
+  KeyA: 'left',
+  KeyD: 'right',
+  ArrowUp: 'fwd',
+  ArrowDown: 'back',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  Space: 'jump',
+  ShiftLeft: 'sprint',
+  ShiftRight: 'sprint',
+  KeyC: 'crouch',
+  KeyR: 'reload',
+  KeyQ: 'q',
+  KeyF: 'f',
+  KeyX: 'x',
+  KeyE: 'interact',
+  KeyB: 'build',
+  KeyG: 'pickaxe',
+  KeyT: 'emote',
+  Digit1: 'i1',
+  Digit2: 'i2',
+  Digit3: 'i3',
+  Digit4: 'i4',
+  KeyM: 'map',
+  Tab: 'quests',
+  KeyJ: 'quests',
+  Escape: 'pause',
+  KeyP: 'pause',
+  KeyH: 'help',
+  KeyZ: 'rotate',
 };
-const PAD: [number, Action][] = [[0, 'jump'], [1, 'crouch'], [2, 'reload'], [3, 'interact'], [4, 'q'], [5, 'f'], [6, 'aim'], [7, 'fire'], [8, 'map'], [9, 'pause'], [10, 'sprint'], [11, 'x'], [12, 'i1'], [13, 'i2'], [14, 'build'], [15, 'pickaxe']];
+const PAD: [number, Action][] = [
+  [0, 'jump'],
+  [1, 'crouch'],
+  [2, 'reload'],
+  [3, 'interact'],
+  [4, 'q'],
+  [5, 'f'],
+  [6, 'aim'],
+  [7, 'fire'],
+  [8, 'map'],
+  [9, 'pause'],
+  [10, 'sprint'],
+  [11, 'x'],
+  [12, 'i1'],
+  [13, 'i2'],
+  [14, 'build'],
+  [15, 'pickaxe'],
+];
 export type Device = 'kbm' | 'pad' | 'touch';
 
 export class Input {
   /** movement in camera space: x right, y forward */
-  mx = 0; my = 0; lookX = 0; lookY = 0; wheel = 0; device: Device = 'kbm'; locked = false; /** true when the browser refused to capture the mouse */ loose = false; enabled = false; sensitivity = 1; invertY = false; padLook = { x: 0, y: 0 }; stick = { x: 0, y: 0, on: false };
-  private keys = new Set<Action>(); private virtual = new Set<Action>(); private pad = new Set<Action>(); private now = new Set<Action>(); private was = new Set<Action>(); private tapped = new Set<Action>(); private dx = 0; private dy = 0; private hover: { x: number; y: number } | null = null; onLock: ((on: boolean) => void) | null = null; onDevice: ((d: Device) => void) | null = null;
+  mx = 0;
+  my = 0;
+  lookX = 0;
+  lookY = 0;
+  wheel = 0;
+  device: Device = 'kbm';
+  locked = false;
+  /** true when the browser refused to capture the mouse */ loose = false;
+  enabled = false;
+  sensitivity = 1;
+  invertY = false;
+  padLook = { x: 0, y: 0 };
+  stick = { x: 0, y: 0, on: false };
+  private keys = new Set<Action>();
+  private virtual = new Set<Action>();
+  private pad = new Set<Action>();
+  private now = new Set<Action>();
+  private was = new Set<Action>();
+  private tapped = new Set<Action>();
+  private dx = 0;
+  private dy = 0;
+  private hover: { x: number; y: number } | null = null;
+  onLock: ((on: boolean) => void) | null = null;
+  onDevice: ((d: Device) => void) | null = null;
   constructor(private el: HTMLElement) {
-    addEventListener('keydown', (e) => { const a = KEYS[e.code]; if (!a) return; const t = e.target as HTMLElement; if (/INPUT|TEXTAREA|SELECT/.test(t?.tagName ?? '')) return; if (this.enabled || a === 'quests') e.preventDefault(); if (!e.repeat) { this.keys.add(a); this.tapped.add(a); } this.use('kbm'); }); addEventListener('keyup', (e) => { const a = KEYS[e.code]; if (a) this.keys.delete(a); }); addEventListener('blur', () => { this.keys.clear(); this.virtual.clear(); this.stick.on = false; });
-    el.addEventListener('mousedown', (e) => { if (!this.enabled) return; if (this.device === 'touch') return; if (!this.locked && !this.loose) { this.capture(); return; } const a: Action | null = e.button === 0 ? 'fire' : e.button === 2 ? 'aim' : e.button === 1 ? 'pickaxe' : null; if (a) { this.keys.add(a); this.tapped.add(a); e.preventDefault(); } }); addEventListener('mouseup', (e) => { this.keys.delete(e.button === 0 ? 'fire' : e.button === 2 ? 'aim' : 'pickaxe'); });
-    addEventListener('mousemove', (e) => { if (!this.enabled || !(this.locked || this.loose)) return; if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; this.dx += e.movementX; this.dy += e.movementY; this.hover = { x: e.clientX / innerWidth, y: e.clientY / innerHeight }; this.use('kbm'); }); el.addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('wheel', (e) => { if (this.enabled) this.wheel += Math.sign(e.deltaY); }, { passive: true });
-    document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === el; this.locked = on; if (!on) { this.keys.clear(); } this.onLock?.(on); }); document.addEventListener('pointerlockerror', () => { this.loose = true; this.onLock?.(true); });
+    addEventListener('keydown', (e) => {
+      const a = KEYS[e.code];
+      if (!a) return;
+      const t = e.target as HTMLElement;
+      if (/INPUT|TEXTAREA|SELECT/.test(t?.tagName ?? '')) return;
+      if (this.enabled || a === 'quests') e.preventDefault();
+      if (!e.repeat) {
+        this.keys.add(a);
+        this.tapped.add(a);
+      }
+      this.use('kbm');
+    });
+    addEventListener('keyup', (e) => {
+      const a = KEYS[e.code];
+      if (a) this.keys.delete(a);
+    });
+    addEventListener('blur', () => {
+      this.keys.clear();
+      this.virtual.clear();
+      this.stick.on = false;
+    });
+    el.addEventListener('mousedown', (e) => {
+      if (!this.enabled) return;
+      if (this.device === 'touch') return;
+      if (!this.locked && !this.loose) {
+        this.capture();
+        return;
+      }
+      const a: Action | null = e.button === 0 ? 'fire' : e.button === 2 ? 'aim' : e.button === 1 ? 'pickaxe' : null;
+      if (a) {
+        this.keys.add(a);
+        this.tapped.add(a);
+        e.preventDefault();
+      }
+    });
+    addEventListener('mouseup', (e) => {
+      this.keys.delete(e.button === 0 ? 'fire' : e.button === 2 ? 'aim' : 'pickaxe');
+    });
+    addEventListener('mousemove', (e) => {
+      if (!this.enabled || !(this.locked || this.loose)) return;
+      if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
+      this.dx += e.movementX;
+      this.dy += e.movementY;
+      this.hover = { x: e.clientX / innerWidth, y: e.clientY / innerHeight };
+      this.use('kbm');
+    });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener(
+      'wheel',
+      (e) => {
+        if (this.enabled) this.wheel += Math.sign(e.deltaY);
+      },
+      { passive: true },
+    );
+    document.addEventListener('pointerlockchange', () => {
+      const on = document.pointerLockElement === el;
+      this.locked = on;
+      if (!on) {
+        this.keys.clear();
+      }
+      this.onLock?.(on);
+    });
+    document.addEventListener('pointerlockerror', () => {
+      this.loose = true;
+      this.onLock?.(true);
+    });
     this.touch();
   }
-  private use(d: Device) { if (this.device !== d) { this.device = d; this.onDevice?.(d); } }
-  capture() { if (this.device === 'touch' || this.locked) return; try { const p = (this.el.requestPointerLock as (o?: unknown) => Promise<void> | void).call(this.el, { unadjustedMovement: false }); if (p && 'catch' in p) p.catch((e: Error) => { if (e?.name !== 'SecurityError' && !/exited/.test(e?.message ?? '')) { this.loose = true; this.onLock?.(true); } }); } catch { this.loose = true; } }
-  release() { if (document.pointerLockElement) document.exitPointerLock(); this.keys.clear(); this.virtual.clear(); }
+  private use(d: Device) {
+    if (this.device !== d) {
+      this.device = d;
+      this.onDevice?.(d);
+    }
+  }
+  capture() {
+    if (this.device === 'touch' || this.locked) return;
+    try {
+      const p = (this.el.requestPointerLock as (o?: unknown) => Promise<void> | void).call(this.el, { unadjustedMovement: false });
+      if (p && 'catch' in p)
+        p.catch((e: Error) => {
+          if (e?.name !== 'SecurityError' && !/exited/.test(e?.message ?? '')) {
+            this.loose = true;
+            this.onLock?.(true);
+          }
+        });
+    } catch {
+      this.loose = true;
+    }
+  }
+  release() {
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.keys.clear();
+    this.virtual.clear();
+  }
   /** Right half of the screen turns the camera; the on-screen buttons and stick are UI components. */
   private touch() {
-    const ids = new Map<number, { x: number; y: number }>(); this.el.addEventListener('touchstart', (e) => { this.use('touch'); for (const t of Array.from(e.changedTouches)) if (t.clientX > innerWidth * 0.36) ids.set(t.identifier, { x: t.clientX, y: t.clientY }); if (this.enabled) e.preventDefault(); }, { passive: false }); this.el.addEventListener('touchmove', (e) => { for (const t of Array.from(e.changedTouches)) { const o = ids.get(t.identifier); if (!o) continue; this.dx += (t.clientX - o.x) * 2.1; this.dy += (t.clientY - o.y) * 1.9; o.x = t.clientX; o.y = t.clientY; } if (this.enabled) e.preventDefault(); }, { passive: false }); const up = (e: TouchEvent) => { for (const t of Array.from(e.changedTouches)) ids.delete(t.identifier); }; this.el.addEventListener('touchend', up); this.el.addEventListener('touchcancel', up); if (matchMedia?.('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) this.device = 'touch';
+    const ids = new Map<number, { x: number; y: number }>();
+    this.el.addEventListener(
+      'touchstart',
+      (e) => {
+        this.use('touch');
+        for (const t of Array.from(e.changedTouches))
+          if (t.clientX > innerWidth * 0.36) ids.set(t.identifier, { x: t.clientX, y: t.clientY });
+        if (this.enabled) e.preventDefault();
+      },
+      { passive: false },
+    );
+    this.el.addEventListener(
+      'touchmove',
+      (e) => {
+        for (const t of Array.from(e.changedTouches)) {
+          const o = ids.get(t.identifier);
+          if (!o) continue;
+          this.dx += (t.clientX - o.x) * 2.1;
+          this.dy += (t.clientY - o.y) * 1.9;
+          o.x = t.clientX;
+          o.y = t.clientY;
+        }
+        if (this.enabled) e.preventDefault();
+      },
+      { passive: false },
+    );
+    const up = (e: TouchEvent) => {
+      for (const t of Array.from(e.changedTouches)) ids.delete(t.identifier);
+    };
+    this.el.addEventListener('touchend', up);
+    this.el.addEventListener('touchcancel', up);
+    if (matchMedia?.('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) this.device = 'touch';
   }
   /** For on-screen buttons and tests. */
-  press(a: Action, on: boolean) { if (on) { this.virtual.add(a); this.tapped.add(a); } else this.virtual.delete(a); }
-  look(x: number, y: number) { this.dx += x; this.dy += y; }
-  update(dt: number) {
-    this.pad.clear(); this.padLook.x = this.padLook.y = 0; let px = 0, py = 0; const pads = navigator.getGamepads?.() ?? []; for (const g of pads) { if (!g || !g.connected) continue; const dz = (v: number) => (Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84); px = dz(g.axes[0] ?? 0); py = -dz(g.axes[1] ?? 0); const lx = dz(g.axes[2] ?? 0), ly = dz(g.axes[3] ?? 0); this.padLook.x = lx * Math.abs(lx); this.padLook.y = ly * Math.abs(ly); for (const [i, a] of PAD) if (g.buttons[i]?.pressed) this.pad.add(a); if (this.pad.size || px || py || lx || ly) this.use('pad'); break; }
-    this.was = this.now; this.now = new Set([...this.keys, ...this.virtual, ...this.pad, ...this.tapped]); this.tapped.clear(); const s = 0.0023 * this.sensitivity, iy = this.invertY ? -1 : 1; this.lookX = this.dx * s + this.padLook.x * 3.1 * dt * this.sensitivity; this.lookY = (this.dy * s + this.padLook.y * 2.1 * dt * this.sensitivity) * iy; this.dx = this.dy = 0;
-    if (this.loose && !this.locked && this.hover && this.enabled) { const e = 0.09, h = this.hover; const t = (v: number) => (v < e ? -(e - v) / e : v > 1 - e ? (v - 1 + e) / e : 0); this.lookX += t(h.x) * 2.6 * dt; this.lookY += t(h.y) * 1.4 * dt; }
-    const n = this.now; let x = (n.has('right') ? 1 : 0) - (n.has('left') ? 1 : 0) + px, y = (n.has('fwd') ? 1 : 0) - (n.has('back') ? 1 : 0) + py; if (this.stick.on) { x = this.stick.x; y = this.stick.y; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } this.mx = x; this.my = y;
+  press(a: Action, on: boolean) {
+    if (on) {
+      this.virtual.add(a);
+      this.tapped.add(a);
+    } else this.virtual.delete(a);
   }
-  down(a: Action) { return this.enabled && this.now.has(a); }
-  pressed(a: Action) { return this.now.has(a) && !this.was.has(a); }
-  released(a: Action) { return !this.now.has(a) && this.was.has(a); }
-  takeWheel() { const w = this.wheel; this.wheel = 0; return w; }
+  look(x: number, y: number) {
+    this.dx += x;
+    this.dy += y;
+  }
+  update(dt: number) {
+    this.pad.clear();
+    this.padLook.x = this.padLook.y = 0;
+    let px = 0,
+      py = 0;
+    const pads = navigator.getGamepads?.() ?? [];
+    for (const g of pads) {
+      if (!g || !g.connected) continue;
+      const dz = (v: number) => (Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84);
+      px = dz(g.axes[0] ?? 0);
+      py = -dz(g.axes[1] ?? 0);
+      const lx = dz(g.axes[2] ?? 0),
+        ly = dz(g.axes[3] ?? 0);
+      this.padLook.x = lx * Math.abs(lx);
+      this.padLook.y = ly * Math.abs(ly);
+      for (const [i, a] of PAD) if (g.buttons[i]?.pressed) this.pad.add(a);
+      if (this.pad.size || px || py || lx || ly) this.use('pad');
+      break;
+    }
+    this.was = this.now;
+    this.now = new Set([...this.keys, ...this.virtual, ...this.pad, ...this.tapped]);
+    this.tapped.clear();
+    const s = 0.0023 * this.sensitivity,
+      iy = this.invertY ? -1 : 1;
+    this.lookX = this.dx * s + this.padLook.x * 3.1 * dt * this.sensitivity;
+    this.lookY = (this.dy * s + this.padLook.y * 2.1 * dt * this.sensitivity) * iy;
+    this.dx = this.dy = 0;
+    if (this.loose && !this.locked && this.hover && this.enabled) {
+      const e = 0.09,
+        h = this.hover;
+      const t = (v: number) => (v < e ? -(e - v) / e : v > 1 - e ? (v - 1 + e) / e : 0);
+      this.lookX += t(h.x) * 2.6 * dt;
+      this.lookY += t(h.y) * 1.4 * dt;
+    }
+    const n = this.now;
+    let x = (n.has('right') ? 1 : 0) - (n.has('left') ? 1 : 0) + px,
+      y = (n.has('fwd') ? 1 : 0) - (n.has('back') ? 1 : 0) + py;
+    if (this.stick.on) {
+      x = this.stick.x;
+      y = this.stick.y;
+    }
+    const l = Math.hypot(x, y);
+    if (l > 1) {
+      x /= l;
+      y /= l;
+    }
+    this.mx = x;
+    this.my = y;
+  }
+  down(a: Action) {
+    return this.enabled && this.now.has(a);
+  }
+  pressed(a: Action) {
+    return this.now.has(a) && !this.was.has(a);
+  }
+  released(a: Action) {
+    return !this.now.has(a) && this.was.has(a);
+  }
+  takeWheel() {
+    const w = this.wheel;
+    this.wheel = 0;
+    return w;
+  }
 }
 /** Label shown on prompts for an action. */
 export const KEY_LABEL: Record<Device, Record<Action, string>> = {
-  kbm: { fire: 'LMB', aim: 'RMB', jump: 'Space', sprint: 'Shift', crouch: 'C', reload: 'R', q: 'Q', f: 'F', x: 'X', interact: 'E', build: 'B', pickaxe: 'G', emote: 'T', i1: '1', i2: '2', i3: '3', i4: '4', map: 'M', quests: 'Tab', pause: 'Esc', rotate: 'Z', help: 'H', left: 'A', right: 'D', fwd: 'W', back: 'S', next: 'Wheel', prev: 'Wheel' },
-  pad: { fire: 'RT', aim: 'LT', jump: 'A', sprint: 'L3', crouch: 'B', reload: 'X', q: 'LB', f: 'RB', x: 'R3', interact: 'Y', build: '◀', pickaxe: '▶', i1: '▲', i2: '▼', map: 'View', pause: 'Menu', emote: '', i3: '', i4: '', quests: '', rotate: 'X', help: '', left: '', right: '', fwd: '', back: '', next: '', prev: '' },
-  touch: Object.fromEntries((['fire', 'aim', 'jump', 'sprint', 'crouch', 'reload', 'q', 'f', 'x', 'interact', 'build', 'pickaxe', 'emote', 'i1', 'i2', 'i3', 'i4', 'map', 'quests', 'pause', 'left', 'right', 'fwd', 'back', 'next', 'prev', 'rotate', 'help'] as const).map((k) => [k, ''])) as Record<Action, string>,
+  kbm: {
+    fire: 'LMB',
+    aim: 'RMB',
+    jump: 'Space',
+    sprint: 'Shift',
+    crouch: 'C',
+    reload: 'R',
+    q: 'Q',
+    f: 'F',
+    x: 'X',
+    interact: 'E',
+    build: 'B',
+    pickaxe: 'G',
+    emote: 'T',
+    i1: '1',
+    i2: '2',
+    i3: '3',
+    i4: '4',
+    map: 'M',
+    quests: 'Tab',
+    pause: 'Esc',
+    rotate: 'Z',
+    help: 'H',
+    left: 'A',
+    right: 'D',
+    fwd: 'W',
+    back: 'S',
+    next: 'Wheel',
+    prev: 'Wheel',
+  },
+  pad: {
+    fire: 'RT',
+    aim: 'LT',
+    jump: 'A',
+    sprint: 'L3',
+    crouch: 'B',
+    reload: 'X',
+    q: 'LB',
+    f: 'RB',
+    x: 'R3',
+    interact: 'Y',
+    build: '◀',
+    pickaxe: '▶',
+    i1: '▲',
+    i2: '▼',
+    map: 'View',
+    pause: 'Menu',
+    emote: '',
+    i3: '',
+    i4: '',
+    quests: '',
+    rotate: 'X',
+    help: '',
+    left: '',
+    right: '',
+    fwd: '',
+    back: '',
+    next: '',
+    prev: '',
+  },
+  touch: Object.fromEntries(
+    (
+      [
+        'fire',
+        'aim',
+        'jump',
+        'sprint',
+        'crouch',
+        'reload',
+        'q',
+        'f',
+        'x',
+        'interact',
+        'build',
+        'pickaxe',
+        'emote',
+        'i1',
+        'i2',
+        'i3',
+        'i4',
+        'map',
+        'quests',
+        'pause',
+        'left',
+        'right',
+        'fwd',
+        'back',
+        'next',
+        'prev',
+        'rotate',
+        'help',
+      ] as const
+    ).map((k) => [k, '']),
+  ) as Record<Action, string>,
 };

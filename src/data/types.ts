@@ -6,13 +6,35 @@ export const PIECES: PieceId[] = ['pawn', 'knight', 'bishop', 'rook', 'queen', '
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 export const RARITIES: Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 export const RARITY_COLOR: Record<Rarity, string> = {
-  common: '#9aa7b4', uncommon: '#5ec433', rare: '#2f9bff', epic: '#b14bf4', legendary: '#ff9d2e',
+  common: '#9aa7b4',
+  uncommon: '#5ec433',
+  rare: '#2f9bff',
+  epic: '#b14bf4',
+  legendary: '#ff9d2e',
 };
 
 /** Procedural surface patterns drawn by the character shader. */
 export const PATTERNS = {
-  none: 0, marble: 1, lava: 2, stars: 3, honeycomb: 4, brick: 5, frost: 6, circuit: 7, mirror: 8, damask: 9,
-  glass: 10, stripes: 11, scales: 12, checker: 13, sand: 14, smoke: 15, slime: 16, wood: 17, plastic: 18, leaf: 19,
+  none: 0,
+  marble: 1,
+  lava: 2,
+  stars: 3,
+  honeycomb: 4,
+  brick: 5,
+  frost: 6,
+  circuit: 7,
+  mirror: 8,
+  damask: 9,
+  glass: 10,
+  stripes: 11,
+  scales: 12,
+  checker: 13,
+  sand: 14,
+  smoke: 15,
+  slime: 16,
+  wood: 17,
+  plastic: 18,
+  leaf: 19,
 } as const;
 export type PatternId = keyof typeof PATTERNS;
 

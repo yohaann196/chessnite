@@ -15,140 +15,867 @@ import { isAbsolute, placeMatrix } from '../../src/world/place.ts';
 import { parsePack } from '../../src/world/meshpack.ts';
 import { addPropShape } from '../../src/world/propshape.ts';
 
-const t0 = performance.now(); const log = (s: string) => console.log(`${((performance.now() - t0) / 1000).toFixed(1)}s ${s}`);
-const ROOT = path.join(import.meta.dirname, '../..'); const N = W.TERRAIN + 1, H2 = W.TERRAIN / 2; const { smooth, lerp, fbm, noise } = W;
-const open = (f: string) => { const b = gunzipSync(readFileSync(path.join(ROOT, 'public/assets/world', f))); return parsePack(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); };
+const t0 = performance.now();
+const log = (s: string) => console.log(`${((performance.now() - t0) / 1000).toFixed(1)}s ${s}`);
+const ROOT = path.join(import.meta.dirname, '../..');
+const N = W.TERRAIN + 1,
+  H2 = W.TERRAIN / 2;
+const { smooth, lerp, fbm, noise } = W;
+const open = (f: string) => {
+  const b = gunzipSync(readFileSync(path.join(ROOT, 'public/assets/world', f)));
+  return parsePack(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
+};
 const pack = open('structures.bin');
 
 // ---------------------------------------------------------------- 1. raw ground
-const H = new Float32Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = W.rawHeight(i - H2, j - H2);
-const field = new Heightfield(H, N, H2); log('raw heights');
+const H = new Float32Array(N * N);
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = W.rawHeight(i - H2, j - H2);
+const field = new Heightfield(H, N, H2);
+log('raw heights');
 
 // ---------------------------------------------------------------- 2. roads
-interface RP { x: number; z: number; h: number; skip: boolean }
-const catmull = (p: [number, number][]) => { const out: [number, number][] = []; for (let i = 0; i < p.length - 1; i++) { const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)], n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 1.6)); for (let k = 0; k < n; k++) { const t = k / n, f = (q: 0 | 1) => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t); out.push([f(0), f(1)]); } } out.push(p[p.length - 1]); return out; };
-const br = pack.entries.get('bridge')!.col!; const deck = (() => { const m = new THREE.Mesh(br, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); const r = new THREE.Raycaster(new THREE.Vector3(0, 9, 14.6), new THREE.Vector3(0, -1, 0)); return r.intersectObject(m)[0].point.y; })();
-const BANK = 2.5, bridge = LAYOUT.find((l) => l.tag === 'bridge')!; bridge.y = BANK - deck; log(`bridge deck end ${deck.toFixed(2)} -> base ${bridge.y.toFixed(2)}`);
-const roads: RP[][] = []; const roadD = new Float32Array(N * N).fill(1e9), roadH = new Float32Array(N * N);
+interface RP {
+  x: number;
+  z: number;
+  h: number;
+  skip: boolean;
+}
+const catmull = (p: [number, number][]) => {
+  const out: [number, number][] = [];
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[Math.max(0, i - 1)],
+      b = p[i],
+      c = p[i + 1],
+      d = p[Math.min(p.length - 1, i + 2)],
+      n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 1.6));
+    for (let k = 0; k < n; k++) {
+      const t = k / n,
+        f = (q: 0 | 1) =>
+          0.5 *
+          (2 * b[q] +
+            (c[q] - a[q]) * t +
+            (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t +
+            (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t);
+      out.push([f(0), f(1)]);
+    }
+  }
+  out.push(p[p.length - 1]);
+  return out;
+};
+const br = pack.entries.get('bridge')!.col!;
+const deck = (() => {
+  const m = new THREE.Mesh(br, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const r = new THREE.Raycaster(new THREE.Vector3(0, 9, 14.6), new THREE.Vector3(0, -1, 0));
+  return r.intersectObject(m)[0].point.y;
+})();
+const BANK = 2.5,
+  bridge = LAYOUT.find((l) => l.tag === 'bridge')!;
+bridge.y = BANK - deck;
+log(`bridge deck end ${deck.toFixed(2)} -> base ${bridge.y.toFixed(2)}`);
+const roads: RP[][] = [];
+const roadD = new Float32Array(N * N).fill(1e9),
+  roadH = new Float32Array(N * N);
 for (const line of W.ROADS) {
   const pts: RP[] = catmull(line).map(([x, z]) => ({ x, z, h: 0, skip: Math.hypot(x - W.BRIDGE.x, z - W.BRIDGE.z) < 14.2 }));
-  const pin = (p: RP) => { let b = 3, h: number | null = null; for (const r of roads) for (const q of r) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < b) { b = d; h = q.h; } } return h; };
-  pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l; p.h = Math.max(1.9, (field.at(p.x, p.z) * 2 + field.at(p.x + nx * 5, p.z + nz * 5) + field.at(p.x - nx * 5, p.z - nz * 5)) / 4); if (Math.hypot(p.x - W.BRIDGE.x, p.z - W.BRIDGE.z) < 17) p.h = BANK; });
-  const s = pin(pts[0]), e = pin(pts[pts.length - 1]); const hold = () => { if (s !== null) pts[0].h = s; if (e !== null) pts[pts.length - 1].h = e; pts.forEach((p) => { if (Math.hypot(p.x - W.BRIDGE.x, p.z - W.BRIDGE.z) < 17) p.h = BANK; }); };
-  for (let it = 0; it < 90; it++) { hold(); const c = pts.map((p) => p.h); for (let i = 1; i < pts.length - 1; i++) pts[i].h = (c[i - 1] + c[i + 1]) * 0.5; }
-  for (let it = 0; it < 60; it++) { hold(); for (let i = 1; i < pts.length; i++) { const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z) * 0.36; pts[i].h = Math.min(pts[i].h, pts[i - 1].h + d); } for (let i = pts.length - 2; i >= 0; i--) { const d = Math.hypot(pts[i].x - pts[i + 1].x, pts[i].z - pts[i + 1].z) * 0.36; pts[i].h = Math.min(pts[i].h, pts[i + 1].h + d); } }
+  const pin = (p: RP) => {
+    let b = 3,
+      h: number | null = null;
+    for (const r of roads)
+      for (const q of r) {
+        const d = Math.hypot(q.x - p.x, q.z - p.z);
+        if (d < b) {
+          b = d;
+          h = q.h;
+        }
+      }
+    return h;
+  };
+  pts.forEach((p, i) => {
+    const a = pts[Math.max(0, i - 1)],
+      b = pts[Math.min(pts.length - 1, i + 1)],
+      l = Math.hypot(b.x - a.x, b.z - a.z) || 1,
+      nx = -(b.z - a.z) / l,
+      nz = (b.x - a.x) / l;
+    p.h = Math.max(1.9, (field.at(p.x, p.z) * 2 + field.at(p.x + nx * 5, p.z + nz * 5) + field.at(p.x - nx * 5, p.z - nz * 5)) / 4);
+    if (Math.hypot(p.x - W.BRIDGE.x, p.z - W.BRIDGE.z) < 17) p.h = BANK;
+  });
+  const s = pin(pts[0]),
+    e = pin(pts[pts.length - 1]);
+  const hold = () => {
+    if (s !== null) pts[0].h = s;
+    if (e !== null) pts[pts.length - 1].h = e;
+    pts.forEach((p) => {
+      if (Math.hypot(p.x - W.BRIDGE.x, p.z - W.BRIDGE.z) < 17) p.h = BANK;
+    });
+  };
+  for (let it = 0; it < 90; it++) {
+    hold();
+    const c = pts.map((p) => p.h);
+    for (let i = 1; i < pts.length - 1; i++) pts[i].h = (c[i - 1] + c[i + 1]) * 0.5;
+  }
+  for (let it = 0; it < 60; it++) {
+    hold();
+    for (let i = 1; i < pts.length; i++) {
+      const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z) * 0.36;
+      pts[i].h = Math.min(pts[i].h, pts[i - 1].h + d);
+    }
+    for (let i = pts.length - 2; i >= 0; i--) {
+      const d = Math.hypot(pts[i].x - pts[i + 1].x, pts[i].z - pts[i + 1].z) * 0.36;
+      pts[i].h = Math.min(pts[i].h, pts[i + 1].h + d);
+    }
+  }
   roads.push(pts);
   for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1]; if (a.skip && b.skip) continue; const R = 17, x0 = Math.floor(Math.min(a.x, b.x) - R + H2), x1 = Math.ceil(Math.max(a.x, b.x) + R + H2), z0 = Math.floor(Math.min(a.z, b.z) - R + H2), z1 = Math.ceil(Math.max(a.z, b.z) + R + H2); const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1;
-    for (let j = Math.max(0, z0); j <= Math.min(N - 1, z1); j++) for (let k = Math.max(0, x0); k <= Math.min(N - 1, x1); k++) { const t = Math.max(0, Math.min(1, ((k - H2 - a.x) * dx + (j - H2 - a.z) * dz) / l2)), d = Math.hypot(k - H2 - a.x - dx * t, j - H2 - a.z - dz * t), q = j * N + k; if (d < roadD[q]) { roadD[q] = d; roadH[q] = lerp(a.h, b.h, t); } }
+    const a = pts[i],
+      b = pts[i + 1];
+    if (a.skip && b.skip) continue;
+    const R = 17,
+      x0 = Math.floor(Math.min(a.x, b.x) - R + H2),
+      x1 = Math.ceil(Math.max(a.x, b.x) + R + H2),
+      z0 = Math.floor(Math.min(a.z, b.z) - R + H2),
+      z1 = Math.ceil(Math.max(a.z, b.z) + R + H2);
+    const dx = b.x - a.x,
+      dz = b.z - a.z,
+      l2 = dx * dx + dz * dz || 1;
+    for (let j = Math.max(0, z0); j <= Math.min(N - 1, z1); j++)
+      for (let k = Math.max(0, x0); k <= Math.min(N - 1, x1); k++) {
+        const t = Math.max(0, Math.min(1, ((k - H2 - a.x) * dx + (j - H2 - a.z) * dz) / l2)),
+          d = Math.hypot(k - H2 - a.x - dx * t, j - H2 - a.z - dz * t),
+          q = j * N + k;
+        if (d < roadD[q]) {
+          roadD[q] = d;
+          roadH[q] = lerp(a.h, b.h, t);
+        }
+      }
   }
 }
-for (let q = 0; q < N * N; q++) if (roadD[q] < 17) { const w = smooth(2.9, 13, roadD[q]); H[q] = lerp(roadH[q] - 0.06, H[q], w); } log('roads');
+for (let q = 0; q < N * N; q++)
+  if (roadD[q] < 17) {
+    const w = smooth(2.9, 13, roadD[q]);
+    H[q] = lerp(roadH[q] - 0.06, H[q], w);
+  }
+log('roads');
 
 // ---------------------------------------------------------------- 3. pads under buildings
-const BIG = new Set(['cottage', 'house2', 'townhouse', 'shop', 'barn', 'inn', 'towerhouse', 'rooktower', 'lighthouse', 'windmill', 'basilica', 'palace', 'throne_court', 'wall_w', 'wall_b', 'gate_w', 'gate_b', 'bastion_w', 'bastion_b', 'steps_w', 'steps_b', 'shrine', 'fountain', 'watchtower', 'well', 'pedestal']);
-interface Rect { x: number; z: number; c: number; s: number; x0: number; x1: number; z0: number; z1: number; big: boolean; p: string }
-const rects: Rect[] = LAYOUT.filter((l) => l.tag !== 'blades').map((l) => { const e = pack.entries.get(l.p); if (!e) throw new Error(`no prefab ${l.p}`); const bb = (e.col ?? e.meshes[0]).boundingBox!, a = (l.ry * Math.PI) / 180, s = Array.isArray(l.s) ? l.s : [l.s ?? 1, 1, l.s ?? 1]; return { x: l.x, z: l.z, c: Math.cos(a), s: Math.sin(a), x0: bb.min.x * s[0], x1: bb.max.x * s[0], z0: bb.min.z * s[2], z1: bb.max.z * s[2], big: BIG.has(l.p) && !isAbsolute(l), p: l.p }; });
-const rectDist = (r: Rect, x: number, z: number) => { const dx = x - r.x, dz = z - r.z, lx = r.c * dx - r.s * dz, lz = r.s * dx + r.c * dz; const ex = Math.max(r.x0 - lx, 0, lx - r.x1), ez = Math.max(r.z0 - lz, 0, lz - r.z1); return ex || ez ? Math.hypot(ex, ez) : -Math.min(lx - r.x0, r.x1 - lx, lz - r.z0, r.z1 - lz); };
-const eachCell = (r: Rect, m: number, n: number, step: number, off: number, cb: (i: number, j: number, d: number) => void) => { const R = Math.hypot(Math.max(-r.x0, r.x1), Math.max(-r.z0, r.z1)) + m; for (let j = Math.max(0, Math.floor((r.z - R + H2) / step)); j <= Math.min(n - 1, Math.ceil((r.z + R + H2) / step)); j++) for (let i = Math.max(0, Math.floor((r.x - R + H2) / step)); i <= Math.min(n - 1, Math.ceil((r.x + R + H2) / step)); i++) { const d = rectDist(r, (i + off) * step - H2, (j + off) * step - H2); if (d < m) cb(i, j, d); } };
-const padT = new Float32Array(N * N), padW = new Float32Array(N * N);
-for (const r of rects) if (r.big) { const h = field.at(r.x, r.z); eachCell(r, 5, N, 1, 0, (i, j, d) => { const w = 1 - smooth(0.6, 5, d), q = j * N + i; if (w > padW[q]) { padW[q] = w; padT[q] = h; } }); }
-for (let q = 0; q < N * N; q++) if (padW[q] > 0) H[q] = lerp(H[q], padT[q], padW[q]); log('pads');
+const BIG = new Set([
+  'cottage',
+  'house2',
+  'townhouse',
+  'shop',
+  'barn',
+  'inn',
+  'towerhouse',
+  'rooktower',
+  'lighthouse',
+  'windmill',
+  'basilica',
+  'palace',
+  'throne_court',
+  'wall_w',
+  'wall_b',
+  'gate_w',
+  'gate_b',
+  'bastion_w',
+  'bastion_b',
+  'steps_w',
+  'steps_b',
+  'shrine',
+  'fountain',
+  'watchtower',
+  'well',
+  'pedestal',
+]);
+interface Rect {
+  x: number;
+  z: number;
+  c: number;
+  s: number;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  big: boolean;
+  p: string;
+}
+const rects: Rect[] = LAYOUT.filter((l) => l.tag !== 'blades').map((l) => {
+  const e = pack.entries.get(l.p);
+  if (!e) throw new Error(`no prefab ${l.p}`);
+  const bb = (e.col ?? e.meshes[0]).boundingBox!,
+    a = (l.ry * Math.PI) / 180,
+    s = Array.isArray(l.s) ? l.s : [l.s ?? 1, 1, l.s ?? 1];
+  return {
+    x: l.x,
+    z: l.z,
+    c: Math.cos(a),
+    s: Math.sin(a),
+    x0: bb.min.x * s[0],
+    x1: bb.max.x * s[0],
+    z0: bb.min.z * s[2],
+    z1: bb.max.z * s[2],
+    big: BIG.has(l.p) && !isAbsolute(l),
+    p: l.p,
+  };
+});
+const rectDist = (r: Rect, x: number, z: number) => {
+  const dx = x - r.x,
+    dz = z - r.z,
+    lx = r.c * dx - r.s * dz,
+    lz = r.s * dx + r.c * dz;
+  const ex = Math.max(r.x0 - lx, 0, lx - r.x1),
+    ez = Math.max(r.z0 - lz, 0, lz - r.z1);
+  return ex || ez ? Math.hypot(ex, ez) : -Math.min(lx - r.x0, r.x1 - lx, lz - r.z0, r.z1 - lz);
+};
+const eachCell = (r: Rect, m: number, n: number, step: number, off: number, cb: (i: number, j: number, d: number) => void) => {
+  const R = Math.hypot(Math.max(-r.x0, r.x1), Math.max(-r.z0, r.z1)) + m;
+  for (let j = Math.max(0, Math.floor((r.z - R + H2) / step)); j <= Math.min(n - 1, Math.ceil((r.z + R + H2) / step)); j++)
+    for (let i = Math.max(0, Math.floor((r.x - R + H2) / step)); i <= Math.min(n - 1, Math.ceil((r.x + R + H2) / step)); i++) {
+      const d = rectDist(r, (i + off) * step - H2, (j + off) * step - H2);
+      if (d < m) cb(i, j, d);
+    }
+};
+const padT = new Float32Array(N * N),
+  padW = new Float32Array(N * N);
+for (const r of rects)
+  if (r.big) {
+    const h = field.at(r.x, r.z);
+    eachCell(r, 5, N, 1, 0, (i, j, d) => {
+      const w = 1 - smooth(0.6, 5, d),
+        q = j * N + i;
+      if (w > padW[q]) {
+        padW[q] = w;
+        padT[q] = h;
+      }
+    });
+  }
+for (let q = 0; q < N * N; q++) if (padW[q] > 0) H[q] = lerp(H[q], padT[q], padW[q]);
+log('pads');
 
 // ---------------------------------------------------------------- 4. ground weights and tints
-const M = 512, S = W.TERRAIN / M; const LAY = ['path', 'cobble', 'sand', 'rock', 'snow', 'soil', 'litter', 'ash']; const wt = LAY.map(() => new Float32Array(M * M)); const [PATH, COB, SAND, ROCK, SNOW, SOIL, LIT, ASH] = [0, 1, 2, 3, 4, 5, 6, 7]; const bw = new Float32Array(7); const P = W.POI;
-const cobbled = (x: number, z: number) => { // town streets and forecourts
-  const q = (id: string) => [x - P[id].x, z - P[id].z] as const; let c = 0; { const [a, b] = q('landing'); c = Math.max(c, Math.min(smooth(-37, -33, a) * smooth(40, 36, a), smooth(-11.4, -10, b) * smooth(12, 10.4, b)), smooth(3.4, 2.4, Math.abs(a)) * smooth(-26, -23, b) * smooth(-8, -10, b)); }
-  { const [a, b] = q('tilted'); const r = Math.hypot(a, b); c = Math.max(c, smooth(13.5, 12, r), Math.min(smooth(56, 50, r), Math.max(smooth(6.2, 5, Math.abs(a)), smooth(6.2, 5, Math.abs(b))))); } { const [a, b] = q('basilica'); const u = (a + b) * Math.SQRT1_2, v = (a - b) * Math.SQRT1_2; c = Math.max(c, Math.min(smooth(5, 7, u) * smooth(44, 40, u), smooth(4.4, 3.4, Math.abs(v)))); }
-  { const [a, b] = q('rampart'); c = Math.max(c, Math.min(smooth(29, 27.6, Math.max(Math.abs(a), Math.abs(b))), Math.max(smooth(6, 5, Math.abs(a)) * smooth(-14, -10, b), smooth(6, 5, Math.abs(b)) * smooth(16, 12, a)))); } { const [a, b] = q('palace'); c = Math.max(c, smooth(15.6, 14.4, Math.hypot(a, b + 6)), smooth(4.8, 3.8, Math.abs(a)) * smooth(2, 5, b) * smooth(44, 40, b)); }
-  { const [a, b] = q('citadel'); c = Math.max(c, smooth(38, 36.5, Math.abs(a)) * smooth(-36, -34.5, b) * smooth(42, 40.5, b)); } return c;
+const M = 512,
+  S = W.TERRAIN / M;
+const LAY = ['path', 'cobble', 'sand', 'rock', 'snow', 'soil', 'litter', 'ash'];
+const wt = LAY.map(() => new Float32Array(M * M));
+const [PATH, COB, SAND, ROCK, SNOW, SOIL, LIT, ASH] = [0, 1, 2, 3, 4, 5, 6, 7];
+const bw = new Float32Array(7);
+const P = W.POI;
+const cobbled = (x: number, z: number) => {
+  // town streets and forecourts
+  const q = (id: string) => [x - P[id].x, z - P[id].z] as const;
+  let c = 0;
+  {
+    const [a, b] = q('landing');
+    c = Math.max(
+      c,
+      Math.min(smooth(-37, -33, a) * smooth(40, 36, a), smooth(-11.4, -10, b) * smooth(12, 10.4, b)),
+      smooth(3.4, 2.4, Math.abs(a)) * smooth(-26, -23, b) * smooth(-8, -10, b),
+    );
+  }
+  {
+    const [a, b] = q('tilted');
+    const r = Math.hypot(a, b);
+    c = Math.max(c, smooth(13.5, 12, r), Math.min(smooth(56, 50, r), Math.max(smooth(6.2, 5, Math.abs(a)), smooth(6.2, 5, Math.abs(b)))));
+  }
+  {
+    const [a, b] = q('basilica');
+    const u = (a + b) * Math.SQRT1_2,
+      v = (a - b) * Math.SQRT1_2;
+    c = Math.max(c, Math.min(smooth(5, 7, u) * smooth(44, 40, u), smooth(4.4, 3.4, Math.abs(v))));
+  }
+  {
+    const [a, b] = q('rampart');
+    c = Math.max(
+      c,
+      Math.min(
+        smooth(29, 27.6, Math.max(Math.abs(a), Math.abs(b))),
+        Math.max(smooth(6, 5, Math.abs(a)) * smooth(-14, -10, b), smooth(6, 5, Math.abs(b)) * smooth(16, 12, a)),
+      ),
+    );
+  }
+  {
+    const [a, b] = q('palace');
+    c = Math.max(c, smooth(15.6, 14.4, Math.hypot(a, b + 6)), smooth(4.8, 3.8, Math.abs(a)) * smooth(2, 5, b) * smooth(44, 40, b));
+  }
+  {
+    const [a, b] = q('citadel');
+    c = Math.max(c, smooth(38, 36.5, Math.abs(a)) * smooth(-36, -34.5, b) * smooth(42, 40.5, b));
+  }
+  return c;
 };
-const slopeAt = (x: number, z: number) => Math.hypot(field.at(x + 1.5, z) - field.at(x - 1.5, z), field.at(x, z + 1.5) - field.at(x, z - 1.5)) / 3;
-const T = 256, hex = (h: string) => { const v = parseInt(h.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; };
-const GT = ['#8abb45', '#a9a64c', '#bfb04c', '#679f5c', '#74803c', '#c0ac68', '#665c84'].map(hex), GH = [0.85, 0.6, 0.75, 0.7, 1, 0.22, 0.35], RT = ['#aaa498', '#a89c90', '#b5a78c', '#98a4b4', '#83866f', '#cd8e64', '#685d80'].map(hex);
-for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-  const x = (i + 0.5) * S - H2, z = (j + 0.5) * S - H2, q = j * M + i, h = field.at(x, z), sl = slopeAt(x, z); const b = W.biomeWeights(x, z, bw); const a = new Float32Array(8);
-  const over = (k: number, w: number) => { w = Math.max(0, Math.min(1, w)); for (let n = 0; n < 8; n++) a[n] *= 1 - w; a[k] += w; }; const pa = fbm(noise.patch, x * 0.03, z * 0.03, 3) * 0.5 + 0.5, pb = fbm(noise.detail, x * 0.05 + 30, z * 0.05, 3) * 0.5 + 0.5, d = Math.min(1e3, roadD[Math.min(N - 1, Math.round(z + H2)) * N + Math.min(N - 1, Math.round(x + H2))]);
-  over(LIT, b[1] * smooth(0.34, 0.6, pa) * 0.95 + b[2] * smooth(0.62, 0.8, pa) * 0.6); over(ASH, b[6] * (0.35 + 0.65 * smooth(0.3, 0.62, pa))); over(SAND, smooth(0.45, 0.75, b[5]) * (1 - 0.55 * smooth(0.66, 0.8, pb))); over(SOIL, b[4] * smooth(1.2, 0.4, h) * 0.9);
-  { const fx = x - P.fields.x, fz = z - P.fields.z; over(SOIL, smooth(-32, -31, fx) * smooth(36, 35, fx) * smooth(1, 2.4, fz) * smooth(37, 35.6, fz)); }
-  const beach = smooth(3.3 + pb * 1.2, 1.9 + pb * 0.6, h) * (1 - b[4] * 0.9); over(SAND, beach);
-  const des = smooth(0.4, 0.7, b[5]); over(ROCK, smooth(lerp(0.66, 0.5, des) + (pb - 0.5) * 0.35, lerp(0.98, 0.78, des) + (pb - 0.5) * 0.35, sl));
-  const pk = Math.hypot(x - P.peak.x, z - P.peak.z); if (pk < 170) over(ROCK, smooth(34, 52, h + (pb - 0.5) * 22) * 0.9); over(SNOW, smooth(47, 60, h + (pa - 0.5) * 16) * smooth(210, 150, pk) * smooth(1.35, 0.85, sl) + b[3] * smooth(0.52, 0.7, pa) * smooth(20, 30, h) * smooth(0.8, 0.5, sl) * 0.95);
-  const c = cobbled(x, z); over(PATH, smooth(3.3, 1.7, d + (pb - 0.5) * 1.8) * (1 - c)); over(COB, c); for (const cm of W.CAMPS) { const e = Math.hypot(x - cm.x, z - cm.z); if (e < 14) over(PATH, smooth(10.5, 6, e + (pb - 0.5) * 5) * 0.9); } { const e = Math.hypot(x - P.gorge.x, z - P.gorge.z), e2 = Math.hypot(x - P.hollow.x, z - P.hollow.z); over(PATH, Math.max(smooth(24, 15, e + (pb - 0.5) * 9) * 0.75, smooth(18, 9, e2 + (pb - 0.5) * 9) * 0.85)); }
-  for (let n = 0; n < 8; n++) wt[n][q] = a[n];
-}
-for (const r of rects) if (r.big && !/wall|steps|throne|palace|fountain/.test(r.p)) eachCell(r, 1.9, M, S, 0.5, (i, j, d) => { const q = j * M + i, k = (1 - smooth(-0.4, 1.7, d)) * 0.9; if (wt[COB][q] > 0.5) return; for (let n = 0; n < 8; n++) wt[n][q] *= 1 - k; wt[PATH][q] += k; });
-const tint = [new Uint8Array(T * T * 4), new Uint8Array(T * T * 4), new Uint8Array(T * T * 4)]; for (let j = 0; j < T; j++) for (let i = 0; i < T; i++) {
-  const x = (i + 0.5) * 4 - H2, z = (j + 0.5) * 4 - H2, q = (j * T + i) * 4, b = W.biomeWeights(x, z, bw), v = fbm(noise.patch, x * 0.018 + 70, z * 0.018, 3), v2 = fbm(noise.warp, x * 0.012, z * 0.012 + 20, 2); const g = [0, 0, 0], r = [0, 0, 0]; let gh = 0; for (let k = 0; k < 7; k++) { for (let c = 0; c < 3; c++) { g[c] += GT[k][c] * b[k]; r[c] += RT[k][c] * b[k]; } gh += GH[k] * b[k]; }
-  const l = 1 + v * 0.16; g[0] = g[0] * l + v2 * 20; g[1] = g[1] * l + v2 * 5; g[2] = g[2] * l - v2 * 8; const pal = smooth(56, 40, Math.hypot(x - P.palace.x, z - P.palace.z)); const PL = [222, 212, 236]; for (let c = 0; c < 3; c++) r[c] = lerp(r[c] * (1 + v * 0.08), PL[c], pal); if (pal > 0) { const G2 = hex('#8f86b8'); for (let c = 0; c < 3; c++) g[c] = lerp(g[c], G2[c], pal * 0.6); }
-  const des = smooth(0.25, 0.7, b[5]), sw = b[4]; const sand = [lerp(240, 232, des) - 90 * sw, lerp(220, 184, des) - 74 * sw, lerp(172, 128, des) - 70 * sw]; const put = (t: Uint8Array, c: number[], al: number) => { for (let k = 0; k < 3; k++) t[q + k] = Math.max(0, Math.min(255, Math.round(c[k]))); t[q + 3] = Math.round(Math.max(0, Math.min(1, al)) * 255); };
-  put(tint[0], g, gh * (0.55 + 0.45 * smooth(-0.5, 0.5, v2 + v * 0.6))); put(tint[1], sand, 1); put(tint[2], r, 1);
-} log('weights and tints');
+const slopeAt = (x: number, z: number) =>
+  Math.hypot(field.at(x + 1.5, z) - field.at(x - 1.5, z), field.at(x, z + 1.5) - field.at(x, z - 1.5)) / 3;
+const T = 256,
+  hex = (h: string) => {
+    const v = parseInt(h.slice(1), 16);
+    return [v >> 16, (v >> 8) & 255, v & 255];
+  };
+const GT = ['#8abb45', '#a9a64c', '#bfb04c', '#679f5c', '#74803c', '#c0ac68', '#665c84'].map(hex),
+  GH = [0.85, 0.6, 0.75, 0.7, 1, 0.22, 0.35],
+  RT = ['#aaa498', '#a89c90', '#b5a78c', '#98a4b4', '#83866f', '#cd8e64', '#685d80'].map(hex);
+for (let j = 0; j < M; j++)
+  for (let i = 0; i < M; i++) {
+    const x = (i + 0.5) * S - H2,
+      z = (j + 0.5) * S - H2,
+      q = j * M + i,
+      h = field.at(x, z),
+      sl = slopeAt(x, z);
+    const b = W.biomeWeights(x, z, bw);
+    const a = new Float32Array(8);
+    const over = (k: number, w: number) => {
+      w = Math.max(0, Math.min(1, w));
+      for (let n = 0; n < 8; n++) a[n] *= 1 - w;
+      a[k] += w;
+    };
+    const pa = fbm(noise.patch, x * 0.03, z * 0.03, 3) * 0.5 + 0.5,
+      pb = fbm(noise.detail, x * 0.05 + 30, z * 0.05, 3) * 0.5 + 0.5,
+      d = Math.min(1e3, roadD[Math.min(N - 1, Math.round(z + H2)) * N + Math.min(N - 1, Math.round(x + H2))]);
+    over(LIT, b[1] * smooth(0.34, 0.6, pa) * 0.95 + b[2] * smooth(0.62, 0.8, pa) * 0.6);
+    over(ASH, b[6] * (0.35 + 0.65 * smooth(0.3, 0.62, pa)));
+    over(SAND, smooth(0.45, 0.75, b[5]) * (1 - 0.55 * smooth(0.66, 0.8, pb)));
+    over(SOIL, b[4] * smooth(1.2, 0.4, h) * 0.9);
+    {
+      const fx = x - P.fields.x,
+        fz = z - P.fields.z;
+      over(SOIL, smooth(-32, -31, fx) * smooth(36, 35, fx) * smooth(1, 2.4, fz) * smooth(37, 35.6, fz));
+    }
+    const beach = smooth(3.3 + pb * 1.2, 1.9 + pb * 0.6, h) * (1 - b[4] * 0.9);
+    over(SAND, beach);
+    const des = smooth(0.4, 0.7, b[5]);
+    over(ROCK, smooth(lerp(0.66, 0.5, des) + (pb - 0.5) * 0.35, lerp(0.98, 0.78, des) + (pb - 0.5) * 0.35, sl));
+    const pk = Math.hypot(x - P.peak.x, z - P.peak.z);
+    if (pk < 170) over(ROCK, smooth(34, 52, h + (pb - 0.5) * 22) * 0.9);
+    over(
+      SNOW,
+      smooth(47, 60, h + (pa - 0.5) * 16) * smooth(210, 150, pk) * smooth(1.35, 0.85, sl) +
+        b[3] * smooth(0.52, 0.7, pa) * smooth(20, 30, h) * smooth(0.8, 0.5, sl) * 0.95,
+    );
+    const c = cobbled(x, z);
+    over(PATH, smooth(3.3, 1.7, d + (pb - 0.5) * 1.8) * (1 - c));
+    over(COB, c);
+    for (const cm of W.CAMPS) {
+      const e = Math.hypot(x - cm.x, z - cm.z);
+      if (e < 14) over(PATH, smooth(10.5, 6, e + (pb - 0.5) * 5) * 0.9);
+    }
+    {
+      const e = Math.hypot(x - P.gorge.x, z - P.gorge.z),
+        e2 = Math.hypot(x - P.hollow.x, z - P.hollow.z);
+      over(PATH, Math.max(smooth(24, 15, e + (pb - 0.5) * 9) * 0.75, smooth(18, 9, e2 + (pb - 0.5) * 9) * 0.85));
+    }
+    for (let n = 0; n < 8; n++) wt[n][q] = a[n];
+  }
+for (const r of rects)
+  if (r.big && !/wall|steps|throne|palace|fountain/.test(r.p))
+    eachCell(r, 1.9, M, S, 0.5, (i, j, d) => {
+      const q = j * M + i,
+        k = (1 - smooth(-0.4, 1.7, d)) * 0.9;
+      if (wt[COB][q] > 0.5) return;
+      for (let n = 0; n < 8; n++) wt[n][q] *= 1 - k;
+      wt[PATH][q] += k;
+    });
+const tint = [new Uint8Array(T * T * 4), new Uint8Array(T * T * 4), new Uint8Array(T * T * 4)];
+for (let j = 0; j < T; j++)
+  for (let i = 0; i < T; i++) {
+    const x = (i + 0.5) * 4 - H2,
+      z = (j + 0.5) * 4 - H2,
+      q = (j * T + i) * 4,
+      b = W.biomeWeights(x, z, bw),
+      v = fbm(noise.patch, x * 0.018 + 70, z * 0.018, 3),
+      v2 = fbm(noise.warp, x * 0.012, z * 0.012 + 20, 2);
+    const g = [0, 0, 0],
+      r = [0, 0, 0];
+    let gh = 0;
+    for (let k = 0; k < 7; k++) {
+      for (let c = 0; c < 3; c++) {
+        g[c] += GT[k][c] * b[k];
+        r[c] += RT[k][c] * b[k];
+      }
+      gh += GH[k] * b[k];
+    }
+    const l = 1 + v * 0.16;
+    g[0] = g[0] * l + v2 * 20;
+    g[1] = g[1] * l + v2 * 5;
+    g[2] = g[2] * l - v2 * 8;
+    const pal = smooth(56, 40, Math.hypot(x - P.palace.x, z - P.palace.z));
+    const PL = [222, 212, 236];
+    for (let c = 0; c < 3; c++) r[c] = lerp(r[c] * (1 + v * 0.08), PL[c], pal);
+    if (pal > 0) {
+      const G2 = hex('#8f86b8');
+      for (let c = 0; c < 3; c++) g[c] = lerp(g[c], G2[c], pal * 0.6);
+    }
+    const des = smooth(0.25, 0.7, b[5]),
+      sw = b[4];
+    const sand = [lerp(240, 232, des) - 90 * sw, lerp(220, 184, des) - 74 * sw, lerp(172, 128, des) - 70 * sw];
+    const put = (t: Uint8Array, c: number[], al: number) => {
+      for (let k = 0; k < 3; k++) t[q + k] = Math.max(0, Math.min(255, Math.round(c[k])));
+      t[q + 3] = Math.round(Math.max(0, Math.min(1, al)) * 255);
+    };
+    put(tint[0], g, gh * (0.55 + 0.45 * smooth(-0.5, 0.5, v2 + v * 0.6)));
+    put(tint[1], sand, 1);
+    put(tint[2], r, 1);
+  }
+log('weights and tints');
 
 // ---------------------------------------------------------------- 5. plants
-interface Plant { t: number; x: number; z: number; ry: number; s: number; v: number }
-const plants: Plant[] = []; const rnd = W.mulberry(20260); const grid = new Map<number, Plant[]>(); const key = (x: number, z: number) => Math.floor((x + 512) / 8) * 1000 + Math.floor((z + 512) / 8);
-const rad = (p: Plant) => { const n = NATURE_IDS[p.t], k = NATURE[n].kind; return (k === 'tree' ? (n.startsWith('great') ? 5.4 : n.startsWith('pine') ? 2.7 : 3.1) : k === 'bush' ? 1.1 : k === 'rock' ? 1.6 : 0.35) * p.s; };
-const free = (p: Plant, pad = 1) => { const r = rad(p); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of grid.get(key(p.x + a * 8, p.z + b * 8)) ?? []) if (Math.hypot(o.x - p.x, o.z - p.z) < (r + rad(o)) * pad) return false; return true; };
-const cellRects = new Map<number, Rect[]>(); for (const r of rects) { const R = Math.hypot(Math.max(-r.x0, r.x1), Math.max(-r.z0, r.z1)) + 6; for (let a = Math.floor((r.x - R + 512) / 8); a <= Math.floor((r.x + R + 512) / 8); a++) for (let b = Math.floor((r.z - R + 512) / 8); b <= Math.floor((r.z + R + 512) / 8); b++) { const k = a * 1000 + b; cellRects.set(k, [...(cellRects.get(k) ?? []), r]); } }
-const clearOf = (x: number, z: number, m: number) => { for (const r of cellRects.get(key(x, z)) ?? []) if (rectDist(r, x, z) < m) return false; return true; };
-const wAt = (k: number, x: number, z: number) => wt[k][Math.max(0, Math.min(M - 1, Math.floor((z + H2) / S))) * M + Math.max(0, Math.min(M - 1, Math.floor((x + H2) / S)))]; const roadAt = (x: number, z: number) => roadD[Math.max(0, Math.min(N - 1, Math.round(z + H2))) * N + Math.max(0, Math.min(N - 1, Math.round(x + H2)))];
-const add = (name: string, x: number, z: number, s: number, pad = 1, near = 1.2) => { const p: Plant = { t: NATURE_IDS.indexOf(name), x, z, ry: rnd(), s, v: rnd() }; if (!clearOf(x, z, near) || !free(p, pad)) return false; plants.push(p); const k = key(x, z); (grid.get(k) ?? grid.set(k, []).get(k)!).push(p); return true; };
-const pick = <V,>(a: V[]) => a[Math.floor(rnd() * a.length)]; const openAir = (x: number, z: number, r: number) => { for (const c of W.CAMPS) if (Math.hypot(x - c.x, z - c.z) < 11 + r) return false; for (const c of W.SHRINES) if (Math.hypot(x - c.x, z - c.z) < 8.5 + r) return false; return true; }; const bio = (b: Float32Array) => { let m = 0; for (let k = 1; k < 7; k++) if (b[k] > b[m]) m = k; return W.BIOMES[m]; };
-const poiCore = (x: number, z: number) => { let v = 1; for (const p of W.POIS) { const d = Math.hypot(x - p.x, z - p.z); if (p.r > 20) v = Math.min(v, 0.22 + 0.78 * smooth(p.r * 0.7, p.r + 14, d)); } return v; };
-for (let gz = -404; gz < 404; gz += 4.6) for (let gx = -404; gx < 404; gx += 4.6) { // trees
-  const x = gx + rnd() * 4.6, z = gz + rnd() * 4.6, h = field.at(x, z), r = rnd(); if (h < 1.4 || roadAt(x, z) < 4.6 || slopeAt(x, z) > 0.85 || !openAir(x, z, 0)) continue; const b = bio(W.biomeWeights(x, z, bw)), clump = smooth(0.42, 0.72, fbm(noise.patch, x * 0.016 + 5, z * 0.016 - 3, 3) * 0.5 + 0.5), core = poiCore(x, z); if (wAt(COB, x, z) > 0.2 || wAt(SOIL, x, z) > 0.5 && b !== 'swamp') continue;
-  const pk = Math.hypot(x - P.peak.x, z - P.peak.z), hi = smooth(70, 40, h);
-  if (b === 'meadow') { if (r < (0.018 + 0.16 * clump) * core) add(pick(['oak1', 'oak2', 'oak3', 'oak5', 'oak1', 'oak4']), x, z, 0.8 + rnd() * 0.55, 0.85, 3.4); }
-  else if (b === 'crimson') { if (r < (0.1 + 0.3 * clump) * core) add(rnd() < 0.62 ? pick(['great1', 'great2', 'great3', 'great4']) : pick(['oak1', 'oak2', 'oak5']), x, z, 0.52 + rnd() * 0.32, 0.8, 4.4); }
-  else if (b === 'gold') { if (r < (0.05 + 0.24 * clump) * core) add(rnd() < 0.2 ? pick(['great2', 'great4']) : pick(['oak1', 'oak2', 'oak3', 'oak4', 'oak5']), x, z, rnd() < 0.2 ? 0.55 + rnd() * 0.2 : 0.8 + rnd() * 0.5, 0.85, 3.6); }
-  else if (b === 'pine') { if (r < (0.12 + 0.42 * clump) * core * hi) add(pick(['pine1', 'pine2', 'pine3', 'pine4', 'pine5', 'pine4']), x, z, 0.85 + rnd() * 0.75, 0.85, 3); }
-  else if (b === 'swamp') { if (r < 0.10 * core) add(pick(['dead1', 'dead2', 'dead3', 'dead4', 'great3']), x, z, 0.55 + rnd() * 0.35, 0.9, 3); }
-  else if (b === 'desert') { if (r < 0.012) add(pick(['dead1', 'dead2']), x, z, 0.4 + rnd() * 0.25, 1, 3); }
-  else if (r < 0.055 * core * (pk < 100 ? 0 : 1)) add(pick(['dead1', 'dead2', 'dead3', 'dead4']), x, z, 0.6 + rnd() * 0.4, 0.9, 3.4);
+interface Plant {
+  t: number;
+  x: number;
+  z: number;
+  ry: number;
+  s: number;
+  v: number;
 }
-const trees = plants.length; for (let gz = -404; gz < 404; gz += 6.5) for (let gx = -404; gx < 404; gx += 6.5) { // rocks and bushes
-  const x = gx + rnd() * 6.5, z = gz + rnd() * 6.5, h = field.at(x, z), r = rnd(), sl = slopeAt(x, z); if (h < -0.6 || roadAt(x, z) < 3.8 || !openAir(x, z, -2) || wAt(COB, x, z) > 0.2) continue; const b = bio(W.biomeWeights(x, z, bw)), core = poiCore(x, z), rk = wAt(ROCK, x, z);
-  const pr = (b === 'desert' ? 0.055 : b === 'ebony' ? 0.05 : b === 'pine' ? 0.045 : b === 'swamp' ? 0.02 : 0.018) + (h < 3 && h > -0.6 ? 0.03 : 0) + rk * 0.05; if (r < pr * core && sl < 1.1) { add(pick(['rock1', 'rock2', 'rock3']), x, z, (0.45 + rnd() * rnd() * 1.9) * (b === 'desert' ? 1.25 : 1), 0.8, 2.2); continue; }
-  if (h < 1.6 || sl > 0.75) continue; const pb = b === 'meadow' ? 0.13 : b === 'crimson' ? 0.12 : b === 'gold' ? 0.16 : b === 'pine' ? 0.05 : b === 'swamp' ? 0.12 : b === 'desert' ? 0.025 : 0.02; if (rnd() < pb * (0.5 + core * 0.5)) { const n = 1 + Math.floor(rnd() * 2.4); for (let k = 0; k < n; k++) add(rnd() < 0.3 && b !== 'swamp' ? 'bushflower' : 'bush', x + (rnd() - 0.5) * 3.4, z + (rnd() - 0.5) * 3.4, 0.7 + rnd() * 0.75, 0.62, 1.5); }
+const plants: Plant[] = [];
+const rnd = W.mulberry(20260);
+const grid = new Map<number, Plant[]>();
+const key = (x: number, z: number) => Math.floor((x + 512) / 8) * 1000 + Math.floor((z + 512) / 8);
+const rad = (p: Plant) => {
+  const n = NATURE_IDS[p.t],
+    k = NATURE[n].kind;
+  return (
+    (k === 'tree' ? (n.startsWith('great') ? 5.4 : n.startsWith('pine') ? 2.7 : 3.1) : k === 'bush' ? 1.1 : k === 'rock' ? 1.6 : 0.35) * p.s
+  );
+};
+const free = (p: Plant, pad = 1) => {
+  const r = rad(p);
+  for (let a = -1; a <= 1; a++)
+    for (let b = -1; b <= 1; b++)
+      for (const o of grid.get(key(p.x + a * 8, p.z + b * 8)) ?? [])
+        if (Math.hypot(o.x - p.x, o.z - p.z) < (r + rad(o)) * pad) return false;
+  return true;
+};
+const cellRects = new Map<number, Rect[]>();
+for (const r of rects) {
+  const R = Math.hypot(Math.max(-r.x0, r.x1), Math.max(-r.z0, r.z1)) + 6;
+  for (let a = Math.floor((r.x - R + 512) / 8); a <= Math.floor((r.x + R + 512) / 8); a++)
+    for (let b = Math.floor((r.z - R + 512) / 8); b <= Math.floor((r.z + R + 512) / 8); b++) {
+      const k = a * 1000 + b;
+      cellRects.set(k, [...(cellRects.get(k) ?? []), r]);
+    }
 }
-const mid = plants.length; for (let gz = -400; gz < 400; gz += 6.2) for (let gx = -400; gx < 400; gx += 6.2) { // small things
-  const x = gx + rnd() * 6.2, z = gz + rnd() * 6.2, h = field.at(x, z), sl = slopeAt(x, z), rd = roadAt(x, z); if (h < 0.4 || sl > 0.7 || wAt(COB, x, z) > 0.1 || wAt(SOIL, x, z) > 0.5) continue; const b = bio(W.biomeWeights(x, z, bw)), r = rnd();
-  if (rd < 3.4) { if (rd > 1.9 && r < 0.12) add(pick(['pebble1', 'pebble2', 'path3', 'path4']), x, z, 0.7 + rnd() * 0.6, 0.6, 1); continue; } const fl = smooth(0.5, 0.72, fbm(noise.warp, x * 0.02 + 80, z * 0.02, 2) * 0.5 + 0.5);
-  const some = (names: string[], n: number, s0: number, s1: number, spread = 2.4) => { for (let k = 0; k < n; k++) add(pick(names), x + (rnd() - 0.5) * spread, z + (rnd() - 0.5) * spread, s0 + rnd() * (s1 - s0), 0.5, 0.7); };
-  if (b === 'meadow') { if (r < 0.10 + 0.4 * fl) some(['flower1', 'flower2', 'flower1', 'clover'], 1 + Math.floor(rnd() * 3), 0.32, 0.5); } else if (b === 'crimson') { if (r < 0.3) some(['fern', 'fern', 'shroom', 'clover'], 1 + Math.floor(rnd() * 2), 0.3, 0.55); } else if (b === 'gold') { if (r < 0.25) some(['flower2', 'clover', 'fern', 'plant'], 1 + Math.floor(rnd() * 2), 0.3, 0.5); }
-  else if (b === 'pine') { if (r < 0.2) some(['fern', 'shroom', 'pebble1'], 1, 0.3, 0.6); } else if (b === 'swamp') { if (r < 0.42) some(['fern', 'plant', 'shroom', 'clover'], 1 + Math.floor(rnd() * 2), 0.35, 0.7); } else if (b === 'desert') { if (r < 0.10) some(['plant', 'pebble1', 'pebble2'], 1, 0.35, 0.8); } else if (r < 0.14) some(['shroom', 'pebble2', 'pebble1'], 1 + Math.floor(rnd() * 2), 0.6, 1.4);
-} log(`plants: ${trees} trees, ${mid - trees} rocks and bushes, ${plants.length - mid} small`);
+const clearOf = (x: number, z: number, m: number) => {
+  for (const r of cellRects.get(key(x, z)) ?? []) if (rectDist(r, x, z) < m) return false;
+  return true;
+};
+const wAt = (k: number, x: number, z: number) =>
+  wt[k][Math.max(0, Math.min(M - 1, Math.floor((z + H2) / S))) * M + Math.max(0, Math.min(M - 1, Math.floor((x + H2) / S)))];
+const roadAt = (x: number, z: number) =>
+  roadD[Math.max(0, Math.min(N - 1, Math.round(z + H2))) * N + Math.max(0, Math.min(N - 1, Math.round(x + H2)))];
+const add = (name: string, x: number, z: number, s: number, pad = 1, near = 1.2) => {
+  const p: Plant = { t: NATURE_IDS.indexOf(name), x, z, ry: rnd(), s, v: rnd() };
+  if (!clearOf(x, z, near) || !free(p, pad)) return false;
+  plants.push(p);
+  const k = key(x, z);
+  (grid.get(k) ?? grid.set(k, []).get(k)!).push(p);
+  return true;
+};
+const pick = <V>(a: V[]) => a[Math.floor(rnd() * a.length)];
+const openAir = (x: number, z: number, r: number) => {
+  for (const c of W.CAMPS) if (Math.hypot(x - c.x, z - c.z) < 11 + r) return false;
+  for (const c of W.SHRINES) if (Math.hypot(x - c.x, z - c.z) < 8.5 + r) return false;
+  return true;
+};
+const bio = (b: Float32Array) => {
+  let m = 0;
+  for (let k = 1; k < 7; k++) if (b[k] > b[m]) m = k;
+  return W.BIOMES[m];
+};
+const poiCore = (x: number, z: number) => {
+  let v = 1;
+  for (const p of W.POIS) {
+    const d = Math.hypot(x - p.x, z - p.z);
+    if (p.r > 20) v = Math.min(v, 0.22 + 0.78 * smooth(p.r * 0.7, p.r + 14, d));
+  }
+  return v;
+};
+for (let gz = -404; gz < 404; gz += 4.6)
+  for (let gx = -404; gx < 404; gx += 4.6) {
+    // trees
+    const x = gx + rnd() * 4.6,
+      z = gz + rnd() * 4.6,
+      h = field.at(x, z),
+      r = rnd();
+    if (h < 1.4 || roadAt(x, z) < 4.6 || slopeAt(x, z) > 0.85 || !openAir(x, z, 0)) continue;
+    const b = bio(W.biomeWeights(x, z, bw)),
+      clump = smooth(0.42, 0.72, fbm(noise.patch, x * 0.016 + 5, z * 0.016 - 3, 3) * 0.5 + 0.5),
+      core = poiCore(x, z);
+    if (wAt(COB, x, z) > 0.2 || (wAt(SOIL, x, z) > 0.5 && b !== 'swamp')) continue;
+    const pk = Math.hypot(x - P.peak.x, z - P.peak.z),
+      hi = smooth(70, 40, h);
+    if (b === 'meadow') {
+      if (r < (0.018 + 0.16 * clump) * core)
+        add(pick(['oak1', 'oak2', 'oak3', 'oak5', 'oak1', 'oak4']), x, z, 0.8 + rnd() * 0.55, 0.85, 3.4);
+    } else if (b === 'crimson') {
+      if (r < (0.1 + 0.3 * clump) * core)
+        add(
+          rnd() < 0.62 ? pick(['great1', 'great2', 'great3', 'great4']) : pick(['oak1', 'oak2', 'oak5']),
+          x,
+          z,
+          0.52 + rnd() * 0.32,
+          0.8,
+          4.4,
+        );
+    } else if (b === 'gold') {
+      if (r < (0.05 + 0.24 * clump) * core)
+        add(
+          rnd() < 0.2 ? pick(['great2', 'great4']) : pick(['oak1', 'oak2', 'oak3', 'oak4', 'oak5']),
+          x,
+          z,
+          rnd() < 0.2 ? 0.55 + rnd() * 0.2 : 0.8 + rnd() * 0.5,
+          0.85,
+          3.6,
+        );
+    } else if (b === 'pine') {
+      if (r < (0.12 + 0.42 * clump) * core * hi)
+        add(pick(['pine1', 'pine2', 'pine3', 'pine4', 'pine5', 'pine4']), x, z, 0.85 + rnd() * 0.75, 0.85, 3);
+    } else if (b === 'swamp') {
+      if (r < 0.1 * core) add(pick(['dead1', 'dead2', 'dead3', 'dead4', 'great3']), x, z, 0.55 + rnd() * 0.35, 0.9, 3);
+    } else if (b === 'desert') {
+      if (r < 0.012) add(pick(['dead1', 'dead2']), x, z, 0.4 + rnd() * 0.25, 1, 3);
+    } else if (r < 0.055 * core * (pk < 100 ? 0 : 1)) add(pick(['dead1', 'dead2', 'dead3', 'dead4']), x, z, 0.6 + rnd() * 0.4, 0.9, 3.4);
+  }
+const trees = plants.length;
+for (let gz = -404; gz < 404; gz += 6.5)
+  for (let gx = -404; gx < 404; gx += 6.5) {
+    // rocks and bushes
+    const x = gx + rnd() * 6.5,
+      z = gz + rnd() * 6.5,
+      h = field.at(x, z),
+      r = rnd(),
+      sl = slopeAt(x, z);
+    if (h < -0.6 || roadAt(x, z) < 3.8 || !openAir(x, z, -2) || wAt(COB, x, z) > 0.2) continue;
+    const b = bio(W.biomeWeights(x, z, bw)),
+      core = poiCore(x, z),
+      rk = wAt(ROCK, x, z);
+    const pr =
+      (b === 'desert' ? 0.055 : b === 'ebony' ? 0.05 : b === 'pine' ? 0.045 : b === 'swamp' ? 0.02 : 0.018) +
+      (h < 3 && h > -0.6 ? 0.03 : 0) +
+      rk * 0.05;
+    if (r < pr * core && sl < 1.1) {
+      add(pick(['rock1', 'rock2', 'rock3']), x, z, (0.45 + rnd() * rnd() * 1.9) * (b === 'desert' ? 1.25 : 1), 0.8, 2.2);
+      continue;
+    }
+    if (h < 1.6 || sl > 0.75) continue;
+    const pb =
+      b === 'meadow'
+        ? 0.13
+        : b === 'crimson'
+          ? 0.12
+          : b === 'gold'
+            ? 0.16
+            : b === 'pine'
+              ? 0.05
+              : b === 'swamp'
+                ? 0.12
+                : b === 'desert'
+                  ? 0.025
+                  : 0.02;
+    if (rnd() < pb * (0.5 + core * 0.5)) {
+      const n = 1 + Math.floor(rnd() * 2.4);
+      for (let k = 0; k < n; k++)
+        add(
+          rnd() < 0.3 && b !== 'swamp' ? 'bushflower' : 'bush',
+          x + (rnd() - 0.5) * 3.4,
+          z + (rnd() - 0.5) * 3.4,
+          0.7 + rnd() * 0.75,
+          0.62,
+          1.5,
+        );
+    }
+  }
+const mid = plants.length;
+for (let gz = -400; gz < 400; gz += 6.2)
+  for (let gx = -400; gx < 400; gx += 6.2) {
+    // small things
+    const x = gx + rnd() * 6.2,
+      z = gz + rnd() * 6.2,
+      h = field.at(x, z),
+      sl = slopeAt(x, z),
+      rd = roadAt(x, z);
+    if (h < 0.4 || sl > 0.7 || wAt(COB, x, z) > 0.1 || wAt(SOIL, x, z) > 0.5) continue;
+    const b = bio(W.biomeWeights(x, z, bw)),
+      r = rnd();
+    if (rd < 3.4) {
+      if (rd > 1.9 && r < 0.12) add(pick(['pebble1', 'pebble2', 'path3', 'path4']), x, z, 0.7 + rnd() * 0.6, 0.6, 1);
+      continue;
+    }
+    const fl = smooth(0.5, 0.72, fbm(noise.warp, x * 0.02 + 80, z * 0.02, 2) * 0.5 + 0.5);
+    const some = (names: string[], n: number, s0: number, s1: number, spread = 2.4) => {
+      for (let k = 0; k < n; k++)
+        add(pick(names), x + (rnd() - 0.5) * spread, z + (rnd() - 0.5) * spread, s0 + rnd() * (s1 - s0), 0.5, 0.7);
+    };
+    if (b === 'meadow') {
+      if (r < 0.1 + 0.4 * fl) some(['flower1', 'flower2', 'flower1', 'clover'], 1 + Math.floor(rnd() * 3), 0.32, 0.5);
+    } else if (b === 'crimson') {
+      if (r < 0.3) some(['fern', 'fern', 'shroom', 'clover'], 1 + Math.floor(rnd() * 2), 0.3, 0.55);
+    } else if (b === 'gold') {
+      if (r < 0.25) some(['flower2', 'clover', 'fern', 'plant'], 1 + Math.floor(rnd() * 2), 0.3, 0.5);
+    } else if (b === 'pine') {
+      if (r < 0.2) some(['fern', 'shroom', 'pebble1'], 1, 0.3, 0.6);
+    } else if (b === 'swamp') {
+      if (r < 0.42) some(['fern', 'plant', 'shroom', 'clover'], 1 + Math.floor(rnd() * 2), 0.35, 0.7);
+    } else if (b === 'desert') {
+      if (r < 0.1) some(['plant', 'pebble1', 'pebble2'], 1, 0.35, 0.8);
+    } else if (r < 0.14) some(['shroom', 'pebble2', 'pebble1'], 1 + Math.floor(rnd() * 2), 0.6, 1.4);
+  }
+log(`plants: ${trees} trees, ${mid - trees} rocks and bushes, ${plants.length - mid} small`);
 
 // ---------------------------------------------------------------- 6. ambient occlusion
-const A = new Float32Array(1024 * 1024).fill(1); const blob = (x: number, z: number, r: number, k: number) => { for (let j = Math.max(0, Math.floor(z - r + H2)); j <= Math.min(1023, Math.ceil(z + r + H2)); j++) for (let i = Math.max(0, Math.floor(x - r + H2)); i <= Math.min(1023, Math.ceil(x + r + H2)); i++) { const d = Math.hypot(i + 0.5 - H2 - x, j + 0.5 - H2 - z) / r; if (d < 1) A[j * 1024 + i] *= 1 - k * (1 - d * d) ** 2; } };
-for (const p of plants) { const n = NATURE_IDS[p.t], k = NATURE[n].kind; if (k === 'tree') { blob(p.x, p.z, (n.startsWith('dead') ? 1.6 : n.startsWith('great') ? 7.5 : 4.2) * p.s, n.startsWith('dead') ? 0.3 : 0.46); blob(p.x, p.z, 1.5 * p.s, 0.35); } else if (k === 'bush') blob(p.x, p.z, 1.9 * p.s, 0.5); else if (k === 'rock') blob(p.x, p.z, 2.6 * p.s, 0.55); }
-for (const r of rects) eachCell(r, r.big ? 2.8 : 1.3, 1024, 1, 0.5, (i, j, d) => { A[j * 1024 + i] *= 1 - (r.big ? 0.55 : 0.4) * (1 - smooth(-0.6, r.big ? 2.8 : 1.3, d)); });
-{ const wide = new Float32Array(256 * 256); for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) wide[j * 256 + i] = field.at(i * 4 + 2 - H2, j * 4 + 2 - H2); let a = wide; for (let it = 0; it < 6; it++) { const b = new Float32Array(a.length); for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const g = (u: number, v: number) => a[Math.max(0, Math.min(255, v)) * 256 + Math.max(0, Math.min(255, u))]; b[j * 256 + i] = (g(i, j) * 2 + g(i - 1, j) + g(i + 1, j) + g(i, j - 1) + g(i, j + 1)) / 6; } a = b; } const wf = new Heightfield(a, 256, 128); for (let j = 0; j < 1024; j++) for (let i = 0; i < 1024; i++) { const x = i + 0.5 - H2, z = j + 0.5 - H2, d = wf.at((x - 2) / 4, (z - 2) / 4) - field.at(x, z); A[j * 1024 + i] *= Math.max(0.55, Math.min(1.12, 1 - d * 0.075)); } } log('ambient occlusion');
+const A = new Float32Array(1024 * 1024).fill(1);
+const blob = (x: number, z: number, r: number, k: number) => {
+  for (let j = Math.max(0, Math.floor(z - r + H2)); j <= Math.min(1023, Math.ceil(z + r + H2)); j++)
+    for (let i = Math.max(0, Math.floor(x - r + H2)); i <= Math.min(1023, Math.ceil(x + r + H2)); i++) {
+      const d = Math.hypot(i + 0.5 - H2 - x, j + 0.5 - H2 - z) / r;
+      if (d < 1) A[j * 1024 + i] *= 1 - k * (1 - d * d) ** 2;
+    }
+};
+for (const p of plants) {
+  const n = NATURE_IDS[p.t],
+    k = NATURE[n].kind;
+  if (k === 'tree') {
+    blob(p.x, p.z, (n.startsWith('dead') ? 1.6 : n.startsWith('great') ? 7.5 : 4.2) * p.s, n.startsWith('dead') ? 0.3 : 0.46);
+    blob(p.x, p.z, 1.5 * p.s, 0.35);
+  } else if (k === 'bush') blob(p.x, p.z, 1.9 * p.s, 0.5);
+  else if (k === 'rock') blob(p.x, p.z, 2.6 * p.s, 0.55);
+}
+for (const r of rects)
+  eachCell(r, r.big ? 2.8 : 1.3, 1024, 1, 0.5, (i, j, d) => {
+    A[j * 1024 + i] *= 1 - (r.big ? 0.55 : 0.4) * (1 - smooth(-0.6, r.big ? 2.8 : 1.3, d));
+  });
+{
+  const wide = new Float32Array(256 * 256);
+  for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) wide[j * 256 + i] = field.at(i * 4 + 2 - H2, j * 4 + 2 - H2);
+  let a = wide;
+  for (let it = 0; it < 6; it++) {
+    const b = new Float32Array(a.length);
+    for (let j = 0; j < 256; j++)
+      for (let i = 0; i < 256; i++) {
+        const g = (u: number, v: number) => a[Math.max(0, Math.min(255, v)) * 256 + Math.max(0, Math.min(255, u))];
+        b[j * 256 + i] = (g(i, j) * 2 + g(i - 1, j) + g(i + 1, j) + g(i, j - 1) + g(i, j + 1)) / 6;
+      }
+    a = b;
+  }
+  const wf = new Heightfield(a, 256, 128);
+  for (let j = 0; j < 1024; j++)
+    for (let i = 0; i < 1024; i++) {
+      const x = i + 0.5 - H2,
+        z = j + 0.5 - H2,
+        d = wf.at((x - 2) / 4, (z - 2) / 4) - field.at(x, z);
+      A[j * 1024 + i] *= Math.max(0.55, Math.min(1.12, 1 - d * 0.075));
+    }
+}
+log('ambient occlusion');
 
 // ---------------------------------------------------------------- 7. walk grid
-const phys = new Physics(field); const statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = []; LAYOUT.forEach((l, i) => { const e = pack.entries.get(l.p)!, m = placeMatrix(l, (x, z) => field.at(x, z)); if (PROPS[l.p]) addPropShape(phys, l.p, e, m, i); else if (e.col) statics.push({ geo: e.col, m, owner: i }); }); phys.setStatic(statics);
-for (const p of plants) { const n = NATURE[NATURE_IDS[p.t]]; if (n.r && n.kind !== 'bush') phys.addCylinder(p.x, field.at(p.x, p.z) - 0.5, p.z, n.r * p.s, n.h * p.s + 0.5, n.mat, null); }
-const G = 400, nav = new Uint8Array(G * G); const body = newBody(0.5, 1.7); let open_ = 0; for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
-  const x = (i + 0.5) * 2 - 400, z = (j + 0.5) * 2 - 400, h = field.at(x, z); if (h < -0.85 || slopeAt(x, z) > 0.86) continue; const fl = phys.floor(x, h, z, 0.8, 0.5); if (Math.abs(fl - h) > 0.7) continue; body.pos.set(x, fl + 0.02, z); body.vel.set(0, 0, 0); body.grounded = true; const ox = x; if (phys.resolve(body, false) && Math.hypot(body.pos.x - ox, body.pos.z - z) > 0.55) continue; const rd = roadAt(x, z); nav[j * G + i] = Math.min(254, 14 + (rd < 3 ? -4 : 0) + (h < -0.1 ? 26 : 0) + Math.round(slopeAt(x, z) * 14)); open_++;
-} for (let j = 1; j < G - 1; j++) for (let i = 1; i < G - 1; i++) { const q = j * G + i; if (nav[q] && (!nav[q - 1] || !nav[q + 1] || !nav[q - G] || !nav[q + G])) nav[q] = Math.min(254, nav[q] + 9); } log(`walkable ${(open_ / G / G * 100).toFixed(0)}%`);
-{ // everything important must be reachable from the start
-  const seen = new Uint8Array(G * G), st = [Math.floor((P.landing.z + 6 + 400) / 2) * G + Math.floor((P.landing.x + 16 + 400) / 2)]; seen[st[0]] = 1; while (st.length) { const q = st.pop()!; for (const d of [1, -1, G, -G]) if (nav[q + d] && !seen[q + d]) { seen[q + d] = 1; st.push(q + d); } } const reach = (x: number, z: number, r = 5) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) if (seen[(Math.floor((z + 400) / 2) + a) * G + Math.floor((x + 400) / 2) + b]) return true; return false; }; const bad = [...W.POIS.map((p) => [p.name, p.x, p.z] as const), ...W.CAMPS.map((p) => [p.id, p.x, p.z] as const), ...W.SHRINES.map((p) => [p.id, p.x, p.z] as const)].filter(([, x, z]) => !reach(x, z)); console.log('unreachable on foot:', bad.map((b) => b[0]).join(', ') || 'none');
+const phys = new Physics(field);
+const statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [];
+LAYOUT.forEach((l, i) => {
+  const e = pack.entries.get(l.p)!,
+    m = placeMatrix(l, (x, z) => field.at(x, z));
+  if (PROPS[l.p]) addPropShape(phys, l.p, e, m, i);
+  else if (e.col) statics.push({ geo: e.col, m, owner: i });
+});
+phys.setStatic(statics);
+for (const p of plants) {
+  const n = NATURE[NATURE_IDS[p.t]];
+  if (n.r && n.kind !== 'bush') phys.addCylinder(p.x, field.at(p.x, p.z) - 0.5, p.z, n.r * p.s, n.h * p.s + 0.5, n.mat, null);
+}
+const G = 400,
+  nav = new Uint8Array(G * G);
+const body = newBody(0.5, 1.7);
+let open_ = 0;
+for (let j = 0; j < G; j++)
+  for (let i = 0; i < G; i++) {
+    const x = (i + 0.5) * 2 - 400,
+      z = (j + 0.5) * 2 - 400,
+      h = field.at(x, z);
+    if (h < -0.85 || slopeAt(x, z) > 0.86) continue;
+    const fl = phys.floor(x, h, z, 0.8, 0.5);
+    if (Math.abs(fl - h) > 0.7) continue;
+    body.pos.set(x, fl + 0.02, z);
+    body.vel.set(0, 0, 0);
+    body.grounded = true;
+    const ox = x;
+    if (phys.resolve(body, false) && Math.hypot(body.pos.x - ox, body.pos.z - z) > 0.55) continue;
+    const rd = roadAt(x, z);
+    nav[j * G + i] = Math.min(254, 14 + (rd < 3 ? -4 : 0) + (h < -0.1 ? 26 : 0) + Math.round(slopeAt(x, z) * 14));
+    open_++;
+  }
+for (let j = 1; j < G - 1; j++)
+  for (let i = 1; i < G - 1; i++) {
+    const q = j * G + i;
+    if (nav[q] && (!nav[q - 1] || !nav[q + 1] || !nav[q - G] || !nav[q + G])) nav[q] = Math.min(254, nav[q] + 9);
+  }
+log(`walkable ${((open_ / G / G) * 100).toFixed(0)}%`);
+{
+  // everything important must be reachable from the start
+  const seen = new Uint8Array(G * G),
+    st = [Math.floor((P.landing.z + 6 + 400) / 2) * G + Math.floor((P.landing.x + 16 + 400) / 2)];
+  seen[st[0]] = 1;
+  while (st.length) {
+    const q = st.pop()!;
+    for (const d of [1, -1, G, -G])
+      if (nav[q + d] && !seen[q + d]) {
+        seen[q + d] = 1;
+        st.push(q + d);
+      }
+  }
+  const reach = (x: number, z: number, r = 5) => {
+    for (let a = -r; a <= r; a++)
+      for (let b = -r; b <= r; b++) if (seen[(Math.floor((z + 400) / 2) + a) * G + Math.floor((x + 400) / 2) + b]) return true;
+    return false;
+  };
+  const bad = [
+    ...W.POIS.map((p) => [p.name, p.x, p.z] as const),
+    ...W.CAMPS.map((p) => [p.id, p.x, p.z] as const),
+    ...W.SHRINES.map((p) => [p.id, p.x, p.z] as const),
+  ].filter(([, x, z]) => !reach(x, z));
+  console.log('unreachable on foot:', bad.map((b) => b[0]).join(', ') || 'none');
   for (let q = 0; q < nav.length; q++) if (nav[q] && !seen[q]) nav[q] = 0;
 }
 
 // ---------------------------------------------------------------- 8. write
-const q16 = new Uint16Array(N * N); let mn = 1e9, mx = -1e9; for (const h of H) { mn = Math.min(mn, h); mx = Math.max(mx, h); } mn = Math.floor(mn); for (let q = 0; q < H.length; q++) q16[q] = Math.round((H[q] - mn) * 100); const lo8 = new Uint8Array(N * N), hi8 = new Uint8Array(N * N);
-for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = j * N + i, l = i ? q16[q - 1] : 0, u = j ? q16[q - N] : 0, ul = i && j ? q16[q - N - 1] : 0, r = (q16[q] - (l + u - ul)) & 0xffff, z = ((r << 17 >> 16) ^ ((r << 16) >> 31)) & 0xffff; lo8[q] = z & 255; hi8[q] = z >> 8; }
-const planes = new Uint8Array(M * M * 8); wt.forEach((w, k) => { for (let q = 0; q < M * M; q++) planes[k * M * M + q] = Math.round(Math.max(0, Math.min(1, w[q])) * 31) * 8; }); const ao = new Uint8Array(1024 * 1024); let last = 0; for (let q = 0; q < ao.length; q++) { const v = Math.max(0, Math.min(63, Math.round(A[q] * 50))); ao[q] = (v - last) & 255; last = v; }
-const tp = new Uint8Array(T * T * 12); tint.forEach((t, k) => { for (let c = 0; c < 4; c++) { let l = 0; for (let q = 0; q < T * T; q++) { const v = t[q * 4 + c]; tp[(k * 4 + c) * T * T + q] = (v - l) & 255; l = v; } } });
-const np = plants.length, pp = new Uint8Array(np * 8); plants.forEach((p, i) => { const x = Math.round((p.x + 512) * 63), z = Math.round((p.z + 512) * 63); [p.t, x & 255, x >> 8, z & 255, z >> 8, Math.floor(p.ry * 255), Math.min(255, Math.round(p.s * 80)), Math.floor(p.v * 255)].forEach((v, k) => (pp[k * np + i] = v)); });
-const secs: Record<string, Uint8Array> = { lo8, hi8, weights: planes, ao, tint: tp, plants: pp, nav }; const head = Buffer.from(JSON.stringify({ min: mn, n: N, m: M, t: T, plants: np, g: G, bridgeY: bridge.y, chests: chestSpots().length, order: Object.entries(secs).map(([k, v]) => [k, v.length]) })); const len = Buffer.alloc(4); len.writeUInt32LE(head.length); const raw = Buffer.concat([len, head, ...Object.values(secs).map((s) => Buffer.from(s.buffer, s.byteOffset, s.byteLength))]); const gz = gzipSync(raw, { level: 9 });
-writeFileSync(path.join(ROOT, 'public/assets/world/island.bin'), gz); log(`height ${mn}..${mx.toFixed(1)}  island.bin ${(gz.length / 1024).toFixed(0)} KB`); for (const [k, v] of Object.entries(secs)) console.log('  ', k, (gzipSync(v).length / 1024).toFixed(0) + ' KB');
+const q16 = new Uint16Array(N * N);
+let mn = 1e9,
+  mx = -1e9;
+for (const h of H) {
+  mn = Math.min(mn, h);
+  mx = Math.max(mx, h);
+}
+mn = Math.floor(mn);
+for (let q = 0; q < H.length; q++) q16[q] = Math.round((H[q] - mn) * 100);
+const lo8 = new Uint8Array(N * N),
+  hi8 = new Uint8Array(N * N);
+for (let j = 0; j < N; j++)
+  for (let i = 0; i < N; i++) {
+    const q = j * N + i,
+      l = i ? q16[q - 1] : 0,
+      u = j ? q16[q - N] : 0,
+      ul = i && j ? q16[q - N - 1] : 0,
+      r = (q16[q] - (l + u - ul)) & 0xffff,
+      z = (((r << 17) >> 16) ^ ((r << 16) >> 31)) & 0xffff;
+    lo8[q] = z & 255;
+    hi8[q] = z >> 8;
+  }
+const planes = new Uint8Array(M * M * 8);
+wt.forEach((w, k) => {
+  for (let q = 0; q < M * M; q++) planes[k * M * M + q] = Math.round(Math.max(0, Math.min(1, w[q])) * 31) * 8;
+});
+const ao = new Uint8Array(1024 * 1024);
+let last = 0;
+for (let q = 0; q < ao.length; q++) {
+  const v = Math.max(0, Math.min(63, Math.round(A[q] * 50)));
+  ao[q] = (v - last) & 255;
+  last = v;
+}
+const tp = new Uint8Array(T * T * 12);
+tint.forEach((t, k) => {
+  for (let c = 0; c < 4; c++) {
+    let l = 0;
+    for (let q = 0; q < T * T; q++) {
+      const v = t[q * 4 + c];
+      tp[(k * 4 + c) * T * T + q] = (v - l) & 255;
+      l = v;
+    }
+  }
+});
+const np = plants.length,
+  pp = new Uint8Array(np * 8);
+plants.forEach((p, i) => {
+  const x = Math.round((p.x + 512) * 63),
+    z = Math.round((p.z + 512) * 63);
+  [p.t, x & 255, x >> 8, z & 255, z >> 8, Math.floor(p.ry * 255), Math.min(255, Math.round(p.s * 80)), Math.floor(p.v * 255)].forEach(
+    (v, k) => (pp[k * np + i] = v),
+  );
+});
+const secs: Record<string, Uint8Array> = { lo8, hi8, weights: planes, ao, tint: tp, plants: pp, nav };
+const head = Buffer.from(
+  JSON.stringify({
+    min: mn,
+    n: N,
+    m: M,
+    t: T,
+    plants: np,
+    g: G,
+    bridgeY: bridge.y,
+    chests: chestSpots().length,
+    order: Object.entries(secs).map(([k, v]) => [k, v.length]),
+  }),
+);
+const len = Buffer.alloc(4);
+len.writeUInt32LE(head.length);
+const raw = Buffer.concat([len, head, ...Object.values(secs).map((s) => Buffer.from(s.buffer, s.byteOffset, s.byteLength))]);
+const gz = gzipSync(raw, { level: 9 });
+writeFileSync(path.join(ROOT, 'public/assets/world/island.bin'), gz);
+log(`height ${mn}..${mx.toFixed(1)}  island.bin ${(gz.length / 1024).toFixed(0)} KB`);
+for (const [k, v] of Object.entries(secs)) console.log('  ', k, (gzipSync(v).length / 1024).toFixed(0) + ' KB');
 
-const pi = process.argv.indexOf('--preview'); if (pi > 0) {
-  const sharp = (await import('sharp')).default, R = 1024, px = new Uint8Array(R * R * 3); const LC = [[200, 160, 110], [190, 184, 178], null, null, [244, 248, 255], [120, 84, 56], [186, 96, 52], [94, 82, 116]] as (number[] | null)[];
-  for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const x = i + 0.5 - H2, z = j + 0.5 - H2, h = field.at(x, z), t = (Math.min(255, j >> 2) * T + Math.min(255, i >> 2)) * 4, q = (j >> 1) * M + (i >> 1); let c = [0, 0, 0], sum = 0; for (let k = 0; k < 8; k++) { const w = wt[k][q], col = LC[k] ?? [tint[k === 2 ? 1 : 2][t], tint[k === 2 ? 1 : 2][t + 1], tint[k === 2 ? 1 : 2][t + 2]]; sum += w; for (let n = 0; n < 3; n++) c[n] += col[n] * w; } for (let n = 0; n < 3; n++) c[n] += tint[0][t + n] * Math.max(0, 1 - sum); const dx = field.at(x + 1, z) - field.at(x - 1, z), dz = field.at(x, z + 1) - field.at(x, z - 1); const nn = new THREE.Vector3(-dx, 2, -dz).normalize(), l = (0.45 + 0.75 * Math.max(0, nn.dot(new THREE.Vector3(-0.5, 0.75, -0.45).normalize()))) * A[j * 1024 + i]; const tile = W.isLightTile(x, z) ? 1.05 : 0.95, big = W.isLightSquare(x, z) ? 1.03 : 0.97; c = c.map((v) => v * l * tile * big); if (h < 0) { const d = smooth(0, -7, h); c = [lerp(c[0], 30, 0.45 + d * 0.5), lerp(c[1], 120, 0.45 + d * 0.5), lerp(c[2], 180, 0.45 + d * 0.5)]; } for (let n = 0; n < 3; n++) px[(j * R + i) * 3 + n] = Math.min(255, c[n]); }
-  for (const p of plants) { const n = NATURE[NATURE_IDS[p.t]]; if (n.kind === 'plant') continue; const r = Math.max(1, rad(p) * 0.7), cc = n.kind === 'rock' ? [130, 130, 130] : NATURE_IDS[p.t].startsWith('great') ? [170, 50, 34] : NATURE_IDS[p.t].startsWith('pine') ? [40, 90, 60] : NATURE_IDS[p.t].startsWith('dead') ? [70, 60, 60] : [70, 130, 50]; for (let j = Math.floor(p.z - r); j <= p.z + r; j++) for (let i = Math.floor(p.x - r); i <= p.x + r; i++) if (Math.hypot(i - p.x, j - p.z) < r) { const q = (Math.min(R - 1, Math.max(0, j + H2)) * R + Math.min(R - 1, Math.max(0, i + H2))) * 3; px[q] = cc[0]; px[q + 1] = cc[1]; px[q + 2] = cc[2]; } }
-  for (const r of rects) eachCell(r, 0.3, R, 1, 0.5, (i, j) => { const q = (j * R + i) * 3; px[q] = r.big ? 190 : 120; px[q + 1] = r.big ? 80 : 90; px[q + 2] = r.big ? 60 : 60; }); await sharp(px, { raw: { width: R, height: R, channels: 3 } }).png().toFile(process.argv[pi + 1]);
+const pi = process.argv.indexOf('--preview');
+if (pi > 0) {
+  const sharp = (await import('sharp')).default,
+    R = 1024,
+    px = new Uint8Array(R * R * 3);
+  const LC = [[200, 160, 110], [190, 184, 178], null, null, [244, 248, 255], [120, 84, 56], [186, 96, 52], [94, 82, 116]] as (
+    number[] | null
+  )[];
+  for (let j = 0; j < R; j++)
+    for (let i = 0; i < R; i++) {
+      const x = i + 0.5 - H2,
+        z = j + 0.5 - H2,
+        h = field.at(x, z),
+        t = (Math.min(255, j >> 2) * T + Math.min(255, i >> 2)) * 4,
+        q = (j >> 1) * M + (i >> 1);
+      let c = [0, 0, 0],
+        sum = 0;
+      for (let k = 0; k < 8; k++) {
+        const w = wt[k][q],
+          col = LC[k] ?? [tint[k === 2 ? 1 : 2][t], tint[k === 2 ? 1 : 2][t + 1], tint[k === 2 ? 1 : 2][t + 2]];
+        sum += w;
+        for (let n = 0; n < 3; n++) c[n] += col[n] * w;
+      }
+      for (let n = 0; n < 3; n++) c[n] += tint[0][t + n] * Math.max(0, 1 - sum);
+      const dx = field.at(x + 1, z) - field.at(x - 1, z),
+        dz = field.at(x, z + 1) - field.at(x, z - 1);
+      const nn = new THREE.Vector3(-dx, 2, -dz).normalize(),
+        l = (0.45 + 0.75 * Math.max(0, nn.dot(new THREE.Vector3(-0.5, 0.75, -0.45).normalize()))) * A[j * 1024 + i];
+      const tile = W.isLightTile(x, z) ? 1.05 : 0.95,
+        big = W.isLightSquare(x, z) ? 1.03 : 0.97;
+      c = c.map((v) => v * l * tile * big);
+      if (h < 0) {
+        const d = smooth(0, -7, h);
+        c = [lerp(c[0], 30, 0.45 + d * 0.5), lerp(c[1], 120, 0.45 + d * 0.5), lerp(c[2], 180, 0.45 + d * 0.5)];
+      }
+      for (let n = 0; n < 3; n++) px[(j * R + i) * 3 + n] = Math.min(255, c[n]);
+    }
+  for (const p of plants) {
+    const n = NATURE[NATURE_IDS[p.t]];
+    if (n.kind === 'plant') continue;
+    const r = Math.max(1, rad(p) * 0.7),
+      cc =
+        n.kind === 'rock'
+          ? [130, 130, 130]
+          : NATURE_IDS[p.t].startsWith('great')
+            ? [170, 50, 34]
+            : NATURE_IDS[p.t].startsWith('pine')
+              ? [40, 90, 60]
+              : NATURE_IDS[p.t].startsWith('dead')
+                ? [70, 60, 60]
+                : [70, 130, 50];
+    for (let j = Math.floor(p.z - r); j <= p.z + r; j++)
+      for (let i = Math.floor(p.x - r); i <= p.x + r; i++)
+        if (Math.hypot(i - p.x, j - p.z) < r) {
+          const q = (Math.min(R - 1, Math.max(0, j + H2)) * R + Math.min(R - 1, Math.max(0, i + H2))) * 3;
+          px[q] = cc[0];
+          px[q + 1] = cc[1];
+          px[q + 2] = cc[2];
+        }
+  }
+  for (const r of rects)
+    eachCell(r, 0.3, R, 1, 0.5, (i, j) => {
+      const q = (j * R + i) * 3;
+      px[q] = r.big ? 190 : 120;
+      px[q + 1] = r.big ? 80 : 90;
+      px[q + 2] = r.big ? 60 : 60;
+    });
+  await sharp(px, { raw: { width: R, height: R, channels: 3 } })
+    .png()
+    .toFile(process.argv[pi + 1]);
 }

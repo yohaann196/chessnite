@@ -1,1 +1,33 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#234;overflow:hidden}canvas{display:block}#game{position:fixed;inset:0}.overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}</style></head><body><div id="game"><canvas id="view"></canvas></div><script type="module" src="./play.ts"></script></body></html>
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #234;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+      }
+      #game {
+        position: fixed;
+        inset: 0;
+      }
+      .overlay {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game"><canvas id="view"></canvas></div>
+    <script type="module" src="./play.ts"></script>
+  </body>
+</html>

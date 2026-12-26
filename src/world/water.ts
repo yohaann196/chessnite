@@ -3,10 +3,22 @@ import { withFog } from './fog';
 import { worldU } from './materials';
 
 /** Sea, lake and rivers: one plane at y = 0 coloured by the depth below it. */
-export function makeWater(height: THREE.DataTexture, noise: THREE.Texture, sky: { zenith: { value: THREE.Color }; horizon: { value: THREE.Color } }) {
-  const src = height.image.data as unknown as Float32Array, half = new Uint16Array(src.length); for (let i = 0; i < src.length; i++) half[i] = THREE.DataUtils.toHalfFloat(src[i]); const n = height.image.width; const h16 = new THREE.DataTexture(half as Uint16Array<ArrayBuffer>, n, n, THREE.RedFormat, THREE.HalfFloatType); h16.minFilter = h16.magFilter = THREE.LinearFilter; h16.needsUpdate = true;
+export function makeWater(
+  height: THREE.DataTexture,
+  noise: THREE.Texture,
+  sky: { zenith: { value: THREE.Color }; horizon: { value: THREE.Color } },
+) {
+  const src = height.image.data as unknown as Float32Array,
+    half = new Uint16Array(src.length);
+  for (let i = 0; i < src.length; i++) half[i] = THREE.DataUtils.toHalfFloat(src[i]);
+  const n = height.image.width;
+  const h16 = new THREE.DataTexture(half as Uint16Array<ArrayBuffer>, n, n, THREE.RedFormat, THREE.HalfFloatType);
+  h16.minFilter = h16.magFilter = THREE.LinearFilter;
+  h16.needsUpdate = true;
   const m = new THREE.ShaderMaterial({
-    transparent: true, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) },
+    transparent: true,
+    fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) },
     vertexShader: /* glsl */ `varying vec3 vW;\n#include <fog_pars_vertex>\nvoid main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; vFogView = mvPosition.xyz; }`,
     fragmentShader: /* glsl */ `varying vec3 vW; uniform sampler2D uH, uNoise; uniform float uTime; uniform vec3 uSunDir, uSunColor, uZenith, uHorizon;\n#include <common>\n#include <fog_pars_fragment>
       vec3 ripple(vec2 p, float t) { vec2 a = texture(uNoise, p * .031 + vec2(t * .010, t * .006)).rg - .5, b = texture(uNoise, p.yx * .047 - vec2(t * .008, -t * .011)).gr - .5, c = texture(uNoise, p * .173 + vec2(-t * .03, t * .022)).rg - .5; return vec3(a * .9 + b * .7 + c * .35, 0.); }
@@ -21,8 +33,34 @@ export function makeWater(height: THREE.DataTexture, noise: THREE.Texture, sky: 
         #include <colorspace_fragment>
       }`,
   });
-  withFog(m); Object.assign(m.uniforms, { uH: { value: h16 }, uNoise: { value: noise }, uTime: worldU.uTime, uSunDir: worldU.uSunDir, uSunColor: worldU.uSunColor, uZenith: sky.zenith, uHorizon: sky.horizon });
-  const g = new THREE.PlaneGeometry(1024, 1024, 1, 1).rotateX(-Math.PI / 2); const mesh = new THREE.Group(); const c = new THREE.Mesh(g, m); mesh.add(c); const ring = new THREE.Mesh(new THREE.RingGeometry(1, 2, 4, 1), m); // four big strips around the island square
-  void ring; for (const [x, z, w, d] of [[0, -1762, 4548, 2500], [0, 1762, 4548, 2500], [-1393, 0, 1762, 1024], [1393, 0, 1762, 1024]]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m); q.position.set(x, 0, z); mesh.add(q); }
-  mesh.children.forEach((q) => { q.renderOrder = 5; }); return { mesh, material: m, height16: h16 };
+  withFog(m);
+  Object.assign(m.uniforms, {
+    uH: { value: h16 },
+    uNoise: { value: noise },
+    uTime: worldU.uTime,
+    uSunDir: worldU.uSunDir,
+    uSunColor: worldU.uSunColor,
+    uZenith: sky.zenith,
+    uHorizon: sky.horizon,
+  });
+  const g = new THREE.PlaneGeometry(1024, 1024, 1, 1).rotateX(-Math.PI / 2);
+  const mesh = new THREE.Group();
+  const c = new THREE.Mesh(g, m);
+  mesh.add(c);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1, 2, 4, 1), m); // four big strips around the island square
+  void ring;
+  for (const [x, z, w, d] of [
+    [0, -1762, 4548, 2500],
+    [0, 1762, 4548, 2500],
+    [-1393, 0, 1762, 1024],
+    [1393, 0, 1762, 1024],
+  ]) {
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m);
+    q.position.set(x, 0, z);
+    mesh.add(q);
+  }
+  mesh.children.forEach((q) => {
+    q.renderOrder = 5;
+  });
+  return { mesh, material: m, height16: h16 };
 }
