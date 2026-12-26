@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { existsSync } from 'node:fs';
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
@@ -13,7 +14,7 @@ const uci = (m: string) => ({ from: m.slice(0, 2), to: m.slice(2, 4), promotion:
 
 describe('puzzle shrines', () => {
   it('there are plenty of each length', () => {
-    for (const n of [1, 2, 3]) expect(PUZZLES.filter((p) => p.n === n).length, `mate in ${n}`).toBeGreaterThan(10);
+    for (const n of [1, 2, 3]) expect(PUZZLES.filter((p) => p.n === n).length, `mate in ${n}`).toBeGreaterThanOrEqual(SHRINES.length);
     expect(new Set(PUZZLES.map((p) => p.id)).size).toBe(PUZZLES.length);
   });
   it('every solution is legal and ends in checkmate, in the promised number of moves', () => {
