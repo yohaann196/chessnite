@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { fetchBin, loadLayers, loadLeafLayers, loadPack } from '../core/assets';
 import type { Quality } from '../core/quality';
 import { installFog } from './fog';
-import { Grass } from './grass';
+import { Grass, Mown } from './grass';
 import { decodeIsland, type Island } from './island';
 import { layerMaterial, leafDepthMaterial, leafMaterial, worldU } from './materials';
 import type { PackEntry } from './meshpack';
@@ -56,6 +56,7 @@ export class World {
   readonly water: ReturnType<typeof makeWater>;
   readonly tx: TerrainTextures;
   grass: Grass;
+  readonly mown = new Mown();
   readonly sunMask: SunMask;
   private grassKey = '';
   constructor(
@@ -76,7 +77,7 @@ export class World {
     this.terrain = new Terrain(this.island, this.tx, assets.ground, assets.groundNH);
     this.scenery = new Scenery(this.island, assets.packs, this.solidMat, this.leafMat, leafDepthMaterial(assets.leaves), this.physics);
     this.water = makeWater(this.tx.height, this.noise, { zenith: this.sky.u.uZenith, horizon: this.sky.u.uHorizon });
-    this.grass = new Grass(this.tx, this.noise, 0, 0);
+    this.grass = new Grass(this.tx, this.noise, this.mown, 0, 0);
     this.scene.add(
       this.sky.dome,
       this.sky.sun,
@@ -108,7 +109,7 @@ export class World {
       this.grass.dispose();
       this.scene.remove(this.grass.group);
       const old = this.grass.pushers;
-      this.grass = new Grass(this.tx, this.noise, q.grass, q.grassReach);
+      this.grass = new Grass(this.tx, this.noise, this.mown, q.grass, q.grassReach);
       old.forEach((p, i) => this.grass.pushers[i].copy(p));
       this.scene.add(this.grass.group);
     }

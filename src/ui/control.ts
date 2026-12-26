@@ -6,6 +6,7 @@ import type { PieceId } from '../data/types';
 import { Adventure } from '../modes/adventure';
 import { Lobby } from '../modes/lobby';
 import { Royale } from '../modes/royale';
+import { PadNav } from './padnav';
 import { toast, ui, type Tab } from './state';
 
 /** What the menus can do to the game. */
@@ -38,6 +39,7 @@ export async function boot(canvas: HTMLCanvasElement, parent: HTMLElement) {
     g.audio = new Sound();
     g.applySettings();
     app.game = g;
+    g.menu = new PadNav();
     hooks(g);
     g.start(new Lobby(g));
     g.run();

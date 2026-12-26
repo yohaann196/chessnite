@@ -21,6 +21,7 @@ export const Btn = ({
   icon,
   disabled,
   title,
+  back,
 }: {
   kind?: 'sun' | 'ivory' | 'ink' | 'red' | 'ghost';
   big?: boolean;
@@ -29,9 +30,11 @@ export const Btn = ({
   icon?: IconId;
   disabled?: boolean;
   title?: string;
+  /** what B on a gamepad presses */ back?: boolean;
 }) => (
   <button
     type="button"
+    data-back={back ? '' : undefined}
     class={`btn ${kind}${big ? ' big' : ''}`}
     disabled={disabled}
     title={title}
@@ -61,6 +64,14 @@ export const Coins = ({ n }: { n: number }) => (
     <Icon id="coins" />
     {n.toLocaleString()}
   </span>
+);
+/** One number on the career and results pages. */
+export const Tile = ({ icon, n, label }: { icon: IconId; n: string | number; label: string }) => (
+  <li>
+    <Icon id={icon} />
+    <strong>{n}</strong>
+    <span>{label}</span>
+  </li>
 );
 /** Text with [key] markers turned into keycaps. */
 export const Keyed = ({ text }: { text: string }) => (

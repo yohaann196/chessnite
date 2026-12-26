@@ -31,9 +31,7 @@ const path = (id: IconId) => {
 };
 
 export function drawMini(c: HTMLCanvasElement, g: Game) {
-  const p =
-      (!g.sim.player?.alive && ui.spectate.value ? g.sim.actors.find((a) => a.alive && a.name === ui.spectate.value) : null) ??
-      g.sim.player,
+  const p = g.mode?.watched ?? g.sim.player,
     x = c.getContext('2d')!;
   if (!p || !x) return;
   const W = c.width,
@@ -157,6 +155,19 @@ export function drawMini(c: HTMLCanvasElement, g: Game) {
   x.restore();
 }
 
+const Pin = ({ m }: { m: Marker }) => {
+  const [id, col] = LOOK[m.icon],
+    r = m.near ? 17 : 13;
+  return (
+    <g transform={`translate(${m.x} ${m.z})`} opacity={m.dim ? 0.5 : 1}>
+      <title>{m.label}</title>
+      <circle r={r} class="mk" />
+      <g transform={`translate(${-r * 0.7} ${-r * 0.7}) scale(${(r * 1.4) / 512})`}>
+        <path d={ICONS[id]} fill={m.color ?? col} />
+      </g>
+    </g>
+  );
+};
 export function BigMap() {
   const g = app.game!,
     p = g.sim.player,
@@ -167,19 +178,6 @@ export function BigMap() {
     z = ui.zone.value;
   const known = (id: string) => !adv || adv.s.places.includes(id);
   const cur = POIS.find((x) => x.id === sel);
-  const T = ({ m }: { m: Marker }) => {
-    const [id, col] = LOOK[m.icon],
-      r = m.near ? 17 : 13;
-    return (
-      <g transform={`translate(${m.x} ${m.z})`} opacity={m.dim ? 0.5 : 1}>
-        <title>{m.label}</title>
-        <circle r={r} class="mk" />
-        <g transform={`translate(${-r * 0.7} ${-r * 0.7}) scale(${(r * 1.4) / 512})`}>
-          <path d={ICONS[id]} fill={m.color ?? col} />
-        </g>
-      </g>
-    );
-  };
   return (
     <div class="overlay-page mapview">
       <div
@@ -226,7 +224,17 @@ export function BigMap() {
           )}
           {z && z.nr > 0 && <circle cx={z.nx} cy={z.nz} r={z.nr} class="nextring" />}
           {POIS.map((q) => (
-            <g key={q.id} class={`poi${known(q.id) ? '' : ' fog'}${sel === q.id ? ' on' : ''}`} onClick={() => setSel(q.id)}>
+            <g
+              key={q.id}
+              class={`poi${known(q.id) ? '' : ' fog'}${sel === q.id ? ' on' : ''}`}
+              role="button"
+              tabindex={0}
+              aria-label={known(q.id) ? q.name : 'Unexplored place'}
+              onClick={() => setSel(q.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setSel(q.id);
+              }}
+            >
               <text x={q.x} y={q.z - 20}>
                 {known(q.id) ? q.name : 'Unexplored'}
               </text>
@@ -235,12 +243,12 @@ export function BigMap() {
           {marks
             .filter((m) => !m.near)
             .map((m, i) => (
-              <T key={i} m={m} />
+              <Pin key={i} m={m} />
             ))}
           {marks
             .filter((m) => m.near)
             .map((m, i) => (
-              <T key={`n${i}`} m={m} />
+              <Pin key={`n${i}`} m={m} />
             ))}
           {p && (
             <g transform={`translate(${p.pos.x} ${p.pos.z}) rotate(${180 - (g.rig.yaw * 180) / Math.PI})`}>
@@ -291,7 +299,9 @@ export function BigMap() {
             </li>
           ))}
         </ul>
-        <Btn onClick={() => g.closeOverlay()}>Close map</Btn>
+        <Btn back onClick={() => g.closeOverlay()}>
+          Close map
+        </Btn>
       </aside>
     </div>
   );

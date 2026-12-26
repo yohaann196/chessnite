@@ -176,6 +176,83 @@ const cases = {
       () => [...document.querySelectorAll('button')].filter((b) => !(b.textContent.trim() || b.getAttribute('aria-label'))).length,
     );
     p.check('every button has a name', nameless === 0, nameless);
+    // a slider that is rebuilt while it moves would let go of the mouse after one step
+    await p.tab('Settings');
+    await p.wait(0.2);
+    const { mouse } = p.page,
+      s = p.page.locator('.slide input').first(),
+      b = await s.boundingBox(),
+      y = b.y + b.height / 2;
+    await mouse.move(b.x + b.width * 0.65, y);
+    await mouse.down();
+    for (const k of [0.5, 0.35, 0.2]) await mouse.move(b.x + b.width * k, y, { steps: 2 });
+    await mouse.up();
+    const v = Number(await s.inputValue());
+    p.check('a slider follows the mouse all the way', v < 0.3, v);
+  },
+
+  /** No mouse at all: menus, map and moves from a gamepad. */
+  async gamepad(p) {
+    await p.page.addInitScript(() => {
+      const pad = {
+        connected: true,
+        id: 'Test pad',
+        index: 0,
+        mapping: 'standard',
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+      };
+      Object.assign(globalThis, { testPad: pad });
+      navigator.getGamepads = () => [pad, null, null, null];
+    });
+    await p.open();
+    const B = { a: 0, b: 1, lb: 4, rb: 5, view: 8, menu: 9, up: 12, down: 13, left: 14 };
+    const push = async (name, seconds = 0.08) => {
+      await p.eval((i) => (testPad.buttons[i].pressed = true), B[name]);
+      await p.wait(seconds);
+      await p.eval((i) => (testPad.buttons[i].pressed = false), B[name]);
+      await p.wait(0.08);
+      await p.page.waitForTimeout(40);
+    };
+    const over = async () => (await p.state()).overlay;
+    await push('down');
+    p.check('the start button has the focus', await p.eval(() => document.activeElement?.matches('.btn.sun.big')));
+    await push('rb');
+    p.check('RB turns the page', (await p.page.locator('.lobby nav button.on').textContent()) === 'Locker');
+    await p.shot('locker');
+    await push('lb');
+    for (let i = 0; i < 8 && !(await p.eval(() => document.activeElement?.matches('.btn.sun.big'))); i++) await push('down');
+    await push('a');
+    await p.page.waitForFunction(() => chessnite.ui.screen.value === 'game' && !chessnite.ui.loadingMode.value, null, { timeout: 20000 });
+    await p.wait(1.5);
+    await push('a');
+    for (let i = 0; i < 60 && !(await p.state()).ground; i++) await p.wait(1);
+    const from = await p.state();
+    await p.eval(() => (testPad.axes[1] = -1));
+    await p.wait(1.5);
+    await p.eval(() => (testPad.axes[1] = 0));
+    const to = await p.state();
+    p.check('the left stick walks', Math.hypot(to.x - from.x, to.z - from.z) > 2, [from.x, from.z, to.x, to.z]);
+    const side = await p.eval(() => document.querySelector('.hud .tr').getBoundingClientRect().right / innerWidth);
+    p.check('the minimap sits on the right', side > 0.9, side);
+    await p.shot('hud');
+    await push('view');
+    p.check('View opens the map', (await over()) === 'map', await over());
+    for (const d of ['down', 'left']) await push(d);
+    await push('a');
+    p.check('a place on the map can be chosen', (await p.page.locator('.poi.on').count()) === 1);
+    await p.shot('map');
+    await push('b');
+    p.check('B closes it', (await over()) === null, await over());
+    await push('view', 0.5);
+    p.check('holding View opens the quests', (await over()) === 'quests', await over());
+    await push('b');
+    await push('menu');
+    p.check('Menu pauses', (await over()) === 'pause', await over());
+    await p.shot('pause');
+    await push('b');
+    await push('left');
+    p.check('D-pad left starts building', (await p.state()).tool === 'build', (await p.state()).tool);
   },
 
   /** Try a skin on, watch it shoot, buy it, and find it equipped after a reload. */
@@ -353,7 +430,7 @@ const cases = {
     const end = await p.eval(async () => {
       const g = chessnite.app.game,
         me = g.sim.player;
-      for (let i = 0; i < 900 && g.mode.alive > 2; i++) {
+      for (let i = 0; i < 900 && g.mode.alive > 4; i++) {
         me.hp = me.maxHp;
         g.step(1 / 30, 15, false);
         if (i % 20 === 0) await new Promise((r) => setTimeout(r));
@@ -370,6 +447,12 @@ const cases = {
     for (let i = 0; i < 30 && !(await p.page.locator('.results').count()); i++) await p.wait(0.5);
     p.check('the result page comes up', (await p.page.locator('.results').count()) === 1);
     await p.shot('results');
+    await p.page.getByRole('button', { name: 'Keep watching' }).click();
+    await p.wait(0.6);
+    p.check('someone else can be watched', (await p.page.locator('.watch').count()) === 1);
+    await p.shot('watching');
+    await p.tap('e');
+    p.check('and the results are still there afterwards', (await p.page.locator('.results h2').count()) === 1);
   },
 
   /** Held upright and sideways: nothing sticks out, and the thumbs can play. */

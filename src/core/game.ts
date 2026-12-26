@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { Actor } from '../actors/actor';
 import { GearLibrary } from '../actors/gear';
 import { PieceLibrary } from '../actors/rig';
 import { Nav } from '../ai/nav';
@@ -44,6 +45,7 @@ export interface Mode {
   interactables(): Interactable[];
   /** draw your own camera instead of following the player */ camera?(dt: number): boolean;
   crosshair: boolean;
+  /** someone else the camera is following */ watched?: Actor | null;
   bossId?: number;
   markers?(): Marker[];
   key?(k: 'map' | 'quests' | 'pause'): boolean;
@@ -217,6 +219,8 @@ export class Game {
     m.enter();
     this.syncHud(true);
   }
+  /** Moves the focus in menus for players without a mouse. */
+  menu: { update(dt: number): void } | null = null;
   slow(k: number, t: number) {
     this.slowK = k;
     this.slowT = t;
@@ -298,6 +302,8 @@ export class Game {
         !m.crosshair || !!ui.overlay.value || ui.film.value || this.rig.cinematic || p?.moveMode === 'dive' || p?.moveMode === 'glide',
       bossId: m.bossId ?? -1,
     });
+    // last, so the press that closes a menu is over before the player can act on it
+    this.menu?.update(dt);
     if (draw) this.renderer.render(dt);
   }
   step(dt: number, n = 1, draw = false) {
@@ -368,7 +374,7 @@ export class Game {
       else P[i].set(0, -999, 0, 0.01);
     }
   }
-  private near: import('../actors/actor').Actor[] = [];
+  private near: Actor[] = [];
   private syncHud(all = false) {
     const p = this.sim.player;
     if (!p) return;
@@ -397,8 +403,9 @@ export class Game {
       ui.prompt.value = pr ? { label: pr.label, k: pr.hold ? Math.min(1, q1(this.player.hold / pr.hold)) : 0 } : null;
     this.hudT++;
     if (all || this.hudT % 6 === 0) {
-      ui.square.value = squareName(p.pos.x, p.pos.z);
-      ui.place.value = placeName(p.pos.x, p.pos.z) ?? '';
+      const at = (this.mode?.watched ?? p).pos;
+      ui.square.value = squareName(at.x, at.z);
+      ui.place.value = placeName(at.x, at.z) ?? '';
       ui.light.value = isLightTile(p.pos.x, p.pos.z);
       ui.inv.value = { ...p.inv };
       ui.kills.value = p.kills;

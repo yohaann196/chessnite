@@ -44,6 +44,9 @@ export class Overlay {
   private vis = new WeakMap<Actor, { t: number; on: boolean }>();
   numbers = true;
   waypoints: Waypoint[] = [];
+  /** Where the HUD's panels are, so markers can step aside for them. Measured now and then. */
+  private panels: DOMRect[] = [];
+  private panelT = 0;
   show = true;
   scale = 1;
   constructor(parent: HTMLElement) {
@@ -101,6 +104,42 @@ export class Overlay {
         h.z = e.src.pos.z;
       } else this.hurts.push({ yaw: 0, t: 0, src: e.src, x: e.src.pos.x, z: e.src.pos.z });
     }
+  }
+  private measure(dt: number) {
+    this.panelT -= dt;
+    if (this.panelT > 0) return;
+    this.panelT = 0.4;
+    this.panels = [
+      ...document.querySelectorAll('.hud :is(.tl > *, .tr > *, .vitals, .abilities, .hands), .touch :is(.sys, .thumbs, .belt)'),
+    ]
+      .map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width > 4 && r.height > 4);
+  }
+  /** Move a marker off the HUD by the shortest way that keeps it on the screen. */
+  private aside(x: number, y: number): [number, number] {
+    const S = this.scale,
+      side = 22 * S,
+      up = 20 * S,
+      down = 38 * S;
+    for (const b of this.panels) {
+      if (x < b.left - side || x > b.right + side || y < b.top - down || y > b.bottom + up) continue;
+      let best = 1e9,
+        to: [number, number] = [x, y];
+      for (const [u, v] of [
+        [b.left - side, y],
+        [b.right + side, y],
+        [x, b.top - down],
+        [x, b.bottom + up],
+      ]) {
+        const d = Math.abs(u - x) + Math.abs(v - y);
+        if (d < best && u > side && u < this.w - side && v > up && v < this.h - down) {
+          best = d;
+          to = [u, v];
+        }
+      }
+      [x, y] = to;
+    }
+    return [x, y];
   }
   clear() {
     this.nums.length = 0;
@@ -194,6 +233,7 @@ export class Overlay {
       }
       g.globalAlpha = 1;
     }
+    if (this.waypoints.length) this.measure(dt);
     for (const w of this.waypoints) {
       const d = a ? Math.hypot(w.x - a.pos.x, w.z - a.pos.z) : 0;
       if (d < 5) continue;
@@ -211,8 +251,7 @@ export class Overlay {
         x /= m;
         y /= m;
       }
-      const sx = (x * 0.5 + 0.5) * this.w,
-        sy = (-y * 0.5 + 0.5) * this.h;
+      const [sx, sy] = this.aside((x * 0.5 + 0.5) * this.w, (-y * 0.5 + 0.5) * this.h);
       g.save();
       g.translate(sx, sy);
       g.rotate(Math.PI / 4);

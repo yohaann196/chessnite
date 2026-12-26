@@ -34,6 +34,7 @@ interface Piece extends Structure {
   grounded: boolean;
   doomed: number;
   crack: number;
+  /** grass was cut to make room */ mown: boolean;
 }
 const DIR = [
   [0, 1],
@@ -266,7 +267,9 @@ export class BuildSystem {
       grounded: this.grounded(s),
       doomed: 0,
       crack: 0,
+      mown: s.kind !== 'wall' && s.y - this.sim.world.physics.field.at(s.x, s.z) < 0.8,
     } as unknown as Piece;
+    if (p.mown) this.sim.world.mown.add(s.i, s.j, 1);
     p.hurt = (n, by, at) => this.hurt(p, n, by, at);
     if (s.kind === 'wall') shape = ph.addBox(v.set(s.x, s.y + FLOOR / 2, s.z), s3.set(CELL / 2 + 0.05, FLOOR / 2, 0.16), q, p.mat, p);
     else if (s.kind === 'floor') shape = ph.addBox(v.set(s.x, s.y, s.z), s3.set(CELL / 2, 0.12, CELL / 2), q, p.mat, p);
@@ -332,6 +335,7 @@ export class BuildSystem {
     p.hp = 0;
     this.batch.deleteInstance(p.id);
     this.sim.world.physics.remove(p.shape);
+    if (p.mown) this.sim.world.mown.add(p.spot.i, p.spot.j, -1);
     for (const e of p.edges) {
       const l = this.byEdge.get(e);
       l?.delete(p);

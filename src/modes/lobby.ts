@@ -43,6 +43,8 @@ export class Lobby implements Mode {
     ped.castShadow = ped.receiveShadow = true;
     sim.root.add(ped);
     this.stage = ped;
+    ped.geometry.computeBoundingBox();
+    world.mown.patch.set(STAGE.x, STAGE.z, ped.geometry.boundingBox!.max.x + 0.06);
     this.spawn(save.data.piece, save.data.skins[save.data.piece]);
     this.g.audio.music('lobby');
     this.g.audio.ambience('day', 0.5);
@@ -244,5 +246,6 @@ export class Lobby implements Mode {
     this.setDemo(false);
     this.stage?.removeFromParent();
     this.stage = null;
+    this.g.world.mown.patch.z = 0;
   }
 }

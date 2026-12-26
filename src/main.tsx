@@ -5,7 +5,7 @@ import { render } from 'preact';
 import { boot } from './ui/control';
 import { Hud, Toasts } from './ui/hud';
 import { Lobby } from './ui/lobby';
-import { Overlays } from './ui/menus';
+import { Overlays, PadHint } from './ui/menus';
 import { Touch } from './ui/touch';
 import { ui } from './ui/state';
 import './ui/style.css';
@@ -55,6 +55,7 @@ function App() {
           <Overlays />
         </>
       )}
+      <PadHint />
       <div class="fade" style={{ opacity: ui.fade.value, pointerEvents: ui.fade.value ? 'auto' : 'none' }}>
         {ui.loadingMode.value && <span>{ui.loadingMode.value === 'royale' ? 'Boarding the balloon' : 'Setting up the pieces'}</span>}
       </div>

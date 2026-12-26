@@ -6,50 +6,78 @@ An open-world RPG played like a third-person battle royale, where every hero is 
 ## Pillars
 
 1. **Chess rules are the combat rules.** Shot geometry comes from how the piece moves, not from gun stats.
-2. **The island is a chessboard.** 8x8 squares of 100 m with algebraic coordinates. South is White, north is Black.
-   A pawn walks from rank 2 to rank 8 to be promoted; difficulty rises with rank.
-3. **Skins change how you play.** Every skin swaps look *and* shot style.
-4. **Don't hand-roll what open source already does well.** Rendering, BVH collision, post-processing, chess rules,
-   audio and UI use libraries; models, animation, textures, sound and music are CC0/CC-BY packs. See `CREDITS.md`.
+2. **The island is a chessboard.** 8 × 8 squares of 100 m with algebraic coordinates. South is White, north is Black.
+   You start on rank 2 and finish on rank 8, and it gets harder on the way.
+3. **Skins change how you play.** Every skin swaps look _and_ shot style.
+4. **Don't hand-roll what open source already does well.** Rendering, collision trees, post-processing, chess rules,
+   audio and UI use libraries. Models, animation, textures, sound and music are CC0 and CC BY packs. See
+   [CREDITS.md](../CREDITS.md).
 
 ## World frame
 
-- +x east, +y up, +z south. Playable board: x,z in [-400, 400]; terrain is 1024 m wide; sea level is y = 0.
-- File = a..h west to east, rank = 1..8 south to north. `e2` is the starter village.
-- Every 100 m square is split into 8x8 tiles of 12.5 m that are light or dark (visible as mown stripes).
-  The bishop is colour-bound to them.
+- +x east, +y up, +z south. The board covers x and z from -400 to 400; the terrain is 1024 m wide; sea level is y = 0.
+- Files a to h run west to east, ranks 1 to 8 south to north. The first village is on `e2`.
+- Every square is split into 8 × 8 tiles of 12.5 m that are light or dark, visible as mown stripes. The bishop's bonus
+  depends on them.
 
 ## Pieces
 
-| Piece  | Role | Shot rule | Q | F | Passive |
+| Piece | Role | Shot rule | Q | F | Always on |
 |---|---|---|---|---|---|
-| Pawn   | skirmisher | flies straight, then **captures diagonally** in the last step | Double Step (2-charge dash) | En Passant (phase strike) | Promotion: 8 captures = become a Queen |
-| Knight | flanker | **L-shape**: two parts forward, one part sideways; aimed shots jump over cover | Leap + stomp | Fork (hits 3 targets) | double jump, fastest |
-| Bishop | marksman | twin bolts on **diagonals**, zig-zagging and ricocheting | Diagonal blink | Consecrate (healing square) | colour-bound: bonus vs targets on your square colour |
-| Rook   | tank | **straight line**, pierces everything on the file | Castle (swap places, leave a tower) | Rampart wall | armour |
-| Queen  | carry | rook line **plus** bishop diagonals | Royal Dash (8-way) | Starburst (8 directions) | fast, fragile |
-| King   | commander | **one square**, every direction: short heavy shockwave | Rally two pawns | Check! (mark + slow) | castles away once instead of dying |
+| Pawn | skirmisher | flies straight, then **captures diagonally** in the last step | Double Step, a dash with two charges | En Passant, a strike that passes through | Promotion: six captures in one life make a Queen |
+| Knight | flanker | **L-shape**: two parts forward, one part sideways; aimed shots go up and over cover | Leap and stomp | Fork, up to three targets | double jump, fastest |
+| Bishop | marksman | twin bolts on **diagonals**, weaving and ricocheting | Fianchetto, a diagonal blink | Consecrate, a square that heals and burns | bonus against targets on your colour |
+| Rook | tank | **straight line** through everything on the file | Castle: charge and leave a tower | Rampart wall | armour, no knock-back |
+| Queen | carry | rook line **plus** bishop diagonals | Royal Dash in eight ways | Starburst in eight directions | every third hit in a row is critical |
+| King | commander | **one square**, every direction: a short heavy shockwave | Rally two pawns | Check! Mark and slow | castles away instead of dying, once every two minutes |
+
+Bosses follow the same rules as everyone else and add telegraphed board attacks: squares light up before they are hit.
+Each has three phases and is winded after its big attacks. That is the moment to shoot back.
 
 ## Modes
 
-- **Adventure**: persistent open world, quests, camps, bosses, NPCs, chess-puzzle shrines, Elo levels, coins, openings (perks).
-- **Royale**: 32 pieces drop, the storm closes, last piece standing.
+- **Adventure**: an island that stays open, with quests, camps, bosses, townsfolk, puzzle shrines, Elo levels, coins and
+  chess openings as perks. Everything is saved in the browser.
+- **Royale**: 32 pieces drop, the storm closes, last piece standing. The rivals loot, build, heal and have different
+  skill.
 
-Shared: loot chests and rarities, shields, potions, harvesting, building, gliding, emotes, skins.
+Both share chests and rarities, shields, potions, harvesting, building, gliding, emotes and skins.
 
 ## Architecture
 
 ```
-src/core     loop, input, assets, audio, save, events, maths, pools
-src/data     pure data: pieces, skins, items, quests, puzzles, world layout
-src/combat   shot geometry (pure, unit-tested), projectiles, damage, status, abilities
-src/world    terrain, foliage, water, sky, structures, colliders, storm, building
-src/actors   character model + animation, player, AI, NPCs, minions
-src/fx       particles, trails, decals, damage numbers
-src/modes    lobby, adventure, royale
-src/ui       Preact components and signals
-tools/       asset pipeline (Blender via `bpy`, glTF-Transform) and world baking
+src/core     loop, input, camera, renderer, quality governor, save, assets
+src/data     pure data: pieces, skins, quests, puzzles, credits, world layout
+src/combat   patterns.ts  the shape of every shot, pure geometry
+             shots.ts     what each skin adds to its piece's shape
+             shotsim.ts   shots in flight: walls, hits, ricochets, effects
+             sim.ts       actors, damage, status effects
+             abilities.ts, items.ts, zones.ts
+src/actors   characters: rig, animation, movement, gear, materials
+src/ai       camp soldiers and bosses, royale rivals, townsfolk, walking routes
+src/build    walls, floors and ramps on a four-metre grid
+src/world    terrain, grass, water, sky, plants and buildings, collision
+src/fx       particles, ribbons, ground marks, celebrations
+src/audio    sounds, music, ambience
+src/modes    lobby, adventure, royale, shrines, loot
+src/ui       Preact components and signals; overlay.ts draws the crosshair, names and damage numbers
+tools/       asset pipeline and world baking
 ```
 
-Rules: `src/data` and the geometry half of `src/combat` never import the renderer, so they run in Node tests.
-One update order per frame: input, mode, AI, movement, combat, fx, camera, ui, render.
+- `src/data`, `patterns.ts` and `shots.ts` never touch the renderer, so they run in Node tests.
+- One frame, in order: input, menu keys, player, mode (story or match), simulation, items, buildings, loot, camera,
+  world, effects, sound, interface, picture. `Game.frame(dt)` does all of it, and the tests call it directly.
+- The world is baked by `tools/world/bake.ts`: heights, roads, ground, plants, ambient occlusion and the grid that
+  walkers use. The game only loads the result.
+- The quality governor in `src/core/governor.ts` watches the frame time and lowers the resolution first, then the quality
+  level.
+
+## Adding a skin
+
+1. Add an entry to `SKINS` in `src/data/skins.ts`: piece, rarity, price, colours and patterns for the eight parts of the
+   costume, eye shape, and the name and text of its shot. One model per piece serves all skins, so this needs no 3D work.
+2. Say what its shot does in `planShot` in `src/combat/shots.ts`. Mix the effects that exist (`burst`, `icepatch`,
+   `chain`, `firetrail`, `cloud`, `hole`, `split8` and more), or add one there and in `src/combat/shotsim.ts`.
+3. Run `npm run dev` and draw its card with `node tools/assets/render_ui.mjs skins <address> <skin id>`.
+4. Run `npm test`. It checks that ids, texts, prices and shots fit together. Then try the skin on the firing range in the
+   locker.

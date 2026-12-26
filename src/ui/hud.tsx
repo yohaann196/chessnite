@@ -6,8 +6,8 @@ import { PIECE, PROMOTE_AT } from '../data/pieces';
 import { SKIN } from '../data/skins';
 import { titleOf } from '../data/perks';
 import { RARITY_COLOR } from '../data/types';
-import { Icon, Key, Keyed, time } from './bits';
-import { app, save } from './control';
+import { Btn, Icon, Key, Keyed, time } from './bits';
+import { app, royale, save } from './control';
 import type { IconId } from './icons';
 import { drawMini } from './map';
 import { ui } from './state';
@@ -38,9 +38,18 @@ export function Hud() {
       {ui.spectate.value ? (
         <div class="watch">
           Watching <b>{ui.spectate.value}</b>
-          <span>
-            Click for the next player, <Key>E</Key> for results
-          </span>
+          {ui.device.value === 'touch' ? (
+            <div class="row">
+              <Btn onClick={() => royale()?.watchNext()}>Next player</Btn>
+              <Btn kind="sun" onClick={() => royale()?.backToResults()}>
+                Results
+              </Btn>
+            </div>
+          ) : (
+            <span>
+              <Key>{keys().fire}</Key> next player <Key>{keys().interact}</Key> results
+            </span>
+          )}
         </div>
       ) : drop ? (
         <div class="drop">{drop}</div>
@@ -133,40 +142,40 @@ function Vitals() {
     </div>
   );
 }
+const Ability = ({
+  id,
+  cd,
+  max,
+  name,
+  label,
+  charges,
+}: {
+  id: IconId;
+  cd: number;
+  max: number;
+  name: string;
+  label: string;
+  charges?: number;
+}) => (
+  <div class={`ability${cd > 0 ? '' : ' ready'}`} title={name}>
+    <Icon id={id} />
+    {cd > 0 && (
+      <>
+        <i style={{ '--k': `${(100 * cd) / max}%` }} />
+        <b>{cd >= 1 ? Math.ceil(cd) : cd.toFixed(1)}</b>
+      </>
+    )}
+    {charges !== undefined && <em>{charges}</em>}
+    <kbd>{label}</kbd>
+  </div>
+);
 function Abilities() {
   const p = PIECE[ui.piece.value],
     k = keys(),
     x = ui.x.value;
-  const T = ({
-    id,
-    cd,
-    max,
-    name,
-    label,
-    charges,
-  }: {
-    id: IconId;
-    cd: number;
-    max: number;
-    name: string;
-    label: string;
-    charges?: number;
-  }) => (
-    <div class={`ability${cd > 0 ? '' : ' ready'}`} title={name}>
-      <Icon id={id} />
-      {cd > 0 && (
-        <>
-          <i style={{ '--k': `${(100 * cd) / max}%` }} />
-          <b>{cd >= 1 ? Math.ceil(cd) : cd.toFixed(1)}</b>
-        </>
-      )}
-      {charges !== undefined && <em>{charges}</em>}
-      <kbd>{label}</kbd>
-    </div>
-  );
   return (
     <div class="abilities">
-      <T
+      <Ability
         id={`${p.id}_q`}
         cd={ui.qCharges.value > 0 ? 0 : ui.q.value}
         max={p.q.cd}
@@ -174,7 +183,7 @@ function Abilities() {
         label={k.q}
         charges={(p.q.charges ?? 1) > 1 ? ui.qCharges.value : undefined}
       />
-      <T id={`${p.id}_f`} cd={ui.f.value} max={p.f.cd} name={p.f.name} label={k.f} />
+      <Ability id={`${p.id}_f`} cd={ui.f.value} max={p.f.cd} name={p.f.name} label={k.f} />
       <div class={`ability ult${x >= 1 ? ' ready' : ''}`} title={p.x.name}>
         <Icon id={`${p.id}_x`} />
         {x < 1 && (
@@ -194,7 +203,8 @@ function Hands() {
     k = keys(),
     u = ui.using.value;
   if (!inv) return null;
-  const build = tool === 'build';
+  const build = tool === 'build',
+    name = ui.device.value === 'pad' ? ['▲', '', '▼'] : ['1', '2', '3'];
   return (
     <div class={`hands${build ? ' build' : ''}`}>
       {u && (
@@ -216,7 +226,7 @@ function Hands() {
           {(['wall', 'floor', 'ramp'] as const).map((b, i) => (
             <div key={b} class={`slot${ui.kind.value === b ? ' on' : ''}`}>
               <Icon id={b} />
-              <kbd>{i + 1}</kbd>
+              {name[i] && <kbd>{name[i]}</kbd>}
             </div>
           ))}
         </div>

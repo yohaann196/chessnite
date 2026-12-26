@@ -42,19 +42,21 @@ export function Touch() {
     // a menu takes the stick off the page, so it has to be set up again afterwards
   }, [covered]);
   if (covered) return null;
+  // nothing to steer while watching someone else: just the system buttons, and dragging to look around
+  const watching = !!ui.spectate.value || !!ui.dead.value;
   const air = !!ui.dropping.value,
     build = ui.tool.value === 'build',
     inv = ui.inv.value;
   return (
     <div class="touch">
-      <div class="stick" ref={zone} />
+      <div class={watching ? 'stick off' : 'stick'} ref={zone} />
       <div class="sys">
         <Tap a="pause" icon="pause" label="Pause" />
         <Tap a="map" icon="map" label="Map" />
         {ui.mode.value === 'adventure' && <Tap a="quests" icon="book" label="Quests" />}
       </div>
-      {ui.prompt.value && <Tap a="interact" icon="hand" label={ui.prompt.value.label} text={ui.prompt.value.label} c="use" />}
-      <div class="pad">
+      {!watching && ui.prompt.value && <Tap a="interact" icon="hand" label={ui.prompt.value.label} text={ui.prompt.value.label} c="use" />}
+      <div class={watching ? 'thumbs off' : 'thumbs'}>
         <Tap a="jump" icon="jump" label="Jump or glide" c="jump" />
         {!air && (
           <>
@@ -70,7 +72,7 @@ export function Touch() {
           </>
         )}
       </div>
-      {!air && (
+      {!air && !watching && (
         <div class="belt">
           {build
             ? (['wall', 'floor', 'ramp'] as const).map((b, i) => (

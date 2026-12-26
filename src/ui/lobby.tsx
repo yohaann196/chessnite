@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { KEY_LABEL } from '../core/input';
 import { EMOTES } from '../core/player';
 import { newAdventure } from '../core/save';
 import { CREDITS, LICENCES } from '../data/credits';
@@ -8,7 +9,7 @@ import { SKIN, SKINS, skinsFor } from '../data/skins';
 import { BOSSES, QUESTS } from '../data/story';
 import { PIECES, RARITIES, RARITY_COLOR, type PieceId } from '../data/types';
 import { POIS, SHRINES } from '../data/world';
-import { Btn, Coins, Icon, Rank } from './bits';
+import { Btn, Coins, Icon, Rank, Tile } from './bits';
 import {
   buy,
   choosePiece,
@@ -111,40 +112,56 @@ function PiecePicker({ onPick, value }: { onPick: (p: PieceId) => void; value: P
     </div>
   );
 }
-function Play() {
-  const [mode, setMode] = useState<'adventure' | 'royale'>(ui.mode.value);
-  const a = saved().adv,
-    p = PIECE[save.data.piece],
-    s = SKIN[save.data.skins[p.id]];
-  const q = a && QUESTS[a.quest];
-  const Card = ({ id, title, text, foot }: { id: 'adventure' | 'royale'; title: string; text: string; foot: string }) => (
-    <button
-      type="button"
-      class={`mode ${id}${mode === id ? ' on' : ''}`}
-      aria-pressed={mode === id}
-      onClick={() => {
-        click('ui_tab');
-        setMode(id);
-        ui.mode.value = id;
-      }}
-    >
+function ModeCard({
+  id,
+  title,
+  text,
+  foot,
+  on,
+  pick,
+}: {
+  id: 'adventure' | 'royale';
+  title: string;
+  text: string;
+  foot: string;
+  on: boolean;
+  pick: (id: 'adventure' | 'royale') => void;
+}) {
+  return (
+    <button type="button" class={`mode ${id}${on ? ' on' : ''}`} aria-pressed={on} onClick={() => pick(id)}>
       <img src={`./assets/ui/${id}.webp`} alt="" />
       <strong>{title}</strong>
       <span>{text}</span>
       <em>{foot}</em>
     </button>
   );
+}
+function Play() {
+  const [mode, setMode] = useState<'adventure' | 'royale'>(ui.mode.value);
+  const a = saved().adv,
+    p = PIECE[save.data.piece],
+    s = SKIN[save.data.skins[p.id]];
+  const q = a && QUESTS[a.quest];
+  const pick = (id: 'adventure' | 'royale') => {
+    click('ui_tab');
+    setMode(id);
+    ui.mode.value = id;
+  };
   return (
     <>
       <div class="side modes">
-        <Card
+        <ModeCard
           id="adventure"
+          on={mode === 'adventure'}
+          pick={pick}
           title="Adventure"
           text="Explore the island, take on quests and bosses, level up your Elo."
           foot={a?.intro ? (a.done ? `Elo ${a.elo}. The board is yours.` : `Elo ${a.elo}. Next: ${q ? q.title : 'free roam'}`) : 'New game'}
         />
-        <Card
+        <ModeCard
           id="royale"
+          on={mode === 'royale'}
+          pick={pick}
           title="Checkmate Royale"
           text="One full set of 32 pieces drops in. The last one standing wins."
           foot={
@@ -280,7 +297,7 @@ function Range() {
         </p>
       </div>
       <div class="row">
-        <Btn kind="ivory" icon="pause" onClick={() => toggleDemo(false)}>
+        <Btn kind="ivory" back icon="pause" onClick={() => toggleDemo(false)}>
           Stop
         </Btn>
         {save.owns(skin) ? (
@@ -357,12 +374,15 @@ function Locker() {
   );
 }
 export function Moves({ piece }: { piece: PieceId }) {
-  const p = PIECE[piece];
-  const rows: [IconId, string, string, string][] = [
+  const p = PIECE[piece],
+    d = ui.device.value,
+    // on a touch screen the buttons show the same icons, so no key names there
+    k = d === 'touch' ? null : KEY_LABEL[d];
+  const rows: [IconId, string, string, string | undefined][] = [
     ['aim', p.shot.name, p.shot.text, 'Fire'],
-    [`${piece}_q`, p.q.name, p.q.text, 'Q'],
-    [`${piece}_f`, p.f.name, p.f.text, 'F'],
-    [`${piece}_x`, p.x.name, p.x.text, 'X'],
+    [`${piece}_q`, p.q.name, p.q.text, k?.q],
+    [`${piece}_f`, p.f.name, p.f.text, k?.f],
+    [`${piece}_x`, p.x.name, p.x.text, k?.x],
     [piece, p.passive.name, p.passive.text, 'Always'],
   ];
   return (
@@ -374,7 +394,7 @@ export function Moves({ piece }: { piece: PieceId }) {
             <strong>{n}</strong>
             <span>{t}</span>
           </div>
-          <kbd>{k}</kbd>
+          {k && <kbd>{k}</kbd>}
         </li>
       ))}
     </ul>
@@ -418,29 +438,22 @@ function Shop() {
 }
 
 // ---------------------------------------------------------------- career and settings
+const Progress = ({ n, of, label }: { n: number; of: number; label: string }) => (
+  <div class="prog">
+    <span>{label}</span>
+    <b>
+      {n} of {of}
+    </b>
+    <i>
+      <em style={{ width: `${(100 * n) / of}%` }} />
+    </i>
+  </div>
+);
 function Career() {
   const { stats, adv } = saved(),
     a = adv ?? newAdventure(),
     h = Math.floor(stats.time / 3600),
     m = Math.floor((stats.time % 3600) / 60);
-  const T = ({ icon, n, label }: { icon: IconId; n: string | number; label: string }) => (
-    <li>
-      <Icon id={icon} />
-      <strong>{n}</strong>
-      <span>{label}</span>
-    </li>
-  );
-  const P = ({ n, of, label }: { n: number; of: number; label: string }) => (
-    <div class="prog">
-      <span>{label}</span>
-      <b>
-        {n} of {of}
-      </b>
-      <i>
-        <em style={{ width: `${(100 * n) / of}%` }} />
-      </i>
-    </div>
-  );
   return (
     <div class="side">
       <div class="panel scroll">
@@ -449,30 +462,30 @@ function Career() {
           Elo {a.elo}, level {levelOf(a.elo)}. {stats.best > a.elo ? `Best ever ${stats.best}.` : 'That is your best so far.'}
         </p>
         <ul class="tiles">
-          <T icon="trophy" n={stats.wins} label={stats.wins === 1 ? 'royale win' : 'royale wins'} />
-          <T icon="glider" n={stats.games} label={stats.games === 1 ? 'royale game' : 'royale games'} />
-          <T icon="swords" n={stats.captures} label="captures" />
-          <T icon="shrine" n={stats.puzzles} label="puzzles solved" />
-          <T icon="timer" n={h ? `${h} h ${m} min` : `${m} min`} label="played" />
-          <T icon="locker" n={`${save.data.owned.length}/${SKINS.length}`} label="skins" />
+          <Tile icon="trophy" n={stats.wins} label={stats.wins === 1 ? 'royale win' : 'royale wins'} />
+          <Tile icon="glider" n={stats.games} label={stats.games === 1 ? 'royale game' : 'royale games'} />
+          <Tile icon="swords" n={stats.captures} label="captures" />
+          <Tile icon="shrine" n={stats.puzzles} label="puzzles solved" />
+          <Tile icon="timer" n={h ? `${h} h ${m} min` : `${m} min`} label="played" />
+          <Tile icon="locker" n={`${save.data.owned.length}/${SKINS.length}`} label="skins" />
         </ul>
         <h3>Adventure</h3>
-        <P label="Main quests" n={Math.min(a.quest, QUESTS.length)} of={QUESTS.length} />
-        <P label="Bosses captured" n={a.done ? BOSSES.length : a.bosses.length} of={BOSSES.length} />
-        <P label="Shrines solved" n={a.shrines.length} of={SHRINES.length} />
-        <P label="Places found" n={a.places.length} of={POIS.length} />
+        <Progress label="Main quests" n={Math.min(a.quest, QUESTS.length)} of={QUESTS.length} />
+        <Progress label="Bosses captured" n={a.done ? BOSSES.length : a.bosses.length} of={BOSSES.length} />
+        <Progress label="Shrines solved" n={a.shrines.length} of={SHRINES.length} />
+        <Progress label="Places found" n={a.places.length} of={POIS.length} />
       </div>
     </div>
   );
 }
 /** Links leave the game, so they open beside it where the browser lets them. */
 const beside = window.top === window ? '_blank' : undefined;
+const Out = ({ to, children }: { to: string; children: string }) => (
+  <a href={to} target={beside} rel="noopener noreferrer">
+    {children}
+  </a>
+);
 function Credits() {
-  const A = ({ to, children }: { to: string; children: string }) => (
-    <a href={to} target={beside} rel="noopener noreferrer">
-      {children}
-    </a>
-  );
   return (
     <details class="credits">
       <summary>Who made what</summary>
@@ -482,8 +495,8 @@ function Credits() {
           <ul>
             {g.list.map((c) => (
               <li key={c.what}>
-                <A to={c.url}>{c.what}</A> by {c.who}. {c.note && `${c.note} `}
-                {LICENCES[c.licence] ? <A to={LICENCES[c.licence]}>{c.licence}</A> : c.licence}
+                <Out to={c.url}>{c.what}</Out> by {c.who}. {c.note && `${c.note} `}
+                {LICENCES[c.licence] ? <Out to={LICENCES[c.licence]}>{c.licence}</Out> : c.licence}
               </li>
             ))}
           </ul>
@@ -492,25 +505,25 @@ function Credits() {
     </details>
   );
 }
-export function SettingsForm() {
-  void ui.save.value;
-  const s = save.data.settings,
-    [sure, setSure] = useState(false);
-  const S = ({
-    k,
-    label,
-    min,
-    max,
-    step,
-    show: f = (v: number) => `${Math.round(v * 100)}%`,
-  }: {
-    k: 'music' | 'sfx' | 'sensitivity' | 'fov' | 'shake' | 'assist';
-    label: string;
-    min: number;
-    max: number;
-    step: number;
-    show?: (v: number) => string;
-  }) => (
+/* These live out here because a component made inside another one is torn down on every change,
+   and a slider that is replaced while you hold it lets go. */
+function Slide({
+  k,
+  label,
+  min,
+  max,
+  step,
+  show: f = (v: number) => `${Math.round(v * 100)}%`,
+}: {
+  k: 'music' | 'sfx' | 'sensitivity' | 'fov' | 'shake' | 'assist';
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  show?: (v: number) => string;
+}) {
+  const v = saved().settings[k];
+  return (
     <label class="slide">
       <span>{label}</span>
       <input
@@ -518,17 +531,19 @@ export function SettingsForm() {
         min={min}
         max={max}
         step={step}
-        value={s[k]}
+        value={v}
         onInput={(e) => setting(k, Number((e.target as HTMLInputElement).value))}
       />
-      <b>{f(s[k])}</b>
+      <b>{f(v)}</b>
     </label>
   );
-  const C = ({ k, label }: { k: 'invertY' | 'numbers' | 'path' | 'fps'; label: string }) => (
+}
+function Check({ k, label }: { k: 'invertY' | 'numbers' | 'path' | 'fps'; label: string }) {
+  return (
     <label class="check">
       <input
         type="checkbox"
-        checked={s[k]}
+        checked={saved().settings[k]}
         onChange={(e) => {
           setting(k, (e.target as HTMLInputElement).checked);
           click('ui_tab');
@@ -538,12 +553,17 @@ export function SettingsForm() {
       <span>{label}</span>
     </label>
   );
+}
+export function SettingsForm() {
+  void ui.save.value;
+  const s = save.data.settings,
+    [sure, setSure] = useState(false);
   return (
     <div class="settings">
       <section>
         <h3>Sound</h3>
-        <S k="music" label="Music" min={0} max={1} step={0.05} />
-        <S k="sfx" label="Effects" min={0} max={1} step={0.05} />
+        <Slide k="music" label="Music" min={0} max={1} step={0.05} />
+        <Slide k="sfx" label="Effects" min={0} max={1} step={0.05} />
       </section>
       <section>
         <h3>Picture</h3>
@@ -564,17 +584,17 @@ export function SettingsForm() {
             </button>
           ))}
         </div>
-        <S k="fov" label="Field of view" min={60} max={95} step={1} show={(v) => `${v}°`} />
-        <S k="shake" label="Camera shake" min={0} max={1.5} step={0.05} />
-        <C k="fps" label="Show frame rate" />
+        <Slide k="fov" label="Field of view" min={60} max={95} step={1} show={(v) => `${v}°`} />
+        <Slide k="shake" label="Camera shake" min={0} max={1.5} step={0.05} />
+        <Check k="fps" label="Show frame rate" />
       </section>
       <section>
         <h3>Aiming</h3>
-        <S k="sensitivity" label="Look speed" min={0.2} max={3} step={0.05} show={(v) => v.toFixed(2)} />
-        <S k="assist" label="Aim assist" min={0} max={1.5} step={0.05} />
-        <C k="path" label="Show where my shot will travel" />
-        <C k="numbers" label="Show damage numbers" />
-        <C k="invertY" label="Invert up and down" />
+        <Slide k="sensitivity" label="Look speed" min={0.2} max={3} step={0.05} show={(v) => v.toFixed(2)} />
+        <Slide k="assist" label="Aim assist" min={0} max={1.5} step={0.05} />
+        <Check k="path" label="Show where my shot will travel" />
+        <Check k="numbers" label="Show damage numbers" />
+        <Check k="invertY" label="Invert up and down" />
       </section>
       {ui.screen.value === 'lobby' && save.data.adv && (
         <section>

@@ -987,6 +987,24 @@ export class Adventure implements Mode {
     if (ui.overlay.value === 'shrine') ui.overlay.value = null;
     this.g.play();
   }
+  /** Puzzles without a mouse: move over the board, press to choose. */
+  private seek(dt: number) {
+    const i = this.g.input,
+      { x, y } = i.nav,
+      d = `${x},${y}`;
+    this.seekT -= dt;
+    if (d !== this.seekD) {
+      this.seekD = d;
+      this.seekT = 0.34;
+      if (x || y) this.shrine!.nudge(x, y);
+    } else if ((x || y) && this.seekT <= 0) {
+      this.seekT = 0.13;
+      this.shrine!.nudge(x, y);
+    }
+    if (i.pressed('jump') && this.t - this.fire > 0.4) this.shrine!.press();
+  }
+  private seekT = 0;
+  private seekD = '0,0';
   shrineClick(x: number, y: number) {
     this.shrine?.click(this.shrine.square(x, y));
   }
@@ -1036,9 +1054,10 @@ export class Adventure implements Mode {
         ui.dialogue.value.next();
     }
     if (this.shrine) this.shrine.update(dt);
+    if (ui.overlay.value === 'shrine' && this.shrine?.active && input.device !== 'touch') this.seek(dt);
     if (
       ui.overlay.value === 'shrine' &&
-      (input.pressed('pause') || input.pressed('interact')) &&
+      (input.pressed('pause') || input.pressed('interact') || (input.device === 'pad' && input.pressed('crouch'))) &&
       this.shrine?.active &&
       !this.shrine.solved &&
       this.t - this.fire > 0.4
@@ -1047,6 +1066,7 @@ export class Adventure implements Mode {
     if (ui.overlay.value !== 'shrine') this.fire = this.t;
     const sky = g.world.sky;
     sky.setHour(sky.hour + dt / 46);
+    if (this.drop > 0 && a.moveMode === 'glide' && ui.hint.value) ui.hint.value = null;
     if (this.drop > 0 && a.body.grounded) {
       this.drop = 0;
       ui.hint.value = null;

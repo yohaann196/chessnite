@@ -257,7 +257,9 @@ export class PlayerController {
     for (const [i, id] of ITEM_IDS.entries())
       if (inp.pressed(`i${i + 1}` as 'i1')) {
         if (this.building && i < 3) {
-          this.kind = (['wall', 'floor', 'ramp'] as BuildKind[])[i];
+          const l: BuildKind[] = ['wall', 'floor', 'ramp'];
+          // a D-pad has no third button to spare, so there up and down go through the list
+          this.kind = inp.device === 'pad' ? l[(l.indexOf(this.kind) + (i === 1 ? 1 : 2)) % 3] : l[i];
           this.sim.sfx('ui_tick', null, 0.4);
         } else this.useItem(a, id);
       }

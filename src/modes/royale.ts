@@ -626,11 +626,20 @@ export class Royale implements Mode, Match {
   /** Keep watching after being captured. */
   spectate() {
     ui.overlay.value = null;
-    ui.results.value = null;
     const l = this.g.sim.actors.filter((a) => a.alive && a.kind === 'bot');
     if (!this.spect || !this.spect.alive) this.spect = l[Math.floor(R() * l.length)] ?? null;
     this.g.input.enabled = true;
     this.g.input.capture();
+  }
+
+  get watched() {
+    return this.results && !this.me.alive && this.spect?.alive ? this.spect : null;
+  }
+  watchNext() {
+    this.spect = null;
+  }
+  backToResults() {
+    if (this.results) this.g.openOverlay('results', false);
   }
 
   interactables(): Interactable[] {
@@ -696,6 +705,8 @@ export class Royale implements Mode, Match {
       this.ship.removeFromParent();
       this.ship = null;
     }
+    // the glider is open, so there is nothing left to explain
+    if (me.moveMode === 'glide' && ui.hint.value) ui.hint.value = null;
     if (!this.riding && me.invulnerable && me.body.grounded && me.alive && !this.over) {
       me.invulnerable = false;
       ui.hint.value = null;
@@ -736,9 +747,8 @@ export class Royale implements Mode, Match {
         this.spect = l.length ? l[Math.floor(R() * l.length)] : null;
       }
       ui.spectate.value = this.results ? (this.spect?.name ?? null) : null;
-      if (this.results && (input.pressed('fire') || input.pressed('jump'))) this.spect = null;
-      if (this.results && input.pressed('interact')) this.g.openOverlay('results', false);
-      if (this.results && n <= 1) this.g.openOverlay('results', false);
+      if (this.results && (input.pressed('fire') || input.pressed('jump'))) this.watchNext();
+      if (input.pressed('interact') || n <= 1) this.backToResults();
     } else ui.spectate.value = null;
     const l = g.overlay.waypoints;
     l.length = 0;

@@ -52,6 +52,7 @@ export class ShrineBoard {
   active = false;
   private tries = 0;
   private hover: Mark | null = null;
+  /** square chosen without a mouse, column and row as the player sees them */ private cur: [number, number] | null = null;
   constructor(
     private g: Game,
     readonly id: string,
@@ -173,10 +174,27 @@ export class ShrineBoard {
     const c = Math.floor(v.x + 4),
       r = Math.floor(4 - v.z);
     if (c < 0 || r < 0 || c > 7 || r > 7) return null;
+    return this.name(c, r);
+  }
+  private name(c: number, r: number) {
     return this.flip ? String.fromCharCode(97 + 7 - c) + (8 - r) : String.fromCharCode(97 + c) + (r + 1);
+  }
+  /** Walk a cursor over the board for players without a mouse. */
+  nudge(x: number, y: number) {
+    const [c, r] = this.cur ?? [4 - x, 1 - y];
+    this.cur = [Math.max(0, Math.min(7, c + x)), Math.max(0, Math.min(7, r + y))];
+    this.point(null);
+    this.g.audio.play('ui_tick', null, 0.35);
+  }
+  press() {
+    if (this.cur) this.click(this.name(...this.cur));
+    else this.nudge(0, 0);
   }
   /** Light up the square under the mouse. Returns whether a click there would do something. */
   point(sq: string | null): boolean {
+    if (sq) this.cur = null;
+    else if (this.cur) sq = this.name(...this.cur);
+    const seek = !!this.cur;
     if (this.hover) {
       this.g.fx.marks.remove(this.hover);
       this.hover = null;
@@ -185,9 +203,9 @@ export class ShrineBoard {
     const pc = this.chess.get(sq as Square),
       mine = !!pc && pc.color === this.chess.turn(),
       to = !!this.pick && this.chess.moves({ square: this.pick as Square, verbose: true }).some((m) => m.to === sq);
-    if (!mine && !to) return false;
-    if (sq !== this.pick) {
-      this.mark(sq, '#ffffff', 'tile', 0.48, 0.5);
+    if (!mine && !to && !seek) return false;
+    if (sq !== this.pick || seek) {
+      this.mark(sq, '#ffffff', 'tile', 0.48, mine || to ? (seek ? 0.8 : 0.5) : 0.3);
       this.hover = this.marks.pop()!;
     }
     return true;

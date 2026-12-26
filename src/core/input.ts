@@ -79,6 +79,9 @@ const PAD: [number, Action][] = [
   [14, 'build'],
   [15, 'pickaxe'],
 ];
+/** Buttons that do a second thing when held. */
+const PAD_HOLD: Record<number, Action> = { 8: 'quests', 12: 'i3', 13: 'i4', 15: 'emote' };
+const HOLD = 0.32;
 export type Device = 'kbm' | 'pad' | 'touch';
 
 export class Input {
@@ -95,6 +98,10 @@ export class Input {
   sensitivity = 1;
   invertY = false;
   padLook = { x: 0, y: 0 };
+  /** gamepad buttons that are down, one bit each */ padBits = 0;
+  /** direction for menus and boards, from the D-pad, stick or arrow keys: -1, 0 or 1, up is positive */
+  nav = { x: 0, y: 0 };
+  private padT: number[] = [];
   stick = { x: 0, y: 0, on: false };
   private keys = new Set<Action>();
   private virtual = new Set<Action>();
@@ -251,6 +258,7 @@ export class Input {
   update(dt: number) {
     this.pad.clear();
     this.padLook.x = this.padLook.y = 0;
+    this.padBits = 0;
     let px = 0,
       py = 0;
     const pads = navigator.getGamepads?.() ?? [];
@@ -263,8 +271,23 @@ export class Input {
         ly = dz(g.axes[3] ?? 0);
       this.padLook.x = lx * Math.abs(lx);
       this.padLook.y = ly * Math.abs(ly);
-      for (const [i, a] of PAD) if (g.buttons[i]?.pressed) this.pad.add(a);
-      if (this.pad.size || px || py || lx || ly) this.use('pad');
+      for (const [i, a] of PAD) {
+        const on = !!g.buttons[i]?.pressed,
+          more = PAD_HOLD[i],
+          t = this.padT[i] ?? 0;
+        if (on) this.padBits |= 1 << i;
+        if (!more) {
+          if (on) this.pad.add(a);
+        } else if (on) {
+          // a short press does one thing when let go, a long one another as soon as it is long enough
+          this.padT[i] = t + dt;
+          if (t < HOLD && t + dt >= HOLD) this.tapped.add(more);
+        } else {
+          if (t > 0 && t < HOLD) this.tapped.add(a);
+          this.padT[i] = 0;
+        }
+      }
+      if (this.padBits || px || py || lx || ly) this.use('pad');
       break;
     }
     this.was = this.now;
@@ -296,6 +319,9 @@ export class Input {
     }
     this.mx = x;
     this.my = y;
+    const d = (i: number) => (this.padBits >> i) & 1;
+    this.nav.x = d(15) - d(14) || (Math.abs(x) > 0.5 ? Math.sign(x) : 0);
+    this.nav.y = d(12) - d(13) || (Math.abs(y) > 0.5 ? Math.sign(y) : 0);
   }
   down(a: Action) {
     return this.enabled && this.now.has(a);
@@ -361,10 +387,10 @@ export const KEY_LABEL: Record<Device, Record<Action, string>> = {
     i2: '▼',
     map: 'View',
     pause: 'Menu',
-    emote: '',
-    i3: '',
-    i4: '',
-    quests: '',
+    emote: 'Hold ▶',
+    i3: 'Hold ▲',
+    i4: 'Hold ▼',
+    quests: 'Hold View',
     rotate: 'X',
     help: '',
     left: '',

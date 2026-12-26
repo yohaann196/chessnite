@@ -125,6 +125,43 @@ button:disabled {
   outline-offset: 2px;
 }
 
+/* with a gamepad the focus is the cursor, however it got there */
+.gamepad :focus {
+  outline: 4px solid var(--sky);
+  outline-offset: 3px;
+}
+
+.gamepad .lobby nav button:focus,
+.gamepad .pieces button:focus {
+  outline-offset: -4px;
+}
+
+.padhint {
+  position: absolute;
+  left: 50%;
+  bottom: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 0.6rem;
+  background: var(--hud-2);
+  color: #fff;
+  font-weight: 700;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.padhint.over {
+  left: auto;
+  right: 0.9rem;
+  transform: none;
+}
+
+.padhint kbd:not(:first-child, kbd + kbd) {
+  margin-left: 0.7rem;
+}
+
 .icon {
   width: 1.25em;
   height: 1.25em;
@@ -1054,7 +1091,8 @@ kbd {
 }
 
 /* thumbs off while the camera is telling a story */
-.film ~ .touch {
+.film ~ .touch,
+.touch > .off {
   visibility: hidden;
 }
 
@@ -1499,6 +1537,10 @@ kbd {
   box-shadow: inset 0 0 0 0.16rem #fff;
 }
 
+.ability.ready .icon {
+  animation: ready 0.4s ease-out;
+}
+
 .ability.ult.ready {
   color: var(--ink);
   background: linear-gradient(#ffe27a, var(--sun));
@@ -1713,6 +1755,7 @@ kbd {
   border-radius: 0.6rem;
   background: var(--hud);
   font-size: 1.2rem;
+  text-wrap: balance;
 }
 
 .hint kbd,
@@ -1732,6 +1775,22 @@ kbd {
 .watch span {
   display: block;
   font: 700 1.2rem/1.6 var(--body);
+}
+
+/* a stroke this wide would swallow the lettering on the buttons */
+.watch .row {
+  justify-content: center;
+  margin-top: 0.5rem;
+  pointer-events: auto;
+  -webkit-text-stroke: 0;
+}
+
+.watch kbd {
+  -webkit-text-stroke: 0;
+}
+
+.watch kbd + kbd {
+  margin-left: 1rem;
 }
 
 .watch b {
@@ -2324,6 +2383,17 @@ td .icon {
   fill: var(--sun);
 }
 
+.poi:focus {
+  outline: none;
+}
+
+.poi:focus-visible text,
+.gamepad .poi:focus text {
+  fill: #fff;
+  stroke: #1b78d0;
+  stroke-width: 12px;
+}
+
 .mk {
   fill: rgba(28, 18, 44, 0.86);
 }
@@ -2506,7 +2576,7 @@ td .icon {
   height: 44px;
 }
 
-.pad {
+.thumbs {
   position: absolute;
   right: 0.9rem;
   bottom: 0.9rem;
@@ -2515,11 +2585,11 @@ td .icon {
   pointer-events: none;
 }
 
-.pad .tap {
+.thumbs .tap {
   position: absolute;
 }
 
-.pad .fire {
+.thumbs .fire {
   right: 4.2rem;
   bottom: 4rem;
   width: 5.6rem;
@@ -2528,51 +2598,51 @@ td .icon {
   background: rgba(239, 74, 85, 0.72);
 }
 
-.pad .jump {
+.thumbs .jump {
   right: 0;
   bottom: 0;
   width: 4rem;
   height: 4rem;
 }
 
-.pad .ads {
+.thumbs .ads {
   right: 0;
   bottom: 8.4rem;
 }
 
-.pad .roll {
+.thumbs .roll {
   right: 4.4rem;
   bottom: 0;
 }
 
-.pad .q {
+.thumbs .q {
   right: 10.3rem;
   bottom: 3.6rem;
 }
 
-.pad .f {
+.thumbs .f {
   right: 10.3rem;
   bottom: 7.6rem;
 }
 
-.pad .x {
+.thumbs .x {
   right: 6.4rem;
   bottom: 10.2rem;
   width: 4rem;
   height: 4rem;
 }
 
-.pad .reload {
+.thumbs .reload {
   right: 8.4rem;
   bottom: 0;
 }
 
-.pad .build {
+.thumbs .build {
   right: 0;
   bottom: 4.4rem;
 }
 
-.pad .pick {
+.thumbs .pick {
   right: 12.4rem;
   bottom: 0;
 }
@@ -3173,7 +3243,7 @@ td .icon {
     transform: none;
   }
 
-  .touch .pad .x {
+  .touch .thumbs .x {
     right: 14.2rem;
     bottom: 5.4rem;
   }
@@ -3236,6 +3306,12 @@ td .icon {
 @keyframes pulse {
   50% {
     transform: translateY(-0.18rem) scale(1.03);
+  }
+}
+
+@keyframes ready {
+  40% {
+    transform: scale(1.35);
   }
 }
 

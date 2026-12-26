@@ -5,8 +5,8 @@ import { PIECE } from '../data/pieces';
 import { SKIN } from '../data/skins';
 import { FAVOURS, QUESTS, SHOP } from '../data/story';
 import { RARITY_COLOR } from '../data/types';
-import { Btn, Coins, Icon, Key, nth, time } from './bits';
-import { adventure, app, click, leave, play, royale, save } from './control';
+import { Btn, Coins, Icon, Key, nth, Tile, time } from './bits';
+import { adventure, app, click, demo, leave, play, royale, save } from './control';
 import type { IconId } from './icons';
 import { Moves, SettingsForm } from './lobby';
 import { BigMap } from './map';
@@ -43,13 +43,38 @@ export function Overlays() {
   }
 }
 const close = () => app.game?.closeOverlay();
+/** What the buttons do in menus, for players with a gamepad. */
+export function PadHint() {
+  const lobby = ui.screen.value === 'lobby',
+    o = ui.overlay.value,
+    stop = demo.value;
+  if (ui.device.value !== 'pad' || !(lobby || o) || o === 'dialogue') return null;
+  return (
+    <div class={lobby ? 'padhint' : 'padhint over'}>
+      <Key>A</Key> Choose
+      {(!lobby || stop) && (
+        <>
+          <Key>B</Key> {stop ? 'Stop' : o === 'shrine' ? 'Leave' : 'Back'}
+        </>
+      )}
+      {lobby && !stop && (
+        <>
+          <Key>LB</Key>
+          <Key>RB</Key> Pages
+        </>
+      )}
+    </div>
+  );
+}
 function Sheet({ title, children, back, wide }: { title: string; children: preact.ComponentChildren; back?: boolean; wide?: boolean }) {
   return (
     <div class="overlay-page">
       <div class={`panel sheet${wide ? ' wide' : ''}`} role="dialog" aria-label={title}>
         <div class="head">
           <h2>{title}</h2>
-          <Btn onClick={() => (back ? (ui.overlay.value = 'pause') : close())}>{back ? 'Back' : 'Close'}</Btn>
+          <Btn back onClick={() => (back ? (ui.overlay.value = 'pause') : close())}>
+            {back ? 'Back' : 'Close'}
+          </Btn>
         </div>
         <div class="scroll">{children}</div>
       </div>
@@ -66,7 +91,7 @@ function Pause() {
       <div class="panel pause" role="dialog" aria-label="Paused">
         <h2>{adv ? 'Adjourned' : 'Clock stopped'}</h2>
         <p>{adv ? 'Your position is saved.' : `${ui.alive.value} pieces left on the board.`}</p>
-        <Btn kind="sun" big icon="play" onClick={close}>
+        <Btn kind="sun" big back icon="play" onClick={close}>
           Resume
         </Btn>
         {adv && (
@@ -135,14 +160,16 @@ function Help() {
     ['Abilities', `${k.q}, ${k.f}`, `${p.q}, ${p.f}`],
     ['Ultimate', k.x, p.x],
     ['Use, talk, open', k.interact, p.interact],
-    ['Build, then 1 2 3 to choose', k.build, p.build],
+    ['Build', k.build, p.build],
+    ['Choose wall, floor or ramp', '1 to 3', '▲ ▼'],
     ['Change material while building', k.aim, p.aim],
     ['Rotate a ramp', k.reload, p.reload],
     ['Pickaxe', k.pickaxe, p.pickaxe],
-    ['Potions and bombs', '1 to 4', 'D-pad'],
-    ['Emote', k.emote, ''],
+    ['Potions', '1 to 3', `${p.i1}, ${p.i2}, hold ▲`],
+    ['Bomb', k.i4, 'Hold ▼'],
+    ['Emote', k.emote, p.emote],
     ['Map', k.map, p.map],
-    ['Quests and openings', k.quests, ''],
+    ['Quests and openings', k.quests, p.quests],
   ];
   const taps: [IconId, string][] = [
     ['hand', 'Left side of the screen: move. Push all the way to sprint.'],
@@ -233,7 +260,7 @@ function Dialogue() {
                 'Tap to continue'
               ) : (
                 <>
-                  <Key>{KEY_LABEL[ui.device.value].interact}</Key>
+                  <Key>{ui.device.value === 'pad' ? KEY_LABEL.pad.jump : KEY_LABEL.kbm.interact}</Key>
                   {d.more ? 'Continue' : 'Done'}
                 </>
               )}
@@ -432,13 +459,6 @@ function Results() {
     m = royale();
   if (!r) return null;
   const un = r.unlocked ? SKIN[r.unlocked] : null;
-  const T = ({ icon, n, label }: { icon: IconId; n: string | number; label: string }) => (
-    <li>
-      <Icon id={icon} />
-      <strong>{n}</strong>
-      <span>{label}</span>
-    </li>
-  );
   return (
     <div class={`overlay-page dim results${r.win ? ' win' : ''}`}>
       <div class="panel">
@@ -449,10 +469,10 @@ function Results() {
             : `Captured by ${r.by}. ${r.place <= 5 ? 'So close to the endgame.' : r.place <= 12 ? 'A respectable middlegame.' : 'That was the opening. There are others.'}`}
         </p>
         <ul class="tiles">
-          <T icon="swords" n={r.kills} label={r.kills === 1 ? 'capture' : 'captures'} />
-          <T icon="aim" n={r.damage.toLocaleString()} label="damage" />
-          <T icon="timer" n={time(r.time)} label="survived" />
-          <T icon="coins" n={`+${r.coins}`} label="coins" />
+          <Tile icon="swords" n={r.kills} label={r.kills === 1 ? 'capture' : 'captures'} />
+          <Tile icon="aim" n={r.damage.toLocaleString()} label="damage" />
+          <Tile icon="timer" n={time(r.time)} label="survived" />
+          <Tile icon="coins" n={`+${r.coins}`} label="coins" />
         </ul>
         {un && (
           <div class="unlock" style={{ '--r': RARITY_COLOR[un.rarity] }}>
