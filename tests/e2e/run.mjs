@@ -392,6 +392,17 @@ const cases = {
     p.check('M opens the map', (await p.page.locator('.mapview').count()) === 1);
     await p.shot('map');
     await p.tap('m');
+    // quicker than the browser lets go of the mouse and takes it again
+    const quick = async (n) => {
+      for (let i = 0; i < n; i++) await p.tap('m', 0.04);
+      await p.page.waitForTimeout(300);
+      return p.eval(() => ({ overlay: chessnite.ui.overlay.value, mouse: !!document.pointerLockElement }));
+    };
+    const shut = await quick(2);
+    p.check('opening and closing the map at once goes back to the game', shut.overlay === null && shut.mouse, shut);
+    const open = await quick(3);
+    p.check('the mouse is free when a menu wins the race', open.overlay === 'map' && !open.mouse, open);
+    await p.tap('m');
     await p.tap('Tab');
     p.check('Tab opens the quests', (await p.state()).overlay === 'quests', (await p.state()).overlay);
     await p.shot('quests');
@@ -567,18 +578,17 @@ const pw = await playwright(),
   names = Object.keys(cases).filter((n) => !only.length || only.includes(n)),
   server = await preview({ logLevel: 'error', preview: { port: 4400 + Math.floor(Math.random() * 400), host: '127.0.0.1' } }),
   url = `http://127.0.0.1:${server.httpServer.address().port}/`,
-  browser = await pw.chromium.launch({
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-  }),
   queue = [...names];
 let bad = 0;
-/** A few pages side by side; each case has its own browser profile. */
+/** A few cases side by side, each in a browser of its own: pages that share one take the mouse from each other. */
 await Promise.all(
   Array.from({ length: Math.min(3, queue.length) }, async () => {
     for (let n = queue.shift(); n; n = queue.shift()) {
       const t0 = Date.now(),
-        ctx = await browser.newContext(VIEW[n] ?? { viewport: { width: 1280, height: 720 } }),
-        page = await ctx.newPage(),
+        browser = await pw.chromium.launch({
+          args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+        }),
+        page = await browser.newPage(VIEW[n] ?? { viewport: { width: 1280, height: 720 } }),
         p = new Player(n, page, url);
       p.touch = !!VIEW[n]?.hasTouch;
       // software rendering is slow, so the picture is kept simple
@@ -598,10 +608,9 @@ await Promise.all(
       bad += wrong.length;
       console.log(`${wrong.length ? 'FAIL' : 'ok  '} ${n.padEnd(10)} ${p.passed} checks, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       for (const w of wrong) console.log(`       ${w}`);
-      await ctx.close();
+      await browser.close();
     }
   }),
 );
-await browser.close();
 await server.close();
 process.exit(bad ? 1 : 0);

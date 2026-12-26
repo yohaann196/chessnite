@@ -63,7 +63,6 @@ export class Game {
   private slowK = 1;
   private frames = 0;
   private pace = new Governor();
-  private last = 0;
   private raf = 0;
   private w = 1;
   private h = 1;
@@ -228,12 +227,13 @@ export class Game {
   run() {
     this.resize();
     addEventListener('resize', () => this.resize());
-    this.last = performance.now();
+    let last = 0;
     const loop = (now: number) => {
       if (this.stopped) return;
       this.raf = requestAnimationFrame(loop);
-      const ms = Math.min(200, now - this.last);
-      this.last = now;
+      // Compare frame times only with each other: the first one can be older than performance.now().
+      const ms = last ? Math.min(200, Math.max(0, now - last)) : 16;
+      last = now;
       this.adapt(ms);
       this.frame(Math.min(0.05, ms / 1000));
     };

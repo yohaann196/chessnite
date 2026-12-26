@@ -112,7 +112,12 @@ export class Input {
   private dx = 0;
   private dy = 0;
   private hover: { x: number; y: number } | null = null;
-  onLock: ((on: boolean) => void) | null = null;
+  /** The game wants the mouse. Browsers answer late, and by then the game may have changed its mind. */
+  private want = false;
+  /** the mouse was let go by the game itself */ private freed = false;
+  private refused = 0;
+  /** The player pressed Escape or switched away, and the mouse is gone. */
+  onLost: (() => void) | null = null;
   onDevice: ((d: Device) => void) | null = null;
   constructor(private el: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -139,9 +144,10 @@ export class Input {
     el.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
       if (this.device === 'touch') return;
-      if (!this.locked && !this.loose) {
-        this.capture();
-        return;
+      if (!this.locked) {
+        // one refusal is not final: for a moment after Escape browsers always say no
+        if (this.refused < 4) this.capture();
+        if (!this.loose) return;
       }
       const a: Action | null = e.button === 0 ? 'fire' : e.button === 2 ? 'aim' : e.button === 1 ? 'pickaxe' : null;
       if (a) {
@@ -170,16 +176,27 @@ export class Input {
       { passive: true },
     );
     document.addEventListener('pointerlockchange', () => {
-      const on = document.pointerLockElement === el;
-      this.locked = on;
-      if (!on) {
-        this.keys.clear();
+      const had = this.locked,
+        freed = this.freed;
+      this.locked = document.pointerLockElement === el;
+      if (this.locked) {
+        this.loose = false;
+        this.refused = 0;
+        if (!this.want) this.release();
+        return;
       }
-      this.onLock?.(on);
+      this.freed = false;
+      if (freed) {
+        if (this.want) this.capture();
+      } else if (had) {
+        this.keys.clear();
+        this.onLost?.();
+      }
     });
+    // the camera can still be turned by moving the pointer to the edges
     document.addEventListener('pointerlockerror', () => {
       this.loose = true;
-      this.onLock?.(true);
+      this.refused++;
     });
     this.touch();
   }
@@ -190,22 +207,22 @@ export class Input {
     }
   }
   capture() {
-    if (this.device === 'touch' || this.locked) return;
+    if (this.device === 'touch') return;
+    this.want = true;
+    if (this.locked) return;
     try {
       const p = (this.el.requestPointerLock as (o?: unknown) => Promise<void> | void).call(this.el, { unadjustedMovement: false });
-      if (p && 'catch' in p)
-        p.catch((e: Error) => {
-          if (e?.name !== 'SecurityError' && !/exited/.test(e?.message ?? '')) {
-            this.loose = true;
-            this.onLock?.(true);
-          }
-        });
+      p?.catch(() => {}); // the error event says the same
     } catch {
       this.loose = true;
     }
   }
   release() {
-    if (document.pointerLockElement) document.exitPointerLock();
+    this.want = false;
+    if (document.pointerLockElement) {
+      this.freed = true;
+      document.exitPointerLock();
+    }
     this.keys.clear();
     this.virtual.clear();
   }

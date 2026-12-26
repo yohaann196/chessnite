@@ -15,6 +15,7 @@ export class Lobby implements Mode {
   private t = 0;
   demo = false;
   private demoT = 0;
+  private demoShots = 0;
   private demoK = 0;
   private dummies: Actor[] = [];
   private y = 0;
@@ -223,12 +224,11 @@ export class Lobby implements Mode {
         }
         a.intent.target = t;
       }
-      const neon = a.skin.id === 'neoncitadel';
-      a.intent.fire = neon ? this.demoT < 0 && this.demoT > -1 : this.demoT < 0 && this.demoT > -0.05;
-      if (this.demoT < (neon ? -1.05 : -0.05)) {
-        this.demoT = 1.25;
-        a.intent.fire = false;
-      }
+      // Hold the trigger until the shot is off, however long a frame takes. One skin has to be charged.
+      if (this.demoT > 0) this.demoShots = a.shots;
+      const done = a.skin.id === 'neoncitadel' ? this.demoT < -1 : a.shots > this.demoShots;
+      a.intent.fire = this.demoT <= 0 && !done;
+      if (done) this.demoT = 1.25;
       if (a.reloadT > 0) a.reloadT = Math.min(a.reloadT, 0.3);
     } else {
       a.intent.fire = false;

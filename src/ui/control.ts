@@ -63,8 +63,8 @@ function localStorageHas() {
   }
 }
 function hooks(g: Game) {
-  g.input.onLock = (on) => {
-    if (!on && ui.screen.value === 'game' && !ui.overlay.value && g.input.enabled && g.input.device === 'kbm') g.pause();
+  g.input.onLost = () => {
+    if (ui.screen.value === 'game' && !ui.overlay.value && g.input.enabled && g.input.device === 'kbm') g.pause();
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && ui.screen.value === 'game' && !ui.overlay.value) g.pause();
