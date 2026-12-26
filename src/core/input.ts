@@ -40,8 +40,8 @@ export class Input {
   takeWheel() { const w = this.wheel; this.wheel = 0; return w; }
 }
 /** Label shown on prompts for an action. */
-export const KEY_LABEL: Record<Device, Partial<Record<Action, string>>> = {
-  kbm: { fire: 'LMB', aim: 'RMB', jump: 'Space', sprint: 'Shift', crouch: 'C', reload: 'R', q: 'Q', f: 'F', x: 'X', interact: 'E', build: 'B', pickaxe: 'G', emote: 'T', i1: '1', i2: '2', i3: '3', i4: '4', map: 'M', quests: 'Tab', pause: 'Esc', rotate: 'Z', help: 'H' },
-  pad: { fire: 'RT', aim: 'LT', jump: 'A', sprint: 'L3', crouch: 'B', reload: 'X', q: 'LB', f: 'RB', x: 'R3', interact: 'Y', build: '◀', pickaxe: '▶', i1: '▲', i2: '▼', map: 'View', pause: 'Menu' },
-  touch: {},
+export const KEY_LABEL: Record<Device, Record<Action, string>> = {
+  kbm: { fire: 'LMB', aim: 'RMB', jump: 'Space', sprint: 'Shift', crouch: 'C', reload: 'R', q: 'Q', f: 'F', x: 'X', interact: 'E', build: 'B', pickaxe: 'G', emote: 'T', i1: '1', i2: '2', i3: '3', i4: '4', map: 'M', quests: 'Tab', pause: 'Esc', rotate: 'Z', help: 'H', left: 'A', right: 'D', fwd: 'W', back: 'S', next: 'Wheel', prev: 'Wheel' },
+  pad: { fire: 'RT', aim: 'LT', jump: 'A', sprint: 'L3', crouch: 'B', reload: 'X', q: 'LB', f: 'RB', x: 'R3', interact: 'Y', build: '◀', pickaxe: '▶', i1: '▲', i2: '▼', map: 'View', pause: 'Menu', emote: '', i3: '', i4: '', quests: '', rotate: 'X', help: '', left: '', right: '', fwd: '', back: '', next: '', prev: '' },
+  touch: Object.fromEntries((['fire', 'aim', 'jump', 'sprint', 'crouch', 'reload', 'q', 'f', 'x', 'interact', 'build', 'pickaxe', 'emote', 'i1', 'i2', 'i3', 'i4', 'map', 'quests', 'pause', 'left', 'right', 'fwd', 'back', 'next', 'prev', 'rotate', 'help'] as const).map((k) => [k, ''])) as Record<Action, string>,
 };

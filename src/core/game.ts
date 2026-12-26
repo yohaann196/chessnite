@@ -7,7 +7,7 @@ import { silent, type AudioLike } from '../audio/audio';
 import { BuildSystem } from '../build/build';
 import { Items } from '../combat/items';
 import { Sim } from '../combat/sim';
-import { ULT_COST } from '../data/pieces';
+import { PROMOTE_AT, ULT_COST } from '../data/pieces';
 import { isLightTile, placeName, squareName } from '../data/world';
 import { AimPath } from '../fx/aimPath';
 import { Fx } from '../fx/fx';
@@ -72,7 +72,7 @@ export class Game {
   private near: import('../actors/actor').Actor[] = [];
   private syncHud(all = false) {
     const p = this.sim.player; if (!p) return; const q1 = (v: number) => Math.round(v * 20) / 20; ui.hp.value = Math.ceil(p.hp); ui.maxHp.value = p.maxHp; ui.shield.value = Math.ceil(p.shield); ui.maxShield.value = p.maxShield; ui.piece.value = p.piece; ui.skin.value = p.skin.id; ui.rarity.value = p.rarity; ui.mag.value = p.mag; ui.magMax.value = p.info.mag; ui.reload.value = p.reloadT > 0 ? q1(1 - p.reloadT / p.info.reload) : 0; const mc = p.info.q.charges ?? 1; ui.q.value = mc > 1 && p.charges >= mc ? 0 : Math.max(0, Math.ceil(p.cool.q * 10) / 10); ui.qCharges.value = mc > 1 ? p.charges : p.cool.q <= 0 ? 1 : 0; ui.f.value = Math.max(0, Math.ceil(p.cool.f * 10) / 10); ui.x.value = Math.floor((p.ult / ULT_COST) * 100) / 100; ui.tool.value = this.player.building ? 'build' : p.tool; ui.kind.value = this.player.kind; ui.mat.value = this.player.mat; ui.using.value = p.using ? { id: p.using.id, k: q1(p.using.t / p.using.dur) } : ui.using.value ? null : ui.using.value; const pr = this.player.prompt; if (pr?.label !== ui.prompt.value?.label || (pr?.hold && this.player.hold > 0) || (!pr && ui.prompt.value)) ui.prompt.value = pr ? { label: pr.label, k: pr.hold ? Math.min(1, q1(this.player.hold / pr.hold)) : 0 } : null;
-    this.hudT++; if (all || this.hudT % 6 === 0) { ui.square.value = squareName(p.pos.x, p.pos.z); ui.place.value = placeName(p.pos.x, p.pos.z) ?? ''; ui.light.value = isLightTile(p.pos.x, p.pos.z); ui.inv.value = { ...p.inv }; ui.kills.value = p.kills; ui.promoted.value = p.data.promoted ? Math.max(0, Math.ceil((p.data.until as number) - this.sim.time)) : 0; ui.device.value = this.input.device; ui.needClick.value = this.input.enabled && this.input.device === 'kbm' && !this.input.locked && !this.input.loose; } ui.heading.value = Math.round(this.rig.yaw * 60) / 60;
+    this.hudT++; if (all || this.hudT % 6 === 0) { ui.square.value = squareName(p.pos.x, p.pos.z); ui.place.value = placeName(p.pos.x, p.pos.z) ?? ''; ui.light.value = isLightTile(p.pos.x, p.pos.z); ui.inv.value = { ...p.inv }; ui.kills.value = p.kills; ui.rank.value = p.piece === 'pawn' ? 2 + Math.min(PROMOTE_AT, p.streak) : 0; ui.promoted.value = p.data.promoted ? Math.max(0, Math.ceil((p.data.until as number) - this.sim.time)) : 0; ui.device.value = this.input.device; ui.needClick.value = this.input.enabled && this.input.device === 'kbm' && !this.input.locked && !this.input.loose; } ui.heading.value = Math.round(this.rig.yaw * 60) / 60;
   }
 }
 const tmp = new THREE.Vector3(); const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
