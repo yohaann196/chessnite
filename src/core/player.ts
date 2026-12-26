@@ -18,6 +18,7 @@ export interface Interactable {
   r: number;
   label: string;
   hold?: number;
+  /** wins over closer things, e.g. whoever the quest is waiting for */ rank?: number;
   use: () => void;
 }
 const hit = newHit(),
@@ -296,7 +297,7 @@ export class PlayerController {
           this.buildT = 0.13;
           a.view?.gesture('interact', 2.6);
         } else if (inp.pressed('fire'))
-          this.sim.on.emit('blocked', a, a.inv[this.mat] < COST ? 'Not enough materials. Harvest with the pickaxe [G]' : this.spot.why);
+          this.sim.on.emit('blocked', a, a.inv[this.mat] < COST ? 'Not enough materials. Harvest more with the pickaxe' : this.spot.why);
       }
     } else if (a.tool === 'pickaxe') {
       I.fire = false;
@@ -304,11 +305,12 @@ export class PlayerController {
     } else I.fire = fire && !a.using;
     // interaction prompts
     let best: Interactable | null = null,
-      bd = 99;
+      bd = -99;
     for (const t of this.interactables()) {
-      const l = Math.hypot(t.pos.x - a.pos.x, t.pos.z - a.pos.z);
-      if (l < t.r && Math.abs(t.pos.y - a.pos.y) < 3 && l < bd) {
-        bd = l;
+      const l = Math.hypot(t.pos.x - a.pos.x, t.pos.z - a.pos.z),
+        k = (t.rank ?? 0) * 10 - l;
+      if (l < t.r && Math.abs(t.pos.y - a.pos.y) < 3 && k > bd) {
+        bd = k;
         best = t;
       }
     }

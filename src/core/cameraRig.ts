@@ -44,6 +44,7 @@ export class CameraRig {
     this.focus.copy(a.pos);
     this.lastY = a.pos.y;
     this.stepY = 0;
+    if (!this.shot) this.shotK = 0;
     this.ready = true;
   }
   /** Unit vector the camera looks along. */
@@ -119,9 +120,14 @@ export class CameraRig {
     this.squeeze += (q - this.squeeze) * (q < this.squeeze ? k(40) : k(5));
     m = this.dist * Math.min(this.squeeze, Math.max(q, this.squeeze));
     if (m > this.dist * q) m = this.dist * q;
-    this.cam.position.copy(o).addScaledVector(v, m);
-    const gy = ph.field.at(this.cam.position.x, this.cam.position.z) + 0.22;
-    if (this.cam.position.y < Math.max(gy, 0.25)) this.cam.position.y = Math.max(gy, 0.25);
+    const at = this.cam.position,
+      above = () => at.y - Math.max(0, ph.field.at(at.x, at.z)) - 0.22;
+    at.copy(o).addScaledVector(v, m);
+    // against a cliff, come closer instead of popping up its face
+    for (let i = 0; i < 7 && above() < -0.7; i++) at.copy(o).addScaledVector(v, (m *= 0.7));
+    if (above() < -0.7) at.set(this.focus.x, this.focus.y + this.up + 0.25, this.focus.z);
+    const low = above();
+    if (low < 0) at.y -= low;
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
     this.kick *= Math.exp(-dt * 11);
     const t = this.trauma * this.trauma * this.shakeScale,

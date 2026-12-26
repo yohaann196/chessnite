@@ -319,7 +319,14 @@ export class Physics {
       shape: Shape | null = null,
       owner = -1;
     if (b) this.field.normal(x, z, b.normal);
-    if (g > y + up) return g;
+    if (g > y + up) {
+      if (b) {
+        b.floor = 'ground';
+        b.floorShape = null;
+        b.owner = -1;
+      }
+      return g;
+    }
     const top = y + up;
     if (this.bvh) {
       ray.origin.set(x, top, z);
@@ -514,7 +521,30 @@ export class Physics {
           b.grounded = true;
         }
       } else b.grounded = false;
-      if (b.pos.y < g && rising && g - b.pos.y < STEP) b.pos.y = g;
+      if (rising && b.pos.y < g) {
+        if (b.floor !== 'ground') {
+          if (g - b.pos.y < STEP) b.pos.y = g;
+          continue;
+        }
+        // jumping into a hillside: a cliff pushes back, a slope lifts
+        const n = b.normal,
+          flat = Math.hypot(n.x, n.z);
+        if (n.y < 0.6 && flat > 0.01) {
+          const nx = n.x / flat,
+            nz = n.z / flat,
+            out = Math.min(0.5, ((g - b.pos.y) * n.y) / flat),
+            into = b.vel.x * nx + b.vel.z * nz;
+          b.pos.x += nx * out;
+          b.pos.z += nz * out;
+          if (into < 0) {
+            b.vel.x -= nx * into;
+            b.vel.z -= nz * into;
+          }
+          b.hitWall = true;
+          g = this.field.at(b.pos.x, b.pos.z);
+        }
+        if (b.pos.y < g) b.pos.y = g;
+      }
     }
   }
 }

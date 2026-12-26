@@ -187,12 +187,12 @@ export class Fx {
   }
   explosion(at: THREE.Vector3, r: number, color: string, color2: string, smoke = true) {
     const p = this.particles;
-    p.emit({ sprite: 'orb', at, life: 0.2, size: r * 1.7, grow: 1.5, color: color2, color2: color, bright: 2.8, vary: 0 });
+    p.emit({ sprite: 'orb', at, life: 0.2, size: r * 1.6, grow: 1.4, color: color2, color2: color, bright: 2.3, vary: 0 });
     p.emit({ sprite: 'burst', at, life: 0.26, size: r * 1.5, grow: 1.6, color: color2, color2: color, bright: 2.6, vary: 0.1 });
     p.emit({ sprite: 'ring2', at, life: 0.36, size: r * 0.5, grow: 4.4, color, bright: 1.6, vary: 0 });
     p.emit({
       sprite: ['fire', 'aura'],
-      n: 10,
+      n: 8,
       at,
       box: r * 0.2,
       spray: r * 2.8,
@@ -201,7 +201,7 @@ export class Fx {
       grow: 1.7,
       color: color2,
       color2: color,
-      bright: 1.7,
+      bright: 1.35,
       drag: 4,
       spin: 2,
     });

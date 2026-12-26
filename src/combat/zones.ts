@@ -20,6 +20,7 @@ export interface Zone {
   dps: number;
   tick: number;
   fxT: number;
+  /** counts effect ticks */ beat?: number;
   marks: Mark[];
   dead: boolean;
   flat: boolean;
@@ -182,12 +183,24 @@ export class Zones {
             stretch: 0.06,
           });
           P.emit({ sprite: 'disc', at: q.set(z.x, z.y, z.z), life: 0.07, size: 0.7 + k * 1.1, color: '#050008', glow: 0, vary: 0 });
-          P.emit({ sprite: 'twirl', at: q, life: 0.2, size: 2.6 + k * 1.5, grow: 0.8, color: '#a34bff', bright: 1.7, spin: 14 });
+          z.beat = ((z.beat ?? 0) + 1) % 3;
+          if (!z.beat)
+            P.emit({
+              sprite: 'twirl',
+              at: q,
+              life: 0.22,
+              size: 2.4 + k * 1.3,
+              grow: 0.8,
+              color: '#a34bff',
+              bright: 1.5,
+              alpha: 0.7,
+              spin: 14,
+            });
         }
         if (z.age >= z.life) {
           q.set(z.x, z.y, z.z);
           s.splash(z.src, q, 4, z.dps, { knock: new THREE.Vector3(6, 4, 0), falloff: 0.2 });
-          s.fx.explosion(q, 3.6, '#a34bff', '#e8c8ff', false);
+          s.fx.explosion(q, 3, '#a34bff', '#d9b0ff', false);
           s.sfx('implode', q, 0.9);
         }
       } else if (z.fxT <= 0) {

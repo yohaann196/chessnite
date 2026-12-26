@@ -123,7 +123,8 @@ export const ui = {
 };
 export function toast(text: string, color = '#ffffff', sub?: string, icon?: string, life = 3200) {
   const t = { id: id++, text, sub, color, icon };
-  ui.toasts.value = [...ui.toasts.value.slice(-4), t];
+  // the same message again replaces the old one instead of piling up
+  ui.toasts.value = [...ui.toasts.value.filter((x) => x.text !== text || x.sub !== sub).slice(-4), t];
   setTimeout(() => {
     ui.toasts.value = ui.toasts.value.filter((x) => x.id !== t.id);
   }, life);

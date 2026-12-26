@@ -874,6 +874,7 @@ export class Adventure implements Mode {
             a.data.npc === 'patzer' && !a.data.quest && this.s.quest >= 2
               ? 'Browse the Pawn Shop'
               : `Talk to ${a.name === 'Villager' ? 'a villager' : a.name}`,
+          rank: a.data.quest ? 2 : a.data.npc ? 1 : 0,
           use: () => this.talk(a),
         });
     const c = loot.nearestChest(p.pos, 2.5);
@@ -882,6 +883,7 @@ export class Adventure implements Mode {
         pos: c.pos,
         r: 2.5,
         label: 'Open chest',
+        rank: 1,
         hold: 0.35,
         use: () => loot.open(c, p, chestTable(c.tier, this.perk('queensgambit') * 0.15)),
       });
