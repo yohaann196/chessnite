@@ -536,7 +536,7 @@ for key, (lt, dk, fr) in BUILD.items():
     def bx(P, size, at, st, **k): P.box(size, at, st[0], st[1], strip=st[2], uv=.45, **k)
     def wall(P, lt=lt, dk=dk, fr=fr):
         for i in range(4):
-            for j in range(3): bx(P, (.93, .97, .17), (-1.39 + i * .927, .60 + j * .99, 0), lt if (i + j) % 2 else dk)
+            for j in range(3): bx(P, (.93, 1.0, .17), (-1.39 + i * .927, .60 + j * .99, 0), lt if (i + j) % 2 else dk)
         for y in (.06, 3.13): bx(P, (4, .16, .32), (0, y, 0), fr)
         for x in (-1.92, 1.92): bx(P, (.17, 3.2, .32), (x, 1.6, 0), fr)
     def floor(P, lt=lt, dk=dk, fr=fr):
@@ -550,6 +550,21 @@ for key, (lt, dk, fr) in BUILD.items():
         bx(P, (3.75, .10, l - .1), (0, 1.6 - .26, 0), fr, rx=a)
         for x in (-1.93, 1.93): bx(P, (.15, .40, l), (x, 1.6 - .06, 0), fr, rx=a)
     DEFS['bwall_' + key] = wall; DEFS['bfloor_' + key] = floor; DEFS['bramp_' + key] = ramp
+
+# ------------------------------------------------------------------ masonry the rook conjures
+def conj_tower(P):
+    st = (1.10, 1.05, .96)
+    P.lathe([(1.12, -1), (1.12, .22), (1.0, .42), (.88, .58), (.80, .95), (.76, 2.0), (.84, 2.28), (1.0, 2.46), (1.05, 2.56), (1.05, 2.92), (.72, 2.92), (.72, 2.72), (0, 2.72)], (0, 0, 0), 'unevenbrick', st, 24, .5)
+    P.lathe([(1.0, .40), (1.06, .46), (1.0, .56), (.86, .60)], (0, 0, 0), 'marble', IVORY, 24, .5); P.lathe([(.80, 2.14), (.92, 2.20), (.94, 2.30), (.86, 2.36)], (0, 0, 0), 'marble', IVORY, 24, .5); P.merlons(1.06, .34, 2.86, .46, 6, 'unevenbrick', st, col=False)
+def conj_rampart(P):
+    st, lt, dk = (1.08, 1.03, .95), (1.0, .97, .90), (.20, .18, .26)
+    P.box((7.4, 2.7, .66), (0, .75, 0), 'unevenbrick', st, uv=.45)
+    for i in range(16): P.box((.47, .44, .74), (-3.525 + i * .47, 1.78, 0), 'marble', lt if i % 2 else dk, uv=.6)
+    P.box((7.7, .16, .98), (0, 2.08, 0), 'rocktrim', (1.0, .98, .95), uv=.5)
+    for k in range(-2, 3): P.box((.92, .72, .62), (k * 1.55, 2.5, 0), 'unevenbrick', st, uv=.45); P.box((1.02, .10, .74), (k * 1.55, 2.9, 0), 'rocktrim', (1.0, .98, .95), uv=.5)
+    for s in (-1, 1):
+        P.lathe([(.78, -1), (.78, .2), (.68, .36), (.60, .7), (.58, 2.5), (.70, 2.72), (.76, 2.8), (.76, 3.06), (.52, 3.06), (.52, 2.94), (0, 2.94)], (s * 4.0, 0, 0), 'unevenbrick', st, 18, .5); P.merlons(.77, .26, 3.02, .36, 5, 'unevenbrick', st, at=(s * 4.0, 0, 0), col=False)
+DEFS.update(conj_tower=conj_tower, conj_rampart=conj_rampart)
 
 for name, fn in DEFS.items():
     if ONLY and name not in ONLY: continue

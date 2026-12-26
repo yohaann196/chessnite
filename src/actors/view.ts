@@ -28,6 +28,8 @@ export class ActorView {
   restyle() { this.mat.applyLook(this.a.look); this.wmat.applyLook(this.a.look); }
   /** World position the shot leaves from. */
   muzzle(out: THREE.Vector3) { if (this.fresh > 0 && this.lod < 2) { const z = HOLDS[this.a.piece].muzzle; return this.weapon.localToWorld(out.set(z[0], z[1], z[2])); } return chestMuzzle(this.a, out); }
+  /** Put the glider's bar in the character's hands. */
+  private hang() { this.root.updateMatrixWorld(true); this.bone('hand_l', gv).add(this.bone('hand_r', gw)).multiplyScalar(0.5); const g = this.glider!; g.position.copy(this.root.worldToLocal(gv)); g.position.y += 0.05; g.rotation.set(-0.1, 0, 0); g.updateMatrixWorld(true); }
   bone(name: string, out: THREE.Vector3) { return this.model.getObjectByName(name)!.getWorldPosition(out); }
   shoot() { const h = HOLDS[this.a.piece]; if (h.kind === 'mace') { this.swingN++; this.anim.playUpper(this.swingN % 2 ? 'swinga' : 'swingb', 0.05, 1.5, { restart: true }); } else this.anim.playUpper(h.fire, 0.04, h.fireSpeed, { restart: true }); }
   gesture(clip: string, speed = 1, fade = 0.08) { this.anim.playUpper(clip, fade, speed, { restart: true }); }
@@ -40,7 +42,7 @@ export class ActorView {
     // smooth out stair steps
     const dy = b.pos.y - this.lastY; this.lastY = b.pos.y; if (b.grounded && Math.abs(dy) > 0.04 && Math.abs(dy) < 0.6 && Math.abs(dy) > Math.abs(b.vel.y * dt) + Math.hypot(b.vel.x, b.vel.z) * dt * 0.8) this.stepY -= dy; this.stepY *= Math.exp(-dt * 14); this.root.position.set(b.pos.x, b.pos.y + this.stepY, b.pos.z);
     this.acc += dt; const every = this.preview || d < 30 ? 0 : d < 70 ? 1 / 30 : 1 / 14; const u = this.mat.u; u.uTime.value += dt; this.wmat.u.uTime.value = u.uTime.value;
-    if (this.acc >= every) { this.pose(this.acc); an.update(this.acc); this.acc = 0; this.fresh = 0.2; }
+    if (this.acc >= every) { this.pose(this.acc); an.update(this.acc); this.acc = 0; this.fresh = 0.2; if (this.glider?.visible) this.hang(); }
     // material state
     this.blink -= dt; if (this.blink < 0) this.blink = 2 + Math.random() * 3.5; const f = a.has('freeze'), dn = a.has('dance'); u.uFaceOpt.value.y = !a.alive ? 1 : f || a.has('stun') ? 0.6 : this.blink < 0.12 ? 1 - Math.abs(this.blink - 0.06) / 0.06 : 0;
     const fl = this.flash; u.uFlash.value.set(1, 1, 1, fl * 0.55); this.wmat.u.uFlash.value.copy(u.uFlash.value); const st = u.uStatus.value; if (f) st.set(0.62, 0.92, 1, 0.75); else if (a.has('burn')) st.set(1, 0.36, 0.06, 0.3 + Math.sin(u.uTime.value * 17) * 0.1); else if (a.has('toxin')) st.set(0.5, 1, 0.16, 0.34); else if (a.has('mark')) st.set(1, 0.16, 0.2, 0.3 + Math.sin(u.uTime.value * 8) * 0.12); else if (a.has('chill') || a.has('slow')) st.set(0.5, 0.85, 1, 0.3); else if (dn) st.set(1, 0.4, 0.85, 0.28); else st.w *= Math.exp(-dt * 6);
@@ -53,7 +55,7 @@ export class ActorView {
     const a = this.a, b = a.body, an = this.anim, H = HOLDS[a.piece]; const hs = Math.hypot(b.vel.x, b.vel.z), i = a.intent; this.actT -= dt; this.landT -= dt;
     if (!a.alive) { if (!this.dead) { this.dead = true; an.stopUpper(0.1); an.play('death', 0.1, 1.5, { restart: true }); } return; } if (this.dead) { this.dead = false; an.play('idle', 0); }
     const armed = a.tool === 'weapon' && a.moveMode !== 'glide' && a.moveMode !== 'dive' && !b.swim && !a.emote && a.kind !== 'npc' && !a.riding; this.weapon.visible = armed || (a.tool === 'weapon' && a.moveMode === 'glide' && false); if (a.tool === 'pickaxe' && !this.pick) { this.pick = new THREE.Mesh(this.lib.gear.weapons.pickaxe, this.wmat); this.pick.matrixAutoUpdate = false; this.pick.matrix.copy(grip(this.asset, 'pickaxe')); this.pick.castShadow = true; this.pick.frustumCulled = false; this.hand.add(this.pick); } if (this.pick) this.pick.visible = a.tool === 'pickaxe' && a.moveMode === 'ground' && !a.emote;
-    const gl = a.moveMode === 'glide'; if (gl && !this.glider) { this.glider = new THREE.Mesh(this.lib.gear.weapons.glider, this.wmat); this.glider.castShadow = true; this.glider.frustumCulled = false; this.root.add(this.glider); } if (this.glider) this.glider.visible = gl;
+    const gl = a.moveMode === 'glide'; if (gl && !this.glider) { this.glider = new THREE.Mesh(this.lib.gear.weapons.glider, this.wmat); this.glider.castShadow = true; this.glider.frustumCulled = false; this.root.add(this.glider); } if (this.glider) this.glider.visible = gl; an.armsUp = gl ? 1 : 0;
     // facing: the upper body follows the aim, the legs follow the feet
     const aimed = a.kind !== 'npc' && armed && (i.ads || a.alert || a.lastFire < 1.1 || a.chargeT > 0) || a.kind === 'player' && armed && hs < 0.4 && a.lastFire < 4; let target = a.yaw; const move = Math.atan2(b.vel.x, b.vel.z); const free = !aimed && hs > 0.6 && a.moveMode === 'ground' && !a.motion; if (a.motion && a.motion.kind !== 'hover') target = Math.atan2(a.motion.vel.x, a.motion.vel.z); else if (free || a.moveMode === 'swim' && hs > 0.4 || gl || a.moveMode === 'dive' && hs > 1) target = move; else if (hs < 0.4 && !aimed && a.kind === 'player') target = Math.abs(wrap(a.yaw - this.yaw)) > 1.05 ? a.yaw - Math.sign(wrap(a.yaw - this.yaw)) * 0.9 : this.yaw;
     this.yaw += wrap(target - this.yaw) * (1 - Math.exp(-dt * (a.motion ? 30 : 13))); this.root.rotation.y = this.yaw; const rel = wrap(move - this.yaw); let back = false, leg = 0; if (aimed && hs > 0.5 && a.moveMode === 'ground') { leg = rel; if (Math.abs(leg) > 1.9) { back = true; leg = wrap(leg + Math.PI); } } an.legYaw = Math.max(-1.35, Math.min(1.35, leg)); an.aimYaw = Math.max(-0.9, Math.min(0.9, wrap(a.yaw - this.yaw))); an.aimPitch = -a.pitch * (H.kind === 'gun' ? 1 : 0.6); an.aimWeight = aimed ? 1 : 0; an.lean = b.grounded && hs > 6 && !aimed ? 0.1 : 0; an.leanSide = a.kind === 'player' || hs > 3 ? Math.max(-0.16, Math.min(0.16, -wrap(target - this.yaw) * 0.5)) : 0; if (!aimed && hs < 0.5) { an.headYaw = Math.max(-0.9, Math.min(0.9, wrap(a.yaw - this.yaw))); an.headPitch = -a.pitch * 0.5; } else { an.headYaw *= 0.8; an.headPitch *= 0.8; }
@@ -61,7 +63,7 @@ export class ActorView {
     // full body
     const mode = a.riding ? 'ride' : a.motion?.kind ?? a.moveMode; if (a.has('dance')) { an.stopUpper(0.1); an.play('dance', 0.15, 1.2); this.actT = 0; } else if (a.has('freeze')) { an.play(an.current, 0.1, 0); return; } else if (a.has('stun')) an.play('zombieidle', 0.15, 1.6);
     else if (mode === 'roll') an.play('roll', 0.05, this.asset.clips.get('roll')!.duration / a.motion!.dur * 0.92, {}); else if (mode === 'dash') an.play('slide', 0.06, 1); else if (mode === 'leap') { if (b.vel.y > 1) an.play('jumpstart', 0.05, 1.8, {}); else an.play('fall', 0.2); } else if (mode === 'hover') an.play('swimidle', 0.2, 0.8);
-    else if (mode === 'dive') an.play('swim', 0.25, 0.45); else if (gl) an.play('hook', 0.2, 1, { hold: true }); else if (mode === 'swim') an.play(hs > 0.6 ? 'swim' : 'swimidle', 0.25, hs > 0.6 ? 0.8 + hs * 0.12 : 1);
+    else if (mode === 'dive') an.play('swim', 0.25, 0.45); else if (gl) an.play('fall', 0.2, 0.8); else if (mode === 'swim') an.play(hs > 0.6 ? 'swim' : 'swimidle', 0.25, hs > 0.6 ? 0.8 + hs * 0.12 : 1);
     else if (a.moveMode === 'air' && !b.grounded) { this.airT += dt; if (b.vel.y > 1.5) { if (this.wasMode !== 'air') an.play('jumpstart', 0.06, 1.9, { restart: true, from: 0.32 }); } else if (this.airT > 0.12) an.play('fall', 0.22); }
     else if (this.actT > 0) { if (hs > 1.2) this.actT = 0; }
     else if (a.emote) { if (hs > 0.8 && a.kind === 'player') a.emote = null; else { an.play(a.emote, 0.2); if (this.emote !== a.emote) an.stopUpper(0.15); } }
@@ -75,5 +77,6 @@ export class ActorView {
   }
   dispose() { this.root.removeFromParent(); this.mat.dispose(); this.wmat.dispose(); (this.body.customDepthMaterial as THREE.Material).dispose(); this.body.skeleton.dispose(); }
 }
+const gv = new THREE.Vector3(), gw = new THREE.Vector3();
 /** Muzzle guess from the capsule alone, for characters that are not being drawn. */
 export function chestMuzzle(a: Actor, out: THREE.Vector3) { const s = Math.sin(a.yaw), c = Math.cos(a.yaw); return out.set(a.pos.x + s * 0.55 * a.scale - c * 0.22 * a.scale, a.pos.y + 1.32 * a.scale, a.pos.z + c * 0.55 * a.scale + s * 0.22 * a.scale); }

@@ -7,7 +7,7 @@ const UPPER = BONES.map((b) => (/clavicle|arm|hand/.test(b) ? 1 : b === 'spine_0
 
 interface Track { clip: Clip; time: number; speed: number; weight: number; target: number; rate: number; hold: boolean }
 
-const _a = new THREE.Quaternion(), _b = new THREE.Quaternion(), _q = new THREE.Quaternion(), _p = new THREE.Vector3();
+const _a = new THREE.Quaternion(), _b = new THREE.Quaternion(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _v = new THREE.Vector3();
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 
 /**
@@ -21,7 +21,7 @@ export class Animator {
   private up = new Float32Array(NB * 4);
   private bones: THREE.Object3D[];
   /** procedural inputs */
-  aimPitch = 0; aimYaw = 0; aimWeight = 0; legYaw = 0; lean = 0; leanSide = 0; headYaw = 0; headPitch = 0; hipDrop = 0; breathe = 0;
+  aimPitch = 0; aimYaw = 0; aimWeight = 0; legYaw = 0; lean = 0; leanSide = 0; headYaw = 0; headPitch = 0; hipDrop = 0; breathe = 0; /** 0-1: both hands reach up to a bar overhead */ armsUp = 0; private curUp = 0;
   private curLeg = 0; private curLean = 0; private curSide = 0; private curAim = 0;
   private restRootInv = new THREE.Quaternion();
   onEvent: ((clip: string) => void) | null = null;
@@ -74,7 +74,7 @@ export class Animator {
   update(dt: number) {
     this.advance(this.base, dt); this.advance(this.upper, dt);
     const k = 1 - Math.exp(-dt * 14);
-    this.curLeg += (this.legYaw - this.curLeg) * k; this.curLean += (this.lean - this.curLean) * (1 - Math.exp(-dt * 8)); this.curSide += (this.leanSide - this.curSide) * (1 - Math.exp(-dt * 8)); this.curAim += (this.aimWeight - this.curAim) * k;
+    this.curLeg += (this.legYaw - this.curLeg) * k; this.curLean += (this.lean - this.curLean) * (1 - Math.exp(-dt * 8)); this.curSide += (this.leanSide - this.curSide) * (1 - Math.exp(-dt * 8)); this.curAim += (this.aimWeight - this.curAim) * k; this.curUp += (this.armsUp - this.curUp) * k;
     const acc = this.acc, up = this.up; acc.fill(0); up.fill(0); _p.set(0, 0, 0);
     let bw = 0; for (const t of this.base) bw += t.weight; if (bw <= 0) bw = 1;
     for (const t of this.base) if (t.weight > 0) sample(t, t.weight / bw, acc, _p);
@@ -90,6 +90,12 @@ export class Animator {
     }
     const pel = this.bones[0]; pel.position.copy(_p); pel.position.y -= this.hipDrop * 0; // hip drop is applied by the owner as a root offset
     this.procedural();
+  }
+
+  /** swing a bone so that its child lies along a direction given in character space */
+  private point(bone: number, child: number, dir: THREE.Vector3, w: number) {
+    const b = this.bones[bone]; _b.identity(); let p = b.parent!; const top = this.bones[0].parent!; while (p !== top) { _b.premultiply(p.quaternion); p = p.parent!; } _b.premultiply(_q.copy(this.restRootInv).invert());
+    _v.copy(this.bones[child].position).normalize().applyQuaternion(b.quaternion).applyQuaternion(_b); _q.setFromUnitVectors(_v, dir); if (w < 1) _q.slerp(_a.identity(), 1 - w); _a.copy(_b).invert().multiply(_q).multiply(_b); b.quaternion.premultiply(_a);
   }
 
   /** rotate a bone about an axis given in character space */
@@ -115,6 +121,7 @@ export class Animator {
     }
     if (Math.abs(this.headYaw) > 0.001) { this.turn(BI.neck_01, Y, this.headYaw * 0.4); this.turn(BI.Head, Y, this.headYaw * 0.6); }
     if (Math.abs(this.headPitch) > 0.001) this.turn(BI.Head, X, this.headPitch);
+    if (this.curUp > 0.001) for (const [u, l, h, sx] of [[BI.upperarm_l, BI.lowerarm_l, BI.hand_l, 1], [BI.upperarm_r, BI.lowerarm_r, BI.hand_r, -1]]) { this.point(u, l, _p.set(sx * 0.42, 0.9, 0.12).normalize(), this.curUp); this.point(l, h, _p.set(sx * -0.12, 0.98, 0.16).normalize(), this.curUp); }
   }
 
   private advance(layer: Track[], dt: number) {
