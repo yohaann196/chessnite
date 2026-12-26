@@ -6,7 +6,14 @@ export interface Plant { type: number; x: number; z: number; ry: number; s: numb
 /** Decoded output of tools/world/bake.ts. */
 export class Island {
   field!: Heightfield; head!: Head; weightsA!: Uint8Array; weightsB!: Uint8Array; normalAo!: Uint8Array; tints!: Uint8Array[]; plants: Plant[] = []; nav!: Uint8Array;
+  /** What the ground is made of, for footsteps, dust and impacts. */
+  surface(x: number, z: number): Surface {
+    const m = this.head.m, i = Math.max(0, Math.min(m - 1, Math.floor((x + 512) * m / 1024))), j = Math.max(0, Math.min(m - 1, Math.floor((z + 512) * m / 1024))), q = (j * m + i) * 4; let best = 100, name: Surface = 'grass';
+    for (let k = 0; k < 4; k++) { if (this.weightsA[q + k] > best) { best = this.weightsA[q + k]; name = SURFACES[k]; } if (this.weightsB[q + k] > best) { best = this.weightsB[q + k]; name = SURFACES[k + 4]; } } return name;
+  }
 }
+export type Surface = 'grass' | 'path' | 'cobble' | 'sand' | 'rock' | 'snow' | 'soil' | 'litter' | 'ash' | 'wood' | 'stone' | 'water';
+const SURFACES: Surface[] = ['path', 'cobble', 'sand', 'rock', 'snow', 'soil', 'litter', 'ash'];
 export function decodeIsland(buf: ArrayBuffer): Island {
   const len = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as Head; const S: Record<string, Uint8Array> = {}; let off = 4 + len; for (const [k, n] of head.order) { S[k] = new Uint8Array(buf, off, n); off += n; }
   const o = new Island(); o.head = head; const { n, m, t } = head;

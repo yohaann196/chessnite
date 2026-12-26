@@ -1,0 +1,77 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GearLibrary } from '../actors/gear';
+import { PieceLibrary } from '../actors/rig';
+import { Nav } from '../ai/nav';
+import { silent, type AudioLike } from '../audio/audio';
+import { BuildSystem } from '../build/build';
+import { Items } from '../combat/items';
+import { Sim } from '../combat/sim';
+import { ULT_COST } from '../data/pieces';
+import { isLightTile, placeName, squareName } from '../data/world';
+import { AimPath } from '../fx/aimPath';
+import { Fx } from '../fx/fx';
+import { Loot } from '../modes/loot';
+import { Overlay } from '../ui/overlay';
+import { resetHud, toast, ui } from '../ui/state';
+import { loadWorldAssets, World } from '../world/world';
+import { BASE } from './assets';
+import { CameraRig } from './cameraRig';
+import { Input } from './input';
+import { PlayerController, type Interactable } from './player';
+import { QUALITY, type Quality, type QualityId } from './quality';
+import { Renderer } from './renderer';
+import { SaveFile } from './save';
+
+/** A way to play: lobby, adventure or battle royale. */
+export interface Mode { id: 'lobby' | 'adventure' | 'royale'; enter(): void; update(dt: number): void; exit(): void; interactables(): Interactable[]; /** draw your own camera instead of following the player */ camera?(dt: number): boolean; crosshair: boolean; bossId?: number; key?(k: 'map' | 'quests' | 'pause'): boolean }
+
+/** Owns every system and runs the frame. */
+export class Game {
+  mode: Mode | null = null; time = 0; paused = false; quality: Quality; qualityId: QualityId; audio: AudioLike = silent; private slowT = 0; private slowK = 1; private frames = 0; private frameMs = 16; private warm = 0; private last = 0; private raf = 0; private w = 1; private h = 1; private pushT = 0; stopped = false; readonly focus = new THREE.Vector3(); auto = true; hudT = 0;
+  private constructor(readonly canvas: HTMLCanvasElement, readonly renderer: Renderer, readonly world: World, readonly fx: Fx, readonly sim: Sim, readonly loot: Loot, readonly build: BuildSystem, readonly items: Items, readonly input: Input, readonly rig: CameraRig, readonly player: PlayerController, readonly path: AimPath, readonly overlay: Overlay, readonly nav: Nav, readonly save: SaveFile, q: QualityId) {
+    this.qualityId = q; this.quality = QUALITY[q]; fx.onShake = (at, p) => { const d = rig.cam.position.distanceTo(at); if (d < 60) rig.shake(p * Math.max(0, 1 - d / 60)); }; sim.on.on('sound', (id, at, v, r) => this.audio.play(id, at, v, r)); sim.on.on('damage', (e) => { overlay.hit(e, sim); if (e.target === sim.player) { rig.shake(Math.min(0.4, 0.08 + e.amount / 140)); ui.hurt.value = Math.min(1, ui.hurt.value + 0.25 + e.amount / 90); this.audio.play(e.shield > 0 ? 'hurt_shield' : 'hurt', null, 0.6); } else if (e.src === sim.player && e.kind !== 'dot') this.audio.play(e.dead ? 'kill' : e.crit ? 'crit' : 'hitmark', null, e.dead ? 0.7 : 0.45, 0.96 + Math.random() * 0.08); });
+    sim.on.on('blocked', (_a, why) => { toast(why, '#ffb84a'); this.audio.play('denied', null, 0.5); }); player.interactables = () => { const l = this.mode?.interactables() ?? []; return l; };
+  }
+  static async load(canvas: HTMLCanvasElement, parent: HTMLElement, save: SaveFile, onStep: (k: number, text: string) => void, force?: QualityId): Promise<Game> {
+    const total = 8 + 11 + 3; let n = 0; const step = (t: string) => () => onStep(++n / total, t); const renderer = new Renderer(canvas); const s = save.data.settings; const guess = force ?? (s.quality === 'auto' ? detect(renderer.gl) : s.quality); const q = QUALITY[guess]; const pieces = new PieceLibrary(), gear = new GearLibrary(), gl = new GLTFLoader();
+    const [wa] = await Promise.all([loadWorldAssets(step('Setting up the board')), pieces.load(BASE, gl, new THREE.TextureLoader(), step('Carving the pieces')), gear.load(BASE, gl).then(step('Polishing the scepters'))]); await breathe(); const world = new World(wa, q); step('Planting sixty-four squares')(); await breathe(); const fx = new Fx(); await fx.load(world.water.height16, world.noise); world.scene.add(fx.group); const sim = new Sim(world, fx, { pieces, gear }); world.scene.add(sim.root); const loot = new Loot(sim), build = new BuildSystem(sim), items = new Items(sim), input = new Input(canvas), rig = new CameraRig(innerWidth / innerHeight), path = new AimPath(); world.scene.add(path.mesh); const player = new PlayerController(sim, rig, input, build, items, path), overlay = new Overlay(parent), nav = new Nav(wa.island.nav); step('Starting the clock')(); const g = new Game(canvas, renderer, world, fx, sim, loot, build, items, input, rig, player, path, overlay, nav, save, guess); g.auto = s.quality === 'auto' && !force; g.applySettings(); return g;
+  }
+  applySettings() { const s = this.save.data.settings; this.input.sensitivity = s.sensitivity; this.input.invertY = s.invertY; this.rig.baseFov = s.fov; this.rig.shakeScale = s.shake; this.overlay.numbers = s.numbers; this.player.assist = s.assist; this.path.mesh.layers.set(s.path ? 0 : 31); this.audio.volume(s.music, s.sfx); if (s.quality !== 'auto' && s.quality !== this.qualityId) this.setQuality(s.quality); this.auto = s.quality === 'auto'; }
+  setQuality(id: QualityId) { this.qualityId = id; this.quality = QUALITY[id]; this.world.setQuality(this.quality); this.resize(); }
+  resize() { this.w = Math.max(1, innerWidth); this.h = Math.max(1, innerHeight); this.rig.cam.aspect = this.w / this.h; this.rig.cam.updateProjectionMatrix(); this.renderer.configure(this.quality, this.world.scene, this.rig.cam, this.w, this.h); this.overlay.resize(this.w, this.h); this.fx.particles.budget = this.quality.bloom ? 1 : 0.6; this.sim.viewDist = this.quality.lod > 1 ? 170 : this.quality.lod > 0.7 ? 140 : 105; this.sim.maxViews = this.quality.lod > 0.7 ? 40 : 26; }
+  /** Leave the current mode and start another. */
+  start(m: Mode) { this.mode?.exit(); this.sim.clear(); this.loot.clear(); this.build.clear(); this.items.clear(); this.path.hide(); this.overlay.clear(); this.overlay.waypoints = []; this.rig.shot = null; this.paused = false; this.sim.regrow(-1, -1); resetHud(); ui.overlay.value = null; this.mode = m; m.enter(); this.syncHud(true); }
+  slow(k: number, t: number) { this.slowK = k; this.slowT = t; }
+  run() { this.resize(); addEventListener('resize', () => this.resize()); this.last = performance.now(); const loop = (now: number) => { if (this.stopped) return; this.raf = requestAnimationFrame(loop); const ms = Math.min(200, now - this.last); this.last = now; this.adapt(ms); this.frame(Math.min(0.05, ms / 1000)); }; this.raf = requestAnimationFrame(loop); }
+  halt() { this.stopped = true; cancelAnimationFrame(this.raf); }
+  /** Trade resolution, then effects, for a steady frame rate. */
+  private adapt(ms: number) {
+    this.frameMs += (ms - this.frameMs) * 0.05; if (++this.frames % 30 === 0) ui.fps.value = Math.round(1000 / this.frameMs); this.warm += ms; if (!this.auto || this.warm < 2500 || document.hidden) return; const r = this.renderer; if (this.frameMs > 24 && r.scale > 0.62) { r.scale = Math.max(0.6, r.scale - 0.1); this.warm = 1200; this.resize(); } else if (this.frameMs > 27 && r.scale <= 0.62) { const o: QualityId[] = ['low', 'medium', 'high', 'ultra'], i = o.indexOf(this.qualityId); if (i > 0) { r.scale = 0.85; this.setQuality(o[i - 1]); this.warm = -1500; } else this.warm = -6000; } else if (this.frameMs < 14 && r.scale < 1) { r.scale = Math.min(1, r.scale + 0.1); this.warm = 0; this.resize(); }
+  }
+  /** One frame of everything. Tests call this directly with a fixed dt. */
+  frame(dt: number, draw = true) {
+    this.input.update(dt); const m = this.mode; if (!m) return; this.keys(); const still = this.paused; let k = dt; if (this.slowT > 0) { this.slowT -= dt; k = dt * this.slowK; }
+    if (!still) { this.time += k; this.nav.budget = 4; this.player.update(k); m.update(k); this.sim.update(k, this.rig.cam); this.items.update(k); this.build.update(k); this.loot.update(k, this.rig.cam.position); }
+    const p = this.sim.player; if (!(m.camera?.(dt) ?? false) && p) this.rig.update(still ? 0 : dt, p, this.world.physics, this.player.ads); const cam = this.rig.cam; if (p && m.id !== 'lobby') this.focus.copy(p.pos).addScaledVector(this.rig.forward(tmp).setY(0).normalize(), this.quality.shadowR * 0.45); this.push(dt); this.world.update(still ? 0 : k, cam, this.focus); this.world.sky.environment(this.renderer.gl, this.world.scene); this.renderer.exposure = this.world.sky.exposure; this.fx.update(still ? 0 : k); this.audio.listen(cam.position, this.rig.yaw); this.audio.update(dt); this.syncHud(); ui.hurt.value = Math.max(0, ui.hurt.value - dt * 1.7);
+    this.overlay.show = ui.screen.value === 'game' && ui.overlay.value !== 'map'; this.overlay.draw(still ? 0 : k, this.sim, cam, { ads: this.player.ads, onFoe: this.player.aimOnFoe, tool: this.player.building ? 'build' : p?.tool ?? 'weapon', hideCross: !m.crosshair || !!ui.overlay.value || this.rig.cinematic || p?.moveMode === 'dive' || p?.moveMode === 'glide', bossId: m.bossId ?? -1 }); if (draw) this.renderer.render(dt);
+  }
+  step(dt: number, n = 1, draw = false) { for (let i = 0; i < n; i++) this.frame(dt, draw && i === n - 1); }
+  private keys() {
+    const i = this.input, o = ui.overlay.value; if (this.mode?.id === 'lobby') return; if (i.pressed('pause')) { if (o && o !== 'dead' && o !== 'results') this.closeOverlay(); else if (!o) this.pause(); } if (i.pressed('map') && !(this.mode?.key?.('map') ?? false)) { if (o === 'map') this.closeOverlay(); else if (!o) this.openOverlay('map'); } if (i.pressed('quests') && !(this.mode?.key?.('quests') ?? false)) { if (o === 'quests') this.closeOverlay(); else if (!o) this.openOverlay('quests'); } if (i.pressed('help')) { if (o === 'help') this.closeOverlay(); else if (!o) this.openOverlay('help'); }
+  }
+  pause() { if (ui.overlay.value) return; this.openOverlay('pause'); }
+  openOverlay(o: NonNullable<typeof ui.overlay.value>, freeze = true) { ui.overlay.value = o; this.input.enabled = false; this.player.frozen = true; this.input.release(); if (freeze && !(this.mode?.id === 'royale')) this.paused = o === 'pause' || o === 'map' || o === 'quests' || o === 'settings' || o === 'help'; this.audio.play('ui_open', null, 0.4); }
+  closeOverlay() { ui.overlay.value = null; this.input.enabled = true; this.player.frozen = false; this.paused = false; this.input.capture(); this.audio.play('ui_close', null, 0.4); }
+  play() { this.input.enabled = true; this.player.frozen = false; this.input.capture(); }
+  /** Bend the grass around whoever is closest to the camera. */
+  private push(dt: number) { this.pushT -= dt; const P = this.world.grass.pushers; if (this.pushT <= 0) { this.pushT = 0.25; const c = this.rig.cam.position; this.near = [...this.sim.actors].filter((a) => a.alive).sort((a, b) => a.pos.distanceToSquared(c) - b.pos.distanceToSquared(c)).slice(0, 6); } for (let i = 0; i < 6; i++) { const a = this.near[i]; if (a && !a.removed) P[i].set(a.pos.x, a.pos.y, a.pos.z, 0.75 * a.scale); else P[i].set(0, -999, 0, 0.01); } }
+  private near: import('../actors/actor').Actor[] = [];
+  private syncHud(all = false) {
+    const p = this.sim.player; if (!p) return; const q1 = (v: number) => Math.round(v * 20) / 20; ui.hp.value = Math.ceil(p.hp); ui.maxHp.value = p.maxHp; ui.shield.value = Math.ceil(p.shield); ui.maxShield.value = p.maxShield; ui.piece.value = p.piece; ui.skin.value = p.skin.id; ui.rarity.value = p.rarity; ui.mag.value = p.mag; ui.magMax.value = p.info.mag; ui.reload.value = p.reloadT > 0 ? q1(1 - p.reloadT / p.info.reload) : 0; const mc = p.info.q.charges ?? 1; ui.q.value = mc > 1 && p.charges >= mc ? 0 : Math.max(0, Math.ceil(p.cool.q * 10) / 10); ui.qCharges.value = mc > 1 ? p.charges : p.cool.q <= 0 ? 1 : 0; ui.f.value = Math.max(0, Math.ceil(p.cool.f * 10) / 10); ui.x.value = Math.floor((p.ult / ULT_COST) * 100) / 100; ui.tool.value = this.player.building ? 'build' : p.tool; ui.kind.value = this.player.kind; ui.mat.value = this.player.mat; ui.using.value = p.using ? { id: p.using.id, k: q1(p.using.t / p.using.dur) } : ui.using.value ? null : ui.using.value; const pr = this.player.prompt; if (pr?.label !== ui.prompt.value?.label || (pr?.hold && this.player.hold > 0) || (!pr && ui.prompt.value)) ui.prompt.value = pr ? { label: pr.label, k: pr.hold ? Math.min(1, q1(this.player.hold / pr.hold)) : 0 } : null;
+    this.hudT++; if (all || this.hudT % 6 === 0) { ui.square.value = squareName(p.pos.x, p.pos.z); ui.place.value = placeName(p.pos.x, p.pos.z) ?? ''; ui.light.value = isLightTile(p.pos.x, p.pos.z); ui.inv.value = { ...p.inv }; ui.kills.value = p.kills; ui.promoted.value = p.data.promoted ? Math.max(0, Math.ceil((p.data.until as number) - this.sim.time)) : 0; ui.device.value = this.input.device; ui.needClick.value = this.input.enabled && this.input.device === 'kbm' && !this.input.locked && !this.input.loose; } ui.heading.value = Math.round(this.rig.yaw * 60) / 60;
+  }
+}
+const tmp = new THREE.Vector3(); const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
+/** First guess at a quality preset from the graphics card's name; the frame-rate governor corrects it later. */
+function detect(gl: THREE.WebGLRenderer): QualityId { const c = gl.getContext(); const e = c.getExtension('WEBGL_debug_renderer_info'); const n = String(e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER)).toLowerCase(); if (/swiftshader|llvmpipe|software|basic render/.test(n)) return 'low'; if (matchMedia('(pointer: coarse)').matches) return /apple|adreno \(tm\) [78]|mali-g7|xclipse/.test(n) ? 'medium' : 'low'; if (/rtx|rx [5-9]\d{3}|radeon pro|apple m\d|geforce gtx 1[06][678]0|arc\(tm\) a/.test(n)) return 'high'; if (/intel|uhd|iris|vega|radeon graphics|mali|adreno/.test(n)) return 'medium'; return 'high'; }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withFog } from '../world/fog';
 import { PATTERNS, type EyeStyle, type PieceLook, type SlotName, type SlotStyle } from '../data/types';
 
 /**
@@ -220,6 +221,7 @@ export class PieceMaterial extends THREE.MeshStandardMaterial {
   }
 
   override onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms) => {
+    withFog(shader);
     Object.assign(shader.uniforms, this.u);
     const C = THREE.ShaderChunk;
     shader.vertexShader = VERT_HEAD + shader.vertexShader

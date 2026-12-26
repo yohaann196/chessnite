@@ -1,0 +1,26 @@
+import { signal } from '@preact/signals';
+import type { Inventory, ItemId, MatId } from '../actors/actor';
+import type { BuildKind } from '../build/build';
+import type { Device } from '../core/input';
+import type { PieceId, Rarity } from '../data/types';
+
+export type Overlay = null | 'pause' | 'map' | 'quests' | 'dialogue' | 'shrine' | 'dead' | 'results' | 'settings' | 'help' | 'shop';
+export type Tab = 'play' | 'locker' | 'shop' | 'career' | 'settings';
+export interface Feed { id: number; a: string; b: string; piece: PieceId | null; you: boolean; how: string }
+export interface Toast { id: number; text: string; sub?: string; color: string; icon?: string }
+export interface Line { who: string; piece: PieceId; text: string; more: boolean; options?: { label: string; go: () => void }[]; next: () => void }
+export interface QuestView { title: string; steps: { text: string; done: boolean; now: boolean; count?: string }[]; text: string }
+export interface ShrineView { fen: string; turn: 'w' | 'b'; message: string; state: 'play' | 'wrong' | 'solved'; n: number; goal: string }
+export interface Results { win: boolean; place: number; of: number; kills: number; damage: number; time: number; coins: number; unlocked: string | null; by: string }
+let id = 1;
+
+/** Everything the interface shows. The game writes, the components read. */
+export const ui = {
+  screen: signal<'loading' | 'lobby' | 'game'>('loading'), progress: signal(0), error: signal<string | null>(null), tab: signal<Tab>('play'), overlay: signal<Overlay>(null), mode: signal<'adventure' | 'royale'>('adventure'), device: signal<Device>('kbm'), needClick: signal(false), save: signal(0), hint: signal<string | null>(null), fade: signal(0), loadingMode: signal<string | null>(null),
+  hp: signal(100), maxHp: signal(100), shield: signal(0), maxShield: signal(100), piece: signal<PieceId>('pawn'), skin: signal('recruit'), rarity: signal<Rarity>('common'), mag: signal(0), magMax: signal(1), reload: signal(0), q: signal(0), qCharges: signal(0), f: signal(0), x: signal(0), inv: signal<Inventory | null>(null), tool: signal<'weapon' | 'pickaxe' | 'build' | 'item'>('weapon'), kind: signal<BuildKind>('wall'), mat: signal<MatId>('wood'), using: signal<{ id: ItemId; k: number } | null>(null), prompt: signal<{ label: string; k: number } | null>(null), square: signal('a1'), place: signal(''), heading: signal(0), light: signal(true), promoted: signal(0),
+  alive: signal(0), kills: signal(0), storm: signal<{ text: string; t: number; danger: boolean } | null>(null), elo: signal(800), level: signal(1), points: signal(0), boss: signal<{ name: string; title: string; k: number; phase: number; attack: string } | null>(null), quest: signal<QuestView | null>(null), feed: signal<Feed[]>([]), toasts: signal<Toast[]>([]), banner: signal<{ title: string; sub: string; id: number; color?: string } | null>(null), hurt: signal(0), inStorm: signal(false), fps: signal(0), dialogue: signal<Line | null>(null), shrine: signal<ShrineView | null>(null), results: signal<Results | null>(null), dead: signal<{ by: string; t: number } | null>(null), dropping: signal<string | null>(null), spectate: signal<string | null>(null),
+};
+export function toast(text: string, color = '#ffffff', sub?: string, icon?: string, life = 3200) { const t = { id: id++, text, sub, color, icon }; ui.toasts.value = [...ui.toasts.value.slice(-4), t]; setTimeout(() => { ui.toasts.value = ui.toasts.value.filter((x) => x.id !== t.id); }, life); }
+export function feed(a: string, b: string, piece: PieceId | null, you: boolean, how = 'captured') { const t = { id: id++, a, b, piece, you, how }; ui.feed.value = [...ui.feed.value.slice(-5), t]; setTimeout(() => { ui.feed.value = ui.feed.value.filter((x) => x.id !== t.id); }, 6500); }
+let bannerT = 0; export function banner(title: string, sub = '', color?: string, life = 3600) { ui.banner.value = { title, sub, id: id++, color }; clearTimeout(bannerT); bannerT = window.setTimeout(() => { ui.banner.value = null; }, life); }
+export const resetHud = () => { ui.feed.value = []; ui.toasts.value = []; ui.banner.value = null; ui.boss.value = null; ui.quest.value = null; ui.prompt.value = null; ui.storm.value = null; ui.dead.value = null; ui.results.value = null; ui.dialogue.value = null; ui.shrine.value = null; ui.hint.value = null; ui.dropping.value = null; ui.spectate.value = null; ui.using.value = null; ui.inStorm.value = false; ui.promoted.value = 0; };

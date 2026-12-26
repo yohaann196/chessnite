@@ -1,4 +1,4 @@
-import type { EyeStyle, PieceId, PieceLook, Rarity, SlotName, SlotStyle } from './types';
+import type { EyeStyle, PieceId, PieceLook, Rarity, SlotName, SlotStyle } from './types.ts';
 
 /** How a skin's projectile is drawn. The behaviour itself lives in `src/combat/shots.ts`, keyed by skin id. */
 export type ShotStyle = 'bolt' | 'pellet' | 'shuriken' | 'coin' | 'lance' | 'ice' | 'spark' | 'fire' | 'light' | 'toxin' | 'glass' | 'void'
@@ -35,7 +35,7 @@ export const SKINS: Skin[] = [
     shot: { name: 'Ricochet Pellets', text: 'Three pellets that bounce off walls and ground twice, hitting harder after each bounce.', style: 'pellet', color: '#8dff5a', color2: '#eaffb0' },
     look: look({ skin: { color: '#3c8f3a', pattern: 'plastic' }, head: { color: '#43a340', pattern: 'plastic' }, clothA: { color: '#3b923a', pattern: 'plastic' }, clothB: { color: '#2c7a30', pattern: 'plastic' }, leather: { color: '#256a2a', pattern: 'plastic' }, metal: { color: '#54b84e', pattern: 'plastic' }, cape: { color: '#2c7a30', pattern: 'plastic' }, accent: { color: '#b6ff7a', glow: 1 } }, '#f4ffe6') },
   { id: 'shadowpawn', piece: 'pawn', name: 'Shadow Pawn', rarity: 'epic', price: 1500, tagline: 'You never saw the capture.',
-    shot: { name: 'Shuriken Fan', text: 'A fan of three shuriken. Hits from behind are criticals and stealth charges faster.', style: 'shuriken', color: '#c77dff', color2: '#2b1147' },
+    shot: { name: 'Shuriken Fan', text: 'A fan of three shuriken. Hits from behind are criticals, and every capture turns you invisible for three seconds.', style: 'shuriken', color: '#c77dff', color2: '#2b1147' },
     look: look({ skin: { color: '#1b1820' }, head: { color: '#17131f', color2: '#8a3df0', pattern: 'smoke', glow: 0.35, rough: 0.4, speed: 1 }, clothA: { color: '#231f2e' }, clothB: { color: '#a3183f' }, leather: { color: '#15121a' }, metal: { color: '#8b8fa3', metal: 1, rough: 0.35 }, cape: { color: '#a3183f' }, accent: { color: '#c77dff', glow: 2 } }, '#ff5f8a', 'angry', '#9a5cff') },
   { id: 'goldengambit', piece: 'pawn', name: 'Golden Gambit', rarity: 'legendary', price: 2400, tagline: 'Sacrifice everything. Look good doing it.',
     shot: { name: 'Coin Toss', text: 'Coins burst on impact. Every eighth shot is a jackpot: eight coins in eight directions.', style: 'coin', color: '#ffd23f', color2: '#fff3b0' },

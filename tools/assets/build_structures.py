@@ -515,6 +515,42 @@ def wagon(P): P.kit('Prop_Wagon', 0, 0, 1.0, 0, 1.1); P.cbox((1.9, 1.2, 2.6), (0
 @prefab
 def ironfence(P): P.kit('Prop_MetalFence_Simple', 0, 0, 0, 0, (1.02, .7, 1)); P.cbox((2, 2, .14), (0, 1, 0))
 
+# loot has to read from thirty metres away, so it gets its own bright shapes instead of the kit's dark glass
+def flask(P, body, col, h):
+    P.lathe(body, (0, 0, 0), 'flat', col, 20, glow=.38, deg=60); r = body[-1][0]; P.lathe([(r * 1.25, h - .03), (r * 1.3, h + .02), (r * 1.1, h + .06), (r * .9, h + .06)], (0, 0, 0), 'flat', (.95, .92, .84), 16); P.lathe([(r * .78, h), (r * .92, h + .16), (0, h + .17)], (0, 0, 0), 'flat', (.62, .40, .22), 12)
+def potion_mini(P): flask(P, [(0, 0), (.13, 0), (.19, .05), (.21, .14), (.17, .24), (.08, .31), (.07, .36)], (.30, .80, 1.0), .36)
+def potion_big(P): flask(P, [(0, 0), (.19, 0), (.27, .07), (.30, .19), (.26, .32), (.13, .42), (.10, .47), (.10, .56)], (.16, .42, 1.0), .56)
+def potion_red(P): flask(P, [(0, 0), (.24, 0), (.27, .05), (.15, .36), (.09, .46), (.09, .58)], (.22, .95, .52), .58)
+def coins(P, stacks):
+    for x, z, n in stacks:
+        for k in range(n): P.lathe([(0, 0), (.13, 0), (.145, .012), (.145, .038), (.13, .05), (.10, .05), (.095, .042), (0, .042)], (x + math.sin(k * 5 + x * 9) * .012, k * .052, z + math.cos(k * 7) * .012), 'flat', (1.0, .76, .20), 16, glow=.12, deg=25)
+def coinpile(P): coins(P, ((0, 0, 7), (.27, .08, 4), (-.2, .22, 3), (.05, -.27, 5), (-.24, -.12, 2)))
+def coin(P): P.lathe([(0, -.03), (.26, -.03), (.29, -.015), (.29, .015), (.26, .03), (.2, .03), (.19, .018), (0, .018)], (0, .3, 0), 'flat', (1.0, .76, .20), 22, glow=.15, deg=25, tilt=Matrix.Rotation(math.pi / 2, 4, 'X'))
+DEFS.update(potion_mini=potion_mini, potion_big=potion_big, potion_red=potion_red, coinpile=coinpile, coin=coin)
+
+# ------------------------------------------------------------------ player builds: 4 m cells, 3.2 m floors, checkered like a board
+BUILD = dict(w=(('woodtrim', (1.12, 1.02, .86), WOOD_L), ('woodtrim', (.72, .58, .50), WOOD_D), ('woodtrim', (.92, .74, .58), WOOD_D)),
+             s=(('brick', (1.12, 1.10, 1.06), None), ('brick', (.52, .52, .60), None), ('rocktrim', (1.0, .98, .95), None)),
+             m=(('marble', (1.0, .97, .90), None), ('marble', (.20, .18, .26), None), ('flat', (.86, .60, .18), None)))
+for key, (lt, dk, fr) in BUILD.items():
+    def bx(P, size, at, st, **k): P.box(size, at, st[0], st[1], strip=st[2], uv=.45, **k)
+    def wall(P, lt=lt, dk=dk, fr=fr):
+        for i in range(4):
+            for j in range(3): bx(P, (.93, .97, .17), (-1.39 + i * .927, .60 + j * .99, 0), lt if (i + j) % 2 else dk)
+        for y in (.06, 3.13): bx(P, (4, .16, .32), (0, y, 0), fr)
+        for x in (-1.92, 1.92): bx(P, (.17, 3.2, .32), (x, 1.6, 0), fr)
+    def floor(P, lt=lt, dk=dk, fr=fr):
+        for i in range(4):
+            for j in range(4): bx(P, (.93, .16, .93), (-1.39 + i * .927, -.09, -1.39 + j * .927), lt if (i + j) % 2 else dk)
+        for q in (-1.93, 1.93): bx(P, (4, .24, .15), (0, -.12, q), fr); bx(P, (.15, .24, 4), (q, -.12, 0), fr)
+    def ramp(P, lt=lt, dk=dk, fr=fr):
+        n = 8; l = math.hypot(4, 3.2); a = math.degrees(math.atan2(3.2, 4))
+        for j in range(n):
+            for i in range(4): bx(P, (.93, .17, 4 / n + .10), (-1.39 + i * .927, 3.2 * (j + 1) / n - .13, 2 - 4 * (j + .5) / n), lt if (i + j) % 2 else dk)
+        bx(P, (3.75, .10, l - .1), (0, 1.6 - .26, 0), fr, rx=a)
+        for x in (-1.93, 1.93): bx(P, (.15, .40, l), (x, 1.6 - .06, 0), fr, rx=a)
+    DEFS['bwall_' + key] = wall; DEFS['bfloor_' + key] = floor; DEFS['bramp_' + key] = ramp
+
 for name, fn in DEFS.items():
     if ONLY and name not in ONLY: continue
     P = Prefab(name); fn(P); OUTS += P.build(ao=None if name in ('airship', 'windmill_blades', 'coin', 'key', 'scroll') or name.startswith('potion') else (.8, 1.4))
