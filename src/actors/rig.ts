@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { BASE, loadModel } from '../core/assets';
 import { PIECES, type PieceId } from '../data/types';
 import type { FaceInfo, PieceTextures } from './pieceMaterial';
 
@@ -111,16 +112,16 @@ export class PieceLibrary {
   assets = {} as Record<PieceId, PieceAsset>;
   textures!: PieceTextures;
 
-  async load(base: string, loader: GLTFLoader, tex: THREE.TextureLoader, onStep?: () => void) {
-    const dir = `${base}characters/`;
+  async load(loader: GLTFLoader, tex: THREE.TextureLoader, onStep?: () => void) {
+    const dir = `${BASE}characters/`;
     const [anims, faces, mask, detail, normal, ...models] = await Promise.all([
-      loader.loadAsync(`${dir}anims.glb`),
+      loadModel(loader, 'characters/anims.glb'),
       fetch(`${dir}faces.json`).then((r) => r.json()) as Promise<Record<PieceId, FaceInfo>>,
       tex.loadAsync(`${dir}outfit_mask.webp`),
       tex.loadAsync(`${dir}outfit_detail.webp`),
       tex.loadAsync(`${dir}outfit_normal.webp`),
       ...PIECES.map((p) =>
-        loader.loadAsync(`${dir}${p}.glb`).then((g) => {
+        loadModel(loader, `characters/${p}.glb`).then((g) => {
           onStep?.();
           return g;
         }),

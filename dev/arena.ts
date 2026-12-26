@@ -4,7 +4,6 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GearLibrary } from '../src/actors/gear';
 import { PieceLibrary } from '../src/actors/rig';
 import { Sim } from '../src/combat/sim';
-import { BASE } from '../src/core/assets';
 import { QUALITY, type QualityId } from '../src/core/quality';
 import { Renderer } from '../src/core/renderer';
 import { EBONY, look } from '../src/data/skins';
@@ -18,7 +17,7 @@ async function main() {
   const pieces = new PieceLibrary(),
     gear = new GearLibrary(),
     gl = new GLTFLoader();
-  const [wa] = await Promise.all([loadWorldAssets(() => {}), pieces.load(BASE, gl, new THREE.TextureLoader()), gear.load(BASE, gl)]);
+  const [wa] = await Promise.all([loadWorldAssets(() => {}), pieces.load(gl, new THREE.TextureLoader()), gear.load(gl)]);
   const w = new World(wa, Q),
     fx = new Fx();
   await fx.load(w.water.height16, w.noise);

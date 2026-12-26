@@ -28,9 +28,9 @@ const LOOK: PieceLook = {
 };
 async function main() {
   const lib = new PieceLibrary();
-  await lib.load('/assets/', new GLTFLoader(), new THREE.TextureLoader());
+  await lib.load(new GLTFLoader(), new THREE.TextureLoader());
   const gear = new GearLibrary();
-  await gear.load('/assets/', new GLTFLoader());
+  await gear.load(new GLTFLoader());
   const mod = (await import('../src/data/skins').catch(() => null)) as any;
   if (mod?.SKINS) for (const s of mod.SKINS) looks[s.id] = s.look;
   let items: { piece: PieceId; look: PieceLook; clip: string; upper?: string; yaw: number; t: number; pitch?: number; leg?: number }[] = [];

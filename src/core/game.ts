@@ -17,7 +17,6 @@ import { Overlay } from '../ui/overlay';
 import { resetHud, toast, ui } from '../ui/state';
 import { fogU } from '../world/fog';
 import { loadWorldAssets, World } from '../world/world';
-import { BASE } from './assets';
 import { CameraRig } from './cameraRig';
 import { Input } from './input';
 import { PlayerController, type Interactable } from './player';
@@ -133,8 +132,8 @@ export class Game {
       gl = new GLTFLoader();
     const [wa] = await Promise.all([
       loadWorldAssets(step('Setting up the board')),
-      pieces.load(BASE, gl, new THREE.TextureLoader(), step('Carving the pieces')),
-      gear.load(BASE, gl).then(step('Polishing the scepters')),
+      pieces.load(gl, new THREE.TextureLoader(), step('Carving the pieces')),
+      gear.load(gl).then(step('Polishing the scepters')),
     ]);
     await breathe();
     const world = new World(wa, q);

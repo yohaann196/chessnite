@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from '../core/assets';
 import type { PieceId } from '../data/types';
 import type { PieceAsset } from './rig';
 
@@ -101,11 +102,8 @@ export class GearLibrary {
   weapons = {} as Record<GearId, THREE.BufferGeometry>;
   chessmen = {} as Record<PieceId | `${PieceId}_low`, THREE.BufferGeometry>;
 
-  async load(base: string, loader: GLTFLoader) {
-    const [w, c] = await Promise.all([
-      loader.loadAsync(`${base}characters/weapons.glb`),
-      loader.loadAsync(`${base}characters/chessmen.glb`),
-    ]);
+  async load(loader: GLTFLoader) {
+    const [w, c] = await Promise.all([loadModel(loader, 'characters/weapons.glb'), loadModel(loader, 'characters/chessmen.glb')]);
     for (const [scene, into] of [
       [w.scene, this.weapons],
       [c.scene, this.chessmen],

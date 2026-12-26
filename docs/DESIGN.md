@@ -69,6 +69,8 @@ tools/       asset pipeline and world baking
   world, effects, sound, interface, picture. `Game.frame(dt)` does all of it, and the tests call it directly.
 - The world is baked by `tools/world/bake.ts`: heights, roads, ground, plants, ambient occlusion and the grid that
   walkers use. The game only loads the result.
+- In the build, models and world data are compressed and stored as JSON, because some hosts refuse file types they do not
+  know. `vite.config.ts` writes them and `fetchBin` in `src/core/assets.ts` reads them.
 - The quality governor in `src/core/governor.ts` watches the frame time and lowers the resolution first, then the quality
   level.
 

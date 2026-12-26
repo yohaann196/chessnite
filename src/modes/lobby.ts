@@ -4,6 +4,7 @@ import type { Game, Mode } from '../core/game';
 import { EBONY, look } from '../data/skins';
 import type { PieceId } from '../data/types';
 import { ui } from '../ui/state';
+import type { Shape } from '../world/physics';
 
 /** Backdrop spots with a view: x, z, facing. */
 const STAGE = { x: 96, z: 214, yaw: 2.35 };
@@ -24,6 +25,7 @@ export class Lobby implements Mode {
   private look = new THREE.Vector3();
   private pos = new THREE.Vector3();
   private stage: THREE.Object3D | null = null;
+  private slab: Shape | null = null;
   private pp = new THREE.Vector3();
   private pl = new THREE.Vector3();
   constructor(private g: Game) {}
@@ -45,7 +47,9 @@ export class Lobby implements Mode {
     sim.root.add(ped);
     this.stage = ped;
     ped.geometry.computeBoundingBox();
-    world.mown.patch.set(STAGE.x, STAGE.z, ped.geometry.boundingBox!.max.x + 0.06);
+    const r = ped.geometry.boundingBox!.max.x;
+    world.mown.patch.set(STAGE.x, STAGE.z, r + 0.06);
+    this.slab = world.physics.addCylinder(STAGE.x, this.y - 1.2, STAGE.z, r, 1.2, 'stone', null);
     this.spawn(save.data.piece, save.data.skins[save.data.piece]);
     this.g.audio.music('lobby');
     this.g.audio.ambience('day', 0.5);
@@ -246,6 +250,8 @@ export class Lobby implements Mode {
     this.setDemo(false);
     this.stage?.removeFromParent();
     this.stage = null;
+    if (this.slab) this.g.world.physics.remove(this.slab);
+    this.slab = null;
     this.g.world.mown.patch.z = 0;
   }
 }

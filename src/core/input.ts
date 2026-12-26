@@ -84,6 +84,18 @@ const PAD_HOLD: Record<number, Action> = { 8: 'quests', 12: 'i3', 13: 'i4', 15: 
 const HOLD = 0.32;
 export type Device = 'kbm' | 'pad' | 'touch';
 
+/** Inside a page that forbids gamepads, asking for them throws. */
+let forbidden = false;
+function gamepads(): (Gamepad | null)[] {
+  if (forbidden) return [];
+  try {
+    return navigator.getGamepads?.() ?? [];
+  } catch {
+    forbidden = true;
+    return [];
+  }
+}
+
 export class Input {
   /** movement in camera space: x right, y forward */
   mx = 0;
@@ -278,8 +290,7 @@ export class Input {
     this.padBits = 0;
     let px = 0,
       py = 0;
-    const pads = navigator.getGamepads?.() ?? [];
-    for (const g of pads) {
+    for (const g of gamepads()) {
       if (!g || !g.connected) continue;
       const dz = (v: number) => (Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84);
       px = dz(g.axes[0] ?? 0);
