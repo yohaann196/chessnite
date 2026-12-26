@@ -408,6 +408,10 @@ export class Adventure implements Mode {
     if (!q) return;
     this.s.step++;
     this.s.count = 0;
+    if (this.hintT > 0) {
+      this.hintT = 0;
+      ui.hint.value = null;
+    }
     if (this.s.step >= q.steps.length) {
       this.reward(q.reward, `${q.title} complete`);
       this.s.quest++;
@@ -1032,7 +1036,9 @@ export class Adventure implements Mode {
       if (this.s.quest === 0 && this.s.step === 0) {
         banner(QUESTS[0].title, 'Find Grandpa Zugzwang by the golden pawn', '#7fd8ff');
         ui.hint.value = this.keyed(
-          input.device === 'touch' ? 'Follow the marker' : 'Move with W A S D, sprint with [sprint], talk with [interact]',
+          input.device === 'touch'
+            ? 'Follow the marker'
+            : `Move with ${input.device === 'pad' ? 'the left stick' : '[W] [A] [S] [D]'}, sprint with [sprint], talk with [interact]`,
         );
         this.hintT = 9;
       }
@@ -1413,7 +1419,8 @@ export class Adventure implements Mode {
     const p = this.p.pos;
     for (const q of POIS)
       if (Math.hypot(p.x - q.x, p.z - q.z) < q.r + 8) {
-        if (this.place === q.id) return;
+        // still in the air counts as passing over, so look again after the landing
+        if (this.place === q.id && (this.drop > 0 || this.s.places.includes(q.id))) return;
         this.place = q.id;
         if (!this.s.places.includes(q.id) && this.drop <= 0) {
           this.s.places.push(q.id);

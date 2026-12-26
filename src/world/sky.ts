@@ -286,5 +286,7 @@ export class Sky {
     this.envTarget?.dispose();
     this.envTarget = t;
     pm.dispose();
+    g.geometry.dispose();
+    g.material.dispose();
   }
 }

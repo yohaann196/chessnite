@@ -3085,8 +3085,11 @@ td .icon {
     display: none;
   }
 
+  /* beside the character, under the right thumb */
   .touch .use {
-    bottom: 42%;
+    left: calc(50% + 3.6rem);
+    bottom: 50%;
+    transform: none;
   }
 
   .touch .pad .x {

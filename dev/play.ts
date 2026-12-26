@@ -72,6 +72,7 @@ try {
   const sv = g.save.data;
   if (q.get('piece')) sv.piece = q.get('piece') as PieceId;
   if (q.get('skin')) sv.skins[sv.piece] = q.get('skin')!;
+  Object.assign(globalThis, { __M: { adventure: Adventure, lobby: Lobby, royale: Royale } });
   const modes: Record<string, () => Mode> = { adventure: () => new Adventure(g), lobby: () => new Lobby(g), royale: () => new Royale(g) };
   const f = modes[q.get('mode') ?? ''];
   g.start(f ? f() : new Sandbox(g));

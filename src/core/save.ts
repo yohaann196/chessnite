@@ -100,7 +100,7 @@ const KEY = 'chessnite.save.v1';
 /** Progress in localStorage. Private windows and sandboxed frames may refuse, so every access is guarded. */
 export class SaveFile {
   data: Save = fresh();
-  private timer = 0;
+  private timer: ReturnType<typeof setTimeout> | 0 = 0;
   ok = true;
   constructor() {
     try {
@@ -134,7 +134,7 @@ export class SaveFile {
   /** Save soon, at most once a second. */
   touch() {
     if (!this.timer)
-      this.timer = window.setTimeout(() => {
+      this.timer = setTimeout(() => {
         this.timer = 0;
         this.write();
       }, 900);

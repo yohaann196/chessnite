@@ -20,6 +20,7 @@ import { BASE } from './assets';
 import { CameraRig } from './cameraRig';
 import { Input } from './input';
 import { PlayerController, type Interactable } from './player';
+import { Governor } from './governor';
 import { QUALITY, type Quality, type QualityId } from './quality';
 import { Renderer } from './renderer';
 import { SaveFile } from './save';
@@ -59,8 +60,7 @@ export class Game {
   private slowT = 0;
   private slowK = 1;
   private frames = 0;
-  private frameMs = 16;
-  private warm = 0;
+  private pace = new Governor();
   private last = 0;
   private raf = 0;
   private w = 1;
@@ -170,8 +170,13 @@ export class Game {
     this.player.assist = s.assist;
     this.path.mesh.layers.set(s.path ? 0 : 31);
     this.audio.volume(s.music, s.sfx);
-    if (s.quality !== 'auto' && s.quality !== this.qualityId) this.setQuality(s.quality);
-    this.auto = s.quality === 'auto';
+    const auto = s.quality === 'auto';
+    if (auto !== this.auto || (!auto && s.quality !== this.qualityId)) {
+      this.pace.reset();
+      this.renderer.scale = 1;
+      this.setQuality(s.quality === 'auto' ? this.qualityId : s.quality);
+    }
+    this.auto = auto;
   }
   setQuality(id: QualityId) {
     this.qualityId = id;
@@ -234,30 +239,19 @@ export class Game {
     this.stopped = true;
     cancelAnimationFrame(this.raf);
   }
-  /** Trade resolution, then effects, for a steady frame rate. */
+  /** Keep the frame rate steady while the player leaves the quality on automatic. */
   private adapt(ms: number) {
-    this.frameMs += (ms - this.frameMs) * 0.05;
-    if (++this.frames % 30 === 0) ui.fps.value = Math.round(1000 / this.frameMs);
-    this.warm += ms;
-    if (!this.auto || this.warm < 2500 || document.hidden) return;
-    const r = this.renderer;
-    if (this.frameMs > 24 && r.scale > 0.62) {
-      r.scale = Math.max(0.6, r.scale - 0.1);
-      this.warm = 1200;
-      this.resize();
-    } else if (this.frameMs > 27 && r.scale <= 0.62) {
-      const o: QualityId[] = ['low', 'medium', 'high', 'ultra'],
-        i = o.indexOf(this.qualityId);
-      if (i > 0) {
-        r.scale = 0.85;
-        this.setQuality(o[i - 1]);
-        this.warm = -1500;
-      } else this.warm = -6000;
-    } else if (this.frameMs < 14 && r.scale < 1) {
-      r.scale = Math.min(1, r.scale + 0.1);
-      this.warm = 0;
-      this.resize();
-    }
+    const v = this.pace,
+      o: QualityId[] = ['low', 'medium', 'high', 'ultra'],
+      i = o.indexOf(this.qualityId);
+    if (document.hidden) return;
+    const say = this.auto ? v.tick(ms, i > 0) : null;
+    if (!this.auto) v.ms += (ms - v.ms) * 0.05;
+    if (++this.frames % 30 === 0) ui.fps.value = Math.round(1000 / v.ms);
+    if (!say) return;
+    this.renderer.scale = v.scale;
+    if (say === 'cut') this.setQuality(o[i - 1]);
+    else this.resize();
   }
   /** One frame of everything. Tests call this directly with a fixed dt. */
   frame(dt: number, draw = true) {

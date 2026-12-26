@@ -118,7 +118,7 @@ export class Royale implements Mode, Match {
   private hearT = 0;
   private orbit = 0;
   private behind = 0;
-  private wall: THREE.Mesh | null = null;
+  private wall: THREE.Mesh<THREE.CylinderGeometry, THREE.ShaderMaterial> | null = null;
   private coins = 0;
   private by = '';
   private endgame = false;
@@ -245,7 +245,11 @@ export class Royale implements Mode, Match {
     for (const f of this.off) f();
     this.off = [];
     this.ship?.removeFromParent();
-    this.wall?.removeFromParent();
+    if (this.wall) {
+      this.wall.removeFromParent();
+      this.wall.geometry.dispose();
+      this.wall.material.dispose();
+    }
     for (const s of this.supply) s.mesh.removeFromParent();
     this.g.loot.onPick = null;
     fogU.uStorm.value.w = 0;
