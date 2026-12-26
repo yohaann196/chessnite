@@ -190,7 +190,13 @@ export class ActorView {
     if (this.blink < 0) this.blink = 2 + Math.random() * 3.5;
     const f = a.has('freeze'),
       dn = a.has('dance');
-    u.uFaceOpt.value.y = !a.alive ? 1 : f || a.has('stun') ? 0.6 : this.blink < 0.12 ? 1 - Math.abs(this.blink - 0.06) / 0.06 : 0;
+    u.uFaceOpt.value.y = !a.alive
+      ? 1
+      : f || a.has('stun') || a.has('open')
+        ? 0.6
+        : this.blink < 0.12
+          ? 1 - Math.abs(this.blink - 0.06) / 0.06
+          : 0;
     const fl = this.flash;
     u.uFlash.value.set(1, 1, 1, fl * 0.55);
     this.wmat.u.uFlash.value.copy(u.uFlash.value);
@@ -325,7 +331,7 @@ export class ActorView {
     } else if (a.has('freeze')) {
       an.play(an.current, 0.1, 0);
       return;
-    } else if (a.has('stun')) an.play('zombieidle', 0.15, 1.6);
+    } else if (a.has('stun') || a.has('open')) an.play('zombieidle', 0.15, 1.6);
     else if (mode === 'roll') an.play('roll', 0.05, (this.asset.clips.get('roll')!.duration / a.motion!.dur) * 0.92, {});
     else if (mode === 'dash') an.play('slide', 0.06, 1);
     else if (mode === 'leap') {

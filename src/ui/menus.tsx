@@ -450,7 +450,7 @@ function Results() {
         </p>
         <ul class="tiles">
           <T icon="swords" n={r.kills} label={r.kills === 1 ? 'capture' : 'captures'} />
-          <T icon="aim" n={r.damage} label="damage" />
+          <T icon="aim" n={r.damage.toLocaleString()} label="damage" />
           <T icon="timer" n={time(r.time)} label="survived" />
           <T icon="coins" n={`+${r.coins}`} label="coins" />
         </ul>

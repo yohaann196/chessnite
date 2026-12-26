@@ -53,6 +53,7 @@ export interface ShotInput {
   aimed: boolean;
   /** shots fired so far */ count: number;
   range?: number;
+  /** longest diamond of a zig-zag */ size?: number;
 }
 
 const spun = (s: Vector3, t: Vector3, a: number) => {
@@ -120,8 +121,8 @@ export function planShot(i: ShotInput): ShotPlan {
       break;
     case 'stainedglass':
       plan.paths = [
-        ...[1, -1].map((q) => ({ pts: diagonalPath(s, t, q as 1 | -1), share: 0.58 })),
-        ...[1, -1].map((q) => ({ pts: diagonalPath(s, t, q as 1 | -1, undefined, true), share: 0.58 })),
+        ...[1, -1].map((q) => ({ pts: diagonalPath(s, t, q as 1 | -1, i.size), share: 0.58 })),
+        ...[1, -1].map((q) => ({ pts: diagonalPath(s, t, q as 1 | -1, i.size, true), share: 0.58 })),
       ];
       break;
     case 'voidcaller':

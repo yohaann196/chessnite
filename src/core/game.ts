@@ -300,7 +300,8 @@ export class Game {
       ads: this.player.ads,
       onFoe: this.player.aimOnFoe,
       tool: this.player.building ? 'build' : (p?.tool ?? 'weapon'),
-      hideCross: !m.crosshair || !!ui.overlay.value || this.rig.cinematic || p?.moveMode === 'dive' || p?.moveMode === 'glide',
+      hideCross:
+        !m.crosshair || !!ui.overlay.value || ui.film.value || this.rig.cinematic || p?.moveMode === 'dive' || p?.moveMode === 'glide',
       bossId: m.bossId ?? -1,
     });
     if (draw) this.renderer.render(dt);

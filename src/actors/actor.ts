@@ -10,6 +10,8 @@ export type StatusId =
   | 'burn'
   | 'slow'
   | 'stun'
+  /** a boss catching its breath */
+  | 'open'
   | 'freeze'
   | 'chill'
   | 'toxin'
@@ -227,7 +229,7 @@ export class Actor {
     return this.status.has(s);
   }
   get helpless() {
-    return this.has('stun') || this.has('freeze') || this.has('dance');
+    return this.has('stun') || this.has('freeze') || this.has('dance') || this.has('open');
   }
   get untouchable() {
     return this.invulnerable || !this.alive || (this.motion?.ghost ?? false);

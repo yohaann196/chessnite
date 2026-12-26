@@ -70,7 +70,8 @@ export function drawMini(c: HTMLCanvasElement, g: Game) {
       x.save();
       x.beginPath();
       x.rect(0, 0, W, W);
-      x.arc(X(z.x), Y(z.z), Math.max(0, z.r * k), 0, 7, true);
+      x.moveTo(X(z.x) + z.r * k, Y(z.z));
+      x.arc(X(z.x), Y(z.z), z.r * k, 0, Math.PI * 2, true);
       x.fillStyle = 'rgba(110,40,200,.42)';
       x.fill('evenodd');
       x.restore();

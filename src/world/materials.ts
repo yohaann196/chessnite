@@ -89,7 +89,7 @@ vec3 wmWind(vec3 p, vec3 root, float w) {
   return vec3(uWind.x, 0., uWind.y) * (f + g * .22) * a * w;
 }`;
 
-/** Alpha-tested foliage with wind and back-lighting. */
+/** Alpha-tested foliage with wind and back-lighting. It dissolves close to the camera, so crowns never block the view. */
 export function leafMaterial(leaves: THREE.DataArrayTexture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, alphaTest: 0.5 });
   m.onBeforeCompile = (s) => {
@@ -115,6 +115,7 @@ export function leafMaterial(leaves: THREE.DataArrayTexture) {
         .replace(
           '#include <color_fragment>',
           /* glsl */ `
+        if (smoothstep(1.1, 4.1, distance(vWPos, cameraPosition)) < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard;
         vec4 lf = texture(uLeaves, vec3(vLUv, float(vLayer))); vec2 dq = fwidth(vLUv) * 512.; float lod = log2(max(max(dq.x, dq.y), 1.));
         diffuseColor.rgb *= lf.rgb * (vLayer > 2 ? vec3(min(1., max(vColor.r, max(vColor.g, vColor.b)) * 1.25)) : vColor.rgb); diffuseColor.a = lf.a * (1. + lod * .22);`,
         )

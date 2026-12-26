@@ -102,7 +102,7 @@ export const ui = {
   elo: signal(800),
   level: signal(1),
   points: signal(0),
-  boss: signal<{ name: string; title: string; k: number; phase: number; attack: string } | null>(null),
+  boss: signal<{ name: string; title: string; k: number; phase: number; attack: string; open: boolean } | null>(null),
   quest: signal<QuestView | null>(null),
   feed: signal<Feed[]>([]),
   toasts: signal<Toast[]>([]),
@@ -115,6 +115,8 @@ export const ui = {
   results: signal<Results | null>(null),
   dead: signal<{ by: string; t: number } | null>(null),
   dropping: signal<string | null>(null),
+  /** A scripted shot is playing: only titles and speech stay on screen. */
+  film: signal(false),
   spectate: signal<string | null>(null),
   side: signal<{ title: string; text: string }[]>([]),
   bark: signal<{ who: string; text: string; id: number } | null>(null),
@@ -124,7 +126,7 @@ export const ui = {
 export function toast(text: string, color = '#ffffff', sub?: string, icon?: string, life = 3200) {
   const t = { id: id++, text, sub, color, icon };
   // the same message again replaces the old one instead of piling up
-  ui.toasts.value = [...ui.toasts.value.filter((x) => x.text !== text || x.sub !== sub).slice(-4), t];
+  ui.toasts.value = [...ui.toasts.value.filter((x) => x.text !== text || x.sub !== sub).slice(-2), t];
   setTimeout(() => {
     ui.toasts.value = ui.toasts.value.filter((x) => x.id !== t.id);
   }, life);
@@ -166,6 +168,7 @@ export const resetHud = () => {
   ui.bark.value = null;
   ui.zone.value = null;
   ui.combat.value = false;
+  ui.film.value = false;
 };
 let barkT = 0;
 /** A line shouted across the battlefield. */ export function bark(who: string, text: string, life = 4200) {

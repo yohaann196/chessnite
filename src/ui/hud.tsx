@@ -16,6 +16,7 @@ const keys = () => KEY_LABEL[ui.device.value === 'touch' ? 'kbm' : ui.device.val
 export function Hud() {
   if (ui.overlay.value === 'map' || ui.overlay.value === 'results' || ui.overlay.value === 'shrine' || ui.overlay.value === 'dialogue')
     return <Calls />;
+  if (ui.film.value) return <Film />;
   const drop = ui.dropping.value;
   return (
     <div class={`hud ${ui.mode.value} ${ui.device.value}`}>
@@ -23,6 +24,7 @@ export function Hud() {
       <div class="tl">
         <Tracker />
         <Feed />
+        <Toasts />
       </div>
       <div class="tc">
         <Compass />
@@ -52,10 +54,26 @@ export function Hud() {
           </>
         )
       )}
-      <Toasts />
       {ui.needClick.value && !ui.overlay.value && <div class="aimhint">Click to take aim</div>}
       {save.data.settings.fps && ui.save.value >= 0 && <div class="fps">{ui.fps.value} fps</div>}
     </div>
+  );
+}
+/** Bars and a name card for scripted shots. */
+function Film() {
+  const b = ui.boss.value;
+  return (
+    <>
+      <div class="film">
+        {b && (
+          <div>
+            <h2>{b.name}</h2>
+            <p>{b.title}</p>
+          </div>
+        )}
+      </div>
+      <Calls />
+    </>
   );
 }
 function Vignette() {
@@ -414,7 +432,7 @@ function BossBar() {
         <em style={{ left: '66%' }} />
         <em style={{ left: '33%' }} />
       </div>
-      {b.attack && <span>{b.attack}</span>}
+      {b.open ? <span class="open">Winded. Hit now!</span> : b.attack && <span>{b.attack}</span>}
     </div>
   );
 }
@@ -442,7 +460,7 @@ export function Calls() {
     l = ui.bark.value;
   return (
     <>
-      {b && !ui.dead.value && ui.overlay.value !== 'dialogue' && ui.overlay.value !== 'results' && (
+      {b && !ui.dead.value && !(ui.film.value && ui.boss.value) && ui.overlay.value !== 'dialogue' && ui.overlay.value !== 'results' && (
         <div class="banner" key={b.id} style={{ '--c': b.color ?? '#fff' }} role="status">
           <strong>{b.title}</strong>
           {b.sub && <span>{b.sub}</span>}

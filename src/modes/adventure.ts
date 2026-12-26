@@ -730,7 +730,9 @@ export class Adventure implements Mode {
     a.yaw = Math.PI;
     g.player.setMode('weapon');
     ui.hint.value = this.keyed(
-      g.input.device === 'touch' ? 'Steer with the stick. Tap jump to open the glider.' : 'Steer with W A S D. [jump] opens the glider.',
+      g.input.device === 'touch'
+        ? 'Steer with the stick. Tap jump to open the glider.'
+        : `Steer with ${g.input.device === 'pad' ? 'the left stick' : '[W] [A] [S] [D]'}. [jump] opens the glider.`,
     );
     g.play();
     this.drop = Math.max(this.drop, 0.5);
@@ -1229,16 +1231,11 @@ export class Adventure implements Mode {
     };
     br.adds = (_b, n) => {
       const l = b.adds.slice(0, n === 1 ? Math.ceil(b.adds.length / 2) : b.adds.length);
+      // one squad, so the helpers take turns shooting
+      const crew: Squad = { id: 'add', members: [], x: a.pos.x, z: a.pos.z, r: 6, alarm: 9 };
       l.forEach((pc, i) => {
         const an = (i / l.length) * 6.28 + 1,
-          e = spawnFoe(g, pc, Math.max(1, b.level - 3), a.pos.x + Math.sin(an) * 7, a.pos.z + Math.cos(an) * 7, {
-            id: 'add',
-            members: [],
-            x: a.pos.x,
-            z: a.pos.z,
-            r: 6,
-            alarm: 9,
-          });
+          e = spawnFoe(g, pc, Math.max(1, b.level - 3), a.pos.x + Math.sin(an) * 7, a.pos.z + Math.cos(an) * 7, crew);
         e.data.add = b.id;
         e.data.wave = true;
         const m = e.brain as Soldier;
@@ -1264,14 +1261,16 @@ export class Adventure implements Mode {
       if (!this.seenBoss.has(info.id)) {
         this.seenBoss.add(info.id);
         this.cine = { t: 0, boss: a };
+        ui.film.value = true;
         bark(info.name, info.lines.spot, 5200);
         this.g.audio.play('bossintro', null, 0.9);
       }
       const k = Math.round((a.hp / a.maxHp) * 200) / 200,
         at = ((a.data.attackT as number) ?? 0) > this.t ? (a.data.attack as string) : '';
       const u = ui.boss.value;
-      if (!u || u.k !== k || u.phase !== best.phase || u.attack !== at)
-        ui.boss.value = { name: info.name, title: info.title, k, phase: best.phase, attack: at };
+      const open = a.has('open');
+      if (!u || u.k !== k || u.phase !== best.phase || u.attack !== at || u.open !== open)
+        ui.boss.value = { name: info.name, title: info.title, k, phase: best.phase, attack: at, open };
     } else if (ui.boss.value) {
       ui.boss.value = null;
     }
@@ -1284,8 +1283,9 @@ export class Adventure implements Mode {
     if (!c) return;
     c.t += dt;
     const a = c.boss;
-    if (c.t > 2.3 || !a.alive || !this.p.alive) {
+    if (c.t > 2.6 || !a.alive || !this.p.alive) {
       this.cine = null;
+      ui.film.value = false;
       g.rig.shot = null;
       g.player.frozen = !!ui.overlay.value;
       this.p.invulnerable = false;

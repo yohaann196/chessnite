@@ -50,7 +50,7 @@ const NAMES: Record<PieceId, string> = {
 };
 /** Health and damage of an enemy relative to a player of the same piece. */
 export const foeHp = (level: number, piece: PieceId) => (piece === 'pawn' ? 0.55 : piece === 'rook' ? 0.8 : 0.72) + level * 0.075;
-export const foeDmg = (level: number) => 0.3 + level * 0.032;
+export const foeDmg = (level: number) => 0.2 + level * 0.028;
 
 export function spawnFoe(g: Game, piece: PieceId, level: number, x: number, z: number, squad: Squad, captain = false): Actor {
   const p = g.nav.nearest(x, z, 12) ?? { x, z };

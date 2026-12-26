@@ -12,6 +12,7 @@ export interface PathSpec {
 export interface PatternOptions {
   /** alternates left and right */ side: 1 | -1;
   /** aiming down sights */ aimed: boolean;
+  /** longest diamond of a zig-zag, to squeeze through gaps */ size?: number;
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -52,7 +53,7 @@ export function knightPath(s: Vector3, t: Vector3, side: 1 | -1, over: boolean):
     across = long * sin;
   return [s.clone(), over ? at(s, b, along, 0, across) : at(s, b, along, across * side), t.clone()];
 }
-export const DIAMOND = 8;
+export const DIAMOND = 6.5;
 /** Zig-zag made only of 45 degree legs; crosses the line of fire at the end of every diamond. */
 export function diagonalPath(s: Vector3, t: Vector3, side: 1 | -1, size = DIAMOND, vertical = false): Vector3[] {
   const b = basis(s, t),
@@ -81,16 +82,16 @@ export function shotPaths(piece: PieceId, s: Vector3, t: Vector3, range: number,
       return [{ pts: knightPath(s, t, o.side, o.aimed), share: 1 }];
     case 'bishop':
       return [
-        { pts: diagonalPath(s, t, 1), share: 1 },
-        { pts: diagonalPath(s, t, -1), share: 1 },
+        { pts: diagonalPath(s, t, 1, o.size), share: 1 },
+        { pts: diagonalPath(s, t, -1, o.size), share: 1 },
       ];
     case 'rook':
       return [{ pts: straightPath(s, t, range), share: 1 }];
     case 'queen':
       return [
         { pts: straightPath(s, t, 0), share: 1 },
-        { pts: diagonalPath(s, t, 1, 6), share: 0.55 },
-        { pts: diagonalPath(s, t, -1, 6), share: 0.55 },
+        { pts: diagonalPath(s, t, 1, Math.min(5.5, o.size ?? 9)), share: 0.55 },
+        { pts: diagonalPath(s, t, -1, Math.min(5.5, o.size ?? 9)), share: 0.55 },
       ];
     case 'king':
       return [];

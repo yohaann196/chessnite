@@ -32,6 +32,8 @@ export interface DamageEvent {
   target: Actor;
   src: Actor | null;
   amount: number;
+  /** What it really took off, without the overkill. */
+  dealt: number;
   shield: number;
   crit: boolean;
   kind: DamageKind;
@@ -235,7 +237,9 @@ export class Sim {
     return best;
   }
   muzzle(a: Actor, out = new THREE.Vector3()) {
-    return a.view && a.view.root.visible ? a.view.muzzle(out) : chestMuzzle(a, out);
+    // right after a blink or a flight the drawn weapon is still where the piece used to be
+    if (a.view?.root.visible && a.view.muzzle(out).distanceToSquared(a.pos) < (a.height * 1.7 + 1) ** 2) return out;
+    return chestMuzzle(a, out);
   }
 
   // ---------------------------------------------------------------- damage
@@ -259,7 +263,7 @@ export class Sim {
           src.combo = 0;
         }
       }
-      if (t.has('mark')) d *= 1.25;
+      if (t.has('mark') || t.has('open')) d *= 1.25;
       if (t.has('dance')) d *= 1.15;
     }
     if (crit) d *= 1.5;
@@ -271,7 +275,8 @@ export class Sim {
       sh = Math.min(t.shield, d);
       t.shield -= sh;
     }
-    const hp = d - sh;
+    const hp = d - sh,
+      dealt = sh + Math.min(hp, Math.max(0, t.hp));
     t.hp -= hp;
     t.lastHurt = 0;
     if (src) t.lastHurtBy = src;
@@ -301,14 +306,14 @@ export class Sim {
       }
     }
     if (src && src !== t) {
-      src.damageDone += d;
+      src.damageDone += dealt;
       src.ult = Math.min(ULT_COST, src.ult + d * (kind === 'dot' ? 0.5 : o.ability === 'x' ? 0 : 1));
-      if (src.leech) this.heal(src, d * src.leech, true);
+      if (src.leech) this.heal(src, dealt * src.leech, true);
     }
     if (t.hp <= 0 && this.cheatDeath(t)) t.hp = Math.min(50, t.maxHp);
     const dead = t.hp <= 0;
     if (dead) t.hp = 0;
-    this.on.emit('damage', { target: t, src, amount: d, shield: sh, crit, kind, at: at.clone(), dead });
+    this.on.emit('damage', { target: t, src, amount: d, dealt, shield: sh, crit, kind, at: at.clone(), dead });
     t.brain?.onHurt?.(src, d);
     if (
       !dead &&
@@ -662,6 +667,20 @@ export class Sim {
                 }
               : { sprite: 'bubble', n: 4, at: a.centre(v), box: 0.4, up: 1, life: 0.7, size: 0.2, color: '#9dff3c', bright: 1.3 },
           );
+      }
+      if (id === 'open' && s.tick <= 0) {
+        s.tick = 0.16;
+        const q = this.time * 5;
+        this.fx.particles.emit({
+          sprite: 'star',
+          at: v.set(a.pos.x + Math.sin(q) * 0.62 * a.scale, a.pos.y + a.height + 0.22, a.pos.z + Math.cos(q) * 0.62 * a.scale),
+          life: 0.55,
+          size: 0.42 * a.scale,
+          grow: 0.5,
+          color: '#ffe066',
+          bright: 1.7,
+          spin: 3,
+        });
       }
       if (s.t <= 0) a.status.delete(id);
     }

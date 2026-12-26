@@ -117,6 +117,7 @@ export class Royale implements Mode, Match {
   private dmg = 0;
   private hearT = 0;
   private orbit = 0;
+  private behind = 0;
   private wall: THREE.Mesh | null = null;
   private coins = 0;
   private by = '';
@@ -210,7 +211,7 @@ export class Royale implements Mode, Match {
       sim.on.on('kill', (t, src, kind) => this.killed(t, src, kind)),
       sim.on.on('raise', raiseHandler(g)),
       sim.on.on('damage', (e) => {
-        if (e.src === this.me && e.target !== this.me) this.dmg += e.amount;
+        if (e.src === this.me && e.target !== this.me) this.dmg += e.dealt;
       }),
       sim.on.on('fire', (x) => {
         if (this.hearT > 0) return;
@@ -327,7 +328,7 @@ export class Royale implements Mode, Match {
     ui.hint.value =
       g.input.device === 'touch'
         ? 'Steer with the stick. Tap jump to open the glider.'
-        : `Steer with W A S D. Hold ${l.sprint} to dive faster, ${l.jump} opens the glider.`;
+        : `Steer with ${g.input.device === 'pad' ? 'the left stick' : '[W] [A] [S] [D]'}. Hold [${l.sprint}] to dive faster, [${l.jump}] opens the glider.`;
   }
 
   // ---------------------------------------------------------------- the circle
@@ -395,6 +396,10 @@ export class Royale implements Mode, Match {
       this.wall.scale.set(z.r, 1, z.r);
       (this.wall.material as THREE.ShaderMaterial).uniforms.uT.value = this.g.time;
       (this.wall.material as THREE.ShaderMaterial).uniforms.uR.value = z.r;
+      // from inside the storm the wall is only a veil, so you can see the way out
+      const c = this.g.rig.cam.position,
+        out = Math.hypot(c.x - z.x, c.z - z.z) - z.r;
+      (this.wall.material as THREE.ShaderMaterial).uniforms.uK.value = 1 - 0.7 * Math.min(1, Math.max(0, out / 10));
     }
     this.tick -= dt;
     if (this.tick <= 0) {
@@ -432,12 +437,12 @@ export class Royale implements Mode, Match {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        uniforms: { uT: { value: 0 }, uR: { value: 100 } },
+        uniforms: { uT: { value: 0 }, uR: { value: 100 }, uK: { value: 1 } },
         vertexShader:
           'varying vec2 vU; varying float vH; varying vec3 vP; void main() { vU = uv; vec4 w = modelMatrix * vec4(position, 1.); vH = w.y; vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-        fragmentShader: `uniform float uT, uR; varying vec2 vU; varying float vH; varying vec3 vP;
+        fragmentShader: `uniform float uT, uR, uK; varying vec2 vU; varying float vH; varying vec3 vP;
       float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-      void main() { float n = max(8., floor(uR * 6.2831 / 4.) * 1.); vec2 g = vec2(vU.x * n, vH / 4. + uT * .55); vec2 c = floor(g), f = fract(g); float ck = mod(c.x + c.y, 2.); float tw = .5 + .5 * sin(uT * 1.7 + h(c) * 6.28); float ed = smoothstep(0., .06, min(min(f.x, f.y), min(1. - f.x, 1. - f.y))); float d = distance(vP, cameraPosition); float a = (.10 + .20 * ck * ed * (.4 + .6 * tw)) * smoothstep(120., 10., vH) + .35 * exp(-max(0., vH) * .22); a *= smoothstep(1.5, 9., d); vec3 col = mix(vec3(.30, .08, .62), vec3(.80, .50, 1.), ck * tw); gl_FragColor = vec4(col, clamp(a, 0., .75));\n#include <colorspace_fragment>\n }`,
+      void main() { float n = max(8., floor(uR * 6.2831 / 4.) * 1.); vec2 g = vec2(vU.x * n, vH / 4. + uT * .55); vec2 c = floor(g), f = fract(g); float ck = mod(c.x + c.y, 2.); float tw = .5 + .5 * sin(uT * 1.7 + h(c) * 6.28); float ed = smoothstep(0., .06, min(min(f.x, f.y), min(1. - f.x, 1. - f.y))); float d = distance(vP, cameraPosition); float a = (.10 + .20 * ck * ed * (.4 + .6 * tw)) * smoothstep(120., 10., vH) + .35 * exp(-max(0., vH) * .22); a *= smoothstep(1.5, 9., d) * uK; vec3 col = mix(vec3(.30, .08, .62), vec3(.80, .50, 1.), ck * tw); gl_FragColor = vec4(col, clamp(a, 0., .75));\n#include <colorspace_fragment>\n }`,
       }),
     );
     m.frustumCulled = false;
@@ -522,7 +527,8 @@ export class Royale implements Mode, Match {
     banner('Checkmate Royale', 'Last piece on the board', '#ffd23f', 6000);
     g.audio.music('victory');
     g.audio.play('victory', null, 1);
-    this.orbit = g.rig.yaw + Math.PI;
+    this.orbit = 0;
+    this.behind = g.rig.yaw + Math.PI;
     const un = g.save.unlock('discoking');
     if (un) this.unlocked = 'discoking';
     g.sim.shots.later.push({
@@ -537,7 +543,25 @@ export class Royale implements Mode, Match {
         t: 0.4 + i * 0.34,
         go: () => {
           const c = ['#ffd23f', '#ff6ad5', '#58e0c8', '#7fb8ff', '#ff8a4a'][i % 5];
-          const p = me.pos.clone().add(new THREE.Vector3((R() - 0.5) * 9, 5 + R() * 4, (R() - 0.5) * 9));
+          // bursts go up behind the winner as the camera sees them, confetti falls all around
+          const d = me.pos.clone().sub(g.rig.cam.position).setY(0).normalize(),
+            side = (R() - 0.5) * 15,
+            far = 6 + R() * 8;
+          const p = me.pos.clone().add(new THREE.Vector3(d.x * far - d.z * side, 3.5 + R() * 3.5, d.z * far + d.x * side));
+          g.fx.particles.emit({
+            sprite: 'square',
+            n: 16,
+            at: me.pos.clone().add(new THREE.Vector3(0, 4.4, 0)),
+            box: 3.2,
+            spray: 0.7,
+            life: 2.6,
+            size: 0.13,
+            color: c,
+            color2: '#ffffff',
+            spin: 9,
+            glow: 0,
+            gravity: 1.3,
+          });
           g.fx.particles.emit({
             sprite: ['square', 'star'],
             n: 26,
@@ -717,17 +741,21 @@ export class Royale implements Mode, Match {
       g.focus.copy(p).setY(0);
       return true;
     }
-    if (this.over && this.me.alive && this.place === 1) {
-      this.orbit += dt * 0.5;
+    ui.film.value = this.over && this.me.alive && this.place === 1;
+    if (ui.film.value) {
+      // swing round to the winner's face, then drift
+      this.orbit += dt;
+      const s = Math.min(1, this.orbit / 1.9),
+        a = this.behind + 2.5 * s * s * (3 - 2 * s) + this.orbit * 0.12;
       const m = this.me,
         h = new THREE.Vector3(m.pos.x, m.pos.y + 1.4, m.pos.z),
-        at = new THREE.Vector3(m.pos.x + Math.sin(this.orbit) * 4.6, m.pos.y + 1.9, m.pos.z + Math.cos(this.orbit) * 4.6);
+        at = new THREE.Vector3(m.pos.x + Math.sin(a) * 4.6, m.pos.y + 1.7, m.pos.z + Math.cos(a) * 4.6);
       const d = at.clone().sub(h),
         l = d.length(),
         hit = ph.raycast(h, d.normalize(), l);
       if (hit) at.copy(h).addScaledVector(d, Math.max(1.2, hit.dist - 0.3));
       at.y = Math.max(at.y, g.world.island.field.at(at.x, at.z) + 0.4);
-      c.position.lerp(at, 1 - Math.exp(-dt * 4));
+      c.position.lerp(at, 1 - Math.exp(-dt * 7));
       c.up.set(0, 1, 0);
       c.lookAt(h);
       this.fov(50);

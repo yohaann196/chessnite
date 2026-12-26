@@ -256,7 +256,7 @@ export class Brain {
       this.errT = 0.35 + R() * 0.5;
       const k = (1 - this.acc) * (0.55 + Math.min(1, Math.hypot(t.vel.x, t.vel.z) / 8) * 0.8);
       const g = () => (R() + R() + R() - 1.5) * 1.4;
-      this.errX = g() * k * 0.075;
+      this.errX = g() * k * 0.1;
       this.errY = g() * k * 0.04;
     }
     const b = basis(e0, c0);

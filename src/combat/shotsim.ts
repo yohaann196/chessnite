@@ -122,6 +122,56 @@ export class Shots {
     return a.info.dmg * a.dmgMul * (RAR[a.rarity] ?? 1);
   }
 
+  /**
+   * The next shot of this actor. Corners stay above the ground, and the player's pattern squeezes through:
+   * zig-zags tighten and the L or the last step switches sides when something stands in the way.
+   */
+  plan(a: Actor, from: THREE.Vector3, to: THREE.Vector3, side: 1 | -1): ShotPlan {
+    const o = { piece: a.piece, skin: a.skin.id, from, to, side, aimed: a.intent.ads, count: a.shots };
+    const p = this.lift(planShot(o));
+    if (a.kind !== 'player' || p.beam || p.homing || a.piece === 'rook' || a.piece === 'king') return p;
+    const shut = p.paths.map((q) => !this.open(q.pts));
+    const twin = a.piece === 'pawn' || a.piece === 'knight';
+    for (const alt of twin ? [{ side: -side as 1 | -1 }] : [{ size: 4 }, { size: 2.4 }]) {
+      if (!shut.includes(true)) break;
+      const q = this.lift(planShot({ ...o, ...alt }));
+      for (let i = 0; i < shut.length; i++)
+        if (shut[i] && this.open(q.paths[i].pts)) {
+          p.paths[i] = q.paths[i];
+          shut[i] = false;
+        }
+    }
+    return p;
+  }
+  private lift(p: ShotPlan) {
+    const f = this.sim.world.island.field;
+    for (const { pts } of p.paths)
+      for (let i = 1; i < pts.length - 1; i++) {
+        const v = pts[i];
+        v.y = Math.max(v.y, f.at(v.x, v.z) + 0.9);
+        // the legs on both sides must clear the ground too
+        for (const w of [pts[i - 1], pts[i + 1]]) {
+          const need = f.at((v.x + w.x) / 2, (v.z + w.z) / 2) + 0.45 - (v.y + w.y) / 2;
+          if (need > 0) v.y += need * 2;
+        }
+      }
+    return p;
+  }
+  /** True when nothing solid is on a path, short of its very end. */
+  private open(pts: THREE.Vector3[]) {
+    const ph = this.sim.world.physics;
+    for (let i = 1; i < pts.length; i++) {
+      let to = pts[i];
+      if (i === pts.length - 1) {
+        const l = to.distanceTo(pts[i - 1]);
+        if (l < 1) return true;
+        to = b0.lerpVectors(pts[i - 1], to, (l - 0.8) / l);
+      }
+      if (!ph.clear(pts[i - 1], to)) return false;
+    }
+    return true;
+  }
+
   reload(a: Actor) {
     if (a.reloadT > 0 || a.mag >= a.info.mag) return;
     a.reloadT = a.info.reload;
@@ -185,7 +235,7 @@ export class Shots {
       to.z += (Math.random() - 0.5) * d * e;
     }
     if (from.distanceTo(to) < 1.2) to.copy(from).addScaledVector(a.facing(new THREE.Vector3()), 1.2);
-    const plan = planShot({ piece: a.piece, skin: sk.id, from, to, side: a.side, aimed: a.intent.ads, count: a.shots });
+    const plan = this.plan(a, from, to, a.side);
     a.shots++;
     const dmg = this.damageOf(a),
       vol = a === sim.player ? 0.7 : 0.5;

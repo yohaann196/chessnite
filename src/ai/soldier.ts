@@ -16,6 +16,8 @@ export interface Squad {
   z: number;
   r: number;
   alarm: number;
+  /** Who may shoot right now, and until when. The rest keep moving. */
+  turns?: { a: Actor; till: number }[];
 }
 
 /** Camp guard: patrols, spots, fights, gives up when led too far away. */
@@ -33,7 +35,7 @@ export class Soldier extends Brain {
   ) {
     super(sim, nav, a);
     const l = a.level;
-    this.acc = Math.min(0.86, 0.34 + l * 0.026);
+    this.acc = Math.min(0.86, 0.22 + l * 0.035);
     this.cadence = Math.min(0.85, 0.34 + l * 0.024);
     this.react = Math.max(0.3, 0.95 - l * 0.035);
     this.bold = Math.min(0.9, 0.2 + l * 0.04);
@@ -70,6 +72,29 @@ export class Soldier extends Brain {
   override hunt(t: Actor) {
     super.hunt(t);
     this.state = 'combat';
+  }
+  /** A squad takes turns: two guns at a time early on, more of them later. */
+  protected override pull(t: Actor, d: number, dt: number): boolean {
+    if (t.kind !== 'player') return super.pull(t, d, dt);
+    const now = this.sim.time,
+      l = (this.squad.turns = (this.squad.turns ?? []).filter((x) => x.till > now && x.a.alive));
+    if (!l.some((x) => x.a === this.a)) {
+      if (!this.seesNow || now < this.rest || l.length >= Math.round(1.6 + this.a.level * 0.09)) {
+        this.holdFire = Math.max(this.holdFire, 0.12);
+        this.aimLine = 0;
+        return false;
+      }
+      const s = 1.6 + R() * 1.4;
+      l.push({ a: this.a, till: now + s });
+      this.rest = now + s + 0.9 + R() * 0.8;
+    }
+    return super.pull(t, d, dt);
+  }
+  private rest = 0;
+  /** Abilities need a turn as well, or a whole camp would go off at once. */
+  protected override useAbility(t: Actor, d: number) {
+    if (t.kind === 'player' && !this.squad.turns?.some((x) => x.a === this.a)) return;
+    super.useAbility(t, d);
   }
   override update(dt: number) {
     const a = this.a,
@@ -534,6 +559,7 @@ export class Boss extends Soldier {
   private atk = 3;
   private cds = new Map<string, number>();
   private lockT = 0;
+  private tired = false;
   active = false;
   onPhase: ((b: Boss, n: number) => void) | null = null;
   onAttack: ((name: string) => void) | null = null;
@@ -591,6 +617,12 @@ export class Boss extends Soldier {
         this.aimAt(this.target, dt);
         return;
       }
+      // every big move costs breath: stand still, take more damage
+      if (this.tired && !a.motion && a.body.grounded) {
+        this.tired = false;
+        this.sim.status(a, 'open', 2 - this.phase * 0.25);
+        return;
+      }
       if (this.atk <= 0 && this.seesNow && !a.motion) {
         const d = a.dist(this.target.pos);
         const l = (ATTACKS[a.piece] ?? []).filter(
@@ -600,8 +632,9 @@ export class Boss extends Soldier {
           const x = l[Math.floor(R() * l.length)];
           this.onAttack?.(x.name);
           this.lockT = x.run(this, this.target);
+          this.tired = true;
           this.cds.set(x.name, x.cd * (1 - this.phase * 0.14));
-          this.atk = this.lockT + (2.6 - this.phase * 0.6) + R() * 1.4;
+          this.atk = this.lockT + 2 + (2.6 - this.phase * 0.6) + R() * 1.4;
           return;
         }
       }

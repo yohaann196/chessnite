@@ -931,6 +931,60 @@ kbd {
   background: radial-gradient(ellipse at center, rgba(120, 50, 220, 0.14), rgba(88, 24, 186, 0.55));
 }
 
+/* scripted shots: wide bars and a name card */
+.film {
+  position: absolute;
+  inset: 0;
+}
+
+.film::before,
+.film::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 9%;
+  background: var(--ink);
+  animation: barin 0.35s ease-out;
+}
+
+.film::after {
+  inset: auto 0 0;
+  --from: 100%;
+}
+
+.film > div {
+  position: absolute;
+  z-index: 1;
+  left: 6%;
+  bottom: 15%;
+  color: #fff;
+  animation: cardin 0.4s 0.25s cubic-bezier(0.2, 1.3, 0.5, 1) backwards;
+}
+
+.film ~ .bark {
+  left: auto;
+  right: 6%;
+  bottom: 14%;
+  max-width: min(30rem, 42%);
+  transform: none;
+  text-align: left;
+  animation-name: slideup-2;
+}
+
+.film h2 {
+  font: 400 clamp(2.4rem, 7vw, 5rem)/0.95 var(--big);
+  color: var(--sun);
+  -webkit-text-stroke: 0.6rem var(--ink);
+  paint-order: stroke;
+}
+
+.film p {
+  margin-top: 0.4rem;
+  font: 700 clamp(1.3rem, 2.4vw, 1.8rem)/1.1 var(--body);
+  -webkit-text-stroke: 0.32rem var(--ink);
+  paint-order: stroke;
+}
+
 /* quest tracker and kill feed */
 .tracker {
   padding: 0.8rem 1rem 0.9rem;
@@ -1179,6 +1233,10 @@ kbd {
   background: var(--red);
   font: 400 1.2rem/1.3 var(--big);
   text-shadow: none;
+}
+
+.bossbar > .open {
+  background: #1f9d4d;
 }
 
 /* health, shield and promotion */
@@ -1666,6 +1724,17 @@ kbd {
   display: grid;
   justify-items: end;
   gap: 0.45rem;
+}
+
+/* in a match they queue under the quest or the capture feed */
+.tl .toasts {
+  position: static;
+  justify-items: start;
+}
+
+.tl .toasts li {
+  text-align: left;
+  animation-name: slidein;
 }
 
 .toasts li {
@@ -2995,6 +3064,19 @@ td .icon {
 @keyframes turn {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes barin {
+  from {
+    transform: translateY(var(--from, -100%));
+  }
+}
+
+@keyframes cardin {
+  from {
+    opacity: 0;
+    transform: translateX(-3rem);
   }
 }
 

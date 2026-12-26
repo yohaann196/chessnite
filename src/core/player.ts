@@ -4,7 +4,6 @@ import { COST, type BuildKind, type BuildSystem, type Spot } from '../build/buil
 import { ITEM_IDS, type Items } from '../combat/items';
 import { KING_SHOCK } from '../combat/patterns';
 import { sweepBody } from '../combat/shotsim';
-import { planShot } from '../combat/shots';
 import type { Sim } from '../combat/sim';
 import type { AimPath } from '../fx/aimPath';
 import type { Mark } from '../fx/marks';
@@ -139,7 +138,7 @@ export class PlayerController {
     }
     if (foe) this.aimOnFoe = true;
     if (!foe && this.assist > 0) {
-      const soft = this.input.device === 'kbm' ? 0.026 : 0.075;
+      const soft = this.input.device === 'kbm' ? 0.034 : 0.08;
       let best = soft * this.assist * (this.ads ? 0.8 : 1);
       for (const t of this.sim.actors) {
         if (!this.sim.hostileTo(a, t) || t.untouchable || t.has('invis')) continue;
@@ -277,7 +276,8 @@ export class PlayerController {
     this.ads = !this.building && a.tool === 'weapon' && inp.down('aim') && !air;
     I.ads = this.ads;
     const fire = inp.down('fire');
-    if (a.using && (fire || I.roll)) this.items.cancel(a);
+    // a trigger that was already held must not spill the potion
+    if (a.using && (inp.pressed('fire') || I.roll)) this.items.cancel(a);
     if (this.building) {
       I.fire = false;
       if (inp.pressed('aim')) {
@@ -416,15 +416,7 @@ export class PlayerController {
       return;
     }
     const from = this.sim.muzzle(a, new THREE.Vector3());
-    const plan = planShot({
-      piece: a.piece,
-      skin: a.skin.id,
-      from,
-      to: a.intent.aim,
-      side: a.side === 1 ? -1 : 1,
-      aimed: this.ads,
-      count: a.shots,
-    });
+    const plan = this.sim.shots.plan(a, from, a.intent.aim, a.side === 1 ? -1 : 1);
     this.path.show(
       plan.paths.map((p) => p.pts),
       this.aimOnFoe ? '#ff6a5a' : a.skin.shot.color,

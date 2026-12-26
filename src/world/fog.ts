@@ -5,7 +5,7 @@ export const fogU = {
   uFogSun: { value: new THREE.Vector3(0, 1, 0) },
   uFogGlow: { value: new THREE.Color(0, 0, 0) },
   uStorm: { value: new THREE.Vector4(0, 0, 1e6, 0) },
-  uStormColor: { value: new THREE.Color('#7a2bd6') },
+  uStormColor: { value: new THREE.Color('#8a45e8') },
 };
 export const withFog = (s: { uniforms: Record<string, THREE.IUniform> }) => {
   Object.assign(s.uniforms, fogU);
@@ -33,7 +33,7 @@ export function installFog() {
       #endif
       float y = cameraPosition.y + w.y; float hf = mix(1.35, .55, clamp((y * .5 + cameraPosition.y * .5) / 110., 0., 1.)); float x = d * dens * hf; float f = 1. - exp(-x * x - x * .22);
       vec3 fc = fogColor + uFogGlow * pow(max(dot(dir, uFogSun), 0.), 6.); col = mix(col, fc, f);
-      if (uStorm.w > 0.) { vec2 p = cameraPosition.xz + w.xz; float o = length(p - uStorm.xy) - uStorm.z; float s = smoothstep(-2., 14., o) * uStorm.w; col = mix(col, uStormColor * (.35 + .65 * dot(col, vec3(.3, .5, .2))), s * .62); }
+      if (uStorm.w > 0.) { vec2 p = cameraPosition.xz + w.xz; float o = length(p - uStorm.xy) - uStorm.z; float s = smoothstep(-2., 14., o) * uStorm.w; col = mix(col, uStormColor * (.3 + 1.1 * dot(col, vec3(.3, .5, .2))), s * .52); }
       return col;
     }
   #endif`;
