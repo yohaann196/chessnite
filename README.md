@@ -6,6 +6,8 @@ corner. Skins change the shot too, not just the outfit.
 
 It runs in the browser on three.js, with keyboard and mouse, a gamepad or touch.
 
+**[Play it now](https://yohaann196.github.io/chessnite/)**
+
 ![The lobby](docs/images/lobby.jpg)
 
 | | |
@@ -15,7 +17,9 @@ It runs in the browser on three.js, with keyboard and mouse, a gamepad or touch.
 
 ## Play
 
-You need [Node.js](https://nodejs.org) 22 or newer and a browser with WebGL 2.
+The latest version is at [yohaann196.github.io/chessnite](https://yohaann196.github.io/chessnite/).
+
+To run it yourself you need [Node.js](https://nodejs.org) 22 or newer and a browser with WebGL 2.
 
 ```bash
 npm install
@@ -29,6 +33,9 @@ Then open the address it prints. To try it on a phone in the same network, start
 
 `npm run build` writes a folder of plain files to `dist/` that any static host can serve, from any path. Progress is kept
 in the browser.
+
+Every push to the default branch is tested, built and put online by [pages.yml](.github/workflows/pages.yml). In a fork,
+switch that on once: Settings, Pages, Source: GitHub Actions.
 
 ## The pieces
 
