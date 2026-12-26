@@ -64,6 +64,7 @@ export class Lobby implements Mode {
   show(piece: PieceId, skin: string) {
     const { sim, fx } = this.g;
     if (this.actor.piece === piece && this.actor.skin.id === skin) return;
+    this.tidy();
     sim.transform(this.actor, piece, skin);
     const a = this.actor;
     a.emote = null;
@@ -85,6 +86,15 @@ export class Lobby implements Mode {
     this.demoT = 0.5;
     this.idleT = 5;
   }
+  /** Nothing of the last skin's shots may linger when another one takes the stage. */
+  private tidy() {
+    const { sim } = this.g;
+    sim.shots.clear();
+    sim.zones.clear();
+    sim.fx.clear();
+    for (const d of this.dummies) d.status.clear();
+    for (const a of [...sim.actors]) if (a !== this.actor && !this.dummies.includes(a)) sim.despawn(a);
+  }
   emote(id: string | null) {
     this.actor.emote = id;
   }
@@ -94,6 +104,7 @@ export class Lobby implements Mode {
     const { sim, world } = this.g;
     for (const d of this.dummies) sim.despawn(d);
     this.dummies.length = 0;
+    this.tidy();
     const a = this.actor;
     a.emote = null;
     a.intent.fire = false;
@@ -136,16 +147,17 @@ export class Lobby implements Mode {
     const side = portrait ? 0 : tab === 'play' ? 0.06 : tab === 'locker' || tab === 'shop' ? -0.3 : -0.85,
       d = portrait ? 6.4 : tab === 'locker' || tab === 'shop' ? 4.4 : 4.9;
     if (this.demo) {
+      // over the shoulder, with the targets in the middle and the hero to the side
       this.pos
         .copy(o)
-        .addScaledVector(f, -5.2)
-        .addScaledVector(r, portrait ? 3 : 5.8)
-        .setY(this.y + 3.6);
+        .addScaledVector(f, portrait ? -6.4 : -4.4)
+        .addScaledVector(r, portrait ? 2.6 : 3.7)
+        .setY(this.y + (portrait ? 3.5 : 2.7));
       this.look
         .copy(o)
-        .addScaledVector(f, 8)
-        .addScaledVector(r, portrait ? 0 : -1.4)
-        .setY(this.y + 0.7);
+        .addScaledVector(f, 7.4)
+        .addScaledVector(r, portrait ? -0.9 : 0.9)
+        .setY(this.y + (portrait ? -0.9 : 0.1));
     } else {
       this.pos
         .copy(o)
@@ -202,7 +214,7 @@ export class Lobby implements Mode {
         if (a.piece === 'king') {
           const d = this.dummies.map((x, i) => ({ x, i }));
           for (const { x, i } of d) {
-            const q = STAGE.yaw + [0, 0.5, -0.5][i],
+            const q = STAGE.yaw + (this.g.rig.cam.aspect < 1 ? [0, -0.42, -0.8] : [0, 0.5, -0.5])[i],
               l = [5.5, 7.5, 8][i];
             x.home.set(STAGE.x + Math.sin(q) * l, x.home.y, STAGE.z + Math.cos(q) * l);
           }

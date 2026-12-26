@@ -1228,14 +1228,20 @@ export class Adventure implements Mode {
     };
     br.onPhase = (_b, n) => {
       bark(b.name, b.lines.phase[Math.min(1, n - 1)]);
+      // a breather for getting this far
+      g.loot.burst(a.pos.clone(), [
+        { kind: 'item', id: b.level > 8 ? 'big' : 'mini', n: 1 },
+        { kind: 'item', id: 'med', n: 1 },
+      ]);
     };
     br.adds = (_b, n) => {
-      const l = b.adds.slice(0, n === 1 ? Math.ceil(b.adds.length / 2) : b.adds.length);
+      const h = Math.ceil(b.adds.length / 2),
+        l = n === 1 ? b.adds.slice(0, h) : b.adds.slice(h);
       // one squad, so the helpers take turns shooting
-      const crew: Squad = { id: 'add', members: [], x: a.pos.x, z: a.pos.z, r: 6, alarm: 9 };
+      const crew: Squad = { id: 'add', members: [], x: a.pos.x, z: a.pos.z, r: 6, alarm: 9, max: 1 };
       l.forEach((pc, i) => {
         const an = (i / l.length) * 6.28 + 1,
-          e = spawnFoe(g, pc, Math.max(1, b.level - 3), a.pos.x + Math.sin(an) * 7, a.pos.z + Math.cos(an) * 7, crew);
+          e = spawnFoe(g, pc, Math.max(1, b.level - 5), a.pos.x + Math.sin(an) * 7, a.pos.z + Math.cos(an) * 7, crew);
         e.data.add = b.id;
         e.data.wave = true;
         const m = e.brain as Soldier;

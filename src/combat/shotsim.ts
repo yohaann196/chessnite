@@ -117,6 +117,7 @@ export class Shots {
   constructor(private sim: Sim) {}
   clear() {
     this.list.length = 0;
+    this.later.length = 0;
   }
   damageOf(a: Actor) {
     return a.info.dmg * a.dmgMul * (RAR[a.rarity] ?? 1);

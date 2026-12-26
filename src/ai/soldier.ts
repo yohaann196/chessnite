@@ -18,6 +18,8 @@ export interface Squad {
   alarm: number;
   /** Who may shoot right now, and until when. The rest keep moving. */
   turns?: { a: Actor; till: number }[];
+  /** How many may shoot at the player at once; grows with their level when left out. */
+  max?: number;
 }
 
 /** Camp guard: patrols, spots, fights, gives up when led too far away. */
@@ -79,7 +81,7 @@ export class Soldier extends Brain {
     const now = this.sim.time,
       l = (this.squad.turns = (this.squad.turns ?? []).filter((x) => x.till > now && x.a.alive));
     if (!l.some((x) => x.a === this.a)) {
-      if (!this.seesNow || now < this.rest || l.length >= Math.round(1.6 + this.a.level * 0.09)) {
+      if (!this.seesNow || now < this.rest || l.length >= (this.squad.max ?? Math.round(1.6 + this.a.level * 0.09))) {
         this.holdFire = Math.max(this.holdFire, 0.12);
         this.aimLine = 0;
         return false;

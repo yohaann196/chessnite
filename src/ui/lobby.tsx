@@ -232,8 +232,8 @@ function SkinPanel({ id }: { id: string }) {
         </p>
       )}
       <div class="row">
-        <Btn kind="ivory" icon={demo.value ? 'pause' : 'aim'} onClick={() => toggleDemo()}>
-          {demo.value ? 'Stop' : 'Watch it shoot'}
+        <Btn kind="ivory" icon="aim" onClick={() => toggleDemo(true)}>
+          Watch it shoot
         </Btn>
         {own ? (
           <Btn kind="sun" icon="check" disabled={worn} onClick={() => equip(id)}>
@@ -246,10 +246,58 @@ function SkinPanel({ id }: { id: string }) {
     </div>
   );
 }
+/** Watching a skin shoot: the panels step aside and a slim bar flips through the piece's skins. */
+function Range() {
+  saved();
+  const { piece, skin } = shown.value,
+    s = SKIN[skin],
+    worn = save.data.skins[piece] === skin && save.data.piece === piece;
+  return (
+    <div class="range">
+      <div class="picks" role="group" aria-label={`${PIECE[piece].name} skins`}>
+        {skinsFor(piece).map((x) => (
+          <button
+            key={x.id}
+            type="button"
+            class={x.id === skin ? 'on' : ''}
+            style={{ '--r': RARITY_COLOR[x.rarity] }}
+            aria-pressed={x.id === skin}
+            aria-label={x.name}
+            onClick={() => {
+              show(piece, x.id);
+              click('ui_tab');
+            }}
+          >
+            <img src={art(x.id)} alt="" />
+          </button>
+        ))}
+      </div>
+      <div class="what">
+        <h2>{s.name}</h2>
+        <p>
+          <strong>{s.shot.name}.</strong> {s.shot.text}
+        </p>
+      </div>
+      <div class="row">
+        <Btn kind="ivory" icon="pause" onClick={() => toggleDemo(false)}>
+          Stop
+        </Btn>
+        {save.owns(skin) ? (
+          <Btn kind="sun" icon="check" disabled={worn} onClick={() => equip(skin)}>
+            {worn ? 'Equipped' : 'Equip'}
+          </Btn>
+        ) : (
+          <Btn kind="sun" icon="coins" onClick={() => buy(skin)}>{`Buy for ${s.price.toLocaleString()}`}</Btn>
+        )}
+      </div>
+    </div>
+  );
+}
 function Locker() {
   saved();
   const { piece, skin } = shown.value,
     p = PIECE[piece];
+  if (demo.value) return <Range />;
   return (
     <>
       <div class="side wide">
@@ -341,6 +389,7 @@ function Shop() {
     ),
     { skin } = shown.value;
   const cur = SKIN[skin].price > 0 ? skin : list[0].id;
+  if (demo.value) return <Range />;
   return (
     <>
       <div class="side wide">

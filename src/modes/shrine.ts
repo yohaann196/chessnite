@@ -71,7 +71,7 @@ export class ShrineBoard {
     this.ui('play', this.goal);
   }
   get goal() {
-    return `${this.chess.turn() === 'w' ? 'White' : 'Black'} to move. Checkmate in ${this.puzzle.n === 1 ? 'one' : this.puzzle.n === 2 ? 'two' : 'three'}.`;
+    return `${this.puzzle.fen.split(' ')[1] === 'w' ? 'White' : 'Black'} to move. Checkmate in ${this.puzzle.n === 1 ? 'one' : this.puzzle.n === 2 ? 'two' : 'three'}.`;
   }
   private ui(state: 'play' | 'wrong' | 'solved', message: string) {
     ui.shrine.value = {

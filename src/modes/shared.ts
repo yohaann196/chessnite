@@ -105,6 +105,8 @@ export function raiseHandler(g: Game) {
           'hollow',
           '#8dff6a',
         );
+    // guards called against the player shoot less often and miss more: they are there to be a nuisance
+    const mine = owner.kind === 'player';
     const a = sim.spawn(
       {
         kind: 'ally',
@@ -114,7 +116,7 @@ export function raiseHandler(g: Game) {
         look: l,
         level: owner.level,
         hp: guard ? 0.7 : 0.5,
-        dmg: owner.dmgMul * (guard ? 0.55 : 0.45),
+        dmg: owner.dmgMul * (guard ? 0.55 : 0.45) * (mine ? 1 : 0.7),
       },
       at.x,
       at.z,
@@ -124,7 +126,11 @@ export function raiseHandler(g: Game) {
     if (guard) a.data.guard = true;
     else a.data.bones = true;
     a.yaw = owner.yaw;
-    a.brain = new Ally(sim, g.nav, a, owner, guard ? 15 : 20);
+    const br = (a.brain = new Ally(sim, g.nav, a, owner, guard ? 15 : 20));
+    if (!mine) {
+      br.acc = 0.42;
+      br.cadence = 0.45;
+    }
     a.reloadMul = 1.2;
     sim.fx.marks.add('rune', a.pos.x, a.pos.z, 1.1, owner.skin.shot.color, 0.9, { fade: 0.6 });
     sim.fx.particles.emit({

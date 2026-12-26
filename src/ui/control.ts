@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals';
 import { Game } from '../core/game';
 import { SaveFile, type Settings } from '../core/save';
-import { SKIN, SKINS } from '../data/skins';
+import { SKIN, SKINS, skinsFor } from '../data/skins';
 import type { PieceId } from '../data/types';
 import { Adventure } from '../modes/adventure';
 import { Lobby } from '../modes/lobby';
@@ -143,6 +143,11 @@ export function buy(skin: string) {
 export function toggleDemo(on = !demo.value) {
   demo.value = on;
   lobby()?.setDemo(on);
+  // the shop has no page for the outfit everybody starts with
+  if (!on && ui.tab.value === 'shop' && !SKIN[shown.value.skin].price) {
+    const s = skinsFor(shown.value.piece).find((x) => x.price > 0)!;
+    show(s.piece, s.id);
+  }
   click('ui_tab');
 }
 export function setEmote(id: string) {
