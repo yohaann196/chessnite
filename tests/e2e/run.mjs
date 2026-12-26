@@ -414,20 +414,36 @@ const cases = {
     await jump.tap();
     await p.wait(0.3);
     for (let i = 0; i < 60 && !(await p.state()).ground; i++) await p.wait(1);
-    const a = await p.state();
     // drag the left thumb up, through real touch points
     const cdp = await p.page.context().newCDPSession(p.page),
       touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
-    await touch('touchStart', 130, 280);
-    await touch('touchMove', 130, 250);
-    await touch('touchMove', 130, 215);
-    await p.page.waitForTimeout(60);
-    await p.wait(1.5);
-    await p.shot('touch');
-    await touch('touchEnd');
-    const b = await p.state(),
-      moved = Math.hypot(b.x - a.x, b.z - a.z);
+    const thumb = async (label) => {
+      const a = await p.state();
+      await touch('touchStart', 130, 280);
+      await touch('touchMove', 130, 250);
+      await touch('touchMove', 130, 215);
+      await p.page.waitForTimeout(60);
+      await p.wait(1.5);
+      await p.shot(label);
+      await touch('touchEnd');
+      await p.wait(0.3);
+      const b = await p.state();
+      return Math.hypot(b.x - a.x, b.z - a.z);
+    };
+    const moved = await thumb('touch');
     p.check('the thumb stick walks', moved > 2, moved);
+    await p.page.locator('.touch .sys button').nth(1).tap();
+    await p.wait(0.2);
+    p.check('the map button opens the map', (await p.state()).overlay === 'map', (await p.state()).overlay);
+    await p.shot('map');
+    await p.page.locator('.mapview button', { hasText: 'Close' }).tap();
+    await p.wait(0.2);
+    // back where there is room to walk
+    await p.eval(() => {
+      chessnite.app.game.rig.yaw += Math.PI;
+    });
+    const again = await thumb('touch-again');
+    p.check('and still walks after a menu', again > 2, again);
   },
 
   /** Blocked storage must not stop the game. */

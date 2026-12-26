@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { EMOTES } from '../core/player';
 import { newAdventure } from '../core/save';
+import { CREDITS, LICENCES } from '../data/credits';
 import { levelOf, titleOf } from '../data/perks';
 import { PIECE } from '../data/pieces';
 import { SKIN, SKINS, skinsFor } from '../data/skins';
@@ -464,6 +465,33 @@ function Career() {
     </div>
   );
 }
+/** Links leave the game, so they open beside it where the browser lets them. */
+const beside = window.top === window ? '_blank' : undefined;
+function Credits() {
+  const A = ({ to, children }: { to: string; children: string }) => (
+    <a href={to} target={beside} rel="noopener noreferrer">
+      {children}
+    </a>
+  );
+  return (
+    <details class="credits">
+      <summary>Who made what</summary>
+      {CREDITS.map((g) => (
+        <div key={g.title}>
+          <h4>{g.title}</h4>
+          <ul>
+            {g.list.map((c) => (
+              <li key={c.what}>
+                <A to={c.url}>{c.what}</A> by {c.who}. {c.note && `${c.note} `}
+                {LICENCES[c.licence] ? <A to={LICENCES[c.licence]}>{c.licence}</A> : c.licence}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </details>
+  );
+}
 export function SettingsForm() {
   void ui.save.value;
   const s = save.data.settings,
@@ -569,6 +597,10 @@ export function SettingsForm() {
           )}
         </section>
       )}
+      <section>
+        <h3>Credits</h3>
+        <Credits />
+      </section>
     </div>
   );
 }

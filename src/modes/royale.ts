@@ -8,7 +8,8 @@ import { ITEMS } from '../combat/items';
 import { skinsFor } from '../data/skins';
 import type { PieceId } from '../data/types';
 import { POIS } from '../data/world';
-import { banner, feed, toast, ui } from '../ui/state';
+import { cannon, confetti, firework, PAPER } from '../fx/party';
+import { banner, clearBanners, feed, toast, ui } from '../ui/state';
 import { fogU } from '../world/fog';
 import { chestTable, raiseHandler, tierAt } from './shared';
 import type { Drop } from './loot';
@@ -117,6 +118,7 @@ export class Royale implements Mode, Match {
   private dmg = 0;
   private hearT = 0;
   private orbit = 0;
+  private swing = 2.5;
   private behind = 0;
   private wall: THREE.Mesh<THREE.CylinderGeometry, THREE.ShaderMaterial> | null = null;
   private coins = 0;
@@ -528,60 +530,77 @@ export class Royale implements Mode, Match {
     g.slow(0.22, 1.4);
     g.save.data.stats.wins++;
     this.earn(500);
+    clearBanners();
     banner('Checkmate Royale', 'Last piece on the board', '#ffd23f', 6000);
     g.audio.music('victory');
     g.audio.play('victory', null, 1);
     this.orbit = 0;
     this.behind = g.rig.yaw + Math.PI;
+    this.swing = this.stage(this.behind);
     const un = g.save.unlock('discoking');
     if (un) this.unlocked = 'discoking';
-    g.sim.shots.later.push({
-      t: 0.5,
-      go: () => {
-        me.emote = 'dance';
-        g.player.setMode('weapon');
-      },
+    const later = (t: number, go: () => void) => g.sim.shots.later.push({ t, go });
+    // seen from the camera once it has come round: sx is to the right, back is away from it
+    const spot = (sx: number, y: number, back: number) => {
+      const a = this.behind + this.swing,
+        s = Math.sin(a),
+        c = Math.cos(a);
+      return new THREE.Vector3(me.pos.x + c * sx - s * back, me.pos.y + y, me.pos.z - s * sx - c * back);
+    };
+    later(0.4, () => {
+      me.emote = 'dance';
+      g.player.setMode('weapon');
+      for (const side of [-1, 1]) {
+        const from = spot(side * 2.3, 0.4, 0.8);
+        cannon(
+          g.fx,
+          from,
+          me.pos
+            .clone()
+            .setY(me.pos.y + 6.5)
+            .sub(from)
+            .normalize(),
+        );
+      }
+      g.audio.play('firework', me.pos, 0.5);
     });
-    for (let i = 0; i < 14; i++)
-      g.sim.shots.later.push({
-        t: 0.4 + i * 0.34,
-        go: () => {
-          const c = ['#ffd23f', '#ff6ad5', '#58e0c8', '#7fb8ff', '#ff8a4a'][i % 5];
-          // bursts go up behind the winner as the camera sees them, confetti falls all around
-          const d = me.pos.clone().sub(g.rig.cam.position).setY(0).normalize(),
-            side = (R() - 0.5) * 15,
-            far = 6 + R() * 8;
-          const p = me.pos.clone().add(new THREE.Vector3(d.x * far - d.z * side, 3.5 + R() * 3.5, d.z * far + d.x * side));
-          g.fx.particles.emit({
-            sprite: 'square',
-            n: 16,
-            at: me.pos.clone().add(new THREE.Vector3(0, 4.4, 0)),
-            box: 3.2,
-            spray: 0.7,
-            life: 2.6,
-            size: 0.13,
-            color: c,
-            color2: '#ffffff',
-            spin: 9,
-            glow: 0,
-            gravity: 1.3,
-          });
-          g.fx.particles.emit({
-            sprite: ['square', 'star'],
-            n: 26,
-            at: p,
-            spray: 5,
-            up: 2,
-            life: 1.7,
-            size: 0.26,
-            color: c,
-            color2: '#ffffff',
-            bright: 1.5,
-            gravity: 5,
-          });
-          g.audio.play('firework', p, 0.6);
-        },
+    for (let i = 0; i < 52; i++) later(0.5 + i * 0.12, () => confetti(g.fx, me.pos, 7));
+    for (let i = 0; i < 12; i++)
+      later(0.8 + i * 0.44, () => {
+        const back = 9 + R() * 9,
+          p = spot((R() - 0.5) * 1.1 * (back + 4), 2.6 + back * (0.2 + R() * 0.2), back);
+        // in front of whatever stands there
+        const h = me.pos.clone().setY(me.pos.y + 1.4),
+          d = p.clone().sub(h),
+          far = d.length(),
+          hit = g.world.physics.raycast(h, d.normalize(), far + 1.5);
+        if (hit) p.copy(h).addScaledVector(d, Math.max(3, hit.dist - 1.5));
+        firework(g.fx, p, PAPER[i % 5], 0.8 + R() * 0.5);
+        g.audio.play('firework', p, 0.7);
       });
+  }
+  /** How far round the camera should travel: to a side with room for it, and something to look at behind the winner. */
+  private stage(from: number) {
+    const ph = this.g.world.physics,
+      h = this.me.pos.clone().setY(this.me.pos.y + 1.4),
+      d = new THREE.Vector3(),
+      free = (a: number, up: number, max: number) => ph.raycast(h, d.set(Math.sin(a), up, Math.cos(a)).normalize(), max)?.dist ?? max;
+    let best = 2.5,
+      top = -1;
+    for (let k = 0; k <= 12; k++)
+      for (const side of [1, -1]) {
+        const w = side * (2.5 + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.18),
+          a = from + w;
+        // the camera keeps drifting a little way after it arrives
+        const room = Math.min(free(a, 0.06, 5), free(a + side * 0.2, 0.06, 5), free(a + side * 0.4, 0.06, 5)),
+          view = Math.min(free(a + Math.PI, 0.2, 24), free(a + Math.PI + 0.35, 0.2, 24), free(a + Math.PI - 0.35, 0.2, 24));
+        const v = Math.min(room, 4.7) * 3 + view * 0.35 - k * 0.12;
+        if (v > top) {
+          top = v;
+          best = w;
+        }
+      }
+    return best;
   }
   private unlocked: string | null = null;
   private showResults() {
@@ -750,7 +769,11 @@ export class Royale implements Mode, Match {
       // swing round to the winner's face, then drift
       this.orbit += dt;
       const s = Math.min(1, this.orbit / 1.9),
-        a = this.behind + 2.5 * s * s * (3 - 2 * s) + this.orbit * 0.12;
+        a = this.behind + this.swing * s * s * (3 - 2 * s) + (1 - Math.exp(-this.orbit * 0.3)) * 0.42 * Math.sign(this.swing);
+      // the winner turns to the camera
+      let turn = this.behind + this.swing - g.rig.yaw;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      g.rig.yaw += turn * Math.min(1, dt * 3);
       const m = this.me,
         h = new THREE.Vector3(m.pos.x, m.pos.y + 1.4, m.pos.z),
         at = new THREE.Vector3(m.pos.x + Math.sin(a) * 4.6, m.pos.y + 1.7, m.pos.z + Math.cos(a) * 4.6);

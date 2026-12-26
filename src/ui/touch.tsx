@@ -9,7 +9,8 @@ import { ui } from './state';
 
 /** On-screen stick and buttons for phones and tablets. */
 export function Touch() {
-  const zone = useRef<HTMLDivElement>(null);
+  const zone = useRef<HTMLDivElement>(null),
+    covered = !!ui.overlay.value;
   useEffect(() => {
     const el = zone.current,
       i = app.game?.input;
@@ -36,9 +37,11 @@ export function Touch() {
     return () => {
       m.destroy();
       i.stick.on = false;
+      i.stick.x = i.stick.y = 0;
     };
-  }, []);
-  if (ui.overlay.value) return null;
+    // a menu takes the stick off the page, so it has to be set up again afterwards
+  }, [covered]);
+  if (covered) return null;
   const air = !!ui.dropping.value,
     build = ui.tool.value === 'build',
     inv = ui.inv.value;

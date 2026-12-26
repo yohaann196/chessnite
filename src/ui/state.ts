@@ -138,18 +138,39 @@ export function feed(a: string, b: string, piece: PieceId | null, you: boolean, 
     ui.feed.value = ui.feed.value.filter((x) => x.id !== t.id);
   }, 6500);
 }
-let bannerT = 0;
+let bannerT: ReturnType<typeof setTimeout> | 0 = 0,
+  since = 0;
+type Banner = [title: string, sub: string, color: string | undefined, life: number];
+const next: Banner[] = [];
+/** Big words in the middle of the screen. A second one waits until the first could be read. */
 export function banner(title: string, sub = '', color?: string, life = 3600) {
-  ui.banner.value = { title, sub, id: id++, color };
-  clearTimeout(bannerT);
-  bannerT = window.setTimeout(() => {
+  next.push([title, sub, color, life]);
+  if (next.length > 3) next.shift();
+  if (bannerT) clearTimeout(bannerT);
+  const wait = ui.banner.value ? 1900 - (performance.now() - since) : 0;
+  if (wait > 0) bannerT = setTimeout(turn, wait);
+  else turn();
+}
+function turn() {
+  const b = next.shift();
+  bannerT = 0;
+  if (!b) {
     ui.banner.value = null;
-  }, life);
+    return;
+  }
+  since = performance.now();
+  ui.banner.value = { title: b[0], sub: b[1], id: id++, color: b[2] };
+  bannerT = setTimeout(turn, next.length ? 1900 : b[3]);
+}
+export function clearBanners() {
+  next.length = 0;
+  if (bannerT) clearTimeout(bannerT);
+  turn();
 }
 export const resetHud = () => {
   ui.feed.value = [];
   ui.toasts.value = [];
-  ui.banner.value = null;
+  clearBanners();
   ui.boss.value = null;
   ui.quest.value = null;
   ui.prompt.value = null;

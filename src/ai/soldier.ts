@@ -562,6 +562,7 @@ export class Boss extends Soldier {
   private cds = new Map<string, number>();
   private lockT = 0;
   private tired = false;
+  /** on show: stand still and stare until the camera is done */ hold = false;
   active = false;
   onPhase: ((b: Boss, n: number) => void) | null = null;
   onAttack: ((name: string) => void) | null = null;
@@ -608,6 +609,13 @@ export class Boss extends Soldier {
     if (this.state === 'return' || this.state === 'idle') {
       this.active = this.state === 'return' ? false : this.active;
       if (this.state === 'return') this.phase = 0;
+    }
+    if (this.hold && this.target) {
+      a.intent.mx = a.intent.mz = 0;
+      a.intent.fire = a.intent.jump = a.intent.sprint = false;
+      a.alert = true;
+      this.face(Math.atan2(this.target.pos.x - a.pos.x, this.target.pos.z - a.pos.z), dt, 9);
+      return;
     }
     if (this.state === 'combat' && this.target && !a.helpless) {
       this.atk -= dt;

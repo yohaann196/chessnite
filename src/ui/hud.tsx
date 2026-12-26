@@ -466,7 +466,7 @@ export function Calls() {
           {b.sub && <span>{b.sub}</span>}
         </div>
       )}
-      {l && (
+      {l && !ui.dead.value && (
         <div class="bark" key={`b${l.id}`}>
           <b>{l.who}</b>
           {l.text}

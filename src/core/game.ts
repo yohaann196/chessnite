@@ -289,7 +289,7 @@ export class Game {
     this.audio.update();
     this.syncHud();
     ui.hurt.value = Math.max(0, ui.hurt.value - dt * 1.7);
-    this.overlay.show = ui.screen.value === 'game' && ui.overlay.value !== 'map';
+    this.overlay.show = ui.screen.value === 'game' && ui.overlay.value !== 'map' && !ui.film.value;
     this.overlay.draw(still ? 0 : k, this.sim, cam, {
       ads: this.player.ads,
       onFoe: this.player.aimOnFoe,

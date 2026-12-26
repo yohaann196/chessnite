@@ -7,7 +7,9 @@ export default defineConfig({
   plugins: [preact({ prefreshEnabled: false })],
   build: {
     target: 'es2022',
-    chunkSizeWarningLimit: 1200,
+    chunkSizeWarningLimit: 1800,
+    // the licences of everything bundled travel with the build
+    license: { fileName: 'licences.md' },
     assetsInlineLimit: 2048,
     modulePreload: { polyfill: false },
   },

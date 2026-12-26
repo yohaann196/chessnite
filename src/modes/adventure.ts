@@ -24,7 +24,8 @@ import {
 } from '../data/story';
 import { RARITIES, type PieceId } from '../data/types';
 import { CAMPS, POI, POIS, SHRINES, squareName } from '../data/world';
-import { banner, bark, toast, ui } from '../ui/state';
+import { confetti, firework, PAPER } from '../fx/party';
+import { banner, bark, clearBanners, toast, ui } from '../ui/state';
 import { KEY_LABEL } from '../core/input';
 import { chestTable, foeDrops, foeHp, raiseHandler, spawnFoe, tierAt } from './shared';
 import { puzzlesFor, ShrineBoard } from './shrine';
@@ -101,7 +102,7 @@ export class Adventure implements Mode {
   private raceT = 0;
   private talkT = 0;
   private place = '';
-  private cine: { t: number; boss: Actor } | null = null;
+  private cine: { t: number; boss: Actor; cue: number } | null = null;
   private combatT = 0;
   private drop = 0;
   private hintT = 0;
@@ -425,11 +426,27 @@ export class Adventure implements Mode {
         this.s.done = true;
         banner('The board is yours', 'Every camp, shrine and boss will be set up again', '#ffd23f', 6000);
         this.s.bosses = [];
+        this.party();
       }
     } else this.g.audio.play('step', null, 0.6);
     this.begin();
     this.view();
     this.store();
+  }
+  /** The story is over: paper and fireworks over the town for a while. */
+  private party() {
+    const g = this.g,
+      later = (t: number, go: () => void) => g.sim.shots.later.push({ t, go });
+    g.audio.play('victory', null, 0.9);
+    for (let i = 0; i < 90; i++) later(0.4 + i * 0.13, () => confetti(g.fx, this.p.pos, 7, 7));
+    for (let i = 0; i < 24; i++)
+      later(0.6 + i * 0.5, () => {
+        const a = g.rig.yaw + (R() - 0.5) * 1.5,
+          d = 16 + R() * 14,
+          p = new THREE.Vector3(this.p.pos.x + Math.sin(a) * d, this.p.pos.y + 7 + R() * 7, this.p.pos.z + Math.cos(a) * d);
+        firework(g.fx, p, PAPER[i % 5], 1.2 + R() * 0.8);
+        g.audio.play('firework', p, 0.8);
+      });
   }
   /** Prepare the world for the current step. */
   private begin() {
@@ -1272,8 +1289,10 @@ export class Adventure implements Mode {
       this.bossId = a.id;
       if (!this.seenBoss.has(info.id)) {
         this.seenBoss.add(info.id);
-        this.cine = { t: 0, boss: a };
+        this.cine = { t: 0, boss: a, cue: 0 };
+        best.hold = true;
         ui.film.value = true;
+        clearBanners();
         bark(info.name, info.lines.spot, 5200);
         this.g.audio.play('bossintro', null, 0.9);
       }
@@ -1297,6 +1316,7 @@ export class Adventure implements Mode {
     const a = c.boss;
     if (c.t > 2.6 || !a.alive || !this.p.alive) {
       this.cine = null;
+      if (a.brain instanceof Boss) a.brain.hold = false;
       ui.film.value = false;
       g.rig.shot = null;
       g.player.frozen = !!ui.overlay.value;
@@ -1309,6 +1329,21 @@ export class Adventure implements Mode {
       s = a.scale;
     g.player.frozen = true;
     this.p.invulnerable = true;
+    // a battle cry, then a stamp that shakes the board
+    if (c.cue === 0 && c.t > 0.3) {
+      c.cue = 1;
+      a.view?.gesture('call', 1.15);
+    } else if (c.cue === 1 && c.t > 1.3) {
+      c.cue = 2;
+      a.view?.gesture('slam', 1.35);
+    } else if (c.cue === 2 && c.t > 1.72) {
+      c.cue = 3;
+      g.fx.tiles(a.pos.x, a.pos.z, 11, a.skin.shot.color, 0.9);
+      g.fx.dust(a.pos, 'dirt', 14, 2.2);
+      g.fx.flash(a.pos.clone().setY(a.pos.y + 1.2), a.skin.shot.color, 60, 0.3);
+      g.fx.onShake?.(a.pos, 0.6);
+      g.sim.sfx('phase', a.pos, 0.6);
+    }
     const pos = w
       .set(a.pos.x + dx * 3.6 * s + dz * (1.5 - c.t * 0.5) * s, a.pos.y + 0.9 * s, a.pos.z + dz * 3.6 * s - dx * (1.5 - c.t * 0.5) * s)
       .clone();

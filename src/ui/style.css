@@ -821,6 +821,34 @@ kbd {
   margin-bottom: 0.4rem;
 }
 
+/* the full list of people whose work is in the game */
+.credits summary {
+  min-height: 44px;
+  align-content: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.credits h4 {
+  margin: 0.8rem 0 0.3rem;
+  font-size: 1.1rem;
+}
+
+.credits li {
+  padding: 0.3rem 0;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.credits a:last-child {
+  white-space: nowrap;
+}
+
+.credits a {
+  color: inherit;
+  text-underline-offset: 0.15em;
+}
+
 .slide {
   display: grid;
   grid-template-columns: 9.5rem 1fr 3.6rem;
@@ -1023,6 +1051,11 @@ kbd {
   transform: none;
   text-align: left;
   animation-name: slideup-2;
+}
+
+/* thumbs off while the camera is telling a story */
+.film ~ .touch {
+  visibility: hidden;
 }
 
 .film h2 {
@@ -1750,9 +1783,10 @@ kbd {
   paint-order: stroke;
 }
 
+/* a boss talking: above the ability bar, clear of the crosshair */
 .bark {
   position: absolute;
-  bottom: 40%;
+  bottom: 8.6rem;
   left: 50%;
   max-width: min(36rem, 90vw);
   width: max-content;
@@ -1764,6 +1798,11 @@ kbd {
   font-size: 1.3rem;
   text-align: center;
   animation: slideup 0.2s ease-out;
+}
+
+/* one thing at a time in that spot */
+.hud:has(> .bark) > .hint {
+  visibility: hidden;
 }
 
 .bark b {
@@ -2782,10 +2821,14 @@ td .icon {
     width: min(10.4rem, 31vw);
   }
 
+  /* held from the top, so the bar stays put when a warning shows up under it */
   .tc {
+    top: 12.5rem;
     width: min(26rem, 90vw);
-    top: auto;
-    bottom: 62%;
+  }
+
+  .bark {
+    bottom: 13rem;
   }
 
   .hud .compass {
@@ -2831,8 +2874,19 @@ td .icon {
     bottom: 40%;
   }
 
+  /* never wider than the space between the panels */
+  .banner {
+    width: calc(100% - 7rem);
+  }
+
   .banner strong {
-    font-size: clamp(2.2rem, 10vw, 3.6rem);
+    font-size: clamp(2.1rem, 6.2vw, 3.4rem);
+    text-wrap: balance;
+  }
+
+  /* room for the boss bar */
+  .hud:has(.bossbar) .status .pt {
+    display: none;
   }
 
   .toasts {
@@ -2860,6 +2914,29 @@ td .icon {
 
   .fall h2 {
     font-size: 3.6rem;
+  }
+}
+
+/* wide enough for the bar to reach the panels on the right, so it has to be shorter */
+@media (min-width: 481px) and (max-width: 860px) and (min-height: 521px) {
+  .tc {
+    width: min(26rem, calc(100vw - 21.8rem));
+  }
+}
+
+@media (max-width: 620px) and (min-height: 521px) {
+  /* the line goes under the name instead of beside it */
+  .film > div {
+    bottom: 21%;
+  }
+
+  .film ~ .bark {
+    left: 6%;
+    right: 6%;
+    bottom: auto;
+    top: 81%;
+    width: auto;
+    max-width: none;
   }
 }
 
@@ -3073,6 +3150,10 @@ td .icon {
     max-width: 40vw;
   }
 
+  .hud.touch > .bark {
+    max-width: 42vw;
+  }
+
   .hud.touch .tc {
     top: 4.4rem;
   }
@@ -3112,8 +3193,9 @@ td .icon {
 
   .touch .sys {
     top: auto;
-    left: 0.7rem;
-    bottom: 58%;
+    left: auto;
+    right: 0.7rem;
+    bottom: 48%;
     flex-direction: column;
     transform: none;
   }
@@ -3127,7 +3209,26 @@ td .icon {
   }
 
   .banner {
-    top: 31%;
+    top: 35%;
+  }
+
+  /* beside the column of buttons */
+  .hud.touch .tc {
+    top: 15rem;
+    left: 0.7rem;
+    right: 4.2rem;
+    width: auto;
+    transform: none;
+  }
+
+  .hud.touch .bossbar small {
+    display: none;
+  }
+
+  .hud.touch > .bark {
+    bottom: 41%;
+    max-width: 92vw;
+    font-size: 1.15rem;
   }
 }
 
