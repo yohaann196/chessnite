@@ -125,6 +125,8 @@ export class Royale implements Mode, Match {
   private by = '';
   private endgame = false;
   private readonly RIDE = 25;
+  /** 1 in a newcomer's first game, 0 from the sixth game or the first win on. The rivals go easy on them until then. */
+  private rookie = 0;
   private results = false;
   constructor(private g: Game) {}
   get loot() {
@@ -135,6 +137,10 @@ export class Royale implements Mode, Match {
   }
   get items() {
     return this.g.items;
+  }
+  /** What the rivals' hits are scaled by. */
+  private get soft() {
+    return 1 - 0.25 * this.rookie;
   }
   get alive() {
     let n = this.riders.length;
@@ -153,9 +159,10 @@ export class Royale implements Mode, Match {
     ui.mode.value = 'royale';
     ui.screen.value = 'game';
     sim.queenTime = 9999;
-    sim.botDuel = 0.5;
     world.sky.setHour(10.5 + R() * 5);
     const piece = save.data.piece;
+    this.rookie = save.data.stats.wins ? 0 : Math.max(0, 1 - save.data.stats.games / 5);
+    sim.botDuel = 0.5 / this.soft; // rivals still finish each other off at the usual pace
     save.data.stats.games++;
     // the bus route: straight across the board, a little off centre
     const q = R() * 6.283;
@@ -203,7 +210,7 @@ export class Royale implements Mode, Match {
           piece: p,
           name: names[n++ % names.length],
           skin: l[Math.floor(R() * l.length)].id,
-          skill: Math.min(0.92, 0.08 + Math.pow(R(), 1.5) * 0.82),
+          skill: Math.min(0.92, 0.08 + Math.pow(R(), 1.5) * 0.82) * (1 - 0.6 * this.rookie),
           to,
           at: this.when(to),
         });
@@ -306,8 +313,10 @@ export class Royale implements Mode, Match {
     a.body.grounded = false;
     a.yaw = Math.atan2(r.to.x - p.x, r.to.z - p.z);
     a.inv.wood = 40 + Math.floor(R() * 60);
-    a.dmgMul = 0.62 + r.skill * 0.22;
-    a.brain = new RoyaleBot(sim, nav, a, r.skill, this, r.to);
+    a.dmgMul = (0.62 + r.skill * 0.22) * this.soft;
+    const brain = new RoyaleBot(sim, nav, a, r.skill, this, r.to);
+    brain.settle += 14 * this.rookie;
+    a.brain = brain;
     a.data.skill = r.skill;
   }
   private jump() {

@@ -430,6 +430,12 @@ const cases = {
     await p.open();
     await p.start('royale');
     p.check('the match starts above the island', (await p.state()).y > 60, (await p.state()).y);
+    const skill = () =>
+      p.eval(() => {
+        const s = chessnite.app.game.mode.riders.map((r) => r.skill);
+        return s.reduce((a, b) => a + b, 0) / s.length;
+      });
+    const first = await skill();
     await p.wait(6);
     await p.tap('Space');
     await p.wait(1);
@@ -464,6 +470,13 @@ const cases = {
     await p.shot('watching');
     await p.tap('e');
     p.check('and the results are still there afterwards', (await p.page.locator('.results h2').count()) === 1);
+    await p.eval(() => (chessnite.save.data.stats.games = 9));
+    await p.page.locator('.results button', { hasText: /again/i }).click();
+    await p.page.waitForFunction(
+      () => chessnite.app.game.mode.id === 'royale' && !chessnite.app.game.mode.over && !chessnite.ui.overlay.value,
+    );
+    const later = await skill();
+    p.check('rivals go easy on a newcomer', first < later * 0.65, { first, later });
   },
 
   /** Held upright and sideways: nothing sticks out, and the thumbs can play. */

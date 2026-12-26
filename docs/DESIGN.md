@@ -39,7 +39,7 @@ Each has three phases and is winded after its big attacks. That is the moment to
 - **Adventure**: an island that stays open, with quests, camps, bosses, townsfolk, puzzle shrines, Elo levels, coins and
   chess openings as perks. Everything is saved in the browser.
 - **Royale**: 32 pieces drop, the storm closes, last piece standing. The rivals loot, build, heal and have different
-  skill.
+  skill. They go easy on a newcomer, a little less with every game, until the first win or the sixth game.
 
 Both share chests and rarities, shields, potions, harvesting, building, gliding, emotes and skins.
 

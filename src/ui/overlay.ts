@@ -44,7 +44,7 @@ export class Overlay {
   private vis = new WeakMap<Actor, { t: number; on: boolean }>();
   numbers = true;
   waypoints: Waypoint[] = [];
-  /** Where the HUD's panels are, so markers can step aside for them. Measured now and then. */
+  /** Where the HUD's panels are, so markers step aside for them and names don't show through. Measured now and then. */
   private panels: DOMRect[] = [];
   private panelT = 0;
   show = true;
@@ -60,6 +60,7 @@ export class Overlay {
     this.el.width = Math.round(w * this.dpr);
     this.el.height = Math.round(h * this.dpr);
     this.scale = Math.max(0.7, Math.min(1.35, h / 900));
+    this.panelT = 0;
   }
   hit(e: DamageEvent, sim: Sim) {
     if (e.src === sim.player && e.target !== sim.player) {
@@ -141,6 +142,10 @@ export class Overlay {
     }
     return [x, y];
   }
+  /** Whether a label this wide would end up under a panel of the HUD. */
+  private covered(x: number, y: number, wide: number) {
+    return this.panels.some((b) => x > b.left - wide / 2 && x < b.right + wide / 2 && y > b.top - 10 && y < b.bottom + 10);
+  }
   clear() {
     this.nums.length = 0;
     this.hurts.length = 0;
@@ -175,6 +180,7 @@ export class Overlay {
     g.textBaseline = 'middle';
     const a = sim.player,
       S = this.scale;
+    this.measure(dt);
     // enemy bars and names
     for (const t of sim.actors) {
       if (t === a || !t.alive || !t.view?.root.visible || t.has('invis')) continue;
@@ -183,7 +189,7 @@ export class Overlay {
       if (t.kind === 'npc') {
         if (d > 16) continue;
         const q = this.project(cam, t.pos.x, t.pos.y + t.height + 0.42, t.pos.z);
-        if (q) {
+        if (q && !this.covered(q.x, q.y, 90 * S)) {
           g.globalAlpha = Math.min(1, (16 - d) / 4);
           this.text(t.name, q.x, q.y, 17 * S, '#fff6d8');
           if (t.data.quest) this.text(t.data.quest as string, q.x, q.y - 26 * S, 30 * S, '#ffd23f');
@@ -211,6 +217,7 @@ export class Overlay {
         H = 8 * k;
       const x = q.x - W / 2,
         y = q.y;
+      if (this.covered(q.x, y, W)) continue;
       g.globalAlpha = foe && !recent ? 0.8 : 1;
       g.fillStyle = 'rgba(12,8,30,.78)';
       round(g, x - 2, y - 2, W + 4, H + 4 + (t.shield > 0 ? 5 * k : 0), 3);
@@ -233,7 +240,6 @@ export class Overlay {
       }
       g.globalAlpha = 1;
     }
-    if (this.waypoints.length) this.measure(dt);
     for (const w of this.waypoints) {
       const d = a ? Math.hypot(w.x - a.pos.x, w.z - a.pos.z) : 0;
       if (d < 5) continue;

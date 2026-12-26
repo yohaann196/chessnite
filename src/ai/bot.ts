@@ -47,7 +47,7 @@ export class RoyaleBot extends Brain {
   private avoid = new Map<Chest | Pickup, number>();
   private lootT = 0;
   private cheer = 0;
-  /** seconds after landing in which looting comes first */ private settle = 9 + R() * 10;
+  /** seconds after landing in which looting comes first */ settle = 9 + R() * 10;
   constructor(
     sim: Sim,
     nav: Nav,
