@@ -54,9 +54,9 @@ class Forge:
         self.bevel = {}
 
     # ------------------------------------------------------------ shapes
-    def _done(self, bm, mat, at, rot, bevel, smooth, name='part'):
+    def _done(self, bm, mat, at, rot, bevel, smooth, name='part', fix=True):
         me = bpy.data.meshes.new(name)
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if fix: bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(me); bm.free()
         o = bpy.data.objects.new(name, me)
         bpy.context.scene.collection.objects.link(o)
@@ -215,10 +215,24 @@ class Forge:
         bpy.ops.object.shade_smooth_by_angle(angle=math.radians(38))
         for m in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=m.name)
         me.uv_layers.new(name='bake'); me.uv_layers.active = me.uv_layers['bake']; me.uv_layers['bake'].active_render = True
-        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+        # hundreds of like strips lie on top of each other in one patch per material, everything else gets a place of its own
+        shared = [i for i, m in enumerate(me.materials) if m.name.startswith('burlap')]
+        ids = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', ids); tied = np.isin(ids, shared)
+        bpy.context.tool_settings.mesh_select_mode = (False, False, True)
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
+        me.polygons.foreach_set('select', ~tied)
+        bpy.ops.object.mode_set(mode='EDIT')
         bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.006, area_weight=.2, correct_aspect=False)
         bpy.ops.uv.pack_islands(rotate=True, margin=.006)
         bpy.ops.object.mode_set(mode='OBJECT')
+        if tied.any():
+            n = len(me.loops); uv = np.empty(n * 2, np.float32); own = uv.copy(); total = np.empty(len(ids), np.int32); me.polygons.foreach_get('loop_total', total)
+            me.uv_layers['bake'].data.foreach_get('uv', uv); me.uv_layers['own'].data.foreach_get('uv', own); uv, own = uv.reshape(-1, 2), own.reshape(-1, 2)
+            of = np.repeat(ids, total); band = .10
+            uv[~np.repeat(tied, total), 1] *= 1 - band
+            for k, i in enumerate(shared):
+                l = of == i; uv[l, 0] = (k + .03 + .94 * own[l, 0]) / len(shared); uv[l, 1] = 1 - band + .008 + (band - .016) * own[l, 1]
+            me.uv_layers['bake'].data.foreach_set('uv', uv.ravel())
         self.parts = [o]
         return o
 

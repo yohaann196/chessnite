@@ -1,7 +1,8 @@
 // Look at weapons and gear: /dev/gear.html?name=axe,bow&yaw=60&hour=10   (all: every one that is built)
 import * as THREE from 'three';
 import { BodyMaterial } from '../src/actors/bodyMaterial';
-import { gltfLoader, loadModel, picture } from '../src/core/assets';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel, picture } from '../src/core/assets';
 import { QUALITY } from '../src/core/quality';
 import { Renderer } from '../src/core/renderer';
 import { noiseTexture } from '../src/world/noise';
@@ -22,7 +23,7 @@ scene.add(sky.dome, sky.sun, sky.sun.target);
 sky.setHour(num('hour', 10));
 sky.environment(r.gl, scene, true);
 const names = (q.get('name') ?? 'axe').split(','),
-  loader = gltfLoader(),
+  loader = new GLTFLoader(),
   cols = num('cols', Math.ceil(Math.sqrt(names.length * 1.6))),
   gap = num('gap', 1.1),
   row = num('row', 0.9);

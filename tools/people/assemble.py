@@ -40,6 +40,7 @@ class Faces:
         lv = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', lv)
         own = np.repeat(np.arange(n), tot)
         self.c = np.stack([np.bincount(own, co[lv, k], n) for k in range(3)], 1) / tot[:, None]
+        self.far = np.full(n, -9., np.float32); np.maximum.at(self.far, own, co[lv, 2])  # how far a face reaches to the front
         nrm = np.empty(n * 3, np.float32); me.polygons.foreach_get('normal', nrm)
         self.n = nrm.reshape(-1, 3) @ GAME.T
         uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
@@ -132,19 +133,19 @@ class Person:
     # ------------------------------------------------------------ one atlas
     def layout(self, extra=()):
         """a place for every picture; extra: [(name, w, h)] of own gear"""
-        k = 1.
+        k, more = 1., [1.7, 1.55, 1.4, 1.25, 1.12, 1.] if extra else [1.]
         while True:
-            items = []
+            items = []; e = more.pop(0) if len(more) > 1 else more[0]
             for i, s in enumerate(self.src):
                 bw, bh = (s['box'][2] - s['box'][0]) * s.get('aspect', 1), s['box'][3] - s['box'][1]
                 f = s['want'] / max(bw, bh) * (1 if s['kind'] == 'body' and s['want'] == 1024 else k)
                 items.append((i, max(16, int(bw * f) // 4 * 4), max(16, int(bh * f) // 4 * 4)))
             for j, (_, w, h) in enumerate(extra):
-                items.append((len(self.src) + j, int(w * k) // 4 * 4, int(h * k) // 4 * 4))
+                items.append((len(self.src) + j, int(w * k * e) // 4 * 4, int(h * k * e) // 4 * 4))
             r = self._fit(items)
             if r:
                 return r
-            k *= .955
+            if len(more) == 1 and e == 1.: k *= .955
 
     @staticmethod
     def _fit(items):
@@ -273,8 +274,13 @@ def build(root, look):
     t3 = time.time()
     c = Canvas(col, nor, rgh, Maps(p.mesh, *ATLAS, GAME), p.names)
     c.joints = {b.name.replace('Bip01 ', ''): GAME @ np.array(b.head_local) for b in p.arm.data.bones}
+    c.marks = gear.marks if gear else {}
+    c.rects = {n: (where[i], p.src[i]['box']) for i, n in enumerate(p.names[:len(p.src)])}
     if look.get('paint'):
         look['paint'](c)
+    if 'gaiter' in c.marks:  # the face below a mask of cloth takes its colour, so nothing can shine through
+        top, tint = c.marks.pop('gaiter')
+        c.cloth(c.on('head', 'neck', piece='head', y=(1.30, top), z=(-.02, 1)) | c.on('head', 'neck', piece='head', y=(1.30, top - .020)), tint, folds=.4)
     atlas = c.pictures(ao, look.get('gather', .6))
     # which part a vertex belongs to and how much it swings
     part = me.attributes.new('_part', 'FLOAT', 'POINT')

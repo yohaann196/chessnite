@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 REG = ['none', 'head', 'neck', 'torso', 'pelvis', 'upperarm', 'forearm', 'hand', 'thigh', 'calf', 'foot']
-FONT = os.environ.get('GEAR_FONT', '')
+FONT = os.environ.get('GEAR_FONT', '')  # a condensed bold face for name tapes
 
 
 def region(bone):
@@ -98,6 +98,37 @@ def camo(name, p, seed=0):
 
 
 # ---------------------------------------------------------------- where every dot lies
+def garments(tv, uv, P, reg):
+    """gloves, boots, sleeves and trousers end where their pieces of the photograph end, not where a bone does"""
+    n = len(tv)
+    key = np.stack([tv.ravel(), *(np.round(uv.reshape(-1, 2) * 4).astype(np.int64).T)], 1)
+    _, ids = np.unique(key, axis=0, return_inverse=True)
+    up = np.arange(ids.max() + 1)
+
+    def root(i):
+        while up[i] != i:
+            up[i] = up[up[i]]; i = up[i]
+        return i
+    for a, b, c in ids.reshape(n, 3):
+        ra, rb, rc = root(a), root(b), root(c)
+        up[rb] = ra; up[root(rc)] = ra
+    isle = np.array([root(a) for a in ids.reshape(n, 3)[:, 0]])
+    area = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) + 1e-9
+    hand, fore, foot, calf = (REG.index(r) for r in ('hand', 'forearm', 'foot', 'calf'))
+    reg = reg.copy()
+    for k in np.unique(isle):
+        t = isle == k; r = reg[t]; a = area[t] / area[t].sum()
+        share = lambda *q: a[np.isin(r, q)].sum()
+        if share(hand) > .5: reg[t] = hand
+        elif 0 < share(hand) < .28 and share(hand, fore) < .995:
+            h = t & (reg == hand)
+            # only a cuff, not a sleeve that has the whole hand on its end
+            if np.ptp(P[h].reshape(-1, 3), axis=0).max() < .13: reg[h] = fore
+        if share(foot, calf) > .98 and P[t][..., 1].max() < .42: reg[t] = foot
+        elif 0 < share(foot) < .28: reg[t & (reg == foot)] = calf
+    return reg
+
+
 class Maps:
     """pos, normal, region, piece for each dot of a W x H picture"""
     def __init__(self, mesh, W, H, turn):
@@ -125,6 +156,7 @@ class Maps:
         if pa:
             pa.data.foreach_get('value', piece)
         piece = piece[tp]
+        reg = garments(tv, uv, co[tv], reg)
         self.pos = np.zeros((H, W, 3), np.float32); self.nor = np.zeros((H, W, 3), np.float32)
         self.reg = np.zeros((H, W), np.uint8); self.piece = np.zeros((H, W), np.int16); self.ok = np.zeros((H, W), bool)
         P, N = co[tv], no[tv]
@@ -200,6 +232,16 @@ class Canvas:
         t = rgb(colour); t = t / t.sum()
         q = self.src / np.maximum(self.src.sum(-1, keepdims=True), 1e-3)
         return self.m.ok & (np.linalg.norm(q - t, axis=-1) < far) & (self.lum > dark)
+
+    def tex(self, piece, *boxes):
+        """dots of a piece inside boxes (x0, y0, x1, y1) of its photograph, 0…1 from the top left"""
+        (x, y, w, h), (u0, v0, u1, v1) = self.rects[piece]
+        H, W = self.m.ok.shape
+        px = u0 + (np.arange(W) + .5 - x) / w * (u1 - u0); py = 1 - v1 + (np.arange(H) + .5 - y) / h * (v1 - v0)
+        s = np.zeros((H, W), bool)
+        for a, b, c, d in boxes:
+            s |= ((py >= b) & (py < d))[:, None] & ((px >= a) & (px < c))[None]
+        return s & self.on(piece=piece)
 
     def body(self):
         return self.on(piece='body')

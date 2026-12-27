@@ -22,8 +22,14 @@ async function pack(name) {
     full = new Uint32Array(p.getIndices().getArray());
   const attr = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) attr.set([N[i * 3], N[i * 3 + 1], N[i * 3 + 2], T[i * 2], T[i * 2 + 1]], i * 5);
-  const cut = (share, err) => MeshoptSimplifier.simplifyWithAttributes(full, new Float32Array(P), 3, attr, 5, [0.3, 0.3, 0.3, 0.6, 0.6], null, Math.floor((full.length * share) / 3) * 3, err, [])[0];
-  const lods = [full, cut(0.4, 0.02), cut(0.12, 0.08)];
+  const xyz = new Float32Array(P);
+  // near: seams of the pictures stay whole; far: they may give way, small loose parts go
+  const cut = (from, tris, err, flags = []) => MeshoptSimplifier.simplifyWithAttributes(from, xyz, 3, attr, 5, [0.3, 0.3, 0.3, 0.6, 0.6], null, Math.floor(tris) * 3, err, flags)[0];
+  const full0 = full.length / 3,
+    near = full0 > 9000 ? cut(full, 9000, 0.02, ['Permissive']) : full,
+    mid = cut(near, Math.min(3000, near.length / 9), 0.06, ['Permissive', 'Prune']),
+    far = cut(mid, Math.min(700, near.length / 36), 0.25, ['Permissive', 'Prune']),
+    lods = [near, mid, far];
   const [remap, unique] = MeshoptEncoder.reorderMesh(new Uint32Array(full), true, true);
   const doc = new Document(),
     buf = doc.createBuffer(),

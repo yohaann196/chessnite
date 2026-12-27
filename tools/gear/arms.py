@@ -6,6 +6,8 @@ import math, os
 import bpy, bmesh
 from mathutils import Matrix, Vector
 from forge import Forge, material
+import guns
+from guns import BLACK, carbine, compound, found, heavy, lmg, once, pictures, scanned, seeker, six, smg, sniper
 
 RB = os.environ.get('ROCKETBOX', '/home/user/microsoft/microsoft-rocketbox')
 PH = os.environ.get('PH_MODELS', '/home/user/thatxliner/sniper-pro-max/public/models')
@@ -328,12 +330,64 @@ def parachute(f):
     for s in (-1, 1): f.tube([(s * .2, .62, 0), (s * .22, .02, 0)], .008, 'black_leather', 6, flat=(1.8, .5)); f.tube([(s * .19, 0, 0), (s * .25, 0, 0)], .011, 'red', 8)
 
 
+# ---------------------------------------------------------------- signature weapons: one kit per outfit
+OD = dict(r='coat#4a4e3a', b='gun', p='olive_polymer', a='coat#5d6146')
+FDE = dict(r='coat#8a7552', b='gun', p='tan_polymer', a='coat#6e5a3c', l='coat#8a7552')
+SNOW = dict(r='coat#b9bab4', b='coat#a9aaa5', p='poly#a3a49e', a='gunsteel', o='coat#a9aaa5')
+GREY = dict(r='coat#5a6064', b='gun', p='poly#3a3e41', a='gunsteel', l='coat#3a3e41')
+NIGHT = dict(r='coat#1f2123', b='gun', p='poly', a='coat#5a1c18', l='coat#1f2123', c='#26282b')
+RUST = dict(r='coat#5b3a26', b='gunsteel', p='poly#33302b', a='brass')
+BARE = dict(r='gunsteel', b='gunsteel', p='leather', a='brass')
+BRUSH = dict(r='coat#4b5534', b='coat#3b4229', p='olive_polymer', a='coat#6a6a45', o='coat#3b4229')
+
+
+def shotgun(tint=None): return lambda f: scanned(f, 'Police_Female_01', 'shotgun', (0, -.020, .262), (-2.5, 0, 180), tint)
+def machine_pistol(f): scanned(f, 'Police_Female_01', 'machinegun', (0, .020, .085), (-4.6, 0, 0))
+def pistol(f): scanned(f, 'Police_Male_04', 'pistol', (0, -.030, .080), (-21.8, 0, 0))
+def pistol_army(f): scanned(f, 'Military_Male_03', 'pistol', (0, -.030, .070), (-19, 0, 0))
+
+
+def m4(f):
+    d = f'{guns.OGA}/m4a1-assault-rifle/m4a1_0/M4A1'
+    found(f, f'{d}/M4A1.fbx', '+y', '+z', .84, (0, .005, -.165), once(lambda: pictures('m4', d, 'M4A1_Base_Color.png', 'M4A1_Normal.png', 'M4A1_Roughness.png', 'M4A1_Metallic.png')))
+def akm(f): found(f, 'akm/akm54.blend', '+y', '+z', .88, (0, .045, -.155))
+def lever(f):
+    d = f'{guns.OGA}/hunting-rifle/Hunting_Rifle_New__Spec_0'
+    found(f, f'{d}/Hunting Rifle.fbx', '-x', '+z', .95, (0, .030, -.170), once(lambda: pictures('lever', d, 'Hunting Rifle.png', 'Hunting Rifle_NRM.png', spec='Hunting Rifle SPEC.png')))
+def flamer(f):
+    d = f'{guns.OGA}/flamethrower-pbrunity-cc0/Flamethrower'
+    found(f, f'{d}/Flamethrower.fbx', '+x', '+z', 1.0, (0, .045, -.225), once(lambda: pictures('flame', d, 'Flamethrower.png', 'Flamethrower NRM.png', metal='Flamethrower MET.png')))
+def sidearm(f): found(f, 'pistol-5/pistolfbxgltftexturesblend_1/GLTF/Pistol.gltf', '+x', '+z', .22, (0, .028, -.078), drop=lambda o: 'ag' in o.name)
+def frag(f): found(f, 'mk2-grenade/mk2_grenade/mk2_grenade.glb', '+y', '+z', height=.115)
+def knife(f):
+    d = f'{guns.OGA}/m9-knife-pbr/m9_knife'; box = {}
+
+    def dress(o, m, c):
+        k = 'Handle' if 'andle' in m + o else 'Knife'
+        if k not in box: box[k] = pictures(k, f'{d}/Textures', f'{k}_albedo.png', f'{k}_nm.png', f'{k}_roughness.png', f'{k}_metallic.png')
+        return box[k]
+    found(f, f'{d}/m9_knife.blend', '+x', '+z', .30, dress=dress, levels=0)
+def satchel(f):
+    d = f'{guns.OGA}/low-poly-sticky-bomb/Sticky_Bomb'
+    found(f, f'{d}/Sticky Bomb.blend', '+x', '+z', .24, dress=once(lambda: pictures('satchel', d, 'Sticky Bomb.png')))
+
+
 T = lambda *r: Matrix.Rotation(math.radians(r[1]), 4, 'Y') @ Matrix.Rotation(math.radians(r[0]), 4, 'X') @ Matrix.Rotation(math.radians(r[2]), 4, 'Z')
 ARMS = {
-    'axe': (axe, 512), 'hammer': (hammer, 512), 'mjolnir': (mjolnir, 512), 'bow': (bow, 512), 'longbow': (longbow, 512), 'crossbow': (crossbow, 512),
+    'bow': (lambda f: compound(f, OD), 640), 'bow_2': (lambda f: compound(f, NIGHT), 640), 'bow_3': (lambda f: compound(f, dict(FDE, p='leather')), 640),
+    'rifle': (lambda f: carbine(f, FDE, 'holo'), 1024), 'rifle_2': (lambda f: carbine(f, GREY, 'scope', .30, .12), 1024), 'rifle_3': (lambda f: carbine(f, NIGHT, 'dot', .24, .13, end='can', front=None), 1024),
+    'shotgun': (shotgun(), 768), 'shotgun_2': (shotgun('#5c6047'), 768), 'shotgun_3': (shotgun('#b4b5b0'), 768),
+    'heavy': (lambda f: heavy(f, dict(GREY, r='coat#3f4a50', p='coat#3f4a50')), 1024), 'heavy_2': (lambda f: heavy(f, dict(RUST, p='coat#5b3a26')), 1024), 'heavy_3': (lambda f: heavy(f, NIGHT, 'glass_red'), 1024),
+    'smg': (lambda f: smg(f, NIGHT), 1024), 'smg_2': (lambda f: smg(f, dict(NIGHT, s='coat#4b4a35', p='olive_polymer'), '#54523c', 'glass_amber'), 1024), 'smg_3': (lambda f: smg(f, dict(NIGHT, s='coat#4a1613'), '#5a1f1c'), 1024),
+    'm4': (m4, 1024), 'akm': (akm, 1024), 'machine_pistol': (machine_pistol, 768), 'lever': (lever, 768), 'flamer': (flamer, 1024), 'pistol': (pistol, 512), 'pistol_army': (pistol_army, 512), 'sidearm': (sidearm, 512),
+    'frag': (frag, 384), 'knife': (knife, 384), 'satchel': (satchel, 384),
+    'sniper': (lambda f: sniper(f, SNOW, ('wrap#c9c9c2', 'wrap#b3b4ae', 'wrap#d6d6d0')), 1024), 'sniper_2': (lambda f: sniper(f, BRUSH, ('wrap#5a6238', 'wrap#77704a', 'wrap#3f4a2a'), 'glass'), 1024), 'sniper_3': (lambda f: sniper(f, GREY, None, 'glass_blue'), 1024),
+    'lmg': (lambda f: lmg(f, dict(BLACK, c='#5f5137')), 1024), 'lmg_2': (lambda f: lmg(f, dict(NIGHT, r='gun')), 1024), 'lmg_3': (lambda f: lmg(f, OD), 1024),
+    'launcher': (lambda f: six(f, dict(BLACK, a='brass')), 1024), 'launcher_2': (lambda f: six(f, BARE), 1024), 'launcher_3': (lambda f: six(f, OD), 1024),
+    'seeker': (lambda f: seeker(f, dict(GREY, a='coat#8a2a1c')), 1024), 'seeker_2': (lambda f: seeker(f, NIGHT), 1024), 'seeker_3': (lambda f: seeker(f, FDE), 1024),
+    'axe': (axe, 512), 'hammer': (hammer, 512), 'recurve': (bow, 512), 'longbow': (longbow, 512), 'crossbow': (crossbow, 512),
     'harpoon_gun': (harpoon_gun, 768), 'harpoon': (harpoon, 256), 'torpedo': (torpedo, 256),
     'shotgun_double': (shotgun_double, 768), 'blunderbuss': (blunderbuss, 768),
-    'rifle': (rifle, 768), 'rifle_black': (rifle_black, 768), 'rifle_olive': (rifle_olive, 768),
     'pickaxe': (pickaxe, 512), 'pumpkin': (pumpkin, 512), 'pumpkin_small': (pumpkin_small, 256), 'cannonball': (cannonball, 256),
     'arrow': (arrow, 256), 'arrow_black': (arrow_black, 256), 'arrow_red': (arrow_red, 256),
     'bat': (bat, 256), 'sawblade': (sawblade, 256), 'grenade': (grenade, 256), 'bottle': (bottle, 256), 'rocket': (rocket, 256), 'shell': (shell_red, 128),

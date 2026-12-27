@@ -28,8 +28,8 @@ MATS.update({
     'paintmetal': dict(col=(.05, .055, .035), rough=.5, noise=.3, wear=.55, bare=(.30, .295, .28), bare_metal=1, dirt=.5),
     'lens': dict(col=(.006, .007, .009), rough=.06, noise=.02, dirt=0),
     'lens_amber': dict(col=(.10, .040, .006), rough=.07, noise=.02, dirt=0),
-    'lens_green': dict(col=(.02, .22, .06), rough=.08, noise=.02, dirt=0),
-    'lens_red': dict(col=(.42, .010, .008), rough=.08, noise=.02, dirt=0),
+    'lens_green': dict(col=(.008, .085, .026), rough=.05, noise=.02, dirt=0),
+    'lens_red': dict(col=(.155, .004, .003), rough=.05, noise=.02, dirt=0),
     'lens_blue': dict(col=(.015, .035, .085), rough=.06, noise=.02, dirt=0),
 })
 TORSO = ('torso', 'pelvis')
@@ -75,6 +75,7 @@ class Gear(Forge):
         self._trees = {}
         self.J = {b.name.replace('Bip01 ', ''): Vector(GAME @ np.array(b.head_local, np.float32)) for b in arm.data.bones}
         self.frame = None
+        self.marks = {}
         self.tags, self.rules = [], []
         self.female = self.J['Head'].y < 1.55
         self.wear('gear', near=SPINE)
@@ -87,8 +88,8 @@ class Gear(Forge):
         self._rule = dict(tag=self.tags.index(tag), bone=bone, near=near, stiff=stiff, on=on)
         return self
 
-    def _done(self, bm, mat, at, rot, bevel, smooth, name='part'):
-        o = super()._done(bm, mat, at, rot, bevel, smooth, name)
+    def _done(self, bm, mat, at, rot, bevel, smooth, name='part', fix=True):
+        o = super()._done(bm, mat, at, rot, bevel, smooth, name, fix)
         me = o.data
         if self.frame is not None:
             me.transform(self.frame)
@@ -402,6 +403,31 @@ class Gear(Forge):
         self.tube(pts, 1, mat, seg=8, flat=(w / 2, t / 2), up=(1, 0, 0))
         return pts
 
+    def bare_chest(self, top=None):
+        """stand on the clothes themselves, without a carrier on top"""
+        top = top or self.J['Spine2'].y + .10
+        self.fr = self.plate_face(1, .30, top, .30); self.bk = self.plate_face(-1, .28, top, .30)
+        self.vest = dict(t=.002, top=top)
+
+    def shoulder_rig(self, mat='leather#2a1c12'):
+        """a harness over both shoulders: pistol under the left arm, magazines under the right"""
+        self.bare_chest()
+        y = self.J['Spine2'].y - .045
+        self.wear('rig', near=('Bip01 Spine1', 'Bip01 Spine2', 'Bip01 L Clavicle', 'Bip01 R Clavicle'))
+        for s in (1, -1):
+            self.over(s * .115, self.fr(s * .138, y, .006)[0], self.bk(-s * .015, y + .02, .005)[0], .026, .004, mat)
+        for s in (1, -1):
+            self.band([y - .013, y + .013], np.linspace(s * 62, s * 178, 9), .005, .004, mat, soft=2)
+        self.side_spot(y - .035, 82, .012, tag='rig')
+        self.pillow((.055, .150, .034), (0, -.02, .017), mat, rot=(0, 0, 8), soft=.2, cuts=1, taper=(.9, 1))
+        self.box((.026, .040, .026), (.004, .068, .018), 'gunmetal', rot=(0, 0, 8), bevel=.003)
+        self.box((.028, .090, .036), (.045, .060, .018), 'polymer', rot=(0, 0, 80), bevel=.006)
+        self.off()
+        self.side_spot(y - .030, -82, .012, tag='rig')
+        for x in (-.017, .017):
+            self.pillow((.030, .095, .024), (x, -.01, .012), mat, soft=.2, cuts=1); self.box((.022, .02, .018), (x, .045, .012), 'polymer', bevel=.002)
+        return self.off()
+
     def spot(self, side, x, y, out=None, roll=0):
         """stand on the carrier (side 1 front, -1 back) for the next pouch"""
         p, n = (self.fr if side > 0 else self.bk)(x, y, self.vest['t'] if out is None else out)
@@ -486,7 +512,11 @@ class Gear(Forge):
         ang = np.linspace(-180, 180, n + 1)
         cz = lambda y: Vector((0, y, lerp(nk.z - .004, e.z - .075, smooth(nk.y, e.y - .05, y))))
         f = lambda u, v, a, y: folds * (1 - v) ** .8 * (1.2 + float(fbm(np.array([math.sin(a) * 1.3, y * 26 + math.sin(a * 2) * .8, math.cos(a) * 1.3 + seed]), 3)) * 2.2) + low * (1 - v) ** 5
-        R, c, a = self.field(ys, ang, on, 3, cz)
+        # the cloth lies on the highest points between two of its rows: nose, lips, chin
+        fine = np.linspace(bottom, top, 40); wide = np.linspace(-180, 180, 2 * n + 1); F, _, _ = self.field(fine, wide, on, 1, cz); gap = np.diff(ys).max()
+        R = np.array([F[np.abs(fine - y) <= gap].max(0) for y in ys]); R = np.maximum(R, np.maximum(np.roll(R[:, :-1], 1, 1), np.roll(R[:, :-1], -1, 1))[:, list(range(2 * n)) + [0]])[:, ::2]
+        c, a = [cz(y) for y in ys], np.radians(ang)
+        self.marks['gaiter'] = (top - .007, '#' + mat.split('#')[1] if '#' in mat else '#2a2c2e')
         P = np.zeros((*R.shape, 3))
         for j in range(R.shape[0]):
             v = j / (R.shape[0] - 1)
@@ -736,7 +766,7 @@ class Gear(Forge):
         sw.data.foreach_set('value', np.clip((y - .24 - co.reshape(-1, 3)[:, 1]) / (length - .24), 0, 1) ** 1.3)
         return o
 
-    def strips(self, where, count=160, size=(.016, .085), mats=('burlap#6b6a45', 'burlap#4d5434', 'burlap#7d7355', 'burlap#3b3a28'), regions=TORSO, seed=9, tag='ghillie', near=None, d=.004, down=1.):
+    def strips(self, where, count=160, size=(.016, .085), mats=('burlap#8d8660', 'burlap#6f7346', 'burlap#a08f68', 'burlap#5a5638'), regions=TORSO, seed=9, tag='ghillie', near=None, d=.004, down=1.):
         """ghillie strips tied all over: where(p, n) → chance 0…1"""
         rng = np.random.default_rng(seed)
         self.wear(tag, near=near or SPINE + ('Bip01 L Clavicle', 'Bip01 R Clavicle', 'Bip01 Neck', 'Bip01 Head', 'Bip01 L UpperArm', 'Bip01 R UpperArm'), on=regions)
@@ -753,23 +783,31 @@ class Gear(Forge):
             p = A[i] + (B[i] - A[i]) * r1 + (C[i] - A[i]) * r2
             if rng.random() > where(p, N[i]): continue
             got[mats[rng.integers(len(mats))]].append((Vector(p), Vector(N[i])))
+        arm = {k: (self.J[k + ' UpperArm'], (self.J[k + ' Hand'] - self.J[k + ' UpperArm']).normalized()) for k in 'LR'}
         for m, L in got.items():
             if not L: continue
-            bm = bmesh.new()
+            bm = bmesh.new(); uvl = bm.loops.layers.uv.new('own')
             for p, n in L:
                 l = size[1] * rng.uniform(.6, 1.35); w = size[0] * rng.uniform(.6, 1.3)
-                dn = Vector((rng.normal() * .35, -down, rng.normal() * .35)); dn = (dn - n * dn.dot(n) * .8).normalized()
+                sh, along = arm['L' if p.x > 0 else 'R']; on_arm = (p - sh).dot(along) > .02 and abs(p.x) > abs(sh.x) - .01
+                # on the sleeves they follow the arm, elsewhere they hang
+                dn = (along + Vector((0, -.25, 0)) + Vector(rng.normal(size=3)) * .22) if on_arm else Vector((rng.normal() * .35, -down, rng.normal() * .35)); dn = (dn - n * dn.dot(n) * .8).normalized()
                 s = dn.cross(n).normalized(); s = (s + n * rng.normal() * .5).normalized()
-                q = p + n * d; row = []
+                q = p + n * d; rows = []
                 for k in range(4):
                     t = k / 3
                     c = q + dn * l * t + n * (.010 * math.sin(t * 2.6) + rng.normal() * .003) + s * rng.normal() * .003
-                    ww = w * (1 - .55 * t * t)
-                    row.append((bm.verts.new(c - s * ww / 2), bm.verts.new(c + s * ww / 2)))
-                for a, b in zip(row, row[1:]):
-                    bm.faces.new((a[0], a[1], b[1], b[0]))
-            bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=.0012)
-            self._done(bm, m, (0, 0, 0), (0, 0, 0), 0, 60)
+                    rows.append((c, w * (1 - .55 * t * t)))
+                up = s.cross(dn).normalized(); up = up if up.dot(n) > 0 else -up
+                for face in (1, -1):  # both sides, each with its own half of the patch
+                    row = [(bm.verts.new(c - s * ww / 2 + up * face * .0006), bm.verts.new(c + s * ww / 2 + up * face * .0006)) for c, ww in rows]
+                    for k, (a, b) in enumerate(zip(row, row[1:])):
+                        q4 = [(a[0], 0, k), (a[1], 1, k), (b[1], 1, k + 1), (b[0], 0, k + 1)]
+                        fc = bm.faces.new([v for v, _, _ in q4]); fc.normal_update()
+                        if fc.normal.dot(up) * face < 0: fc.normal_flip()
+                        for lo in fc.loops:
+                            u, v = next((u, v) for w4, u, v in q4 if w4 == lo.vert); lo[uvl].uv = ((u if face > 0 else u + 1.06) / 2.06, v / 3)
+            self._done(bm, m, (0, 0, 0), (0, 0, 0), 0, 60, fix=False)
         return self
 
     # ------------------------------------------------------------ on the head
@@ -829,13 +867,13 @@ class Gear(Forge):
             self.box((.012, .034, .020), (s * .088 * size, 0, -.048), frame, rot=(0, s * 45, 0), bevel=.002)
         return self.off()
 
-    def dive_mask(self, up=True, glass='lens_blue', tag='divemask', y=None):
+    def dive_mask(self, up=True, glass='lens_blue', tag='divemask', y=None, frame='polymer'):
         y = y if y is not None else (.078 if up else -.004)
         p = self.face(y)
         self.head_strap(y - .002, .024, 'rubber', tag=tag, dip=.014 if up else 0, t=.004)
         self.wear(tag, bone='Bip01 Head')
         self.on(p + Vector((0, 0, .034 if up else .040)), (0, .55 if up else 0, 1))
-        self.visor(.078, .048, .16, .020, glass, 'steel#8b8f91', 'rubber', .044, .0062, 2.7)
+        self.visor(.078, .048, .16, .020, glass, frame, 'rubber', .044, .0062, 2.7)
         return self.off()
 
     def nvg(self, glow='lens_green', tag='nvg', strap='webbing#1f2022', up=False, tubes=4):
@@ -970,34 +1008,87 @@ class Gear(Forge):
             self.tube([a + Vector((0, .05, 0)), a + Vector((s * .010, l * .6, -.005)), a + Vector((s * .030, l, -.020))], [.0036, .003, .0022], 'rubber', seg=6)
         return self
 
-    def shoulder_pad(self, side, mat='paintmetal', soft_mat='cordura', size=1., tag='pads', rivets=True):
+    def shoulder_pad(self, side, mat='paintmetal', soft_mat='cordura', tag='pads', rivets=True, plates=3, long=.62, wide=78, d=.012):
+        """overlapping plates that follow the upper arm"""
         s = 'L' if side > 0 else 'R'
         up, fo = f'{s} UpperArm', f'{s} Forearm'
         self.wear(tag, bone=f'Bip01 {up}')
-        p, n, ax = self.limb(up, fo, .13, 90 if side > 0 else -90, ('upperarm', 'torso'))
-        n = (n + Vector((0, .5, 0))).normalized()
-        self.on(p + n * .001, n, up=-ax)
-        self.pillow((.170 * size, .190 * size, .036), (0, -.010, .006), soft_mat, soft=.45, cuts=3, taper=(.78, .8))
-        for i, (yy, w) in enumerate(((.052, .128), (.006, .142), (-.042, .136))):
-            P = [[((u / 8 - .5) * w * size, (yy + (.030 - .060 * v)) * size, .034 - .030 * abs(u / 4 - 1) ** 2.2 - .010 * abs(yy + .02) * 10 + .004 * (1 - v) + .004 * i) for u in range(9)] for v in range(2)]
-            self.sheet(np.array(P), .004, mat, out=(0, 0, -1), hem=0)
+        on = ('upperarm', 'torso')
+        A, B = self.J[up], self.J[fo]
+        angs = [side * (92 + a) for a in np.linspace(-wide, wide, 11)]
+
+        def rad(t):
+            c = A.lerp(B, t); r = []
+            for a in angs:
+                p, dd, _ = self.limb(up, fo, t, a, on)
+                r.append((min((p - c).length, .098), dd, c))
+            v = np.array([q[0] for q in r])
+            for _ in range(3): v[1:-1] = np.maximum(v[1:-1], (v[:-2] + v[2:]) / 2)
+            return v, [q[1] for q in r], c
+
+        def shell(t0, t1, out, m, th, flare=0., rows=4, narrow=1.):
+            P = np.zeros((rows, 11, 3))
+            for j in range(rows):
+                v = j / (rows - 1); t = lerp(t0, t1, v)
+                r, dd, c = rad(max(.02, t))
+                c = A.lerp(B, t)
+                for i in range(11):
+                    e = abs(i / 5 - 1)
+                    dome = .030 * (1 - v) ** 2 if t0 < .05 else 0
+                    P[j, i] = c + dd[i] * (r[i] + out + flare * v - dome - .004 * e ** 3)
+            return self.sheet_open(P, th, m, A.lerp(B, (t0 + t1) / 2))
+        shell(-.06, long * .98, d * .55, soft_mat, .006, rows=6)
+        step = long / plates
+        for k in range(plates):
+            shell(-.04 + k * step, (k + 1.18) * step - .04, d + .0045 * (plates - k), mat, .0035, .006, 3)
             if rivets:
-                for sx in (1, -1):
-                    self.ball(.0045, (sx * w * .40 * size, (yy + .012) * size, .018 + .004 * i - .010 * abs(yy + .02) * 10 + .006), 'steel', 8, (1, 1, .6))
-        return self.off()
+                t = (k + .92) * step - .04
+                r, dd, _ = rad(t); c = A.lerp(B, t)
+                for i in (1, 5, 9):
+                    self.ball(.0048, c + dd[i] * (r[i] + d + .0045 * (plates - k) + .006), 'steel', 8)
+        self.limb_band(up, fo, long * .70, long * .70 + .10, on, .003, .003, 'webbing#26241f', n=14, tag=tag, bone=f'Bip01 {up}')
+        return self
+
+    def sheet_open(self, P, t, mat, axis):
+        """like sheet_round for a part of a ring"""
+        P = np.asarray(P, float); nv, nu = P.shape[:2]
+        N = P - np.array(axis); C = P.mean((0, 1)) - np.array(axis)
+        du, dv = np.gradient(P, axis=1), np.gradient(P, axis=0)
+        M = np.cross(du, dv); M /= np.maximum(np.linalg.norm(M, axis=2, keepdims=True), 1e-9)
+        if (M * N).sum() < 0: M = -M
+        bm = bmesh.new()
+        vo = [[bm.verts.new(p) for p in r] for r in P]; vi = [[bm.verts.new(p) for p in r] for r in P - M * t]
+        for j in range(nv - 1):
+            for i in range(nu - 1):
+                bm.faces.new((vo[j][i], vo[j][i + 1], vo[j + 1][i + 1], vo[j + 1][i])); bm.faces.new((vi[j + 1][i], vi[j + 1][i + 1], vi[j][i + 1], vi[j][i]))
+        for i in range(nu - 1):
+            bm.faces.new((vi[0][i], vi[0][i + 1], vo[0][i + 1], vo[0][i])); bm.faces.new((vo[-1][i], vo[-1][i + 1], vi[-1][i + 1], vi[-1][i]))
+        for j in range(nv - 1):
+            bm.faces.new((vo[j][0], vo[j + 1][0], vi[j + 1][0], vi[j][0])); bm.faces.new((vi[j][-1], vi[j + 1][-1], vo[j + 1][-1], vo[j][-1]))
+        return self._done(bm, mat, (0, 0, 0), (0, 0, 0), 0, 50)
+
+    def mark(self, name, dy=0., dx=0.):
+        """remember where a patch belongs (used when painting)"""
+        M = self.frame
+        p = M @ Vector((dx, dy, 0)); n = M.to_3x3() @ Vector((0, 0, 1))
+        self.marks[name] = (np.array(p), np.array(n))
+        return self
 
     def boonie(self, mat='cordura', tag='hat', brim=.062):
         e = self.J['LEye']; self.wear(tag, bone='Bip01 Head')
         cz = e.z - .086; ang = np.linspace(-180, 180, 29)
         ys = [e.y + v for v in (.048, .066, .085, .104, .120, .131)]
-        R, c, a = self.field(ys, ang, ('head',), 4, (0, cz))
+        R, c, a = self.field(ys[:3], ang, ('head',), 4, (0, cz))
+        top = max(v.y for v in map(Vector, self.V[np.unique(self.pick(('head',)))]))
+        lift = max(0., top + .006 - ys[-1]); ys = [y + lift * k for y, k in zip(ys, (0, .15, .35, .6, .85, 1))]
+        base = R.max(0); R = np.stack([base * k for k in (1, .985, .965, .945, .915, .86)])
         P = np.zeros((len(ys), 29, 3))
         for j in range(len(ys)):
             for i in range(29):
-                r = R[j, i] + .008 + (.006 if j == 0 else 0)
+                r = R[j, i] + .006 + (.006 if j == 0 else 0)
                 P[j, i] = (math.sin(a[i]) * r, ys[j], cz + math.cos(a[i]) * r)
         self.sheet(P, .003, mat, close=True)
-        self.sheet(np.array([[(math.sin(q) * k * R[-1].mean() * .98, ys[-1] + h, cz + math.cos(q) * k * R[-1].mean() * 1.05) for q in a] for k, h in ((1.02, 0), (.6, .008), (.02, .010))]), .003, mat, close=True, out=(0, 0, 0))
+        self.sheet(np.array([[(math.sin(q) * k * (r + .007), ys[-1] + h, cz + math.cos(q) * k * (r + .007)) for q, r in zip(a, R[-1])] for k, h in ((1.03, 0), (.6, .008), (.02, .010))]), .003, mat, close=True, out=(0, 0, 0))
         B = np.zeros((3, 29, 3))
         for j, k in enumerate((0, .55, 1)):
             for i in range(29):
