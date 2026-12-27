@@ -5,6 +5,11 @@ name: Pages
 on:
   push:
   workflow_dispatch:
+  # With the source set to "Deploy from a branch", GitHub also puts the bare source code online after every push.
+  # Nobody can play that, so put the game back.
+  workflow_run:
+    workflows: [pages-build-deployment]
+    types: [completed]
 
 permissions:
   contents: read

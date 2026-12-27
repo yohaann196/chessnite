@@ -108,10 +108,9 @@ class Player {
   press(l) {
     return this.touch ? l.tap() : l.click();
   }
-  /** Press the big yellow button and wait until the world is there. */
+  /** One press on a mode's card has to be enough. Wait until the world is there. */
   async start(mode) {
     await this.press(this.page.locator(`.mode.${mode}`));
-    await this.press(this.page.locator('.btn.sun.big'));
     await this.page.waitForFunction(() => chessnite.ui.screen.value === 'game' && !chessnite.ui.loadingMode.value, null, {
       timeout: 20000,
     });
@@ -216,12 +215,12 @@ const cases = {
     };
     const over = async () => (await p.state()).overlay;
     await push('down');
-    p.check('the start button has the focus', await p.eval(() => document.activeElement?.matches('.btn.sun.big')));
+    p.check('the mode played last has the focus', await p.eval(() => document.activeElement?.matches('.mode.adventure')));
     await push('rb');
     p.check('RB turns the page', (await p.page.locator('.lobby nav button.on').textContent()) === 'Locker');
     await p.shot('locker');
     await push('lb');
-    for (let i = 0; i < 8 && !(await p.eval(() => document.activeElement?.matches('.btn.sun.big'))); i++) await push('down');
+    for (let i = 0; i < 8 && !(await p.eval(() => document.activeElement?.matches('.mode.adventure'))); i++) await push('down');
     await push('a');
     await p.page.waitForFunction(() => chessnite.ui.screen.value === 'game' && !chessnite.ui.loadingMode.value, null, { timeout: 20000 });
     await p.wait(1.5);
@@ -566,6 +565,19 @@ const cases = {
     p.check('the lobby opens without storage', (await p.state()).mode === 'lobby');
     await p.start('adventure');
     p.check('and a game starts', (await p.state()).mode === 'adventure');
+  },
+
+  /** Opened in the middle of an update, when the script the page asks for is not there yet. */
+  async update(p) {
+    let there = false;
+    await p.page.route('**/assets/index-*.js', (r) => (there ? r.continue() : r.fulfill({ status: 404, body: '' })));
+    await p.page.goto(p.url);
+    const t = await p.page.locator('.boot').textContent();
+    p.check('it says that the game is not ready', /Trying again/.test(t), t);
+    there = true;
+    await p.page.waitForSelector('.lobby nav', { timeout: 60000 });
+    p.check('and opens by itself once it is', (await p.state()).mode === 'lobby');
+    p.problems = p.problems.filter((x) => !/404/.test(x));
   },
 
   /** No WebGL: say so in plain words. */

@@ -112,56 +112,37 @@ function PiecePicker({ onPick, value }: { onPick: (p: PieceId) => void; value: P
     </div>
   );
 }
-function ModeCard({
-  id,
-  title,
-  text,
-  foot,
-  on,
-  pick,
-}: {
-  id: 'adventure' | 'royale';
-  title: string;
-  text: string;
-  foot: string;
-  on: boolean;
-  pick: (id: 'adventure' | 'royale') => void;
-}) {
+/** One press on the card starts the mode. A gamepad begins on the one played last. */
+function ModeCard({ id, title, text, foot }: { id: 'adventure' | 'royale'; title: string; text: string; foot: string }) {
   return (
-    <button type="button" class={`mode ${id}${on ? ' on' : ''}`} aria-pressed={on} onClick={() => pick(id)}>
+    <button type="button" class={`mode ${id}`} data-first={ui.mode.value === id ? '' : undefined} onClick={() => play(id)}>
       <img src={`./assets/ui/${id}.webp`} alt="" />
       <strong>{title}</strong>
       <span>{text}</span>
       <em>{foot}</em>
+      <b>
+        <Icon id="play" />
+        Play
+      </b>
     </button>
   );
 }
 function Play() {
-  const [mode, setMode] = useState<'adventure' | 'royale'>(ui.mode.value);
   const a = saved().adv,
     p = PIECE[save.data.piece],
     s = SKIN[save.data.skins[p.id]];
   const q = a && QUESTS[a.quest];
-  const pick = (id: 'adventure' | 'royale') => {
-    click('ui_tab');
-    setMode(id);
-    ui.mode.value = id;
-  };
   return (
     <>
       <div class="side modes">
         <ModeCard
           id="adventure"
-          on={mode === 'adventure'}
-          pick={pick}
           title="Adventure"
-          text="Explore the island, take on quests and bosses, level up your Elo."
+          text="Explore an open world of quests, camps and bosses."
           foot={a?.intro ? (a.done ? `Elo ${a.elo}. The board is yours.` : `Elo ${a.elo}. Next: ${q ? q.title : 'free roam'}`) : 'New game'}
         />
         <ModeCard
           id="royale"
-          on={mode === 'royale'}
-          pick={pick}
           title="Checkmate Royale"
           text="One full set of 32 pieces drops in. The last one standing wins."
           foot={
@@ -170,9 +151,6 @@ function Play() {
               : 'About five minutes a game'
           }
         />
-        <Btn kind="sun" big icon="play" onClick={() => play(mode)}>
-          {mode === 'adventure' ? (a?.intro ? 'Continue' : 'Start adventure') : 'Drop in'}
-        </Btn>
       </div>
       <div class="who">
         <div class="tag">

@@ -24,6 +24,8 @@ export class PadNav {
     document.documentElement.classList.toggle('gamepad', i.device === 'pad');
     if (!open || i.device !== 'pad' || ui.fade.value > 0.5) return;
     const root = this.root();
+    const { x, y } = i.nav,
+      dir = Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'up' : y < 0 ? 'down' : '';
     let el = document.activeElement as HTMLElement | null;
     if (!el || el === document.body || !root.contains(el) || !shown(el)) {
       el =
@@ -32,9 +34,10 @@ export class PadNav {
         this.list(root)[0] ??
         null;
       el?.focus({ preventScroll: true });
+      // a first push only shows where the focus is
+      this.held = dir;
+      this.wait = FIRST;
     }
-    const { x, y } = i.nav,
-      dir = Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'up' : y < 0 ? 'down' : '';
     this.wait -= dt;
     if (dir !== this.held) {
       this.held = dir;

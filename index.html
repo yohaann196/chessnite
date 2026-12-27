@@ -11,6 +11,25 @@
     <meta name="theme-color" content="#2b6fd6" />
     <meta name="description" content="An open-world chess RPG with a battle royale mode. Every piece shoots the way it moves." />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script>
+      // Whatever goes wrong before the game takes over this page: say so instead of showing the title for ever.
+      addEventListener(
+        'error',
+        function (e) {
+          var line = document.getElementById('wait');
+          if (!line || '%MODE%' === 'development') return;
+          if (e.target === window) line.textContent = 'The game could not start. Update this browser, or try another one.';
+          else if (e.target.type === 'module') {
+            // while an update goes online, the script may not be there yet
+            line.textContent = 'Not ready yet. Trying again in a few seconds…';
+            setTimeout(function () {
+              location.reload();
+            }, 5000);
+          }
+        },
+        true,
+      );
+    </script>
     <style>
       /* Just enough to show the title before anything has loaded. */
       html,
@@ -42,7 +61,7 @@
   <body>
     <div id="game"><canvas id="view" aria-label="Game view"></canvas></div>
     <div id="ui">
-      <div class="boot"><strong>Chessnite</strong><span>Setting up the board…</span></div>
+      <div class="boot"><strong>Chessnite</strong><span id="wait">Setting up the board…</span></div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
