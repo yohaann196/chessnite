@@ -1,175 +1,264 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import type { PieceId } from '../data/types';
 import type { Actor } from './actor';
 import { Animator } from './animator';
-import { GearLibrary, gripMatrix, HOLDS } from './gear';
-import { pieceDepthMaterial, PieceMaterial } from './pieceMaterial';
-import type { PieceAsset, PieceLibrary } from './rig';
+import { BodyMaterial, bodyDepthMaterial, spottedMaterial } from './bodyMaterial';
+import { arrowAt, BowString } from './bowstring';
+import { inFist } from './carry';
+import type { GearAsset, GearLibrary } from './gear';
+import { type Hold, holdOf } from './holds';
+import type { PeopleLibrary, PersonAsset } from './people';
 
 export interface ActorAssets {
-  pieces: PieceLibrary;
+  people: PeopleLibrary;
   gear: GearLibrary;
 }
-const grips = new Map<string, THREE.Matrix4>();
-const grip = (a: PieceAsset, key: PieceId | 'pickaxe') => {
-  const k = `${a.id}|${key}`;
-  let m = grips.get(k);
-  if (!m) {
-    const h = HOLDS[key === 'pickaxe' ? 'king' : key];
-    m = gripMatrix(a, h.pose, key === 'pickaxe' ? [0.45, 0, 0] : h.tilt, h.offset, key === 'pickaxe' ? 1.05 : h.scale);
-    grips.set(k, m);
-  }
-  return m;
-};
 const wrap = (a: number) => {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
   return a;
 };
+const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 const WALK = 1.3,
-  JOG = 5.2,
-  SPRINT = 7.6;
+  JOG = 4.6,
+  SPRINT = 7.2;
+const ONE = new THREE.Vector3(1, 1, 1),
+  gv = new THREE.Vector3(),
+  gw = new THREE.Vector3(),
+  gm = new THREE.Matrix4(),
+  gq = new THREE.Quaternion();
 
-/** The visible body of an actor: model, weapon, animation choice and material effects. */
+/** A weapon that somebody owns: in their hands, or slung across the back. */
+class Held {
+  readonly mesh: THREE.Mesh;
+  readonly hold: Hold;
+  private string: BowString | null = null;
+  readonly arrow: THREE.Mesh | null = null;
+  constructor(
+    readonly id: string,
+    readonly gear: GearAsset,
+    lib: GearLibrary,
+    body: BodyMaterial,
+  ) {
+    const mat = new BodyMaterial(gear.tex, 'gear').follow(body);
+    this.mesh = new THREE.Mesh(gear.lods[0], mat);
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+    this.hold = holdOf(id);
+    if (this.hold.style === 'bow') {
+      this.string = new BowString(gear, mat);
+      const a = lib.get(ARROWS[id] ?? 'arrow');
+      this.arrow = new THREE.Mesh(a.lods[0], new BodyMaterial(a.tex, 'gear').follow(body));
+      this.arrow.frustumCulled = false;
+      this.mesh.add(this.string, this.arrow);
+    }
+  }
+  lod(l: number) {
+    this.mesh.geometry = this.gear.lods[l];
+    this.mesh.castShadow = l < 2;
+    if (this.string) this.string.visible = l < 2;
+  }
+  pull(z: number, nocked: boolean) {
+    if (!this.string || !this.arrow) return;
+    this.string.pull(nocked ? z : -0.137);
+    arrowAt(z, this.arrow.position);
+    this.arrow.visible = nocked;
+  }
+  see(through: boolean) {
+    for (const o of [this.mesh, ...this.mesh.children] as THREE.Mesh[]) {
+      const m = o.material as BodyMaterial;
+      if (m.transparent !== through) {
+        m.transparent = through;
+        m.needsUpdate = true;
+      }
+    }
+  }
+  dispose() {
+    this.mesh.removeFromParent();
+    (this.mesh.material as THREE.Material).dispose();
+    this.string?.geometry.dispose();
+    (this.arrow?.material as THREE.Material | undefined)?.dispose();
+  }
+}
+const ARROWS: Record<string, string> = { bow_2: 'arrow_2', bow_3: 'arrow_3' };
+/** Models that must be there before somebody with these weapons can be shown. */
+export const gearFor = (id: string) => (holdOf(id).style === 'bow' ? [id, ARROWS[id] ?? 'arrow'] : [id]);
+
+/** The visible body of an actor: model, weapons, choice of movement, and what happens to it. */
 export class ActorView {
   readonly root = new THREE.Group();
-  private model: THREE.Object3D;
+  readonly model: THREE.Object3D;
   private body: THREE.SkinnedMesh;
-  readonly mat: PieceMaterial;
-  private wmat: PieceMaterial;
+  private shape: THREE.SkinnedMesh | null = null;
+  readonly mat: BodyMaterial;
   readonly anim: Animator;
-  readonly weapon: THREE.Mesh;
-  private pick: THREE.Mesh | null = null;
-  private glider: THREE.Mesh | null = null;
-  private asset: PieceAsset;
+  private held: Held[] = [];
+  private tools = new Map<string, THREE.Mesh>();
+  private asset: PersonAsset;
   private lod = -1;
   private acc = 0;
   private yaw = 0;
   private stepY = 0;
   private lastY = 0;
-  private blink = 2 + Math.random() * 3;
   private landT = 0;
   private airT = 0;
-  private swingN = 0;
-  private reloading = false;
-  private dead = false;
-  flash = 0;
-  private fresh = 0;
-  seen = true;
-  private swayX = 0;
-  private swayZ = 0;
   private wasMode = 'ground';
   private emote: string | null = null;
-  preview = false;
-  dissolve = 0;
+  private dead = false;
+  private fall: { t: number; p0: THREE.Vector3; q0: THREE.Quaternion; p1: THREE.Vector3; q1: THREE.Quaternion } | null = null;
+  private fresh = 0;
+  private swayX = 0;
+  private swayZ = 0;
+  private actT = 0;
+  private leftT = 0;
+  private lastShots = 0;
+  private drawnGun = '';
+  /** menus: always in full detail */ preview = false;
+  /** how much a scope brings things closer */ static zoom = 1;
+  /** quality: 1 is far, smaller is nearer */ static reach = 1;
   constructor(
     readonly a: Actor,
     private lib: ActorAssets,
   ) {
-    const as = (this.asset = lib.pieces.assets[a.piece]);
+    const as = (this.asset = lib.people.get(a.look));
     this.model = clone(as.template);
     this.body = this.model.getObjectByName('body') as THREE.SkinnedMesh;
-    this.mat = new PieceMaterial(lib.pieces.textures);
-    this.mat.applyLook(a.look);
-    this.mat.setFace(as.face);
+    this.mat = new BodyMaterial(as.tex);
     this.body.material = this.mat;
-    this.body.customDepthMaterial = pieceDepthMaterial(this.mat);
+    this.body.customDepthMaterial = bodyDepthMaterial(this.mat);
     this.body.castShadow = this.body.receiveShadow = true;
     this.body.frustumCulled = false;
-    const h = HOLDS[a.piece];
-    this.wmat = new PieceMaterial(lib.pieces.textures, false);
-    this.wmat.applyLook(a.look);
-    this.weapon = new THREE.Mesh(lib.gear.weapons[a.piece], this.wmat);
-    this.weapon.matrixAutoUpdate = false;
-    this.weapon.matrix.copy(grip(as, a.piece));
-    this.weapon.castShadow = true;
-    this.weapon.frustumCulled = false;
-    this.hand.add(this.weapon);
-    void h;
-    for (const [n, q] of as.fingers.grip) if (n.endsWith('_r')) this.model.getObjectByName(n)?.quaternion.copy(q);
-    for (const [n, q] of as.fingers.relaxed) if (n.endsWith('_l')) this.model.getObjectByName(n)?.quaternion.copy(q);
+    for (const [n, q] of as.fingers.grip) this.model.getObjectByName(n)?.quaternion.copy(q);
     this.anim = new Animator(as, this.model);
     this.root.add(this.model);
     this.root.scale.setScalar(a.scale);
     this.yaw = a.yaw;
+    this.root.rotation.y = a.yaw;
     this.lastY = a.pos.y;
     this.setLod(0);
-  }
-  private get hand() {
-    return this.model.getObjectByName('hand_r')!;
+    this.anim.play(a.kind === 'npc' ? (a.talk ?? 'foldarms') : 'gunidle', 0);
+    this.lastShots = a.shots;
   }
   private setLod(l: number) {
     if (l === this.lod) return;
     this.lod = l;
     this.body.geometry = this.asset.lods[l];
     this.body.castShadow = l < 2;
-    this.weapon.castShadow = l < 1;
+    if (this.shape) this.shape.geometry = this.body.geometry;
+    for (const h of this.held) h.lod(l);
   }
-  /** Restyle in place (locker, disguises). */
-  restyle() {
-    this.mat.applyLook(this.a.look);
-    this.wmat.applyLook(this.a.look);
+  /** Weapons that are carried now; made when they are first seen. */
+  private arm() {
+    const a = this.a;
+    for (let i = this.held.length - 1; i >= 0; i--)
+      if (!a.slots.some((s) => s.w.id === this.held[i].id)) this.held.splice(i, 1)[0].dispose();
+    for (const s of a.slots) {
+      if (this.held.some((h) => h.id === s.w.id) || !gearFor(s.w.id).every((g) => this.lib.gear.has(g))) continue;
+      const h = new Held(s.w.id, this.lib.gear.get(s.w.id), this.lib.gear, this.mat);
+      h.lod(this.lod);
+      this.model.add(h.mesh);
+      this.held.push(h);
+    }
+  }
+  get inHand(): Held | undefined {
+    return this.held.find((h) => h.id === this.a.gun.w.id);
+  }
+  /** Slung across the back, barrel down to the left. */
+  private sling(h: Held, n: number) {
+    const b = h.gear.box,
+      l = (b.min.z + b.max.z) / 2,
+      z = this.asset.back - 0.012 - n * 0.05,
+      long = b.max.z - b.min.z > 0.7;
+    SLING_Z.set(0.42, -0.905, 0.05).normalize();
+    SLING_X.set(0, 0.055, -1).normalize();
+    SLING_Y.crossVectors(SLING_Z, SLING_X).normalize();
+    SLING_X.crossVectors(SLING_Y, SLING_Z);
+    gm.makeBasis(SLING_X, SLING_Y, SLING_Z);
+    gv.set(0, long ? 1.2 : 1.24, z).addScaledVector(SLING_Z, -l).addScaledVector(SLING_Y, -0.03);
+    gm.setPosition(gv);
+    const r = this.asset.rest.get('spine_03')!;
+    gn.compose(r.p, r.q, ONE).invert().multiply(gm);
+    const s = this.model.getObjectByName('spine_03')!;
+    h.mesh.matrix.multiplyMatrices(gm.copy(this.inv).multiply(s.matrixWorld), gn);
+  }
+  private inv = new THREE.Matrix4();
+  private tool(id: string, lean: number): THREE.Mesh | null {
+    let m = this.tools.get(id);
+    if (!m) {
+      if (!this.lib.gear.has(id)) {
+        void this.lib.gear.load(id);
+        return null;
+      }
+      const g = this.lib.gear.get(id);
+      m = new THREE.Mesh(g.lods[0], new BodyMaterial(g.tex, 'gear').follow(this.mat));
+      m.castShadow = true;
+      m.frustumCulled = false;
+      m.matrixAutoUpdate = false;
+      if (id === 'parachute') this.model.add(m);
+      else {
+        m.matrix.copy(inFist(this.asset.rest, lean));
+        this.model.getObjectByName('hand_r')!.add(m);
+      }
+      this.tools.set(id, m);
+    }
+    return m;
   }
   /** World position the shot leaves from. */
   muzzle(out: THREE.Vector3) {
-    if (this.fresh > 0 && this.lod < 2) {
-      const z = HOLDS[this.a.piece].muzzle;
-      return this.weapon.localToWorld(out.set(z[0], z[1], z[2]));
+    const h = this.inHand;
+    if (h && this.fresh > 0 && this.lod < 2 && this.anim.carry.aimed > 0.5) {
+      out.copy(h.gear.muzzle);
+      if (h.arrow) arrowAt(this.anim.carry.nock, out).setZ(out.z + 0.4);
+      return out.applyMatrix4(h.mesh.matrix).applyMatrix4(this.model.matrixWorld);
     }
     return chestMuzzle(this.a, out);
   }
-  /** Put the glider's bar in the character's hands. */
-  private hang() {
-    this.root.updateMatrixWorld(true);
-    this.bone('hand_l', gv).add(this.bone('hand_r', gw)).multiplyScalar(0.5);
-    const g = this.glider!;
-    g.position.copy(this.root.worldToLocal(gv));
-    g.position.y += 0.05;
-    g.rotation.set(-0.1, 0, 0);
-    g.updateMatrixWorld(true);
+  /** Where empty cases come out, and which way. */
+  port(at: THREE.Vector3, dir: THREE.Vector3) {
+    const h = this.inHand;
+    if (!h?.hold.port || this.fresh <= 0 || this.lod > 0) return false;
+    at.set(...h.hold.port).applyMatrix4(h.mesh.matrix).applyMatrix4(this.model.matrixWorld);
+    dir.set(-1, 0.55, -0.15).transformDirection(h.mesh.matrix).transformDirection(this.model.matrixWorld);
+    return true;
   }
   bone(name: string, out: THREE.Vector3) {
     return this.model.getObjectByName(name)!.getWorldPosition(out);
   }
-  shoot() {
-    const h = HOLDS[this.a.piece];
-    if (h.kind === 'mace') {
-      this.swingN++;
-      this.anim.playUpper(this.swingN % 2 ? 'swinga' : 'swingb', 0.05, 1.5, { restart: true });
-    } else this.anim.playUpper(h.fire, 0.04, h.fireSpeed, { restart: true });
+  /** A shot: the weapon jumps. */
+  shoot(power: number) {
+    this.anim.carry.kick(power);
   }
   gesture(clip: string, speed = 1, fade = 0.08) {
     this.anim.playUpper(clip, fade, speed, { restart: true });
   }
+  /** Something done with the left hand while the right keeps the weapon. */
+  left(clip: string, speed = 1) {
+    this.anim.playUpper(clip, 0.06, speed, { restart: true });
+    this.leftT = this.anim.duration(clip) / speed;
+  }
   /** Full-body one-shot that overrides movement clips until it ends. */
   act(clip: string, speed = 1, fade = 0.1, from = 0) {
     this.anim.play(clip, fade, speed, { restart: true, from });
-    this.actT = this.anim.duration(clip) / speed - from / speed;
+    this.actT = (this.anim.duration(clip) - from) / speed;
   }
-  private actT = 0;
   update(dt: number, cam: THREE.Vector3, visible: boolean) {
     const a = this.a,
       b = a.body,
       an = this.anim;
-    const d = cam.distanceTo(a.pos);
+    const d = cam.distanceTo(a.pos) / (ActorView.zoom * ActorView.reach * a.scale);
     this.root.visible = visible && !a.hidden;
     this.fresh -= dt;
-    this.flash = Math.max(0, this.flash - dt * 7);
     if (!this.root.visible) {
       this.lastY = b.pos.y;
       return;
     }
-    this.setLod(this.preview ? 0 : d < 20 * Math.max(1, a.scale) ? 0 : d < 52 * Math.max(1, a.scale) ? 1 : 2);
+    this.arm();
+    this.setLod(this.preview ? 0 : d < 16 ? 0 : d < 46 ? 1 : 2);
     // smooth out stair steps
     const dy = b.pos.y - this.lastY;
     this.lastY = b.pos.y;
-    if (
-      b.grounded &&
-      Math.abs(dy) > 0.04 &&
-      Math.abs(dy) < 0.6 &&
-      Math.abs(dy) > Math.abs(b.vel.y * dt) + Math.hypot(b.vel.x, b.vel.z) * dt * 0.8
-    )
+    if (b.grounded && Math.abs(dy) > 0.04 && Math.abs(dy) < 0.6 && Math.abs(dy) > Math.abs(b.vel.y * dt) + Math.hypot(b.vel.x, b.vel.z) * dt * 0.8)
       this.stepY -= dy;
     this.stepY *= Math.exp(-dt * 14);
     this.root.position.set(b.pos.x, b.pos.y + this.stepY, b.pos.z);
@@ -177,121 +266,157 @@ export class ActorView {
     const every = this.preview || d < 30 ? 0 : d < 70 ? 1 / 30 : 1 / 14;
     const u = this.mat.u;
     u.uTime.value += dt;
-    this.wmat.u.uTime.value = u.uTime.value;
     if (this.acc >= every) {
       this.pose(this.acc);
       an.update(this.acc);
       this.acc = 0;
       this.fresh = 0.2;
-      if (this.glider?.visible) this.hang();
+      this.place(dt);
     }
-    // material state
-    this.blink -= dt;
-    if (this.blink < 0) this.blink = 2 + Math.random() * 3.5;
-    const f = a.has('freeze'),
-      dn = a.has('dance');
-    u.uFaceOpt.value.y = !a.alive
-      ? 1
-      : f || a.has('stun') || a.has('open')
-        ? 0.6
-        : this.blink < 0.12
-          ? 1 - Math.abs(this.blink - 0.06) / 0.06
-          : 0;
-    const fl = this.flash;
-    u.uFlash.value.set(1, 1, 1, fl * 0.55);
-    this.wmat.u.uFlash.value.copy(u.uFlash.value);
+    if (this.fall) this.drop(dt);
+    // what is going on with them
     const st = u.uStatus.value;
-    if (f) st.set(0.62, 0.92, 1, 0.75);
-    else if (a.has('burn')) st.set(1, 0.36, 0.06, 0.3 + Math.sin(u.uTime.value * 17) * 0.1);
-    else if (a.has('toxin')) st.set(0.5, 1, 0.16, 0.34);
-    else if (a.has('mark')) st.set(1, 0.16, 0.2, 0.3 + Math.sin(u.uTime.value * 8) * 0.12);
-    else if (a.has('chill') || a.has('slow')) st.set(0.5, 0.85, 1, 0.3);
-    else if (dn) st.set(1, 0.4, 0.85, 0.28);
-    else st.w *= Math.exp(-dt * 6);
-    const ghost = a.motion?.ghost ? 0.75 : a.has('invis') ? (a.kind === 'player' ? 0.6 : 0.97) : 0;
-    u.uGhost.value += (ghost - u.uGhost.value) * Math.min(1, dt * 10);
+    if (a.has('cold')) st.set(0.62, 0.7, 0.78, Math.min(0.1, st.w + dt * 0.3));
+    else if (a.has('burn')) st.set(0.05, 0.04, 0.035, Math.min(0.4, st.w + dt * 0.4));
+    else st.w *= Math.exp(-dt * 1.2);
+    const ghost = a.has('ghost') ? (a.kind === 'player' || a.kind === 'ally' ? 0.55 : 0.93) : 0;
+    u.uGhost.value += (ghost - u.uGhost.value) * Math.min(1, dt * 7);
     if (u.uGhost.value < 0.01) u.uGhost.value = 0;
-    this.wmat.u.uGhost.value = u.uGhost.value;
     const tr = u.uGhost.value > 0.01;
     if (this.mat.transparent !== tr) {
-      this.mat.transparent = this.wmat.transparent = tr;
-      this.mat.needsUpdate = this.wmat.needsUpdate = true;
+      this.mat.transparent = tr;
+      this.mat.needsUpdate = true;
+      for (const h of this.held) h.see(tr);
     }
     this.body.castShadow = this.lod < 2 && u.uGhost.value < 0.5;
-    if (!a.alive) this.dissolve = Math.min(1, Math.max(0, (a.deadT - 1.1) / 0.9));
-    u.uDissolve.value.w = this.dissolve;
-    this.wmat.u.uDissolve.value.w = this.dissolve;
-    const ch = a.chargeT > 0 ? Math.min(1, a.chargeT) : 0;
-    this.wmat.emissiveIntensity = 1 + ch * 4;
-    const spd = Math.hypot(b.vel.x, b.vel.z),
-      c = Math.cos(this.yaw),
+    u.uFade.value = a.alive ? 0 : clamp((a.deadT - (a.data.keep ? 1e9 : FADE_AFTER)) / 1.2, 0, 1);
+    // seen through walls
+    const seen = a.alive && a.has('mark') && !this.preview;
+    if (seen && !this.shape) {
+      this.shape = new THREE.SkinnedMesh(this.body.geometry, spottedMaterial);
+      this.shape.bind(this.body.skeleton, this.body.bindMatrix);
+      this.shape.frustumCulled = false;
+      this.shape.renderOrder = 5;
+      this.body.parent!.add(this.shape);
+      this.shape.position.copy(this.body.position);
+      this.shape.quaternion.copy(this.body.quaternion);
+      this.shape.scale.copy(this.body.scale);
+    }
+    if (this.shape) this.shape.visible = seen;
+    const c = Math.cos(this.yaw),
       s = Math.sin(this.yaw),
       lx = b.vel.x * c - b.vel.z * s,
       lz = b.vel.x * s + b.vel.z * c,
       k = 1 - Math.exp(-dt * 6);
     this.swayX += (-lx * 0.035 - this.swayX) * k;
-    this.swayZ += (-(lz * 0.06) - (b.vel.y < -3 ? 0 : 0) - this.swayZ) * k;
-    u.uCape.value.set(this.swayX, Math.max(-0.2, Math.min(0.55, -b.vel.y * 0.035)), Math.max(-0.75, this.swayZ));
-    void spd;
+    this.swayZ += (-lz * 0.06 - this.swayZ) * k;
+    u.uCape.value.set(this.swayX, clamp(-b.vel.y * 0.035, -0.2, 0.55), Math.max(-0.75, this.swayZ));
+  }
+  /** Weapons and tools go where the body has put them. */
+  private place(dt: number) {
+    const a = this.a,
+      c = this.anim.carry;
+    this.root.updateMatrixWorld(true);
+    this.inv.copy(this.model.matrixWorld).invert();
+    const cur = this.inHand;
+    let n = 0;
+    for (const h of this.held) {
+      if (this.fall && h === cur) continue;
+      const hand = h === cur && c.hold && c.stance !== 'none';
+      if (hand) {
+        h.mesh.matrix.compose(c.pos, c.rot, ONE);
+        h.pull(c.nock, c.nocked);
+      } else {
+        this.sling(h, n++);
+        h.pull(-0.137, false);
+      }
+      h.mesh.visible = a.kind !== 'npc' && !(a.riding && !hand);
+      h.mesh.matrixWorldNeedsUpdate = true;
+    }
+    const chute = a.moveMode === 'glide' ? this.tool('parachute', 0) : this.tools.get('parachute');
+    if (chute) {
+      const on = a.moveMode === 'glide';
+      this.open += ((on ? 1 : 0) - this.open) * (1 - Math.exp(-dt * (on ? 3.5 : 9)));
+      chute.visible = this.open > 0.03;
+      if (chute.visible) {
+        this.model.getObjectByName('spine_03')!.getWorldPosition(gv).applyMatrix4(this.inv);
+        const w = 0.25 + this.open * 1.15;
+        gq.setFromAxisAngle(SLING_X.set(1, 0, 0), -this.model.rotation.x * 0.6 - 0.05);
+        chute.matrix.compose(gv.setY(gv.y + 0.25), gq, gw.set(w, 0.7 + this.open * 0.75, w));
+        chute.matrixWorldNeedsUpdate = true;
+      }
+    }
+  }
+  private open = 0;
+  /** The weapon of somebody who falls lands beside them. */
+  private drop(dt: number) {
+    const f = this.fall!,
+      h = this.inHand;
+    if (!h) return;
+    f.t = Math.min(1, f.t + dt / 0.42);
+    gv.lerpVectors(f.p0, f.p1, f.t);
+    gv.y = f.p0.y + (f.p1.y - f.p0.y) * f.t * f.t;
+    gq.slerpQuaternions(f.q0, f.q1, Math.min(1, f.t * 1.3));
+    h.mesh.matrix.compose(gv, gq, ONE);
+    h.mesh.matrixWorldNeedsUpdate = true;
   }
   private pose(dt: number) {
     const a = this.a,
       b = a.body,
       an = this.anim,
-      H = HOLDS[a.piece];
+      c = an.carry,
+      gun = a.gun,
+      H = holdOf(gun.w.id);
     const hs = Math.hypot(b.vel.x, b.vel.z),
       i = a.intent;
     this.actT -= dt;
     this.landT -= dt;
+    this.leftT -= dt;
     if (!a.alive) {
       if (!this.dead) {
         this.dead = true;
         an.stopUpper(0.1);
-        an.play('death', 0.1, 1.5, { restart: true });
+        an.play('death', 0.12, 1.35, { restart: true });
+        an.aimWeight = an.legYaw = an.lean = an.leanSide = 0;
+        c.stance = 'none';
+        if (this.inHand && a.kind !== 'npc') {
+          const h = this.inHand;
+          h.mesh.matrix.decompose(gv, gq, gw);
+          const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.7 + Math.random(), Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1), 'YXZ'));
+          this.fall = { t: 0, p0: gv.clone(), q0: gq.clone(), p1: new THREE.Vector3(gv.x + 0.25, 0.04, gv.z + 0.35), q1: flat };
+        }
       }
       return;
     }
     if (this.dead) {
       this.dead = false;
-      an.play('idle', 0);
+      this.fall = null;
+      an.play('gunidle', 0);
     }
-    const armed =
-      a.tool === 'weapon' &&
-      a.moveMode !== 'glide' &&
-      a.moveMode !== 'dive' &&
-      !b.swim &&
-      !a.emote &&
-      a.kind !== 'npc' &&
-      !a.riding &&
-      !a.stow;
-    this.weapon.visible = armed;
-    if (a.tool === 'pickaxe' && !this.pick) {
-      this.pick = new THREE.Mesh(this.lib.gear.weapons.pickaxe, this.wmat);
-      this.pick.matrixAutoUpdate = false;
-      this.pick.matrix.copy(grip(this.asset, 'pickaxe'));
-      this.pick.castShadow = true;
-      this.pick.frustumCulled = false;
-      this.hand.add(this.pick);
+    const gl = a.moveMode === 'glide',
+      free = a.moveMode === 'dive' || gl || b.swim,
+      armed = a.tool === 'weapon' && !free && !a.emote && a.kind !== 'npc' && !a.riding && !a.stow && !a.has('open') && !!this.inHand;
+    c.hold = H;
+    if (this.drawnGun !== gun.w.id) {
+      // the other weapon comes up from below
+      if (this.drawnGun) c.kick(1.5);
+      this.drawnGun = gun.w.id;
     }
-    if (this.pick) this.pick.visible = a.tool === 'pickaxe' && a.moveMode === 'ground' && !a.emote;
-    const gl = a.moveMode === 'glide';
-    if (gl && !this.glider) {
-      this.glider = new THREE.Mesh(this.lib.gear.weapons.glider, this.wmat);
-      this.glider.castShadow = true;
-      this.glider.frustumCulled = false;
-      this.root.add(this.glider);
-    }
-    if (this.glider) this.glider.visible = gl;
+    const spade = a.tool === 'spade' && a.moveMode === 'ground' && !a.emote ? this.tool('spade', 0.35) : this.tools.get('spade');
+    if (spade) spade.visible = a.tool === 'spade' && a.moveMode === 'ground' && !a.emote;
     an.armsUp = gl ? 1 : 0;
     // facing: the upper body follows the aim, the legs follow the feet
-    const aimed =
-      (a.kind !== 'npc' && armed && (i.ads || a.alert || a.lastFire < 1.1 || a.chargeT > 0)) ||
-      (a.kind === 'player' && armed && hs < 0.4 && a.lastFire < 4);
+    const sprint = i.sprint && hs > 5.6 && !i.ads && a.lastFire > 0.4,
+      aimed =
+        a.kind !== 'npc' &&
+        armed &&
+        !sprint &&
+        (i.ads || a.alert || i.fire || a.lastFire < (a.kind === 'player' ? 2.2 : 1.4) || a.drawT > 0 || a.reloadT > 0);
     let target = a.yaw;
     const move = Math.atan2(b.vel.x, b.vel.z);
-    const free = !aimed && hs > 0.6 && a.moveMode === 'ground' && !a.motion;
-    if (a.motion && a.motion.kind !== 'hover') target = Math.atan2(a.motion.vel.x, a.motion.vel.z);
-    else if (free || (a.moveMode === 'swim' && hs > 0.4) || gl || (a.moveMode === 'dive' && hs > 1)) target = move;
+    const loose = !aimed && hs > 0.6 && a.moveMode === 'ground' && !a.motion;
+    if (a.motion && a.motion.kind !== 'lift') target = Math.atan2(a.motion.vel.x, a.motion.vel.z);
+    else if (loose || (a.moveMode === 'swim' && hs > 0.4) || gl || (a.moveMode === 'dive' && hs > 1)) target = move;
     else if (hs < 0.4 && !aimed && a.kind === 'player')
       target = Math.abs(wrap(a.yaw - this.yaw)) > 1.05 ? a.yaw - Math.sign(wrap(a.yaw - this.yaw)) * 0.9 : this.yaw;
     this.yaw += wrap(target - this.yaw) * (1 - Math.exp(-dt * (a.motion ? 30 : 13)));
@@ -306,40 +431,43 @@ export class ActorView {
         leg = wrap(leg + Math.PI);
       }
     }
-    an.legYaw = Math.max(-1.35, Math.min(1.35, leg));
-    an.aimYaw = Math.max(-0.9, Math.min(0.9, wrap(a.yaw - this.yaw)));
-    an.aimPitch = -a.pitch * (H.kind === 'gun' ? 1 : 0.6);
+    an.legYaw = clamp(leg, -1.35, 1.35);
+    an.aimYaw = clamp(wrap(a.yaw - this.yaw), -0.9, 0.9);
+    an.aimPitch = -a.pitch;
     an.aimWeight = aimed ? 1 : 0;
-    an.lean = b.grounded && hs > 6 && !aimed ? 0.1 : 0;
-    an.leanSide = a.kind === 'player' || hs > 3 ? Math.max(-0.16, Math.min(0.16, -wrap(target - this.yaw) * 0.5)) : 0;
+    an.lean = b.grounded && hs > 5.6 && !aimed ? 0.1 : 0;
+    an.leanSide = a.kind === 'player' || hs > 3 ? clamp(-wrap(target - this.yaw) * 0.5, -0.16, 0.16) : 0;
     if (!aimed && hs < 0.5) {
-      an.headYaw = Math.max(-0.9, Math.min(0.9, wrap(a.yaw - this.yaw)));
+      an.headYaw = clamp(wrap(a.yaw - this.yaw), -0.9, 0.9);
       an.headPitch = -a.pitch * 0.5;
     } else {
       an.headYaw *= 0.8;
       an.headPitch *= 0.8;
     }
     const tilt = this.model.rotation;
-    const tiltX = a.moveMode === 'dive' ? 1.15 : gl ? 0.28 : 0;
+    const tiltX = a.moveMode === 'dive' ? 1.2 : gl ? 0.2 : 0;
     tilt.x += (tiltX - tilt.x) * Math.min(1, dt * 6);
+    // the weapon
+    c.stance = !armed || (this.actT > 0 && an.current !== 'land') ? 'none' : a.motion?.kind === 'roll' ? 'run' : aimed ? 'aim' : sprint || a.motion ? 'run' : hs > 2.4 ? 'walk' : 'ready';
+    c.sighting = i.ads || a.kind !== 'player' ? 1 : 0;
+    c.speed = b.grounded ? hs : 0;
+    c.reload = a.reloadT > 0 ? 1 - a.reloadT / a.reloadDur : -1;
+    c.draw = a.drawT;
+    c.cycle = H.style === 'bow' ? Math.min(0.62, 1 / gun.w.rate) : Math.min(1.1, 1 / gun.w.rate) * 0.95;
+    c.wantL = this.leftT > 0 || (H.style === 'pistol' && c.stance === 'run') ? 0 : 1;
+    c.wantR = H.style === 'bow' && (c.stance === 'run' || c.stance === 'walk') ? 0 : 1;
+    if (a.shots !== this.lastShots) this.lastShots = a.shots;
     // full body
     const mode = a.riding ? 'ride' : (a.motion?.kind ?? a.moveMode);
-    if (a.has('dance')) {
-      an.stopUpper(0.1);
-      an.play('dance', 0.15, 1.2);
-      this.actT = 0;
-    } else if (a.has('freeze')) {
-      an.play(an.current, 0.1, 0);
-      return;
-    } else if (a.has('stun') || a.has('open')) an.play('zombieidle', 0.15, 1.6);
-    else if (mode === 'roll') an.play('roll', 0.05, (this.asset.clips.get('roll')!.duration / a.motion!.dur) * 0.92, {});
-    else if (mode === 'dash') an.play('slide', 0.06, 1);
-    else if (mode === 'leap') {
+    if (a.has('stun') || a.has('open')) an.play(a.has('open') ? 'zombieidle' : 'zombieidle', 0.15, 1.4);
+    else if (mode === 'roll') an.play('roll', 0.05, (an.duration('roll') / a.motion!.dur) * 0.92, {});
+    else if (mode === 'slide') an.play('slide', 0.1, 1);
+    else if (mode === 'dash') an.play('sprint', 0.06, 1.9);
+    else if (mode === 'leap' || mode === 'lift' || mode === 'pull') {
       if (b.vel.y > 1) an.play('jumpstart', 0.05, 1.8, {});
       else an.play('fall', 0.2);
-    } else if (mode === 'hover') an.play('swimidle', 0.2, 0.8);
-    else if (mode === 'dive') an.play('swim', 0.25, 0.45);
-    else if (gl) an.play('fall', 0.2, 0.8);
+    } else if (mode === 'dive') an.play('swim', 0.25, 0.3);
+    else if (gl) an.play('fall', 0.2, 0.6);
     else if (mode === 'swim') an.play(hs > 0.6 ? 'swim' : 'swimidle', 0.25, hs > 0.6 ? 0.8 + hs * 0.12 : 1);
     else if (a.moveMode === 'air' && !b.grounded) {
       this.airT += dt;
@@ -348,7 +476,8 @@ export class ActorView {
       } else if (this.airT > 0.12) an.play('fall', 0.22);
     } else if (this.actT > 0) {
       if (hs > 1.2) this.actT = 0;
-    } else if (a.emote) {
+    } else if (a.riding) an.play('sit', 0.2);
+    else if (a.emote) {
       if (hs > 0.8 && a.kind === 'player') a.emote = null;
       else {
         an.play(a.emote, 0.2);
@@ -356,56 +485,48 @@ export class ActorView {
       }
     } else if (hs < 0.35) {
       if (this.landT > 0 && this.wasMode === 'air') an.play('land', 0.08, 1.7, {});
-      else if (this.landT <= 0 || an.done('base')) an.play(a.talk ?? (i.crouch ? 'crouch' : a.riding ? 'ride' : 'idle'), 0.22);
+      else if (this.landT <= 0 || an.done('base')) an.play(a.talk ?? (i.crouch ? 'crouch' : a.kind === 'npc' ? 'foldarms' : 'gunidle'), 0.22);
     } else {
       const dir = back ? -1 : 1;
       if (i.crouch) an.play('crouchwalk', 0.2, (hs / 1.4) * dir);
-      else if (hs < 2.6) an.play(a.kind === 'npc' ? 'formal' : 'walk', 0.2, (hs / WALK) * 0.72 * dir);
-      else if (hs < 6.5 || aimed) an.play('jog', 0.16, Math.max(0.6, hs / JOG) * dir);
+      else if (hs < 2.4) an.play(a.kind === 'npc' ? 'formal' : 'walk', 0.2, (hs / WALK) * 0.72 * dir);
+      else if (hs < 5.7 || aimed) an.play('jog', 0.16, Math.max(0.6, hs / JOG) * dir);
       else an.play('sprint', 0.18, (hs / SPRINT) * 1.02);
     }
     if (a.moveMode !== 'air') this.airT = 0;
     if (this.wasMode === 'air' && b.grounded) this.landT = 0.35;
     this.wasMode = a.moveMode;
     this.emote = a.emote;
-    // arms
+    // the clip of a soldier with a rifle keeps chest and shoulders right underneath the solved arms
+    const up = an.currentUpper;
+    if (up && up !== 'aim' && up !== 'gunidle' && !an.done('upper')) return;
     if (!armed) {
-      if (H && (an.currentUpper === H.aim || an.currentUpper === 'gunidle')) an.stopUpper(0.15);
-      if (a.tool === 'pickaxe' && a.swing > 0 && an.currentUpper !== 'chop') an.playUpper('swinga', 0.06, 1.15, { restart: true });
+      if (up) an.stopUpper(0.15);
       return;
     }
-    if (a.reloadT > 0) {
-      if (!this.reloading) {
-        this.reloading = true;
-        an.playUpper(H.reload, 0.12, (an.duration(H.reload) / Math.max(0.3, a.reloadT)) * 0.95, { restart: true });
-      }
-      return;
-    }
-    this.reloading = false;
-    const u = an.currentUpper;
-    const oneShot = u && u !== H.aim && u !== 'gunidle' && !an.done('upper');
-    if (oneShot) return;
-    if (aimed && !a.motion) an.playUpper(H.aim, 0.12, 1, { hold: true });
-    else if (H.kind === 'gun' && !a.motion && a.moveMode === 'ground' && hs < 6.6) an.playUpper('gunidle', 0.25, 1, { hold: true });
-    else if (u) an.stopUpper(0.22);
+    if (aimed && !a.motion) an.playUpper('aim', 0.12, 1, { hold: true });
+    else if (!a.motion && a.moveMode === 'ground' && hs < 5.7) an.playUpper('gunidle', 0.25, 1, { hold: true });
+    else if (up) an.stopUpper(0.22);
   }
   dispose() {
     this.root.removeFromParent();
     this.mat.dispose();
-    this.wmat.dispose();
+    for (const h of this.held) h.dispose();
+    for (const m of this.tools.values()) (m.material as THREE.Material).dispose();
     (this.body.customDepthMaterial as THREE.Material).dispose();
     this.body.skeleton.dispose();
   }
 }
-const gv = new THREE.Vector3(),
-  gw = new THREE.Vector3();
-/** Muzzle guess from the capsule alone, for characters that are not being drawn. */
+/** seconds a body stays */
+export const FADE_AFTER = 7;
+const SLING_X = new THREE.Vector3(),
+  SLING_Y = new THREE.Vector3(),
+  SLING_Z = new THREE.Vector3(),
+  gn = new THREE.Matrix4();
+/** Where shots start when nothing is drawn: in front of the right shoulder. */
 export function chestMuzzle(a: Actor, out: THREE.Vector3) {
   const s = Math.sin(a.yaw),
-    c = Math.cos(a.yaw);
-  return out.set(
-    a.pos.x + s * 0.55 * a.scale - c * 0.22 * a.scale,
-    a.pos.y + 1.32 * a.scale,
-    a.pos.z + c * 0.55 * a.scale + s * 0.22 * a.scale,
-  );
+    c = Math.cos(a.yaw),
+    h = a.tall;
+  return out.set(a.pos.x + s * 0.7 - c * 0.12, a.pos.y + h * 0.8, a.pos.z + c * 0.7 + s * 0.12);
 }

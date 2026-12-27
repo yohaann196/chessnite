@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { BI, BONES, type Clip, type PieceAsset } from './rig';
+import { Carry } from './carry';
+import type { PersonAsset } from './people';
+import { BI, BONES, type Clip } from './rig';
 
 const NB = BONES.length;
 /** How much of the upper-body layer each bone takes. */
@@ -57,8 +59,6 @@ export class Animator {
   leanSide = 0;
   headYaw = 0;
   headPitch = 0;
-  hipDrop = 0;
-  breathe = 0;
   /** 0-1: both hands reach up to a bar overhead */ armsUp = 0;
   private curUp = 0;
   private curLeg = 0;
@@ -66,10 +66,11 @@ export class Animator {
   private curSide = 0;
   private curAim = 0;
   private restRootInv = new THREE.Quaternion();
-  onEvent: ((clip: string) => void) | null = null;
+  /** the weapon and the arms that hold it */
+  readonly carry: Carry;
 
   constructor(
-    readonly asset: PieceAsset,
+    readonly asset: PersonAsset,
     root: THREE.Object3D,
   ) {
     this.bones = BONES.map((b) => root.getObjectByName(b)!);
@@ -78,6 +79,7 @@ export class Animator {
     const pr = this.bones[0].parent!.getWorldQuaternion(new THREE.Quaternion());
     const rr = root.getWorldQuaternion(new THREE.Quaternion());
     this.restRootInv.copy(rr.invert().multiply(pr)).invert();
+    this.carry = new Carry(this.bones, asset.rest);
     this.play('idle', 0);
   }
 
@@ -197,8 +199,18 @@ export class Animator {
     }
     const pel = this.bones[0];
     pel.position.copy(_p);
-    pel.position.y -= this.hipDrop * 0; // hip drop is applied by the owner as a root offset
+    const c = this.carry;
+    c.aimPitch = this.aimPitch;
+    c.aimYaw = this.aimYaw;
+    c.stride = this.phase;
+    c.advance(dt);
     this.procedural();
+    c.solve();
+  }
+  /** where the feet are in their stride, 0–1 */
+  private get phase() {
+    const t = this.base[this.base.length - 1];
+    return t && GAIT.has(t.clip.name) ? t.time / t.clip.duration : 0;
   }
 
   /** swing a bone so that its child lies along a direction given in character space */
@@ -253,18 +265,29 @@ export class Animator {
       this.turn(BI.pelvis, Z, this.curSide * 0.5);
       this.turn(BI.spine_01, Z, this.curSide * 0.5);
     }
-    const w = this.curAim;
-    if (w > 0.001) {
+    const w = this.curAim,
+      side = this.carry.turn;
+    if (w > 0.001 || Math.abs(side) > 0.001) {
       const p = this.aimPitch * w,
-        y = this.aimYaw * w;
-      this.turn(BI.spine_01, X, p * 0.2);
-      this.turn(BI.spine_02, X, p * 0.35);
-      this.turn(BI.spine_03, X, p * 0.45);
+        y = this.aimYaw * w + side;
+      this.turn(BI.spine_01, X, p * 0.16);
+      this.turn(BI.spine_02, X, p * 0.26);
+      this.turn(BI.spine_03, X, p * 0.33);
       if (Math.abs(y) > 0.001) {
-        this.turn(BI.spine_01, Y, y * 0.2);
+        this.turn(BI.spine_01, Y, y * 0.25);
         this.turn(BI.spine_02, Y, y * 0.35);
-        this.turn(BI.spine_03, Y, y * 0.45);
+        this.turn(BI.spine_03, Y, y * 0.4);
       }
+      // the head keeps looking ahead, bent a little to the stock
+      const c = this.carry,
+        s = c.aimed,
+        gun = c.hold?.style === 'long' || c.hold?.style === 'short' ? 1 : 0;
+      this.turn(BI.neck_01, Y, -side * 0.55);
+      this.turn(BI.Head, Y, -side * 0.45);
+      this.turn(BI.neck_01, X, p * 0.12 + s * gun * 0.2);
+      this.turn(BI.Head, X, p * 0.13 - s * gun * 0.16);
+      this.turn(BI.neck_01, Z, s * gun * (0.06 + c.sighting * 0.09));
+      this.turn(BI.Head, Z, s * gun * (0.05 + c.sighting * 0.08));
     }
     if (Math.abs(this.headYaw) > 0.001) {
       this.turn(BI.neck_01, Y, this.headYaw * 0.4);

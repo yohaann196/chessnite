@@ -87,7 +87,7 @@ def hood_gear(cloth, face, leather, pads, fletch=('feather#4c5a37', 'feather#8a8
         g.quiver(-1, mat=leather, fletch=fletch)
         g.sling(-1, leather, w=.030)
         for s in (1, -1): g.kneepad(s, pads, 'webbing#332f24', cloth)
-        for a in (120, -128): g.side_spot(g.belt_y - .02, a, .012, tag='pouch').utility(.10, .12, .045, cloth, zipper=a < 0); g.off()
+        for a in (112, -118): g.side_spot(g.belt_y - .02, a, -.004, tag='pouch').utility(.10, .12, .045, cloth, zipper=a < 0); g.off()
         if nvg: g.nvg(nvg, up=True, tubes=2)
         if ghillie:
             g.strips(lambda p, n: (p[1] > 1.18) * (.10 + .90 * (n[2] < .2 or p[1] > 1.40)), 420, (.013, .085), regions=('torso', 'upperarm', '=body'))

@@ -11,6 +11,8 @@ const [dir, ...only] = process.argv.slice(2),
   ROOT = path.join(import.meta.dirname, '../../public/assets/gear');
 mkdirSync(ROOT, { recursive: true });
 const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
+/** drawn with their right side towards +x, which is the left of somebody who looks along +z */
+const TURNED = /^(rifle|sniper|lmg|launcher|seeker|bow)(_|$)/;
 await MeshoptSimplifier.ready;
 await MeshoptEncoder.ready;
 async function pack(name) {
@@ -20,6 +22,13 @@ async function pack(name) {
     T = p.getAttribute('TEXCOORD_0').getArray(),
     n = P.length / 3,
     full = new Uint32Array(p.getIndices().getArray());
+  if (TURNED.test(name)) {
+    for (let i = 0; i < n; i++) {
+      P[i * 3] *= -1;
+      N[i * 3] *= -1;
+    }
+    for (let i = 0; i < full.length; i += 3) [full[i + 1], full[i + 2]] = [full[i + 2], full[i + 1]];
+  }
   const attr = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) attr.set([N[i * 3], N[i * 3 + 1], N[i * 3 + 2], T[i * 2], T[i * 2 + 1]], i * 5);
   const xyz = new Float32Array(P);

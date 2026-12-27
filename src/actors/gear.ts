@@ -1,141 +1,68 @@
 import * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadModel } from '../core/assets';
-import type { PieceId } from '../data/types';
-import type { PieceAsset } from './rig';
+import { loadModel, picture } from '../core/assets';
+import type { SkinTextures } from './bodyMaterial';
 
-export type GearId = PieceId | 'pickaxe' | 'glider';
-
-/** Where each weapon sits in the hand, and which animation set it uses. */
-export interface Hold {
-  kind: 'gun' | 'caster' | 'mace';
-  /** pose the weapon is aligned to: it points forward (guns) or stands upright (staffs) there */
-  pose: string;
-  tilt: [number, number, number];
-  offset: [number, number, number];
-  scale: number;
-  /** muzzle in weapon space */
-  muzzle: [number, number, number];
-  /** weapon stowed on the back while the pickaxe or glider is out */
-  aim: string;
-  fire: string;
-  reload: string;
-  fireSpeed: number;
+/** A weapon, tool or charge: three levels of detail and its pictures. */
+export interface GearAsset {
+  id: string;
+  lods: THREE.BufferGeometry[];
+  tex: SkinTextures;
+  box: THREE.Box3;
+  /** where a shot leaves it */ muzzle: THREE.Vector3;
 }
 
-export const HOLDS: Record<PieceId, Hold> = {
-  pawn: {
-    kind: 'gun',
-    pose: 'aim',
-    tilt: [0, 0, 0],
-    offset: [0, -0.01, 0],
-    scale: 1.15,
-    muzzle: [0, 0.07, 0.44],
-    aim: 'aim',
-    fire: 'shoot',
-    reload: 'reload',
-    fireSpeed: 1.9,
-  },
-  knight: {
-    kind: 'gun',
-    pose: 'aim',
-    tilt: [0, 0, 0],
-    offset: [0, -0.01, 0],
-    scale: 1,
-    muzzle: [0, 0.055, 0.98],
-    aim: 'aim',
-    fire: 'shoot',
-    reload: 'reload',
-    fireSpeed: 1.5,
-  },
-  bishop: {
-    kind: 'caster',
-    pose: 'castidle',
-    tilt: [0.18, 0, 0],
-    offset: [0, 0, 0],
-    scale: 1,
-    muzzle: [0, 1.1, 0.1],
-    aim: 'castidle',
-    fire: 'cast',
-    reload: 'call',
-    fireSpeed: 1.7,
-  },
-  rook: {
-    kind: 'gun',
-    pose: 'aim',
-    tilt: [0, 0, 0],
-    offset: [0, -0.02, 0],
-    scale: 1.2,
-    muzzle: [0, 0.1, 0.6],
-    aim: 'aim',
-    fire: 'shoot',
-    reload: 'reload',
-    fireSpeed: 1.1,
-  },
-  queen: {
-    kind: 'caster',
-    pose: 'castidle',
-    tilt: [0.35, 0, 0],
-    offset: [0, 0, 0],
-    scale: 1.1,
-    muzzle: [0, 0.56, 0],
-    aim: 'castidle',
-    fire: 'cast',
-    reload: 'call',
-    fireSpeed: 1.9,
-  },
-  king: {
-    kind: 'mace',
-    pose: 'guard',
-    tilt: [0.5, 0, 0],
-    offset: [0, 0, 0],
-    scale: 1.1,
-    muzzle: [0, 0.6, 0.1],
-    aim: 'guard',
-    fire: 'swinga',
-    reload: 'call',
-    fireSpeed: 1.6,
-  },
-};
-
+/** Loads weapons and tools when they are first needed and keeps them. */
 export class GearLibrary {
-  weapons = {} as Record<GearId, THREE.BufferGeometry>;
-  chessmen = {} as Record<PieceId | `${PieceId}_low`, THREE.BufferGeometry>;
-
-  async load(loader: GLTFLoader) {
-    const [w, c] = await Promise.all([loadModel(loader, 'characters/weapons.glb'), loadModel(loader, 'characters/chessmen.glb')]);
-    for (const [scene, into] of [
-      [w.scene, this.weapons],
-      [c.scene, this.chessmen],
-    ] as const)
-      scene.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh) (into as Record<string, THREE.BufferGeometry>)[m.name] = m.geometry;
-      });
+  private assets = new Map<string, GearAsset>();
+  private wait = new Map<string, Promise<GearAsset>>();
+  private loader!: GLTFLoader;
+  /** 1 full size, 0.5 half */
+  detail = 1;
+  init(loader: GLTFLoader) {
+    this.loader = loader;
   }
-}
-
-/** Local transform that puts a weapon in the right hand so it lines up in its aiming pose. */
-export function gripMatrix(
-  asset: PieceAsset,
-  pose: string,
-  tilt: [number, number, number],
-  offset: [number, number, number],
-  scale: number,
-): THREE.Matrix4 {
-  const { q } = asset.handPose(pose, 0.1);
-  const rot = q
-    .clone()
-    .invert()
-    .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...tilt)));
-  const middle = asset.template.getObjectByName('middle_01_r')!.position.clone(),
-    index = asset.template.getObjectByName('index_01_r')!.position.clone(),
-    pinky = asset.template.getObjectByName('pinky_01_r')!.position.clone();
-  const palm = index.clone().sub(pinky).cross(middle).normalize(); // out of the back of the hand or the palm, sign fixed per rig
-  const p = middle
-    .clone()
-    .multiplyScalar(0.82)
-    .addScaledVector(palm, 0.028)
-    .add(new THREE.Vector3(...offset).applyQuaternion(rot));
-  return new THREE.Matrix4().compose(p, rot, new THREE.Vector3(scale, scale, scale));
+  has(id: string) {
+    return this.assets.has(id);
+  }
+  get(id: string): GearAsset {
+    const a = this.assets.get(id);
+    if (!a) throw new Error(`${id} is not loaded`);
+    return a;
+  }
+  need(ids: Iterable<string>) {
+    return Promise.all([...new Set(ids)].map((id) => this.load(id)));
+  }
+  load(id: string): Promise<GearAsset> {
+    let p = this.wait.get(id);
+    if (!p) {
+      p = this.fetch(id);
+      this.wait.set(id, p);
+      p.catch(() => this.wait.delete(id));
+    }
+    return p;
+  }
+  private async fetch(id: string): Promise<GearAsset> {
+    const [g, color, surface] = await Promise.all([
+      loadModel(this.loader, `gear/${id}.glb`),
+      picture(`gear/${id}_c.webp`, true, this.detail),
+      picture(`gear/${id}_n.webp`, false, this.detail),
+    ]);
+    const lods = [0, 1, 2].map((l) => (g.scene.getObjectByName(`lod${l}`) as THREE.Mesh).geometry),
+      p = lods[0].attributes.position,
+      box = new THREE.Box3().setFromBufferAttribute(p as THREE.BufferAttribute),
+      v = new THREE.Vector3(),
+      m = new THREE.Vector3();
+    let n = 0;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      if (v.z < box.max.z - 0.012) continue;
+      m.add(v);
+      n++;
+    }
+    m.multiplyScalar(1 / Math.max(1, n));
+    const a: GearAsset = { id, lods, tex: { color, surface }, box, muzzle: m };
+    this.assets.set(id, a);
+    return a;
+  }
 }

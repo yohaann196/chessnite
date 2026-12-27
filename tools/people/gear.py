@@ -681,8 +681,8 @@ class Gear(Forge):
         self.wear(tag, bone='Bip01 Spine2')
         y = self.J['Spine2'].y + .03
         p = self.cast((side * .03, y, -.7), (0, 0, 1), *TORSO)[0]
-        z = -.064 - (self.vest['t'] if hasattr(self, 'bk') and self.vest.get('back') else 0)
-        M = Matrix.Translation(Vector((side * .035, y, p.z + z))) @ Matrix.Rotation(math.radians(-side * tilt), 4, 'Z') @ Matrix.Rotation(math.radians(-7), 4, 'X')
+        z = -.052 - (self.vest['t'] if hasattr(self, 'bk') and self.vest.get('back') else 0)
+        M = Matrix.Translation(Vector((side * .035, y, p.z + z))) @ Matrix.Rotation(math.radians(-side * tilt), 4, 'Z') @ Matrix.Rotation(math.radians(-13), 4, 'X')
         self.frame = M
         self.lathe([(0, -.27), (.044, -.27), (.050, -.262), (.053, -.1), (.057, .14), (.060, .20), (.0615, .205), (.0615, .212), (.054, .214), (.052, .1), (.0, .08)], (0, 0, 0), mat, 'y', 20)
         for yy, r in ((-.20, .0535), (.02, .0565), (.17, .0605)):

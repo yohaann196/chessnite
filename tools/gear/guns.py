@@ -151,7 +151,7 @@ def stock_m(f, z, y, kit, l=.19, tube=True):
 
 
 def red_dot(f, z, y, mat='gun', glass='glass_red'):
-    f.box((.030, .013, .048), (0, y + .007, z), mat, bevel=.0025)
+    f.box((.030, .025, .048), (0, y + .009, z), mat, bevel=.0025)
     f.cyl(.0055, .036, (0, y + .008, z - .010), 'gunsteel', 'x', 10)
     prism(f, oct_(.036, .036, .010), [(-.017, .86, .86), (-.013, 1, 1), (.015, 1, 1), (.019, .90, .90)], mat, .0008, (0, y + .034, z))
     for s, k in ((1, .0195), (-1, -.0175)): f.cyl(.0138, .0012, (0, y + .034, z + k), glass if s > 0 else 'glass', 'z', 20, bevel=0)
@@ -179,6 +179,15 @@ def scope(f, z, y, l=.30, r=.0165, bell=.029, mat='gun', glass='glass_amber', up
         for s in (1, -1): f.cyl(.0024, .006, (s * r * 1.12, h + .001, z + q), 'gunsteel', 'y', 8, bevel=0)
     if caps:  # lens cover, folded up on its hinge
         f.cyl(bell * 1.03, .003, (0, h + bell * 2.02, z + l * .50 + .004), 'poly', 'z', 22, rot=(-6, 0, 0)); f.box((.016, .008, .010), (0, h + bell * 1.03, z + l * .495), 'poly', bevel=.002)
+
+
+def worn_scope(f, z, y, l=.34, up=.030):
+    """a telescopic sight that has seen years of use (CC0 model by LonesomeDucky)"""
+    h = y + up
+    found(f, 'rifle-scope/scope.blend', '+y', '+z', l, (0, -h, -z))
+    for q in (-l * .16, l * .10):
+        f.box((.026, up - .008, .018), (0, y + (up - .010) / 2, z + q), 'gun', bevel=.002)
+        f.lathe([(.0165, -.009), (.0200, -.0085), (.0200, .0085), (.0165, .009)], (0, h, z + q), 'gun', 'z', 20)
 
 
 def foregrip(f, z, y, mat, l=.082, lean=0):
@@ -285,14 +294,17 @@ def sniper(f, kit=BLACK, wrap=None, glass='glass_amber'):
     barrel(f, .175, .800, Y, .0148, b, .0112, 6)
     brake(f, .790, Y, b, .030, .027, .078)
     if wrap: wraps(f, .46, .745, Y, .0118, wrap, seed=3); wraps(f, .235, .405, Y - .012, .0232, wrap, seed=5)
-    scope(f, .062, Y + .0285, .345, .0170, .0300, 'gun' if not wrap else kit.get('o', 'gun'), glass, .036, True)
+    worn_scope(f, .066, Y + .0285, .36)
     bipod(f, .425, .012, 'gun', True, .215)
     # magazine
     f.plate([(.066, -.020), (.140, -.020), (.140, -.082), (.070, -.086)], .0225, (0, 0, 0), 'gun', bevel=.003); f.box((.027, .008, .082), (0, -.086, .105), 'poly', rot=(-3, 0, 0), bevel=.002)
     grip(f, p); trigger(f, .030, -.018, 'gun', .048)
     # skeleton stock with cheek rest
     f.box((.030, .040, .014), (0, .012, -.072), 'gun', bevel=.003); f.cyl(.0062, .050, (-.013, .012, -.080), 'gunsteel', 'y', 12)
-    f.plate([(-.078, .026), (-.078, -.002), (-.140, -.010), (-.200, -.050), (-.290, -.078), (-.298, -.070), (-.296, .022), (-.290, .030), (-.250, .030), (-.250, -.046), (-.205, -.030), (-.160, .004), (-.160, .026)], .030, (0, 0, 0), p, bevel=.0045)
+    f.plate([(-.078, .028), (-.078, -.004), (-.135, -.012), (-.165, .004), (-.165, .028)], .030, (0, 0, 0), p, bevel=.004)
+    f.plate([(-.150, .030), (-.150, .006), (-.290, .010), (-.290, .032)], .028, (0, 0, 0), p, bevel=.004)
+    f.plate([(-.120, -.002), (-.140, -.014), (-.205, -.052), (-.290, -.080), (-.290, -.052), (-.210, -.028), (-.160, .006)], .026, (0, 0, 0), p, bevel=.004)
+    f.plate([(-.268, .030), (-.268, -.068), (-.299, -.078), (-.299, .032)], .032, (0, 0, 0), p, bevel=.005)
     f.plate([(-.120, .034), (-.128, .056), (-.140, .061), (-.245, .061), (-.254, .054), (-.254, .034)], .036, (0, 0, 0), p, bevel=.006); f.cyl(.0045, .040, (0, .030, -.160), 'gunsteel', 'y', 8); f.cyl(.0045, .040, (0, .030, -.225), 'gunsteel', 'y', 8)
     f.box((.034, .130, .016), (0, -.022, -.305), 'grip', bevel=.005); f.box((.010, .030, .014), (.019, -.030, -.290), 'gunsteel', bevel=.002)
 
@@ -425,16 +437,19 @@ def compound(f, kit=BLACK, cams=.375, back=-.165):
     # riser: a milled frame, the grip in the middle, arrow shelf above it
     for s in (1, -1):
         out = curve([(s * .020, .058), (s * .070, .040), (s * .135, .044), (s * .200, .050), (s * .262, .028)], 4); inn = curve([(s * .262, -.006), (s * .205, .014), (s * .140, .010), (s * .080, .004), (s * .020, .012)], 4)
-        out = [(q[1], q[0]) for q in out]; inn = [(q[1], q[0]) for q in inn]
-        f.plate(out + inn, .0185, (0, 0, 0), r, bevel=.0022)
-        for y, z, w, h in ((s * .098, .0235, .011, .026), (s * .150, .0280, .013, .034), (s * .206, .0290, .011, .030)):
-            f.box((.0192, h, w), (0, y, z), 'grip', rot=(s * -6, 0, 0), bevel=.003)
+        n = len(out); back = inn[::-1]
+        front = [(q[1], q[0]) for q in out] + [(q[1] - .0125, q[0]) for q in out[::-1]]; rear = [(q[1], q[0]) for q in back] + [(q[1] + .0110, q[0]) for q in back[::-1]]
+        f.plate(front, .0185, (0, 0, 0), r, bevel=.0022); f.plate(rear, .0170, (0, 0, 0), r, bevel=.0022)
+        for k, w in ((.04, .018), (.30, .010), (.50, .010), (.70, .010), (.97, .022)):  # ribs between the two
+            i = min(n - 1, int(k * (n - 1))); a_, b_ = out[i], back[min(len(back) - 1, int(min(1, k + .06) * (len(back) - 1)))]
+            m = ((a_[0] + b_[0]) / 2, (a_[1] + b_[1]) / 2); L = math.hypot(a_[0] - b_[0], a_[1] - b_[1])
+            f.box((.0150, w, max(.01, L - .012)), (0, m[0], m[1]), r, rot=(math.degrees(math.atan2(-(a_[0] - b_[0]), a_[1] - b_[1])), 0, 0), bevel=.0018)
         # limb pocket and split limbs
         f.box((.050, .040, .030), (0, s * .262, .012), r, rot=(s * -38, 0, 0), bevel=.004); f.cyl(.0062, .056, (0, s * .258, .014), 'gunsteel', 'x', 12)
         tip = Vector((0, s * cams, -.085))
         for x in (.0165, -.0165):
             P = curve([(x, s * .245, .022), (x, s * .300, .018), (x, s * .345, -.022), (x, tip.y, tip.z)], 5)
-            f.tube(P, [.0100 - .0032 * i / (len(P) - 1) for i in range(len(P))], b, 8, flat=(.95, .42))
+            f.tube(P, [.0125 - .0035 * i / (len(P) - 1) for i in range(len(P))], kit.get('limb', b), 8, flat=(.95, .42))
         # cam
         f.lathe([(.0, -.004), (.0400, -.004), (.0425, -.0022), (.0385, 0), (.0425, .0022), (.0400, .004), (0, .004)], tip + Vector((0, 0, -.012)), a, 'x', 32)
         for k in range(3): q = k * 2.094 + .5; f.cyl(.0095, .0096, tip + Vector((0, S(q) * .023, C(q) * .023 - .012)), 'grip', 'x', 14, bevel=0)

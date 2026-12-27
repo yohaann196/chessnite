@@ -11,7 +11,8 @@ export const worldU = {
 /** The sun's view of the whole island, and which part of it has finer shadows of its own. */
 export const farU = {
   uFarMap: { value: null as THREE.DepthTexture | null },
-  uFarMat: { value: new THREE.Matrix4() },
+  /** until it is known, everything lies outside */
+  uFarMat: { value: new THREE.Matrix4().set(0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 9, 0, 0, 0, 1) },
   /** middle and half size of the finer part */ uFarNear: { value: new THREE.Vector4(0, 0, 1e-6, 1e-6) },
   /** how much lower than a thing its shadow starts, within the finer part and outside; size of a texel */
   uFarBias: { value: new THREE.Vector3(0.01, 0.001, 1 / 2048) },

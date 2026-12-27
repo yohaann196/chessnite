@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadModel, picture } from '../core/assets';
 import type { SkinTextures } from './bodyMaterial';
-import { bakeClips, type Clip, worldRest } from './rig';
+import { bakeClips, type Clip, type RestPose, worldRest } from './rig';
 
 /** Everything one body needs: skeleton, three levels of detail, its pictures and the moves fitted to its proportions. */
 export interface PersonAsset {
@@ -13,15 +13,17 @@ export interface PersonAsset {
   clips: Map<string, Clip>;
   fingers: { grip: Map<string, THREE.Quaternion>; relaxed: Map<string, THREE.Quaternion> };
   restPelvis: THREE.Vector3;
+  rest: RestPose;
+  /** how far the back and what is worn on it reach, metres (negative) */ back: number;
 }
-type Moves = Pick<PersonAsset, 'clips' | 'fingers' | 'restPelvis'>;
+type Moves = Pick<PersonAsset, 'clips' | 'fingers' | 'restPelvis' | 'rest'>;
 
 /** Loads people when they are first needed and keeps them. */
 export class PeopleLibrary {
   readonly assets = new Map<string, PersonAsset>();
   private wait = new Map<string, Promise<PersonAsset>>();
   private anims!: THREE.AnimationClip[];
-  private rest!: ReturnType<typeof worldRest>;
+  private rest!: RestPose;
   /** two skeletons serve everyone, so the fitted clips are shared */
   private moves = new Map<string, Moves>();
   private loader!: GLTFLoader;
@@ -72,7 +74,10 @@ export class PeopleLibrary {
     const key = skeletonKey(scene);
     let moves = this.moves.get(key);
     if (!moves) this.moves.set(key, (moves = bakeClips(scene, this.anims, this.rest)));
-    const a: PersonAsset = { id, template: scene, lods, tex: { color, surface }, ...moves };
+    const p = lods[lods.length - 1].attributes.position;
+    let back = -0.1;
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.15 && Math.abs(p.getY(i) - 1.26) < 0.14) back = Math.min(back, p.getZ(i));
+    const a: PersonAsset = { id, template: scene, lods, tex: { color, surface }, back: Math.max(back, -0.3), ...moves };
     this.assets.set(id, a);
     return a;
   }

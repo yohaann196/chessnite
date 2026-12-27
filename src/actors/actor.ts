@@ -1,39 +1,44 @@
 import * as THREE from 'three';
-import { PIECE, type PieceInfo } from '../data/pieces';
-import { DEFAULT_SKIN, SKIN, type Skin } from '../data/skins';
-import type { PieceId, PieceLook, Rarity } from '../data/types';
+import { HERO, type HeroInfo } from '../data/heroes';
+import { DEFAULT_OUTFIT, OUTFIT, type Outfit } from '../data/outfits';
+import type { Grade, HeroId } from '../data/types';
+import { UNIT, type UnitInfo } from '../data/units';
+import { weapon, type WeaponInfo } from '../data/weapons';
 import { newBody, type Body } from '../world/physics';
 import type { ActorView } from './view';
 
 export type ActorKind = 'player' | 'bot' | 'enemy' | 'boss' | 'ally' | 'npc';
 export type StatusId =
   | 'burn'
+  | 'gas'
   | 'slow'
+  /** the ground is freezing */
+  | 'cold'
   | 'stun'
-  /** a boss catching its breath */
+  /** sees nothing but white */
+  | 'blind'
+  /** cannot find anybody */
+  | 'lost'
+  /** a leader out of breath */
   | 'open'
-  | 'freeze'
-  | 'chill'
-  | 'toxin'
-  | 'dance'
-  | 'danced'
+  /** seen by the other side */
   | 'mark'
   | 'haste'
+  | 'ghost'
+  | 'brace'
   | 'guard'
-  | 'invis'
-  | 'sting'
-  | 'gallop'
-  | 'castled';
+  /** reloads faster after a takedown */
+  | 'drill'
+  | 'bleed';
 export interface Status {
   t: number;
   dur: number;
   power: number;
   src: Actor | null;
   tick: number;
-  stacks: number;
 }
 
-/** What a brain (human or AI) wants the body to do this frame. */
+/** What a brain (human or not) wants the body to do this frame. */
 export interface Intent {
   /** move direction in world space, length 0..1 */ mx: number;
   mz: number;
@@ -49,6 +54,7 @@ export interface Intent {
   roll: boolean;
   crouch: boolean;
   reload: boolean;
+  melee: boolean;
   q: boolean;
   f: boolean;
   x: boolean;
@@ -68,13 +74,14 @@ export const newIntent = (): Intent => ({
   roll: false,
   crouch: false,
   reload: false,
+  melee: false,
   q: false,
   f: false,
   x: false,
 });
 
 export interface Motion {
-  kind: 'dash' | 'roll' | 'leap' | 'hover';
+  kind: 'dash' | 'roll' | 'slide' | 'leap' | 'pull' | 'lift';
   t: number;
   dur: number;
   vel: THREE.Vector3;
@@ -82,36 +89,50 @@ export interface Motion {
   end?: () => void;
   tick?: (dt: number) => void;
 }
-export type Tool = 'weapon' | 'pickaxe' | 'item' | 'build';
+export type Tool = 'weapon' | 'spade' | 'item' | 'build';
 
-export type MatId = 'wood' | 'stone' | 'marble';
+export type MatId = 'wood' | 'stone' | 'metal';
 export type ItemId = 'mini' | 'big' | 'med' | 'bomb';
 export type Inventory = Record<MatId | ItemId | 'coins', number>;
-export const newInventory = (): Inventory => ({ wood: 0, stone: 0, marble: 0, mini: 0, big: 0, med: 0, bomb: 0, coins: 0 });
+export const newInventory = (): Inventory => ({ wood: 0, stone: 0, metal: 0, mini: 0, big: 0, med: 0, bomb: 0, coins: 0 });
+
+/** One weapon in somebody's hands. */
+export interface Gun {
+  w: WeaponInfo;
+  grade: Grade;
+  mag: number;
+}
+export const newGun = (id: string, grade: Grade = 0): Gun => {
+  const w = weapon(id);
+  return { w, grade, mag: w.mag };
+};
+
 export interface ActorOptions {
   kind: ActorKind;
-  name: string;
-  piece: PieceId;
-  skin?: string;
   team: number;
-  look?: PieceLook;
+  name?: string;
+  /** an agent, in one of their outfits */ hero?: HeroId;
+  outfit?: string;
+  /** or anybody else */ unit?: string;
+  weapon?: string;
+  grade?: Grade;
   scale?: number;
   level?: number;
   hp?: number;
   dmg?: number;
 }
 let nextId = 1;
-/** One piece on the board: the player, a bot, an enemy, a boss or a villager. */
+/** Anybody who walks about: the player, other squads, the Meridian Group, their leaders, people at the base. */
 export class Actor {
   readonly id = nextId++;
   kind: ActorKind;
   name: string;
   team: number;
-  piece!: PieceId;
-  info!: PieceInfo;
-  skin!: Skin;
-  look!: PieceLook;
-  customLook: PieceLook | null;
+  hero: HeroInfo | null = null;
+  outfit: Outfit | null = null;
+  unit: UnitInfo | null = null;
+  /** health, speed and size, of the agent or the unit */ info!: HeroInfo | UnitInfo;
+  /** name of the model */ look!: string;
   readonly body: Body;
   readonly intent = newIntent();
   yaw = 0;
@@ -132,21 +153,21 @@ export class Actor {
   speedMul = 1;
   reloadMul = 1;
   coolMul = 1;
-  critBonus = 0;
-  leech = 0;
-  rarity: Rarity = 'common';
-  mag = 0;
+  headMul = 1;
+  /** own weapon and, for whoever picks one up, a found one */ slots: Gun[] = [];
+  slot = 0;
   reloadT = 0;
+  reloadDur = 1;
   fireT = 0;
-  chargeT = 0;
+  /** 0–1 how far the bow is drawn */ drawT = 0;
+  /** rounds of a burst still to come */ burst = 0;
+  /** 0–1: spread from firing on */ bloom = 0;
   shots = 0;
-  side: 1 | -1 = 1;
   lastFire = 9;
+  /** seconds since swapping weapons */ lastSwap = 9;
   lastHurt = 99;
   lastHurtBy: Actor | null = null;
-  combo = 0;
-  comboTarget = 0;
-  comboT = 0;
+  /** seconds without moving */ still = 0;
   streak = 0;
   kills = 0;
   damageDone = 0;
@@ -159,16 +180,14 @@ export class Actor {
   moveMode: 'ground' | 'air' | 'glide' | 'dive' | 'swim' = 'ground';
   coyote = 0;
   jumpBuf = 0;
-  airJumps = 0;
   fallFrom = 0;
   rollCd = 0;
   stepAcc = 0;
-  stun = 0;
   swing = 0;
   swingHit = false;
+  meleeT = 0;
   tool: Tool = 'weapon';
   emote: string | null = null;
-  emoteT = 0;
   talk: string | null = null;
   invulnerable = false;
   hidden = false;
@@ -182,32 +201,51 @@ export class Actor {
   brain: { tick(dt: number): void; onHurt?(by: Actor | null, amount: number): void } | null = null;
   home = new THREE.Vector3();
   data: Record<string, unknown> = {};
-  marks = 0;
   constructor(o: ActorOptions) {
     this.kind = o.kind;
-    this.name = o.name;
     this.team = o.team;
-    this.scale = o.scale ?? 1;
     this.level = o.level ?? 1;
-    this.customLook = o.look ?? null;
     this.hpMul = o.hp ?? 1;
     this.dmgMul = o.dmg ?? 1;
-    this.body = newBody(0.42 * Math.min(2, this.scale), 1.8 * this.scale);
-    this.setPiece(o.piece, o.skin);
+    const base = o.hero ? HERO[o.hero] : UNIT[o.unit ?? 'rifleman'];
+    this.scale = (o.scale ?? 1) * base.scale;
+    this.body = newBody(0.38 * Math.min(2, this.scale), 1.8 * this.scale);
+    this.name = o.name ?? (o.hero ? HERO[o.hero].sign : base.name);
+    if (o.hero) this.setHero(o.hero, o.outfit, o.grade);
+    else {
+      this.unit = UNIT[o.unit ?? 'rifleman'];
+      this.info = this.unit;
+      this.look = this.unit.id;
+      this.slots = [newGun(o.weapon ?? this.unit.weapon, o.grade)];
+      this.maxHp = Math.round(this.info.hp * this.hpMul);
+    }
     this.hp = this.maxHp;
   }
-  setPiece(piece: PieceId, skin?: string) {
-    this.piece = piece;
-    this.info = PIECE[piece];
-    this.skin = SKIN[skin ?? DEFAULT_SKIN[piece]] ?? SKIN[DEFAULT_SKIN[piece]];
-    this.look = this.customLook ?? this.skin.look;
+  setHero(id: HeroId, outfit?: string, grade: Grade = 0) {
+    const h = HERO[id],
+      o = outfit ? OUTFIT[outfit] : undefined;
+    this.hero = h;
+    this.info = h;
+    this.outfit = o?.hero === id ? o : OUTFIT[DEFAULT_OUTFIT[id]];
+    this.look = this.outfit.id;
     const k = this.maxHp ? this.hp / this.maxHp : 1;
-    this.maxHp = Math.round(this.info.hp * this.hpMul);
+    this.maxHp = Math.round(h.hp * this.hpMul);
     this.hp = Math.max(1, Math.round(this.maxHp * k));
-    this.mag = this.info.mag;
-    this.charges = this.info.q.charges ?? 1;
-    this.reloadT = 0;
-    this.chargeT = 0;
+    this.slots[0] = newGun(this.outfit.weapon, grade);
+    this.slot = 0;
+    this.charges = h.q.charges ?? 1;
+    this.reloadT = this.drawT = this.burst = 0;
+  }
+  get gun(): Gun {
+    return this.slots[this.slot] ?? this.slots[0];
+  }
+  swap(to: number) {
+    if (to === this.slot || !this.slots[to]) return false;
+    this.slot = to;
+    this.lastSwap = 0;
+    this.reloadT = this.drawT = this.burst = 0;
+    this.fireT = Math.max(this.fireT, 0.35);
+    return true;
   }
   get pos() {
     return this.body.pos;
@@ -218,18 +256,25 @@ export class Actor {
   get height() {
     return this.body.h;
   }
-  /** Middle of the body, where AI aims and labels attach. */
+  /** Lower when crouching: what can be hit and where the eyes are. */
+  get tall() {
+    return this.body.h * (this.low ? 0.7 : 1);
+  }
+  get low() {
+    return (this.intent.crouch && this.moveMode === 'ground') || this.motion?.kind === 'slide' || this.motion?.kind === 'roll';
+  }
+  /** Middle of the body, where others aim and labels attach. */
   centre(out = new THREE.Vector3()) {
-    return out.set(this.body.pos.x, this.body.pos.y + this.body.h * 0.58, this.body.pos.z);
+    return out.set(this.body.pos.x, this.body.pos.y + this.tall * 0.62, this.body.pos.z);
   }
   eye(out = new THREE.Vector3()) {
-    return out.set(this.body.pos.x, this.body.pos.y + this.body.h * 0.86, this.body.pos.z);
+    return out.set(this.body.pos.x, this.body.pos.y + this.tall * 0.92, this.body.pos.z);
   }
   has(s: StatusId) {
     return this.status.has(s);
   }
   get helpless() {
-    return this.has('stun') || this.has('freeze') || this.has('dance') || this.has('open');
+    return this.has('stun') || this.has('open');
   }
   get untouchable() {
     return this.invulnerable || !this.alive || (this.motion?.ghost ?? false);
@@ -237,11 +282,11 @@ export class Actor {
   get speed() {
     let m = this.speedMul;
     for (const [id, s] of this.status) {
-      if (id === 'slow' || id === 'mark') m *= 1 - s.power;
-      else if (id === 'sting') m *= 0.75;
-      else if (id === 'chill') m *= 1 - 0.12 * s.stacks;
+      if (id === 'slow') m *= 1 - s.power;
+      else if (id === 'cold') m *= 0.5;
       else if (id === 'haste') m *= 1 + s.power;
-      else if (id === 'gallop') m *= 1.6;
+      else if (id === 'ghost') m *= 1.2;
+      else if (id === 'blind') m *= 0.7;
     }
     return m;
   }

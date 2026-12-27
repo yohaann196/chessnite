@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BASE, loadModel } from '../core/assets';
-import { PIECES, type PieceId } from '../data/types';
-import type { FaceInfo, PieceTextures } from './pieceMaterial';
 
 /** Bones driven by animation, parents first. Fingers are posed once. */
 export const BONES = [
@@ -44,18 +40,6 @@ export interface Clip {
   pel: Float32Array; // frames * 3
 }
 
-export interface PieceAsset {
-  id: PieceId;
-  template: THREE.Object3D;
-  lods: THREE.BufferGeometry[];
-  clips: Map<string, Clip>;
-  face: FaceInfo;
-  fingers: { grip: Map<string, THREE.Quaternion>; relaxed: Map<string, THREE.Quaternion> };
-  restPelvis: THREE.Vector3;
-  /** hand_r orientation in character space for a pose, used to point weapons forward */
-  handPose(clip: string, time?: number): { q: THREE.Quaternion; p: THREE.Vector3 };
-}
-
 const LOOPS = new Set([
   'idle',
   'walk',
@@ -94,9 +78,10 @@ const LOOPS = new Set([
   'zombiewalk',
 ]);
 
-export function worldRest(root: THREE.Object3D) {
+export type RestPose = Map<string, { q: THREE.Quaternion; p: THREE.Vector3; parent: string | null }>;
+export function worldRest(root: THREE.Object3D): RestPose {
   root.updateMatrixWorld(true);
-  const out = new Map<string, { q: THREE.Quaternion; p: THREE.Vector3; parent: string | null }>();
+  const out: RestPose = new Map();
   root.traverse((o) => {
     if (!o.name) return;
     out.set(o.name, {
@@ -108,41 +93,8 @@ export function worldRest(root: THREE.Object3D) {
   return out;
 }
 
-export class PieceLibrary {
-  assets = {} as Record<PieceId, PieceAsset>;
-  textures!: PieceTextures;
-
-  async load(loader: GLTFLoader, tex: THREE.TextureLoader, onStep?: () => void) {
-    const dir = `${BASE}characters/`;
-    const [anims, faces, mask, detail, normal, ...models] = await Promise.all([
-      loadModel(loader, 'characters/anims.glb'),
-      fetch(`${dir}faces.json`).then((r) => r.json()) as Promise<Record<PieceId, FaceInfo>>,
-      tex.loadAsync(`${dir}outfit_mask.webp`),
-      tex.loadAsync(`${dir}outfit_detail.webp`),
-      tex.loadAsync(`${dir}outfit_normal.webp`),
-      ...PIECES.map((p) =>
-        loadModel(loader, `characters/${p}.glb`).then((g) => {
-          onStep?.();
-          return g;
-        }),
-      ),
-    ]);
-    for (const t of [mask, detail, normal]) {
-      t.flipY = false;
-      t.anisotropy = 4;
-      t.colorSpace = THREE.NoColorSpace;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    }
-    this.textures = { mask, detail, normal };
-    const restA = worldRest(anims.scene);
-    PIECES.forEach((id, i) => {
-      this.assets[id] = buildAsset(id, models[i].scene, anims.animations, restA, faces[id]);
-    });
-  }
-}
-
 /** Fit every clip to a skeleton. `scene` stands in its rest pose. */
-export function bakeClips(scene: THREE.Object3D, anims: THREE.AnimationClip[], restA: ReturnType<typeof worldRest>) {
+export function bakeClips(scene: THREE.Object3D, anims: THREE.AnimationClip[], restA: RestPose) {
   const restB = worldRest(scene);
   // Rest poses of the two rigs differ by a few degrees, so clips are moved across exactly:
   // Q_B = (WBp^-1 WAp) Q_A (WA^-1 WB)
@@ -231,46 +183,42 @@ export function bakeClips(scene: THREE.Object3D, anims: THREE.AnimationClip[], r
     clips.set(c.name, { name: c.name, frames, duration: c.duration, loop: LOOPS.has(c.name), rot, pel });
   }
 
-  return { clips, fingers, restPelvis: pelvisLocalB };
+  for (const n of ['throw', 'swinga']) clips.set(`${n}_l`, mirrored(clips.get(n)!, restB));
+  return { clips, fingers, restPelvis: pelvisLocalB, rest: restB };
 }
 
-function buildAsset(
-  id: PieceId,
-  scene: THREE.Object3D,
-  anims: THREE.AnimationClip[],
-  restA: ReturnType<typeof worldRest>,
-  face: FaceInfo,
-): PieceAsset {
-  const lods: THREE.BufferGeometry[] = [];
-  let main: THREE.SkinnedMesh | null = null;
-  const drop: THREE.Object3D[] = [];
-  scene.traverse((o) => {
-    const m = o as THREE.SkinnedMesh;
-    if (!m.isSkinnedMesh) return;
-    const lod = Number(m.name.match(/lod(\d)/)?.[1] ?? 0);
-    lods[lod] = m.geometry;
-    if (lod === 0) main = m;
-    else drop.push(m);
-  });
-  for (const d of drop) d.removeFromParent();
-  main!.name = 'body';
-
-  const { clips, fingers, restPelvis: pelvisLocalB } = bakeClips(scene, anims, restA);
-  const nodes = BONES.map((b) => scene.getObjectByName(b)!);
-  const handPose = (clip: string, time = 0) => {
-    const c = clips.get(clip)!;
-    const f = Math.min(c.frames - 1, Math.round(time * FPS));
-    const saved = nodes.map((n) => n.quaternion.clone());
-    const sp = nodes[0].position.clone();
-    nodes.forEach((n, i) => n.quaternion.fromArray(c.rot, (f * NB + i) * 4));
-    nodes[0].position.fromArray(c.pel, f * 3);
-    scene.updateMatrixWorld(true);
-    const h = nodes[BI.hand_r];
-    const out = { q: h.getWorldQuaternion(new THREE.Quaternion()), p: h.getWorldPosition(new THREE.Vector3()) };
-    nodes.forEach((n, i) => n.quaternion.copy(saved[i]));
-    nodes[0].position.copy(sp);
-    scene.updateMatrixWorld(true);
-    return out;
-  };
-  return { id, template: scene, lods, clips, face, fingers, restPelvis: pelvisLocalB, handPose };
+/** The same move with left and right exchanged. */
+function mirrored(c: Clip, rest: RestPose): Clip {
+  const n = c.frames,
+    rot = new Float32Array(c.rot.length),
+    pel = c.pel.slice(),
+    up = BONES.map((b) => BONES.indexOf(rest.get(b)!.parent as BoneName)),
+    other = BONES.map((b) => BI[(b.endsWith('_l') ? b.slice(0, -1) + 'r' : b.endsWith('_r') ? b.slice(0, -1) + 'l' : b) as BoneName]),
+    top = rest.get(rest.get('pelvis')!.parent!)?.q ?? new THREE.Quaternion(),
+    w = BONES.map(() => new THREE.Quaternion()),
+    m = BONES.map(() => new THREE.Quaternion()),
+    q = new THREE.Quaternion();
+  for (let f = 0; f < n; f++) {
+    for (let i = 0; i < NB; i++) w[i].fromArray(c.rot, (f * NB + i) * 4).premultiply(up[i] < 0 ? top : w[up[i]]);
+    for (let i = 0; i < NB; i++) {
+      const o = other[i];
+      // how far the opposite bone has turned from rest, seen in the mirror
+      q.copy(rest.get(BONES[o])!.q).invert().premultiply(w[o]);
+      m[i].set(q.x, -q.y, -q.z, q.w).multiply(rest.get(BONES[i])!.q);
+    }
+    for (let i = 0; i < NB; i++) {
+      q.copy(up[i] < 0 ? top : m[up[i]]).invert().multiply(m[i]);
+      q.toArray(rot, (f * NB + i) * 4);
+    }
+    pel[f * 3] = 2 * rest.get('pelvis')!.p.x - pel[f * 3];
+  }
+  for (let i = 0; i < NB; i++)
+    for (let f = 1; f < n; f++) {
+      const a = ((f - 1) * NB + i) * 4,
+        b = (f * NB + i) * 4;
+      if (rot[a] * rot[b] + rot[a + 1] * rot[b + 1] + rot[a + 2] * rot[b + 2] + rot[a + 3] * rot[b + 3] < 0)
+        for (let k = 0; k < 4; k++) rot[b + k] *= -1;
+    }
+  return { name: `${c.name}_l`, frames: n, duration: c.duration, loop: c.loop, rot, pel };
 }
+
