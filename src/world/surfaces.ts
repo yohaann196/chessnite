@@ -1,0 +1,196 @@
+import * as THREE from 'three';
+import SURF from '../data/surfaces.json';
+import { BASE } from '../core/assets';
+import { withFog } from './fog';
+import { worldU } from './light';
+
+/** Photo-scanned surfaces, all in one stack that walls, roofs, props and the ground share. */
+export const SURFACE = Object.fromEntries(SURF.map((s, i) => [s.id, i])) as Record<string, number>;
+const N = SURF.length,
+  COLS = 4,
+  /** from here on: pages of scanned props, whose corners say how metallic they are instead of how much they glow */
+  SCAN = SURF.findIndex((s) => 'scan' in s);
+/** Every material points at these, so the sharper pictures can take over while playing. */
+export const surfU = {
+  uSurfC: { value: null as THREE.DataArrayTexture | null },
+  uSurfN: { value: null as THREE.DataArrayTexture | null },
+};
+
+function stack(data: Uint8Array<ArrayBuffer> | null, size: number, srgb: boolean) {
+  const t = new THREE.DataArrayTexture(data, size, size, N);
+  t.format = THREE.RGBAFormat;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = data !== null;
+  t.anisotropy = 8;
+  if (data) t.needsUpdate = true;
+  return t;
+}
+const bitmap = async (path: string) => {
+  const r = await fetch(`${BASE}surfaces/${path}`);
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+};
+async function sheet(path: string, srgb: boolean) {
+  const b = await bitmap(path),
+    s = b.width / COLS,
+    c = document.createElement('canvas'),
+    out = new Uint8Array(s * s * 4 * N),
+    to = new Uint32Array(out.buffer);
+  c.width = b.width;
+  c.height = s;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  for (let r = 0; r * COLS < N; r++) {
+    g.drawImage(b, 0, -r * s);
+    const px = new Uint32Array(g.getImageData(0, 0, b.width, s).data.buffer);
+    for (let q = 0; q < COLS && r * COLS + q < N; q++)
+      for (let y = 0; y < s; y++)
+        to.set(px.subarray(y * b.width + q * s, y * b.width + (q + 1) * s), (r * COLS + q) * s * s + y * s);
+  }
+  b.close();
+  return stack(out, s, srgb);
+}
+export async function loadSurfaces() {
+  const [c, n] = await Promise.all([sheet('sheet_c.webp', true), sheet('sheet_n.webp', false)]);
+  surfU.uSurfC.value = c;
+  surfU.uSurfN.value = n;
+}
+
+let sharp: Promise<void> | null = null;
+/** Bring in pictures of four times the size, one by one, and switch over when all have arrived. */
+export function sharpen(r: THREE.WebGLRenderer) {
+  return (sharp ??= (async () => {
+    const gl = r.getContext() as WebGL2RenderingContext,
+      big = [stack(null, 1024, true), stack(null, 1024, false)] as const;
+    for (const t of big) {
+      // room first, pictures later
+      t.source.dataReady = false;
+      t.generateMipmaps = true;
+      t.needsUpdate = true;
+      r.initTexture(t);
+    }
+    const bind = (t: THREE.Texture, f: () => void) => {
+      const h = (r.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture;
+      r.resetState();
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, h);
+      f();
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+      r.resetState();
+    };
+    let next = 0;
+    const one = async () => {
+      while (next < N * 2) {
+        const i = next++,
+          b = await bitmap(`${SURF[i >> 1].id}_${i & 1 ? 'n' : 'c'}.webp`);
+        bind(big[i & 1], () => {
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+          gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i >> 1, 1024, 1024, 1, gl.RGBA, gl.UNSIGNED_BYTE, b);
+        });
+        b.close();
+        await new Promise(requestAnimationFrame);
+      }
+    };
+    await Promise.all([one(), one(), one()]);
+    for (const t of big) bind(t, () => gl.generateMipmap(gl.TEXTURE_2D_ARRAY));
+    const old = [surfU.uSurfC.value, surfU.uSurfN.value];
+    [surfU.uSurfC.value, surfU.uSurfN.value] = big;
+    for (const t of old) t?.dispose();
+  })().catch((e) => {
+    sharp = null;
+    console.warn('sharper surfaces did not load', e);
+  }));
+}
+
+const list = (f: (s: { id: string; metal?: number; m: number }) => number) =>
+  `float[${N}](${SURF.map((s) => {
+    const v = String(f(s as never));
+    return v.includes('.') ? v : `${v}.`;
+  }).join(',')})`;
+export const SURF_GLSL = /* glsl */ `
+precision highp sampler2DArray;
+uniform sampler2DArray uSurfC, uSurfN;
+vec3 sfPerturb(vec3 N, vec3 p, vec2 uv, vec2 n) {
+  vec3 q0 = dFdx(p), q1 = dFdy(p); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, N), b = cross(N, q0);
+  vec3 T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float d = max(dot(T, T), dot(B, B)); float k = d == 0. ? 0. : inversesqrt(d);
+  return normalize(T * (n.x * k) + B * (n.y * k) + N * sqrt(max(0., 1. - dot(n, n))));
+}`;
+
+/** Fades direct light where a mountain stands between this point and the sun, and inside rooms beyond the reach of shadows. */
+const LIGHT = /* glsl */ `#include <lights_fragment_begin>
+{ float sm = texture(uSunMask, (vWPos.xz + 512.) / 1024.).r * smoothstep(.03, .2, vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm; }`;
+
+/**
+ * Buildings and props. Corner data: surface, glow, baked daylight, baked lamp light.
+ * Instance alpha below 1 adds snow. Dirt gathers where little daylight reaches and runs down walls.
+ */
+export function surfaceMaterial(noise: THREE.Texture) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  m.onBeforeCompile = (s) => {
+    withFog(s);
+    Object.assign(s.uniforms, surfU, { uNoise: { value: noise }, uLamp: worldU.uLamp, uSunMask: worldU.uSunMask });
+    s.vertexShader =
+      `attribute vec4 _data;\nflat out int vLayer; out float vGlow, vSky, vWarm; out vec2 vSUv; out vec3 vWPos;\n${s.vertexShader}`
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvLayer = int(_data.x + .5); vGlow = _data.y / 255.; vSky = _data.z / 255.; vWarm = _data.w / 255.; vSUv = uv;',
+        )
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+        { vec4 w = vec4(transformed, 1.);
+        #ifdef USE_BATCHING
+          w = batchingMatrix * w;
+        #endif
+        #ifdef USE_INSTANCING
+          w = instanceMatrix * w;
+        #endif
+        vWPos = (modelMatrix * w).xyz; }`,
+        );
+    s.fragmentShader = `${SURF_GLSL}\nuniform sampler2D uSunMask, uNoise; uniform float uLamp;\nflat in int vLayer; in float vGlow, vSky, vWarm; in vec2 vSUv; in vec3 vWPos;
+const float SF_METAL[${N}] = ${list((q) => q.metal ?? 0)};
+vec3 sfN; float sfSnow, sfDirt;\n${s.fragmentShader}`
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `
+        vec3 sfT = texture(uSurfC, vec3(vSUv, float(vLayer))).rgb; sfN = texture(uSurfN, vec3(vSUv, float(vLayer))).rgb;
+        diffuseColor.rgb *= sfT * pow(vColor.rgb, vec3(2.2));
+        vec3 sfG = normalize(cross(dFdx(vWPos), dFdy(vWPos))); float sfUp = abs(sfG.y);
+        vec2 sfW = sfUp > .6 ? vWPos.xz : vec2(vWPos.x + vWPos.z, vWPos.y);
+        float sfA = texture(uNoise, sfW * .061).r, sfB = texture(uNoise, sfW * .31 + 7.).g;
+        float sfRun = texture(uNoise, vec2(sfW.x * .55, sfW.y * .035)).g;
+        sfDirt = 0.;
+        if (vLayer != ${SURFACE.glass}) {
+          sfDirt = smoothstep(.62, .12, vSky + (sfB - .5) * .34) * .6 * step(.16, vSky) + smoothstep(.58, .92, sfRun) * .16 * (1. - sfUp);
+          diffuseColor.rgb *= (.84 + .32 * sfA) * mix(vec3(1.), vec3(.60, .54, .46), sfDirt);
+        }
+        sfSnow = clamp((1. - vColor.a) * smoothstep(.35, .75, sfG.y * (gl_FrontFacing ? 1. : -1.) + (sfB - .5) * .3) * 1.3, 0., 1.);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .89, .93), sfSnow);`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `float roughnessFactor = vLayer == ${SURFACE.glass} ? .07 : clamp(mix(sfN.b, .95, max(sfDirt * .5, sfSnow)), .08, 1.);`,
+      )
+      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = (vLayer >= ${SCAN} ? vGlow : SF_METAL[vLayer]) * (1. - sfSnow) * (1. - sfDirt * .7);`)
+      .replace(
+        '#include <normal_fragment_maps>',
+        `if (vLayer > 1) normal = sfPerturb(normal, -vViewPosition, vSUv, (sfN.rg * 2. - 1.) * (gl_FrontFacing ? 1. : -1.) * (1. - sfSnow * .7));`,
+      )
+      .replace('#include <lights_fragment_begin>', LIGHT)
+      .replace(
+        '#include <aomap_fragment>',
+        `{ float sk = max(vSky, .035); reflectedLight.indirectDiffuse *= sk; reflectedLight.indirectSpecular *= vLayer == ${SURFACE.glass} ? smoothstep(.0, .5, vSky) : sk * sk; }`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */ `
+        totalEmissiveRadiance += diffuseColor.rgb * vWarm * vec3(1., .58, .27) * (.5 + 1.3 * uLamp);
+        if (vLayer < ${SCAN}) totalEmissiveRadiance += diffuseColor.rgb * vGlow * vGlow * (vLayer == ${SURFACE.glass} ? 14. * uLamp : .35 + uLamp * 5.);`,
+      );
+  };
+  m.customProgramCacheKey = () => 'surface';
+  return m;
+}

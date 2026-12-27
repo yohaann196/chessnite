@@ -94,7 +94,7 @@ const LOOPS = new Set([
   'zombiewalk',
 ]);
 
-function worldRest(root: THREE.Object3D) {
+export function worldRest(root: THREE.Object3D) {
   root.updateMatrixWorld(true);
   const out = new Map<string, { q: THREE.Quaternion; p: THREE.Vector3; parent: string | null }>();
   root.traverse((o) => {
@@ -141,28 +141,9 @@ export class PieceLibrary {
   }
 }
 
-function buildAsset(
-  id: PieceId,
-  scene: THREE.Object3D,
-  anims: THREE.AnimationClip[],
-  restA: ReturnType<typeof worldRest>,
-  face: FaceInfo,
-): PieceAsset {
+/** Fit every clip to a skeleton. `scene` stands in its rest pose. */
+export function bakeClips(scene: THREE.Object3D, anims: THREE.AnimationClip[], restA: ReturnType<typeof worldRest>) {
   const restB = worldRest(scene);
-  const lods: THREE.BufferGeometry[] = [];
-  let main: THREE.SkinnedMesh | null = null;
-  const drop: THREE.Object3D[] = [];
-  scene.traverse((o) => {
-    const m = o as THREE.SkinnedMesh;
-    if (!m.isSkinnedMesh) return;
-    const lod = Number(m.name.match(/lod(\d)/)?.[1] ?? 0);
-    lods[lod] = m.geometry;
-    if (lod === 0) main = m;
-    else drop.push(m);
-  });
-  for (const d of drop) d.removeFromParent();
-  main!.name = 'body';
-
   // Rest poses of the two rigs differ by a few degrees, so clips are moved across exactly:
   // Q_B = (WBp^-1 WAp) Q_A (WA^-1 WB)
   const pre = new Map<string, THREE.Quaternion>(),
@@ -250,6 +231,31 @@ function buildAsset(
     clips.set(c.name, { name: c.name, frames, duration: c.duration, loop: LOOPS.has(c.name), rot, pel });
   }
 
+  return { clips, fingers, restPelvis: pelvisLocalB };
+}
+
+function buildAsset(
+  id: PieceId,
+  scene: THREE.Object3D,
+  anims: THREE.AnimationClip[],
+  restA: ReturnType<typeof worldRest>,
+  face: FaceInfo,
+): PieceAsset {
+  const lods: THREE.BufferGeometry[] = [];
+  let main: THREE.SkinnedMesh | null = null;
+  const drop: THREE.Object3D[] = [];
+  scene.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh) return;
+    const lod = Number(m.name.match(/lod(\d)/)?.[1] ?? 0);
+    lods[lod] = m.geometry;
+    if (lod === 0) main = m;
+    else drop.push(m);
+  });
+  for (const d of drop) d.removeFromParent();
+  main!.name = 'body';
+
+  const { clips, fingers, restPelvis: pelvisLocalB } = bakeClips(scene, anims, restA);
   const nodes = BONES.map((b) => scene.getObjectByName(b)!);
   const handPose = (clip: string, time = 0) => {
     const c = clips.get(clip)!;

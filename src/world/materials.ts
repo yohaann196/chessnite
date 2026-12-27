@@ -1,17 +1,9 @@
 import * as THREE from 'three';
 import LAYERS from '../data/layers.json';
 import { withFog } from './fog';
+import { worldU } from './light';
 
-/** Uniforms shared by every world material and advanced once a frame. */
-export const worldU = {
-  uTime: { value: 0 },
-  uWind: { value: new THREE.Vector3(0.8, 0.45, 1) }, // direction xz, strength
-  uLamp: { value: 0.35 }, // window and lantern glow, up at dusk
-  uSunDir: { value: new THREE.Vector3(0.4, 0.7, 0.5) },
-  uSunColor: { value: new THREE.Color('#fff2d9') },
-  /** where terrain blocks the sun, 0..1 over the 1024 m square */
-  uSunMask: { value: null as THREE.Texture | null },
-};
+export { worldU };
 const METAL = LAYERS.indexOf('propmetal'),
   CHECK = LAYERS.indexOf('checker'),
   MARBLE = LAYERS.indexOf('marble'),

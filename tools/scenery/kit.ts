@@ -1,0 +1,769 @@
+/**
+ * A small carpentry and masonry kit. Buildings are written as code in metres, y up, front towards +z, and come out as
+ * triangles with a scanned surface, a tint and baked daylight per corner. Runs in Node (to write the asset files) and in
+ * the browser (dev/kit.html, to look at the result while editing).
+ */
+import * as THREE from 'three';
+import { MeshBVH, SAH } from 'three-mesh-bvh';
+import SURF from '../../src/data/surfaces.json' with { type: 'json' };
+import SCANS from './scans.json' with { type: 'json' };
+
+export interface Paint {
+  /** surface id from surfaces.json */
+  s: string;
+  /** tint */
+  c: string;
+  /** 0 to 1: shines by itself */
+  g?: number;
+  /** pattern size, 1 as scanned */
+  u?: number;
+  /** turn the pattern by 90 degrees */
+  t?: boolean;
+}
+export const P = (s: string, c = '#ffffff', o: Partial<Paint> = {}): Paint => ({ s, c, ...o });
+export type V3 = [number, number, number];
+export interface Hole {
+  /** centre along the wall, from its start */
+  x: number;
+  /** bottom */
+  y: number;
+  w: number;
+  h: number;
+  arch?: 'round' | 'gothic' | 'low';
+  fill?: (k: Kit, h: Hole) => void;
+  /** what the sides of the opening are made of */
+  jamb?: Paint;
+}
+export interface Spot {
+  at: V3;
+  ry: number;
+}
+const LAYER = new Map(SURF.map((s, i) => [s.id, i])),
+  SIZE = SURF.map((s) => s.m),
+  RAD = Math.PI / 180;
+export const hash = (n: number) => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+export interface Mesh {
+  pos: Float32Array;
+  nor: Float32Array;
+  uv: Float32Array;
+  color: Float32Array;
+  data: Float32Array;
+  index: Uint32Array;
+}
+export interface Built {
+  name: string;
+  lods: Mesh[];
+  col: { pos: Float32Array; index: Uint32Array } | null;
+  spots: Spot[];
+}
+
+export class Kit {
+  private p: number[] = [];
+  private n: number[] = [];
+  private uv: number[] = [];
+  private c: number[] = [];
+  private d: number[] = [];
+  /** a, b, c, whether it may be cut smaller for light */
+  private tri: number[] = [];
+  readonly cp: number[] = [];
+  readonly ci: number[] = [];
+  readonly spots: Spot[] = [];
+  readonly lamps: { at: THREE.Vector3; r: number }[] = [];
+  private m = new THREE.Matrix4();
+  private nm = new THREE.Matrix3();
+  private count = 0;
+  /** colliders are only made once */
+  solid = true;
+  constructor(
+    readonly lod: 0 | 1 | 2,
+    private seed = 1,
+  ) {}
+  rnd() {
+    return hash(this.seed * 13.7 + this.count++ * 1.37);
+  }
+  pick<T>(a: readonly T[]) {
+    return a[Math.floor(this.rnd() * a.length * 0.9999)];
+  }
+
+  // ------------------------------------------------------------------ frames
+  /** Work in a moved and turned frame. Degrees. */
+  at(x: number, y: number, z: number, ry: number, f: () => void, rx = 0, rz = 0) {
+    const old = this.m;
+    this.m = old
+      .clone()
+      .multiply(new THREE.Matrix4().makeTranslation(x, y, z))
+      .multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx * RAD, ry * RAD, rz * RAD, 'YXZ')));
+    this.nm.getNormalMatrix(this.m);
+    f();
+    this.m = old;
+    this.nm.getNormalMatrix(old);
+  }
+  /** Mirror along x. */
+  flip(f: () => void) {
+    const old = this.m;
+    this.m = old.clone().multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+    this.nm.getNormalMatrix(this.m);
+    f();
+    this.m = old;
+    this.nm.getNormalMatrix(old);
+  }
+  point(x: number, y: number, z: number) {
+    return new THREE.Vector3(x, y, z).applyMatrix4(this.m);
+  }
+
+  // ------------------------------------------------------------------ triangles
+  private vert(p: V3, n: V3, u: number, v: number, paint: Paint, rgb: THREE.Color, l: number) {
+    const q = _p.set(...p).applyMatrix4(this.m),
+      m = _n
+        .set(...n)
+        .applyMatrix3(this.nm)
+        .normalize();
+    this.p.push(q.x, q.y, q.z);
+    this.n.push(m.x, m.y, m.z);
+    this.uv.push(u, v);
+    this.c.push(rgb.r, rgb.g, rgb.b);
+    this.d.push(l, paint.g ?? 0);
+    return this.p.length / 3 - 1;
+  }
+  /**
+   * A flat outline with one normal. The pattern runs in metres along `ux` and `uy`, starting at `o`.
+   * `cut`: large faces are divided so that light can change across them.
+   */
+  poly(pts: V3[], paint: Paint, o: { ux?: V3; uy?: V3; o?: [number, number]; cut?: boolean; tris?: number[]; nor?: V3 } = {}) {
+    const l = LAYER.get(paint.s);
+    if (l === undefined) throw new Error(`no surface ${paint.s}`);
+    let nor = o.nor;
+    if (!nor) {
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i],
+          b = pts[(i + 1) % pts.length];
+        v.x += (a[1] - b[1]) * (a[2] + b[2]);
+        v.y += (a[2] - b[2]) * (a[0] + b[0]);
+        v.z += (a[0] - b[0]) * (a[1] + b[1]);
+      }
+      v.normalize();
+      nor = [v.x, v.y, v.z];
+    }
+    let { ux, uy } = o;
+    if (!ux || !uy) {
+      const ax = Math.abs(nor[0]),
+        ay = Math.abs(nor[1]),
+        az = Math.abs(nor[2]);
+      if (ay > ax && ay > az) [ux, uy] = [[1, 0, 0], [0, 0, -1]];
+      else if (ax > az) [ux, uy] = [[0, 0, nor[0] > 0 ? -1 : 1], [0, 1, 0]];
+      else [ux, uy] = [[nor[2] > 0 ? 1 : -1, 0, 0], [0, 1, 0]];
+    }
+    if (paint.t) [ux, uy] = [uy, ux];
+    const s = 1 / (SIZE[l] * (paint.u ?? 1)),
+      [ou, ov] = o.o ?? [0, 0],
+      rgb = new THREE.Color(paint.c).convertLinearToSRGB(),
+      base = pts.map((q) =>
+        this.vert(
+          q,
+          nor,
+          (q[0] * ux[0] + q[1] * ux[1] + q[2] * ux[2] + ou) * s,
+          (q[0] * uy[0] + q[1] * uy[1] + q[2] * uy[2] + ov) * s,
+          paint,
+          rgb,
+          l,
+        ),
+      ),
+      cut = o.cut === false ? 0 : 1,
+      flip = this.m.determinant() < 0;
+    const t = o.tris;
+    if (t) for (let i = 0; i < t.length; i += 3) this.push(base[t[i]], base[t[i + 1]], base[t[i + 2]], cut, flip);
+    else for (let i = 1; i < pts.length - 1; i++) this.push(base[0], base[i], base[i + 1], cut, flip);
+  }
+  private push(a: number, b: number, c: number, cut: number, flip: boolean) {
+    if (flip) this.tri.push(a, c, b, cut);
+    else this.tri.push(a, b, c, cut);
+  }
+  /** Curved surfaces: every corner has its own normal. */
+  mesh(v: { p: V3; n: V3; u: number; v: number }[], tris: number[], paint: Paint, cut = false) {
+    const l = LAYER.get(paint.s)!,
+      s = 1 / (SIZE[l] * (paint.u ?? 1)),
+      rgb = new THREE.Color(paint.c).convertLinearToSRGB(),
+      b = v.map((q) => this.vert(q.p, q.n, (paint.t ? q.v : q.u) * s, (paint.t ? q.u : q.v) * s, paint, rgb, l)),
+      flip = this.m.determinant() < 0;
+    for (let i = 0; i < tris.length; i += 3) this.push(b[tris[i]], b[tris[i + 1]], b[tris[i + 2]], cut ? 1 : 0, flip);
+  }
+
+  /** A photo-scanned prop, standing at a point. `far`: leave it out from this level of detail on. */
+  scan(id: string, x: number, y: number, z: number, ry = 0, o: { s?: number; c?: string; far?: number; col?: boolean; rx?: number; rz?: number } = {}) {
+    const q = scans.get(id) ?? unpack(id);
+    if (this.lod >= (o.far ?? 3)) return;
+    const { p, n, t, m, i } = q.lods[this.lod],
+      l = LAYER.get(`scan${q.page}`)!,
+      rgb = new THREE.Color(o.c ?? '#ffffff').convertLinearToSRGB(),
+      k = o.s ?? 1;
+    this.at(x, y, z, ry, () => {
+      const base = this.p.length / 3,
+        flip = this.m.determinant() < 0;
+      for (let v = 0; v < m.length; v++) {
+        this.vert([(p[v * 3] / 2000) * k, (p[v * 3 + 1] / 2000) * k, (p[v * 3 + 2] / 2000) * k], [n[v * 3], n[v * 3 + 1], n[v * 3 + 2]], t[v * 2] / 65535, t[v * 2 + 1] / 65535, { s: '', c: '', g: m[v] / 255 }, rgb, l);
+      }
+      for (let v = 0; v < i.length; v += 3) this.push(base + i[v], base + i[v + 1], base + i[v + 2], 0, flip);
+      if (o.col) {
+        const a = q.lo,
+          b = q.hi;
+        this.cbox([(b[0] - a[0]) * k, (b[1] - a[1]) * k, (b[2] - a[2]) * k], [((a[0] + b[0]) / 2) * k, ((a[1] + b[1]) / 2) * k, ((a[2] + b[2]) / 2) * k]);
+      }
+    }, o.rx, o.rz);
+  }
+
+  // ------------------------------------------------------------------ solids
+  /**
+   * A box by size and centre. `skip` names faces nobody sees: x X y Y z Z (small letter: the negative side).
+   * Each one takes its pattern from a different place, along its longest side.
+   */
+  box(
+    [sx, sy, sz]: V3,
+    [cx, cy, cz]: V3,
+    paint: Paint,
+    o: { skip?: string; col?: boolean; ry?: number; rx?: number; rz?: number; cut?: boolean; fix?: boolean } = {},
+  ) {
+    const go = () => {
+      const x = sx / 2,
+        y = sy / 2,
+        z = sz / 2,
+        k = o.skip ?? '',
+        long = sx >= sy && sx >= sz ? 0 : sy >= sz ? 1 : 2,
+        off: [number, number] = o.fix ? [0, 0] : [this.rnd() * 7, this.rnd() * 7],
+        cut = o.cut ?? Math.max(sx, sy, sz) > 1.6;
+      const f = (id: string, pts: V3[], a: number, b: number) => {
+        if (k.includes(id)) return;
+        // the pattern's own upright goes along the longest side
+        const ax = (i: number): V3 => [i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0],
+          [u, v] = o.fix ? [a, b] : b === long ? [a, b] : a === long ? [b, a] : [a, b];
+        this.poly(pts, paint, { ux: ax(u), uy: ax(v), o: off, cut });
+      };
+      f('Z', [[-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]], 0, 1);
+      f('z', [[x, -y, -z], [-x, -y, -z], [-x, y, -z], [x, y, -z]], 0, 1);
+      f('X', [[x, -y, z], [x, -y, -z], [x, y, -z], [x, y, z]], 2, 1);
+      f('x', [[-x, -y, -z], [-x, -y, z], [-x, y, z], [-x, y, -z]], 2, 1);
+      f('Y', [[-x, y, z], [x, y, z], [x, y, -z], [-x, y, -z]], 0, 2);
+      f('y', [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]], 0, 2);
+      if (o.col) this.cbox([sx, sy, sz], [0, 0, 0]);
+    };
+    this.at(cx, cy, cz, o.ry ?? 0, go, o.rx, o.rz);
+  }
+  /** Round things: cylinders, cones, pots. `prof` is (radius, height) from the bottom up. */
+  lathe(prof: [number, number][], [x, y, z]: V3, paint: Paint, seg = 16, o: { col?: boolean; rx?: number; rz?: number; ry?: number; hard?: boolean; arc?: [number, number]; cut?: boolean } = {}) {
+    if (this.lod) seg = Math.max(5, Math.round(seg * (this.lod === 1 ? 0.6 : 0.4)));
+    this.at(x, y, z, o.ry ?? 0, () => {
+      const [a0, a1] = (o.arc ?? [0, 360]).map((v) => v * RAD),
+        R = Math.max(...prof.map((q) => q[0]));
+      let v0 = 0;
+      for (let i = 0; i < prof.length - 1; i++) {
+        const [r0, h0] = prof[i],
+          [r1, h1] = prof[i + 1],
+          len = Math.hypot(r1 - r0, h1 - h0);
+        if (len < 1e-5) continue;
+        const nr = (h1 - h0) / len,
+          ny = -(r1 - r0) / len,
+          vs: { p: V3; n: V3; u: number; v: number }[] = [],
+          t: number[] = [];
+        for (let s = 0; s <= seg; s++) {
+          const a = a0 + ((a1 - a0) * s) / seg,
+            sn = Math.sin(a),
+            cs = Math.cos(a),
+            hx = o.hard ? Math.sin(a0 + ((a1 - a0) * (Math.min(s, seg - 1) + 0.5)) / seg) : sn;
+          void hx;
+          vs.push(
+            { p: [sn * r0, h0, cs * r0], n: [sn * nr, ny, cs * nr], u: a * R, v: v0 },
+            { p: [sn * r1, h1, cs * r1], n: [sn * nr, ny, cs * nr], u: a * R, v: v0 + len },
+          );
+          if (s) {
+            const b = (s - 1) * 2;
+            if (r0 > 1e-5) t.push(b, b + 2, b + 3);
+            if (r1 > 1e-5) t.push(b, b + 3, b + 1);
+          }
+        }
+        this.mesh(vs, t, paint, o.cut);
+        v0 += len;
+      }
+      if (o.col) {
+        const h0 = Math.min(...prof.map((q) => q[1])),
+          h1 = Math.max(...prof.map((q) => q[1]));
+        this.ccyl(R, h1 - h0, [0, (h0 + h1) / 2, 0]);
+      }
+    }, o.rx, o.rz);
+  }
+  cyl(r: number, h: number, c: V3, paint: Paint, seg = 12, o: Parameters<Kit['lathe']>[4] & { r1?: number; caps?: boolean } = {}) {
+    const r1 = o.r1 ?? r,
+      b: [number, number][] = [[r, -h / 2], [r1, h / 2]];
+    this.lathe(o.caps === false ? b : [[0, -h / 2], ...b, [0, h / 2]], c, paint, seg, o);
+  }
+  /** A round bar from one point to another. */
+  rod(a: V3, b: V3, r: number, paint: Paint, seg = 6, caps = false) {
+    const va = new THREE.Vector3(...a),
+      d = new THREE.Vector3(...b).sub(va),
+      l = d.length(),
+      old = this.m;
+    this.m = old.clone().multiply(
+      new THREE.Matrix4().compose(
+        va.addScaledVector(d, 0.5),
+        new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()),
+        new THREE.Vector3(1, 1, 1),
+      ),
+    );
+    this.nm.getNormalMatrix(this.m);
+    this.cyl(r, l, [0, 0, 0], paint, seg, { caps });
+    this.m = old;
+    this.nm.getNormalMatrix(old);
+  }
+  /** Push an outline (x right, y up, counter-clockwise) backwards from z = 0 by `depth`. */
+  slab(out: [number, number][], depth: number, paint: Paint, o: { back?: boolean; edge?: Paint; holes?: [number, number][][]; col?: boolean } = {}) {
+    const holes = o.holes ?? [],
+      v2 = (q: [number, number][]) => q.map(([x, y]) => new THREE.Vector2(x, y)),
+      faces = THREE.ShapeUtils.triangulateShape(v2(out), holes.map(v2)).flat(),
+      all = [...out, ...holes.flat()];
+    const area = THREE.ShapeUtils.area(v2(out)) > 0;
+    const tri = area ? faces : faces;
+    this.poly(all.map(([x, y]): V3 => [x, y, 0]), paint, { tris: tri, nor: [0, 0, 1], ux: [1, 0, 0], uy: [0, 1, 0] });
+    if (o.back !== false) {
+      const r = [...tri];
+      for (let i = 0; i < r.length; i += 3) [r[i + 1], r[i + 2]] = [r[i + 2], r[i + 1]];
+      this.poly(all.map(([x, y]): V3 => [x, y, -depth]), paint, { tris: r, nor: [0, 0, -1], ux: [1, 0, 0], uy: [0, 1, 0] });
+    }
+    const rim = (loop: [number, number][], inner: boolean) => {
+      for (let i = 0; i < loop.length; i++) {
+        const [ax, ay] = loop[i],
+          [bx, by] = loop[(i + 1) % loop.length],
+          q: V3[] = [[ax, ay, 0], [ax, ay, -depth], [bx, by, -depth], [bx, by, 0]];
+        this.poly(inner ? q.reverse() : q, o.edge ?? paint);
+      }
+    };
+    rim(out, false);
+    for (const h of holes) rim(THREE.ShapeUtils.area(v2(h)) > 0 ? h : [...h].reverse(), true);
+    if (o.col) this.cslab(out, depth);
+  }
+
+  // ------------------------------------------------------------------ colliders
+  cbox([sx, sy, sz]: V3, [cx, cy, cz]: V3) {
+    if (!this.solid) return;
+    const b = this.cp.length / 3;
+    for (let i = 0; i < 8; i++) {
+      const q = this.point(cx + ((i & 1) - 0.5) * sx, cy + (((i >> 1) & 1) - 0.5) * sy, cz + (((i >> 2) & 1) - 0.5) * sz);
+      this.cp.push(q.x, q.y, q.z);
+    }
+    for (const [a, c, d, e] of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]])
+      this.ci.push(b + a, b + c, b + d, b + a, b + d, b + e);
+  }
+  ccyl(r: number, h: number, [x, y, z]: V3, n = 10) {
+    if (!this.solid) return;
+    const b = this.cp.length / 3;
+    for (let i = 0; i < n; i++)
+      for (const s of [-0.5, 0.5]) {
+        const a = (i / n) * Math.PI * 2,
+          q = this.point(x + Math.sin(a) * r, y + s * h, z + Math.cos(a) * r);
+        this.cp.push(q.x, q.y, q.z);
+      }
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      this.ci.push(b + i * 2, b + j * 2, b + j * 2 + 1, b + i * 2, b + j * 2 + 1, b + i * 2 + 1);
+      if (i > 1) this.ci.push(b, b + i * 2, b + (i - 1) * 2, b + 1, b + (i - 1) * 2 + 1, b + i * 2 + 1);
+    }
+  }
+  cpoly(pts: V3[]) {
+    if (!this.solid) return;
+    const b = this.cp.length / 3;
+    for (const q of pts) {
+      const w = this.point(...q);
+      this.cp.push(w.x, w.y, w.z);
+    }
+    for (let i = 1; i < pts.length - 1; i++) this.ci.push(b, b + i, b + i + 1);
+  }
+  cslab(out: [number, number][], depth: number) {
+    this.cpoly(out.map(([x, y]): V3 => [x, y, 0]));
+    this.cpoly(out.map(([x, y]): V3 => [x, y, -depth]));
+    for (let i = 0; i < out.length; i++) {
+      const [ax, ay] = out[i],
+        [bx, by] = out[(i + 1) % out.length];
+      this.cpoly([[ax, ay, 0], [ax, ay, -depth], [bx, by, -depth], [bx, by, 0]]);
+    }
+  }
+  /** Where a chest or a crate of supplies may stand. */
+  spot(x: number, y: number, z: number, ry = 0) {
+    if (!this.solid) return;
+    const q = this.point(x, y, z),
+      f = new THREE.Vector3(Math.sin(ry * RAD), 0, Math.cos(ry * RAD)).transformDirection(this.m);
+    this.spots.push({ at: [q.x, q.y, q.z], ry: Math.atan2(f.x, f.z) / RAD });
+  }
+  lamp(x: number, y: number, z: number, r = 5) {
+    this.lamps.push({ at: this.point(x, y, z), r });
+  }
+
+  // ------------------------------------------------------------------ walls
+  /**
+   * A straight wall from a to b; its front looks to the right-hand side of the way from a to b seen from above
+   * (walk around a house with the house on your left: front left, front right, back right, back left).
+   */
+  wall(a: [number, number], b: [number, number], y0: number, y1: number, t: number, out: Paint, inn: Paint | null, holes: Hole[] = [], o: { col?: boolean; top?: boolean; ends?: boolean } = {}) {
+    const dx = b[0] - a[0],
+      dz = b[1] - a[1],
+      L = Math.hypot(dx, dz);
+    this.at(a[0], 0, a[1], Math.atan2(-dz, dx) / RAD, () => {
+      const xs = [...new Set([0, L, ...holes.flatMap((h) => [h.x - h.w / 2, h.x + h.w / 2])])].sort((p, q) => p - q),
+        ys = [...new Set([y0, y1, ...holes.flatMap((h) => [h.y, h.y + h.h])])].sort((p, q) => p - q).filter((y) => y >= y0 && y <= y1),
+        inside = (x: number, y: number) => holes.find((h) => Math.abs(x - h.x) < h.w / 2 && y > h.y && y < h.y + h.h);
+      for (let i = 0; i < xs.length - 1; i++) {
+        const x0 = xs[i],
+          x1 = xs[i + 1];
+        let from = -1;
+        for (let j = 0; j < ys.length - 1; j++) {
+          const full = !inside((x0 + x1) / 2, (ys[j] + ys[j + 1]) / 2);
+          if (full) {
+            if (from < 0) from = ys[j];
+            this.poly([[x0, ys[j], 0], [x1, ys[j], 0], [x1, ys[j + 1], 0], [x0, ys[j + 1], 0]], out);
+            if (inn) this.poly([[x1, ys[j], -t], [x0, ys[j], -t], [x0, ys[j + 1], -t], [x1, ys[j + 1], -t]], inn);
+          }
+          if (from >= 0 && (!full || j === ys.length - 2)) {
+            const to = full ? ys[j + 1] : ys[j];
+            if (o.col !== false) this.cbox([x1 - x0, to - from, t], [(x0 + x1) / 2, (from + to) / 2, -t / 2]);
+            from = -1;
+          }
+        }
+      }
+      if (o.top) this.poly([[0, y1, 0], [L, y1, 0], [L, y1, -t], [0, y1, -t]], out);
+      if (o.ends) {
+        this.poly([[0, y0, -t], [0, y0, 0], [0, y1, 0], [0, y1, -t]], out);
+        this.poly([[L, y0, 0], [L, y0, -t], [L, y1, -t], [L, y1, 0]], out);
+      }
+      for (const h of holes)
+        this.at(h.x, h.y, 0, 0, () => {
+          this.reveal(h, t, h.jamb ?? out, out, inn);
+          h.fill?.(this, h);
+        });
+    });
+  }
+  /** The sides of an opening, and the masonry above an arch. */
+  private reveal(h: Hole, t: number, jamb: Paint, out: Paint, inn: Paint | null) {
+    const w = h.w / 2,
+      H = h.h;
+    const top = arch(h);
+    // below the spring of the arch
+    const s = top[0][1];
+    this.poly([[-w, 0, 0], [-w, 0, -t], [-w, s, -t], [-w, s, 0]].reverse() as V3[], jamb, { nor: [1, 0, 0] });
+    this.poly([[w, 0, 0], [w, 0, -t], [w, s, -t], [w, s, 0]] as V3[], jamb, { nor: [-1, 0, 0] });
+    if (h.y > 0.01) this.poly([[-w, 0, 0], [w, 0, 0], [w, 0, -t], [-w, 0, -t]], jamb);
+    for (let i = 0; i < top.length - 1; i++) {
+      const [ax, ay] = top[i],
+        [bx, by] = top[i + 1],
+        l = Math.hypot(bx - ax, by - ay);
+      if (l < 1e-4) continue;
+      const nx = (by - ay) / l,
+        ny = -(bx - ax) / l;
+      this.poly([[ax, ay, -t], [bx, by, -t], [bx, by, 0], [ax, ay, 0]], jamb, { nor: [nx, ny, 0], ux: [bx > ax ? 1 : -1, 0, 0], uy: [0, 0, 1], cut: false });
+      if (H - ay > 1e-3 || H - by > 1e-3) {
+        this.poly([[ax, ay, 0], [bx, by, 0], [bx, H, 0], [ax, H, 0]], out, { nor: [0, 0, 1], ux: [1, 0, 0], uy: [0, 1, 0] });
+        if (inn) this.poly([[bx, by, -t], [ax, ay, -t], [ax, H, -t], [bx, H, -t]], inn, { nor: [0, 0, -1], ux: [-1, 0, 0], uy: [0, 1, 0] });
+      }
+    }
+  }
+  /** The triangle of wall under a roof. `w` wide at y, rising to `h` above it. */
+  gable(w: number, y: number, h: number, t: number, out: Paint, inn: Paint | null, holes: [number, number][][] = [], top = 0) {
+    const o: [number, number][] = top ? [[-w / 2, y], [w / 2, y], [top / 2, y + h], [-top / 2, y + h]] : [[-w / 2, y], [w / 2, y], [0, y + h]],
+      v2 = (q: [number, number][]) => q.map(([x, yy]) => new THREE.Vector2(x, yy)),
+      f = THREE.ShapeUtils.triangulateShape(v2(o), holes.map(v2)).flat(),
+      all = [...o, ...holes.flat()];
+    this.poly(all.map(([x, yy]): V3 => [x, yy, 0]), out, { tris: f, nor: [0, 0, 1], ux: [1, 0, 0], uy: [0, 1, 0] });
+    if (inn) {
+      const r = [...f];
+      for (let i = 0; i < r.length; i += 3) [r[i + 1], r[i + 2]] = [r[i + 2], r[i + 1]];
+      this.poly(all.map(([x, yy]): V3 => [x, yy, -t]), inn, { tris: r, nor: [0, 0, -1], ux: [-1, 0, 0], uy: [0, 1, 0] });
+    }
+    this.cslab(o, t);
+    for (const hole of holes) {
+      const loop = THREE.ShapeUtils.area(v2(hole)) > 0 ? hole : [...hole].reverse();
+      for (let i = 0; i < loop.length; i++) {
+        const [ax, ay] = loop[i],
+          [bx, by] = loop[(i + 1) % loop.length];
+        this.poly([[bx, by, 0], [bx, by, -t], [ax, ay, -t], [ax, ay, 0]], out);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ finish
+  /** Divide long faces, so that baked light has corners to live on. */
+  private refine(limit: number) {
+    const { p, n, uv, c, d } = this,
+      L2 = limit * limit;
+    for (let pass = 0; pass < 9; pass++) {
+      const out: number[] = [],
+        mid = new Map<number, number>();
+      let any = false;
+      const len = (a: number, b: number) => (p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2;
+      const half = (a: number, b: number) => {
+        const k = a < b ? a * 1e7 + b : b * 1e7 + a;
+        let m = mid.get(k);
+        if (m === undefined) {
+          m = p.length / 3;
+          for (let i = 0; i < 3; i++) p.push((p[a * 3 + i] + p[b * 3 + i]) / 2);
+          for (let i = 0; i < 3; i++) n.push(n[a * 3 + i] + n[b * 3 + i]);
+          const l = Math.hypot(n[m * 3], n[m * 3 + 1], n[m * 3 + 2]) || 1;
+          for (let i = 0; i < 3; i++) n[m * 3 + i] /= l;
+          for (let i = 0; i < 2; i++) uv.push((uv[a * 2 + i] + uv[b * 2 + i]) / 2);
+          for (let i = 0; i < 3; i++) c.push((c[a * 3 + i] + c[b * 3 + i]) / 2);
+          for (let i = 0; i < 2; i++) d.push(d[a * 2 + i]);
+          mid.set(k, m);
+        }
+        return m;
+      };
+      for (let i = 0; i < this.tri.length; i += 4) {
+        const [x, y, z, cut] = [this.tri[i], this.tri[i + 1], this.tri[i + 2], this.tri[i + 3]];
+        if (!cut) {
+          out.push(x, y, z, cut);
+          continue;
+        }
+        const a = len(x, y) > L2,
+          b = len(y, z) > L2,
+          e = len(z, x) > L2,
+          k = (a ? 1 : 0) + (b ? 1 : 0) + (e ? 1 : 0);
+        if (!k) {
+          out.push(x, y, z, 1);
+          continue;
+        }
+        any = true;
+        const ab = a ? half(x, y) : -1,
+          bc = b ? half(y, z) : -1,
+          ca = e ? half(z, x) : -1;
+        if (k === 3) out.push(x, ab, ca, 1, ab, y, bc, 1, ca, bc, z, 1, ab, bc, ca, 1);
+        else if (k === 1) {
+          if (a) out.push(x, ab, z, 1, ab, y, z, 1);
+          else if (b) out.push(x, y, bc, 1, x, bc, z, 1);
+          else out.push(x, y, ca, 1, ca, y, z, 1);
+        } else if (!a) {
+          out.push(ca, bc, z, 1);
+          if (len(x, bc) < len(y, ca)) out.push(x, y, bc, 1, x, bc, ca, 1);
+          else out.push(x, y, ca, 1, y, bc, ca, 1);
+        } else if (!b) {
+          out.push(x, ab, ca, 1);
+          if (len(y, ca) < len(z, ab)) out.push(ab, y, ca, 1, y, z, ca, 1);
+          else out.push(ab, y, z, 1, ab, z, ca, 1);
+        } else {
+          out.push(ab, y, bc, 1);
+          if (len(x, bc) < len(z, ab)) out.push(x, ab, bc, 1, x, bc, z, 1);
+          else out.push(x, ab, z, 1, ab, bc, z, 1);
+        }
+      }
+      this.tri = out;
+      if (!any) break;
+    }
+  }
+  get triangles() {
+    return this.tri.length / 4;
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry(),
+      ix: number[] = [];
+    for (let i = 0; i < this.tri.length; i += 4) ix.push(this.tri[i], this.tri[i + 1], this.tri[i + 2]);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setIndex(ix);
+    return g;
+  }
+  /** Bake how much sky every corner sees and how much lamp light reaches it, then weld. */
+  finish(limit: number, shade: Shade, rays: number): Mesh {
+    if (limit < 1e3) this.refine(limit);
+    const { p, n, tri } = this,
+      V = p.length / 3,
+      sky = new Float32Array(V),
+      wgt = new Float32Array(V),
+      warm = new Float32Array(V),
+      a = new THREE.Vector3(),
+      nn = new THREE.Vector3(),
+      cen = new THREE.Vector3();
+    for (let i = 0; i < tri.length; i += 4) {
+      const v = [tri[i], tri[i + 1], tri[i + 2]];
+      cen.set(0, 0, 0);
+      for (const q of v) cen.add(a.fromArray(p, q * 3));
+      cen.multiplyScalar(1 / 3);
+      for (const q of v) {
+        if (wgt[q] >= 3) continue;
+        a.fromArray(p, q * 3).lerp(cen, 0.14);
+        nn.fromArray(n, q * 3);
+        const s = shade.sky(a, nn, rays);
+        if (s < 0) continue;
+        sky[q] += s;
+        warm[q] += shade.warm(a, nn);
+        wgt[q]++;
+      }
+    }
+    // identical corners become one
+    const map = new Map<string, number>(),
+      to = new Int32Array(V),
+      keep: number[] = [];
+    for (let i = 0; i < V; i++) {
+      const w = wgt[i] || 1,
+        s = wgt[i] ? sky[i] / w : 0.35;
+      sky[i] = Math.round(Math.min(1, s) * 63) / 63;
+      warm[i] = Math.round(Math.min(1, warm[i] / w) * 31) / 31;
+      const k = `${Math.round(p[i * 3] * 500)},${Math.round(p[i * 3 + 1] * 500)},${Math.round(p[i * 3 + 2] * 500)},${Math.round(n[i * 3] * 60)},${Math.round(n[i * 3 + 1] * 60)},${Math.round(n[i * 3 + 2] * 60)},${Math.round(this.uv[i * 2] * 512)},${Math.round(this.uv[i * 2 + 1] * 512)},${Math.round(this.c[i * 3] * 99)},${Math.round(this.c[i * 3 + 1] * 99)},${this.d[i * 2]},${this.d[i * 2 + 1]},${Math.round(sky[i] * 20)}`;
+      let t = map.get(k);
+      if (t === undefined) {
+        t = keep.length;
+        map.set(k, t);
+        keep.push(i);
+      }
+      to[i] = t;
+    }
+    const m: Mesh = {
+      pos: new Float32Array(keep.length * 3),
+      nor: new Float32Array(keep.length * 3),
+      uv: new Float32Array(keep.length * 2),
+      color: new Float32Array(keep.length * 3),
+      data: new Float32Array(keep.length * 4),
+      index: new Uint32Array((tri.length / 4) * 3),
+    };
+    keep.forEach((i, k) => {
+      for (let q = 0; q < 3; q++) {
+        m.pos[k * 3 + q] = p[i * 3 + q];
+        m.nor[k * 3 + q] = n[i * 3 + q];
+        m.color[k * 3 + q] = this.c[i * 3 + q];
+      }
+      m.uv[k * 2] = this.uv[i * 2];
+      m.uv[k * 2 + 1] = this.uv[i * 2 + 1];
+      m.data.set([this.d[i * 2], this.d[i * 2 + 1] * 255, sky[i] * 255, warm[i] * 255], k * 4);
+    });
+    let w = 0;
+    for (let i = 0; i < tri.length; i += 4) {
+      const x = to[tri[i]],
+        y = to[tri[i + 1]],
+        z = to[tri[i + 2]];
+      if (x === y || y === z || z === x) continue;
+      m.index[w++] = x;
+      m.index[w++] = y;
+      m.index[w++] = z;
+    }
+    m.index = m.index.slice(0, w);
+    return m;
+  }
+}
+const _p = new THREE.Vector3(),
+  _n = new THREE.Vector3();
+interface Scan {
+  page: number;
+  lo: number[];
+  hi: number[];
+  lods: { p: Int16Array; n: Int8Array; t: Uint16Array; m: Uint8Array; i: Uint16Array }[];
+}
+const scans = new Map<string, Scan>();
+function unpack(id: string): Scan {
+  const s = (SCANS as unknown as Record<string, { page: number; lo: number[]; hi: number[]; lods: Record<'p' | 'n' | 't' | 'm' | 'i', string>[] }>)[id];
+  if (!s) throw new Error(`no scan ${id}`);
+  const b = (q: string) => Uint8Array.from(atob(q), (c) => c.charCodeAt(0)).buffer;
+  const o: Scan = { ...s, lods: s.lods.map((l) => ({ p: new Int16Array(b(l.p)), n: new Int8Array(b(l.n)), t: new Uint16Array(b(l.t)), m: new Uint8Array(b(l.m)), i: new Uint16Array(b(l.i)) })) };
+  scans.set(id, o);
+  return o;
+}
+
+/** The upper edge of an opening, left to right, relative to its bottom centre. */
+export function arch(h: { w: number; h: number; arch?: Hole['arch'] }, n = 10): [number, number][] {
+  const w = h.w / 2;
+  if (!h.arch) return [[-w, h.h], [w, h.h]];
+  const o: [number, number][] = [];
+  if (h.arch === 'round') for (let i = 0; i <= n; i++) o.push([-Math.cos((i / n) * Math.PI) * w, h.h - w + Math.sin((i / n) * Math.PI) * w]);
+  else if (h.arch === 'low') {
+    const r = h.w * 0.72,
+      a = Math.asin(w / r),
+      c = h.h - r;
+    for (let i = 0; i <= n; i++) {
+      const q = -a + (2 * a * i) / n;
+      o.push([Math.sin(q) * r, c + Math.cos(q) * r]);
+    }
+  } else {
+    // two arcs around the opposite springing points
+    const r = h.w,
+      s = h.h - Math.sqrt(r * r - w * w);
+    for (let i = 0; i <= n; i++) {
+      const left = i <= n / 2,
+        t = left ? i / (n / 2) : (n - i) / (n / 2),
+        a = t * Math.acos(w / r);
+      o.push([left ? w - Math.cos(a) * r : -w + Math.cos(a) * r, s + Math.sin(a) * r]);
+    }
+  }
+  return o;
+}
+
+/** Ray tests against the finished building standing on level ground. */
+export class Shade {
+  private bvh: MeshBVH;
+  private ray = new THREE.Ray();
+  private dirs: THREE.Vector3[] = [];
+  constructor(
+    g: THREE.BufferGeometry,
+    private lamps: { at: THREE.Vector3; r: number }[],
+    private ground = true,
+  ) {
+    this.bvh = new MeshBVH(g, { strategy: SAH, targetLeafSize: 6 } as never);
+    // even spread over a hemisphere, more towards the middle
+    const N = 256;
+    for (let i = 0; i < N; i++) {
+      const u = (i + 0.5) / N,
+        a = i * 2.399963,
+        r = Math.sqrt(u);
+      this.dirs.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - u)));
+    }
+  }
+  private q = new THREE.Quaternion();
+  private i = 0;
+  /** 1 in the open, about 0.2 inside a room, 0 in a corner. Below 0: this point is inside something. */
+  sky(p: THREE.Vector3, n: THREE.Vector3, rays: number) {
+    this.q.setFromUnitVectors(Z, n);
+    let s = 0,
+      back = 0;
+    const step = Math.floor(256 / rays);
+    this.i = (this.i + 1) % step;
+    this.ray.origin.copy(p).addScaledVector(n, 0.012);
+    for (let k = 0; k < rays; k++) {
+      const d = this.ray.direction.copy(this.dirs[(k * step + this.i) % 256]).applyQuaternion(this.q),
+        h = this.bvh.raycastFirst(this.ray, THREE.DoubleSide, 0, 14) as THREE.Intersection | null,
+        g = this.ground && d.y < -1e-3 && this.ray.origin.y > 0 ? this.ray.origin.y / -d.y : 1e9;
+      if (h && h.distance < g) {
+        if (h.face!.normal.dot(d) > 0) back++;
+        s += 0.3 * Math.min(1, h.distance / 3.4);
+      } else if (g < 1e8) s += 0.42 + 0.58 * Math.min(1, g / 1.3);
+      else s += 1;
+    }
+    return back > rays * 0.6 ? -1 : s / rays;
+  }
+  warm(p: THREE.Vector3, n: THREE.Vector3) {
+    let s = 0;
+    for (const l of this.lamps) {
+      const d = this.ray.direction.subVectors(l.at, p),
+        r = d.length();
+      if (r > l.r * 2.2) continue;
+      d.multiplyScalar(1 / r);
+      const c = d.dot(n) * 0.85 + 0.15;
+      if (c <= 0) continue;
+      this.ray.origin.copy(p).addScaledVector(n, 0.012);
+      const h = this.bvh.raycastFirst(this.ray, THREE.DoubleSide, 0, Math.max(0, r - 0.32));
+      if (h) continue;
+      s += (c * (1 - Math.min(1, r / (l.r * 2.2))) ** 1.4) / (0.35 + (r / l.r) ** 2 * 2.2);
+    }
+    return s;
+  }
+}
+const Z = new THREE.Vector3(0, 0, 1);
+
+export type Plan = (k: Kit) => void;
+/** Build one thing at three levels of detail. */
+export function build(name: string, plan: Plan, o: { seed?: number; cell?: number; rays?: number; ground?: boolean; lods?: number } = {}): Built {
+  const kits = ([0, 1, 2] as const).slice(0, o.lods ?? 3).map((l) => {
+    const k = new Kit(l, o.seed ?? 1);
+    k.solid = l === 0;
+    plan(k);
+    return k;
+  });
+  const shade = new Shade(kits[0].geometry(), kits[0].lamps, o.ground !== false),
+    cell = o.cell ?? 1.15,
+    rays = o.rays ?? 32,
+    lods = kits.map((k, i) => k.finish([cell, cell * 2.6, 1e4][i], shade, rays));
+  const k = kits[0];
+  return { name, lods, col: k.ci.length ? { pos: Float32Array.from(k.cp), index: Uint32Array.from(k.ci) } : null, spots: k.spots };
+}

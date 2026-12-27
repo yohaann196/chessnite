@@ -1,18 +1,7 @@
 import * as THREE from 'three';
-import {
-  BloomEffect,
-  BrightnessContrastEffect,
-  EffectComposer,
-  EffectPass,
-  HueSaturationEffect,
-  RenderPass,
-  SMAAEffect,
-  SMAAPreset,
-  ToneMappingEffect,
-  ToneMappingMode,
-  VignetteEffect,
-} from 'postprocessing';
+import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
+import { Film } from './film';
 import type { Quality } from './quality';
 
 type Program = NonNullable<THREE.WebGLRenderer['info']['programs']>[number] & { isReady(): boolean };
@@ -24,8 +13,6 @@ const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 function materials(x: unknown, out = new Set<THREE.Material>(), seen = new Set<unknown>()) {
   if (!x || typeof x !== 'object' || seen.has(x) || (x as { enabled?: boolean }).enabled === false) return out;
   seen.add(x);
-  // comes with a light meter that this curve does not need
-  if (x instanceof ToneMappingEffect) return out;
   if (x instanceof THREE.Material) out.add(x);
   else if (x instanceof THREE.Mesh) materials(x.material, out, seen);
   else if (
@@ -36,16 +23,15 @@ function materials(x: unknown, out = new Set<THREE.Material>(), seen = new Set<u
   return out;
 }
 
-/** WebGL renderer plus the post chain: ambient occlusion, bloom, filmic curve, grade, anti-aliasing. */
+/** WebGL renderer plus the post chain: soft contact shadows, glow, film, smooth edges. */
 export class Renderer {
   readonly gl: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
-  private tone: ToneMappingEffect | null = null;
+  readonly film = new Film();
   private key = '';
   private size: { w: number; h: number; dpr: number } | null = null;
   scale = 1;
   exposure = 1;
-  vignette: VignetteEffect | null = null;
   private made = new WeakSet<Program>();
   private shades = new Map<THREE.Side, THREE.MeshDepthMaterial>();
   private quad = new THREE.Mesh(new THREE.PlaneGeometry().deleteAttribute('normal'));
@@ -80,9 +66,9 @@ export class Renderer {
         configuration: Record<string, unknown>;
       } & import('postprocessing').Pass;
       Object.assign(ao.configuration, {
-        aoRadius: 2.2,
+        aoRadius: 1.4,
         distanceFalloff: 1.1,
-        intensity: 2.4,
+        intensity: 2.1,
         halfRes: true,
         depthAwareUpsampling: true,
         aoSamples: 10,
@@ -90,25 +76,22 @@ export class Renderer {
         denoiseRadius: 10,
         gammaCorrection: false,
       });
-      (ao.configuration.color as THREE.Color | undefined)?.set('#1a1430');
+      (ao.configuration.color as THREE.Color | undefined)?.set('#0b0a09');
       c.addPass(ao);
     }
-    this.tone = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
     const fx: import('postprocessing').Effect[] = [];
     if (q.bloom) {
       const b = new BloomEffect({
-        intensity: 0.75,
-        luminanceThreshold: 1.05,
-        luminanceSmoothing: 0.35,
+        intensity: 0.42,
+        luminanceThreshold: 1.6,
+        luminanceSmoothing: 0.6,
         mipmapBlur: true,
-        radius: 0.68,
+        radius: 0.72,
       });
       (b as unknown as { blurPass: { enabled: boolean } }).blurPass.enabled = false; // the other way to blur, not used
       fx.push(b);
     }
-    fx.push(this.tone, new HueSaturationEffect({ saturation: 0.04 }), new BrightnessContrastEffect({ contrast: 0.07, brightness: 0.0 }));
-    this.vignette = new VignetteEffect({ darkness: 0.36, offset: 0.24 });
-    fx.push(this.vignette);
+    fx.push(this.film);
     c.addPass(new EffectPass(cam, ...fx));
     if (q.aa) c.addPass(new EffectPass(cam, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
   }
@@ -228,7 +211,7 @@ export class Renderer {
       this.size = null;
     }
     gl.info.reset();
-    gl.toneMappingExposure = this.exposure;
+    this.film.set('exposure', this.exposure);
     c.render(dt);
   }
 }
