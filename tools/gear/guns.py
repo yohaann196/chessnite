@@ -331,7 +331,7 @@ def smg(f, kit=BLACK, tint=None, optic='glass_red'):
     """short sub-machine gun with suppressor, red dot and a folding stock"""
     scanned(f, 'Police_Female_01', 'machinegun', (0, .020, .085), (-4.6, 0, 0), tint); Y = .066
     f.cyl(.0088, .040, (0, Y - .001, .262), 'gun', 'z', 16); suppressor(f, .268, Y - .001, kit.get('s', 'coat#1b1c1e'), .0205, .190)
-    f.box((.026, .008, .105), (0, .1085, .060), 'gun', bevel=.002); rail(f, .010, .112, .1125, 'gun'); red_dot(f, .058, .1200, 'gun', optic)
+    f.box((.026, .010, .105), (0, .0965, .060), 'gun', bevel=.002); rail(f, .010, .112, .1010, 'gun'); red_dot(f, .058, .1085, 'gun', optic)
     # stock: two rails and a curved butt
     f.box((.034, .046, .014), (0, Y - .004, -.082), 'gun', bevel=.003)
     for y in (.012, -.018): f.cyl(.0052, .185, (0, Y + y, -.172), 'gunsteel', 'z', 12)

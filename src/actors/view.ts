@@ -168,7 +168,7 @@ export class ActorView {
   private sling(h: Held, n: number) {
     const b = h.gear.box,
       l = (b.min.z + b.max.z) / 2,
-      z = this.asset.back - 0.012 - n * 0.05,
+      z = this.asset.back + 0.026 - n * 0.05,
       long = b.max.z - b.min.z > 0.7;
     SLING_Z.set(0.42, -0.905, 0.05).normalize();
     SLING_X.set(0, 0.055, -1).normalize();
@@ -445,7 +445,7 @@ export class ActorView {
       an.headPitch *= 0.8;
     }
     const tilt = this.model.rotation;
-    const tiltX = a.moveMode === 'dive' ? 1.2 : gl ? 0.2 : 0;
+    const tiltX = a.moveMode === 'dive' ? 0.22 : gl ? 0.2 : 0;
     tilt.x += (tiltX - tilt.x) * Math.min(1, dt * 6);
     // the weapon
     c.stance = !armed || (this.actT > 0 && an.current !== 'land') ? 'none' : a.motion?.kind === 'roll' ? 'run' : aimed ? 'aim' : sprint || a.motion ? 'run' : hs > 2.4 ? 'walk' : 'ready';

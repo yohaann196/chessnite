@@ -8,8 +8,10 @@ interface Craft {
   rotor?: THREE.Object3D;
   t: number;
   /** false when it is gone */ fly: (c: Craft, dt: number) => boolean;
-  loop?: string;
+  /** what one hears while it is there, and how loud */ loop?: [string, number];
+  key?: string;
 }
+let made = 0;
 const v = new THREE.Vector3(),
   w = new THREE.Vector3(),
   d = new THREE.Vector3(),
@@ -45,11 +47,15 @@ export class Support {
     return this.sim.player && a.hostile(this.sim.player) ? HOT : WARN;
   }
   update(dt: number) {
+    const sim = this.sim;
     for (let i = this.craft.length - 1; i >= 0; i--) {
       const c = this.craft[i];
       c.t += dt;
       if (c.rotor) c.rotor.rotation.y += dt * 24;
-      if (c.fly(c, dt)) continue;
+      if (c.fly(c, dt)) {
+        if (c.loop) sim.on.emit('hum', (c.key ??= `craft${made++}`), c.loop[0], c.mesh.position, c.loop[1], 1);
+        continue;
+      }
       c.mesh.removeFromParent();
       this.craft.splice(i, 1);
     }
@@ -214,10 +220,10 @@ export class Support {
       think = 0.9,
       beep = 0;
     mesh.position.copy(at);
-    sim.sfx('drone', a.pos, 0.8);
     this.craft.push({
       mesh,
       t: 0,
+      loop: ['drone', 0.8],
       fly: (c, dt) => {
         think -= dt;
         if (aim && !aim.alive) aim = null;
@@ -279,10 +285,10 @@ export class Support {
     const mesh = this.model('lifter');
     let gone = 0;
     const vel = new THREE.Vector3();
-    this.sim.sfx('drone_heavy', a.pos, 0.9);
     this.craft.push({
       mesh,
       t: 0,
+      loop: ['drone_heavy', 0.9],
       fly: (c, dt) => {
         if (a.alive && a.motion?.kind === 'lift') {
           mesh.position.set(a.pos.x, a.pos.y + a.height * 1.12, a.pos.z);
@@ -323,7 +329,7 @@ export class Support {
       mesh,
       rotor,
       t: 0,
-      loop: 'heli',
+      loop: ['heli', 1],
       fly: (c, dt) => {
         const leave = c.t > dur + 2.5 || !a.alive;
         if (!leave) mid.lerp(a.pos, Math.min(1, dt * 0.6));
@@ -377,6 +383,5 @@ export class Support {
         return !(leave && at.distanceTo(mid) > 330) && c.t < dur + 16;
       },
     });
-    sim.sfx('heli', a.pos, 1);
   }
 }

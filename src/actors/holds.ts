@@ -58,7 +58,7 @@ const HOLD: Record<string, Hold> = {
   smg: h({
     style: 'short',
     left: ['handle', 0, -0.045, 0.2],
-    sight: 0.15,
+    sight: 0.1385,
     butt: [-0.28, 0.03],
     tilt: 24,
     well: [0, -0.03, 0.115],

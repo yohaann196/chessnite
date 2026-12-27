@@ -1,6 +1,6 @@
-"""Level the music, build the ambience beds, and write MP3s that can overlap themselves to loop without a gap.
+"""Cut the music into loops, level it, build the ambience beds, and write MP3s that can overlap themselves to loop without a gap.
 
-  python tools/audio/build_music.py <folder with music_*.mp3|wav> <folder with ambience recordings>
+  python tools/audio/build_music.py <folder with the tracks> <folder with ambience recordings>
 
 Writes public/assets/audio/*.mp3 and src/audio/tracks.ts. Sources and authors are in CREDITS.md.
 """
@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
-from dsp import SR, db, limit, lp, noise, spectrum
+from dsp import SR, db, limit, lp
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
 MUSIC, AMB = sys.argv[1], sys.argv[2]
@@ -27,12 +27,6 @@ def lufs(a):
     return float(re.findall(r'I:\s+(-?[\d.]+) LUFS', p)[-1])
 
 
-def trim(a, floor=-55):
-    e = np.abs(a).max(1)
-    on = np.nonzero(e > db(floor))[0]
-    return a[max(0, on[0] - 200):on[-1] + 1]
-
-
 def ramp(a, i, o):
     a = a.copy()
     if i:
@@ -44,13 +38,9 @@ def ramp(a, i, o):
     return a
 
 
-def save(name, a, target, rate, over=0.0):
-    """Fold the last `over` seconds under the opening, then pad both ends with more of the loop so a decoder's delay cannot leave a gap."""
+def save(name, a, target, rate):
+    """Level it and pad both ends with more of the loop, so that a decoder's delay cannot leave a gap."""
     a = a * db(target - lufs(a))
-    if over:
-        n = int(over * SR)
-        tail, a = a[-n:], a[:-n].copy()
-        a[:n] += tail
     a = np.stack([limit(a[:, 0], 0.9), limit(a[:, 1], 0.9)], 1)
     length = len(a) / SR
     a = np.concatenate([a[-int(PRE * SR):], a, a[:int(TAIL * SR)]])
@@ -60,11 +50,20 @@ def save(name, a, target, rate, over=0.0):
 
 
 def music(job):
-    name, file, target, over, cut = job
-    a = trim(read(os.path.join(MUSIC, file)))
-    if cut:
-        a = ramp(a[:int(cut * SR)], 0, 2.5)
-    return save(name, a, target, 112, over)
+    """A stretch of a track. With `fold`, its last seconds are laid under its first ones, so that it can go round without a seam."""
+    name, file, target, start, end, fold, out = job
+    a = read(os.path.join(MUSIC, file))[int(start * SR):]
+    a = a[:int((end - start + fold) * SR)] if end else a
+    if out:
+        return save(name, ramp(a, 0.02, out), target, 104)
+    n = int(fold * SR)
+    k = np.linspace(0, 1, n)[:, None]
+    head, tail = a[:n], a[-n:]
+    alike = max(0.0, float((head * tail).sum() / np.sqrt((head ** 2).sum() * (tail ** 2).sum() + 1e-12)))
+    a = a[:-n].copy()
+    # the same recording twice adds up as it is, two different ones need more in the middle
+    a[:n] = (head * k + tail * (1 - k)) * alike + (head * np.sqrt(k) + tail * np.sqrt(1 - k)) * (1 - alike)
+    return save(name, a, target, 104)
 
 
 # ---------------------------------------------------------------- ambience
@@ -97,20 +96,6 @@ def ambience(name):
             t = np.arange(len(w)) / len(w)
             lay(out, w * (0.65 + 0.35 * np.sin(2 * np.pi * (2 * t + r)))[:, None], 0, g, p)
         return save('amb_wind', out, -26, 72)
-    if name == 'sea':
-        rng = np.random.default_rng(8)
-        n = int(22 * SR)
-        t = np.arange(n) / n
-        out = np.zeros((n, 2))
-        for c in (0, 1):
-            bed = spectrum(rng.standard_normal(n), lambda f: 1 / np.sqrt(1 + (f / 420) ** 1.6) / np.sqrt(1 + (60 / f) ** 4))
-            swell = 0.6 + 0.4 * np.sin(2 * np.pi * (3 * t + 0.1 * c)) * np.sin(2 * np.pi * (1 * t + 0.3))
-            out[:, c] = bed / np.abs(bed).max() * swell * 0.5
-        w = [read(os.path.join(AMB, f'wave{i}.flac')) for i in (1, 2, 3)]
-        w = [ramp(x / np.abs(x).max(), 0.25, 0.4) for x in w]
-        for at, i, r, g, p in ((0.0, 0, 0.8, -2, -0.3), (3.6, 1, 0.75, -5, 0.5), (6.2, 0, 0.7, -3, 0.2), (10.4, 2, 0.7, -5, -0.6), (12.6, 0, 0.85, -2, 0.4), (16.2, 1, 0.65, -4, -0.2), (18.6, 0, 0.75, -4, 0.0)):
-            lay(out, slow(w[i], r), at, g, p)
-        return save('amb_sea', out, -26, 80)
     a = seamless(read(os.path.join(AMB, 'birds.ogg' if name == 'day' else 'crickets.mp3')), 0.5)
     a = a * db(-27 - lufs(a))
     w = np.tile(wind, (6, 1))[:len(a) + int(0.6 * SR)]
@@ -121,11 +106,17 @@ def ambience(name):
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    #        name      file                    LUFS  overlap  cut (seconds)
-    jobs = [('lobby', 'music_lobby.wav', -18, 0, 0), ('explore', 'music_exploration.mp3', -20, 3, 0), ('town', 'music_woodland.mp3', -19, 2, 0), ('battle', 'music_battleA.mp3', -17, 2.2, 0),
-            ('boss', 'music_boss.wav', -16, 0, 0), ('royale', 'music_pursuit.wav', -18, 0, 0), ('victory', 'music_victory.mp3', -16, 0.5, 0), ('defeat', 'music_defeat.mp3', -18, 0.5, 32)]
+    #        name        file                        LUFS  from    to       fold  fade-out (played once)
+    jobs = [('lobby', 'Undaunted.mp3', -19, 83.53, 174.4771, 1.2, 0),
+            ('field', 'Stay_the_Course.mp3', -23, 2.4, 146.4, 1.5, 0),
+            ('ride', 'Industrial_Cinematic.mp3', -20, 67.53, 172.2465, 0.8, 0),
+            ('ring', 'Urban_Gauntlet.mp3', -21, 13.53, 137.6711, 0.8, 0),
+            ('battle', 'The_Complex.mp3', -19, 107.33, 190.4098, 0.6, 0),
+            ('boss', 'Black_Vortex.mp3', -18, 59.33, 135.9014, 0.8, 0),
+            ('victory', 'At_Launch.mp3', -18, 143.2, 0, 0, 1.5),
+            ('defeat', 'For_the_Fallen.mp3', -21, 0, 42, 0, 5)]
     with ThreadPoolExecutor(4) as ex:
-        done = list(ex.map(music, jobs)) + list(ex.map(ambience, ('day', 'night', 'sea', 'wind')))
+        done = list(ex.map(music, jobs)) + list(ex.map(ambience, ('day', 'night', 'wind')))
     with open(os.path.join(ROOT, 'src/audio/tracks.ts'), 'w') as f:
         f.write('// Generated by tools/audio/build_music.py.\n/** Loop length of every track in seconds. A loop may start anywhere in the first 0.06 s of its file. */\nexport const TRACKS: Record<string, number> = {\n' + ''.join(f"  {n}: {s},\n" for n, s, _ in done) + '};\n')
     for n, s, kb in done:

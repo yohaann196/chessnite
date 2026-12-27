@@ -57,6 +57,10 @@ export type SimEvents = {
   kill: [target: Actor, src: Actor | null, kind: DamageKind, head: boolean];
   heal: [target: Actor, amount: number, shield: boolean];
   sound: [id: string, at: THREE.Vector3 | null, volume: number, rate: number];
+  /** something that keeps sounding; sent every frame while it does */
+  hum: [key: string, id: string, at: THREE.Vector3, volume: number, rate: number];
+  /** a charge of this radius went off */
+  boom: [at: THREE.Vector3, r: number];
   break: [item: Item, by: Actor | null, at: THREE.Vector3];
   chop: [item: Item, by: Actor | null, at: THREE.Vector3, amount: number];
   fire: [a: Actor];
@@ -409,6 +413,7 @@ export class Sim {
       ground = o.ground ?? (g < 0.02 && at.y < 0.4 ? 'water' : this.world.island.surface(at.x, at.z));
     this.fx.blast(at, r, { air: o.air, ground });
     this.sfx(r > 6 ? 'blast_big' : r > 3 ? 'blast' : 'blast_small', at, 1, 0.94 + Math.random() * 0.12);
+    this.on.emit('boom', at, r);
     if (!o.quiet) this.noise(at, 60 + r * 14, src);
     this.splash(src, at, r, amount, { kind: 'blast', falloff: 0.62, cover: true, ability: o.ability, knock: new THREE.Vector3(3 + r * 0.8, 2.6, 0), props: o.props ?? 2.4 });
     // nobody is spared by their own charge

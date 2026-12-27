@@ -201,3 +201,58 @@ def limit(a, ceil=0.92):
     k = np.hanning(2 * n + 1)
     g = np.convolve(np.pad(g, n, mode='edge'), k / k.sum(), 'valid')
     return np.clip(a * g, -ceil, ceil)
+
+
+# ---------------------------------------------------------------- outdoors
+def valley(seconds=2.0, seed=3, size=1.0):
+    """Impulse response of an open valley: hardly any reflections at first, a few hillsides answering, a dark tail."""
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    tail = rng.standard_normal(n) * np.exp(-t * 4.2 / size) * (1 - np.exp(-t * 16)) * 0.5
+    for at, g, w in ((0.09, 0.5, 0.014), (0.19, 0.62, 0.035), (0.33, 0.42, 0.06), (0.52, 0.42, 0.09), (0.84, 0.24, 0.13), (1.25, 0.13, 0.17)):
+        at *= size
+        i, m = int(at * SR), int(w * 5 * SR)
+        if i + m < n:
+            tail[i:i + m] += rng.standard_normal(m) * g * np.exp(-0.5 * ((np.arange(m) / SR - w * 2) / w) ** 2)
+    k = np.clip(t / (0.55 * size), 0, 1)
+    ir = lp(tail, 3600, 1) * (1 - k) + lp(tail, 700, 2) * k * 1.5
+    ir *= np.minimum(1, (n - np.arange(n)) / (0.3 * n))
+    return ir / np.sqrt((ir ** 2).sum())
+
+
+def convolve(a, ir):
+    m = len(a) + len(ir)
+    k = 1 << (m - 1).bit_length()
+    return np.fft.irfft(np.fft.rfft(a, k) * np.fft.rfft(ir, k), k)[:m]
+
+
+def outside(a, mix=0.3, seconds=2.0, size=1.0, seed=3):
+    ir = valley(seconds, seed, size)
+    out = convolve(a, ir) * mix
+    out[:len(a)] += a
+    return out
+
+
+def afar(a, metres=260, seconds=2.4, seed=3):
+    """The same sound from a distance: air eats the treble first, the hills answer nearly as loud as the source."""
+    cut = 9000 / (1 + metres / 55)
+    b = lp(a, cut, 1)
+    b = lp(b, cut * 2.2, 2)
+    return outside(b, 0.42 + metres / 1300, seconds, 1.1, seed)
+
+
+def periodic(n, gain, seed=1):
+    """Noise with a given spectrum that repeats without a seam after n samples."""
+    rng = np.random.default_rng(seed)
+    f = np.fft.rfftfreq(n, 1 / SR)
+    s = gain(np.maximum(f, 1)) * np.exp(2j * np.pi * rng.random(len(f)))
+    s[0] = 0
+    a = np.fft.irfft(s, n)
+    return a / np.abs(a).max()
+
+
+def swept(dur, a, b, wave='sine', shape=1.0):
+    """A glide that starts slowly (shape > 1) or fast (shape < 1)."""
+    k = np.linspace(0, 1, int(dur * SR)) ** shape
+    return osc(a * (b / a) ** k, wave)
