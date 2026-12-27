@@ -19,7 +19,7 @@ async function main() {
     cols = Number(q.get('cols') ?? 1),
     W = Math.floor(innerWidth / cols),
     H = Math.floor(innerHeight / Math.ceil(views.length / cols));
-  const cam = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 62), W / H, 0.15, 2200);
+  const cam = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 62), W / H, 0.15, 4200);
   const f = w.island.field,
     dir = new THREE.Vector3(),
     out = document.createElement('canvas');
@@ -48,7 +48,7 @@ async function main() {
   }
   r.gl.domElement.remove();
   document.body.append(out);
-  (window as any).world = w;
+  Object.assign(window as any, { world: w, rend: r, camera: cam, T: THREE });
   /** draw the last view once more, for trying things out from the console */
   (window as any).again = () => {
     r.render(0.016);

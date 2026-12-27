@@ -1263,13 +1263,13 @@ export const crater: Plan = (k) => {
       }
     }
   });
-  k.mesh(v, t.slice(0, n * 6 * 3), P('soil', '#8d7a66'));
-  k.mesh(v, t.slice(n * 6 * 3), P('mud', '#4d4238'));
+  // thrown-up earth, darker towards the middle where it burnt
+  ['#a3937a', '#92836c', '#766a58', '#574f43', '#423c34'].forEach((c, j) => k.mesh(v, t.slice(n * 6 * j, n * 6 * (j + 1)), P('gravel', c)));
   if (k.lod < 2)
     for (let i = 0; i < 26; i++) {
       const a = k.rnd() * 6.28,
         r = 1.7 + k.rnd() * 2.6;
-      k.box([0.12 + k.rnd() * 0.25, 0.1 + k.rnd() * 0.12, 0.12 + k.rnd() * 0.2], [Math.sin(a) * r, 0.1 + Math.max(0, 0.3 - Math.abs(r - 2.1) * 0.3), Math.cos(a) * r], P('soil', shadeOf('#7d6b58', 0.8 + k.rnd() * 0.4)), { cut: false, ry: k.rnd() * 360, rx: k.rnd() * 60 });
+      k.box([0.12 + k.rnd() * 0.25, 0.1 + k.rnd() * 0.12, 0.12 + k.rnd() * 0.2], [Math.sin(a) * r, 0.1 + Math.max(0, 0.3 - Math.abs(r - 2.1) * 0.3), Math.cos(a) * r], P('gravel', shadeOf('#8a7c68', 0.8 + k.rnd() * 0.4)), { cut: false, ry: k.rnd() * 360, rx: k.rnd() * 60 });
     }
 };
 /** What is left of a terraced house: party walls, a chimney stack, half a floor. */

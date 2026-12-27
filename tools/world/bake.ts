@@ -63,7 +63,7 @@ log('raw heights');
       let m = smooth(1.2, 5, H[q]);
       for (const p of W.POIS) m = Math.min(m, smooth(p.r + 1, p.r + p.fall + 6, Math.hypot(x - p.x, z - p.z)));
       for (const c of W.CAMPS) m = Math.min(m, smooth(12, 26, Math.hypot(x - c.x, z - c.z)));
-      m = Math.min(m, smooth(20, 34, Math.hypot(x - W.FALLS.x, z - W.FALLS.z)), smooth(9, 24, Math.hypot(x - W.PEAK.x, z - W.PEAK.z)));
+      m = Math.min(m, smooth(20, 34, Math.hypot(x - W.FALLS.x, z - W.FALLS.z)), smooth(W.PEAK.r + 1, W.PEAK.r + 18, Math.hypot(x - W.PEAK.x, z - W.PEAK.z)));
       m = Math.min(m, smooth(1, 16, inStrip(x, z)), smooth(56, 76, Math.hypot(x - W.DAM.x, z - W.DAM.z)));
       if (x < -264 && Math.abs(z - W.TUNNEL.z) < 16) m = 0;
       free[q] = m;

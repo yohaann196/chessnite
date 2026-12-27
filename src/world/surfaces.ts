@@ -116,7 +116,7 @@ uniform sampler2DArray uSurfC, uSurfN;
 vec3 sfPerturb(vec3 N, vec3 p, vec2 uv, vec2 n) {
   vec3 q0 = dFdx(p), q1 = dFdy(p); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, N), b = cross(N, q0);
   vec3 T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float d = max(dot(T, T), dot(B, B)); float k = d == 0. ? 0. : inversesqrt(d);
-  return normalize(T * (n.x * k) + B * (n.y * k) + N * sqrt(max(0., 1. - dot(n, n))));
+  return normalize(T * (n.x * k) + B * (n.y * k) + N * sqrt(max(.01, 1. - dot(n, n))));
 }`;
 
 /** No direct light inside rooms, beyond the reach of shadows. */
@@ -158,7 +158,7 @@ vec3 sfN; float sfSnow, sfDirt;\n${SUNLIT}${s.fragmentShader}`
         /* glsl */ `
         vec3 sfT = texture(uSurfC, vec3(vSUv, float(vLayer))).rgb; sfN = texture(uSurfN, vec3(vSUv, float(vLayer))).rgb;
         diffuseColor.rgb *= sfT * pow(vColor.rgb, vec3(2.2));
-        vec3 sfG = normalize(cross(dFdx(vWPos), dFdy(vWPos))); float sfUp = abs(sfG.y);
+        vec3 sfG = cross(dFdx(vWPos), dFdy(vWPos)); sfG /= max(length(sfG), 1e-12); float sfUp = abs(sfG.y);
         vec2 sfW = sfUp > .6 ? vWPos.xz : vec2(vWPos.x + vWPos.z, vWPos.y);
         float sfA = texture(uNoise, sfW * .061).r, sfB = texture(uNoise, sfW * .31 + 7.).g;
         float sfRun = texture(uNoise, vec2(sfW.x * .55, sfW.y * .035)).g;

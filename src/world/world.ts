@@ -9,6 +9,7 @@ import { leafDepthMaterial, leafMaterial, worldU } from './materials';
 import type { PackEntry } from './meshpack';
 import { noiseTexture } from './noise';
 import { Physics } from './physics';
+import { farRing } from './ring';
 import { Scenery } from './scenery';
 import { Sky, SKY_IDS, type SkyId } from './sky';
 import { loadSurfaces, surfaceMaterial } from './surfaces';
@@ -94,6 +95,7 @@ export class World {
       this.sky.sun,
       this.sky.sun.target,
       this.terrain.mesh,
+      farRing(this.island.field),
       this.scenery.solid,
       this.scenery.leaf,
       this.scenery.blades,

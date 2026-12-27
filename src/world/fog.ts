@@ -34,7 +34,8 @@ export function installFog() {
       float y = cameraPosition.y + w.y; float hf = mix(1.35, .55, clamp((y * .5 + cameraPosition.y * .5) / 110., 0., 1.)); float x = d * dens * hf; float f = 1. - exp(-x * x - x * .22);
       vec3 fc = fogColor + uFogGlow * pow(max(dot(dir, uFogSun), 0.), 6.); col = mix(col, fc, f);
       if (uStorm.w > 0.) { vec2 p = cameraPosition.xz + w.xz; float o = length(p - uStorm.xy) - uStorm.z; float s = smoothstep(-2., 14., o) * uStorm.w; col = mix(col, uStormColor * (.3 + 1.1 * dot(col, vec3(.3, .5, .2))), s * .52); }
-      return col;
+      // one broken number would spread over the whole picture with the glow
+      return dot(col, vec3(1.)) < 2e4 ? col : vec3(0.);
     }
   #endif`;
   C.lights_fragment_begin = C.lights_fragment_begin.replace(
