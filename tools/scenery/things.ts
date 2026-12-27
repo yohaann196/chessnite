@@ -171,131 +171,6 @@ export const airship: Plan = (k) => {
   }
   if (k.lod < 2) for (const s of [-1, 1]) k.at(s * (R - 0.02), 0.35, 1.5, s * 90, () => text(k, 'ALBATROSS', 1.5, P('flat', '#4a3a2a'), 'serif', 11));
 };
-/** Crate under a parachute. */
-export const airdrop: Plan = (k) => {
-  k.box([1.35, 0.95, 1.0], [0, 0.55, 0], P('planks', '#a58a5f'), { fix: true });
-  for (const x of [-0.5, 0.5]) k.box([0.12, 1.0, 1.06], [x, 0.55, 0], P('timber', '#8a6f4a'));
-  for (const s of [-1, 1]) {
-    k.box([1.42, 0.12, 0.06], [0, 0.95, s * 0.5], P('timber', '#8a6f4a'));
-    k.box([1.42, 0.12, 0.06], [0, 0.14, s * 0.5], P('timber', '#8a6f4a'));
-    if (k.lod < 2) k.at(0, 0.5, s * 0.512, s > 0 ? 0 : 180, () => text(k, 'SUPPLIES', 0.17, P('flat', '#2a251c'), 'sans'));
-  }
-  const g = [20, 14, 8][k.lod],
-    R = 2.7,
-    Y = 5.2,
-    d = (t: number, a: number): V3 => {
-      const r = R * Math.sin((t * Math.PI) / 2) * (1 - 0.05 * (1 - Math.abs(Math.cos((a * g) / 2)))),
-        h = 1.75 * Math.cos((t * Math.PI) / 2);
-      return [Math.cos(a) * r, Y + h, Math.sin(a) * r];
-    };
-  for (let i = 0; i < g; i++) {
-    const a = (i / g) * 2 * Math.PI,
-      b = ((i + 1) / g) * 2 * Math.PI,
-      c = P('cloth', i % 2 ? '#d9cfba' : '#a5432c', { u: 1.5 });
-    for (let j = 0; j < 4; j++) {
-      const q = [d(j / 4, a), d((j + 1) / 4, a), d((j + 1) / 4, b), d(j / 4, b)];
-      if (j === 0) q.pop();
-      k.poly([...q].reverse(), c, { cut: false });
-      k.poly(q.map(([x, y, z]): V3 => [x * 0.985, y - 0.03, z * 0.985]), c, { cut: false });
-    }
-    if (k.lod < 2 && i % 2 === 0) k.rod(d(1, a), [Math.cos(a) * 0.5, 1.05, Math.sin(a) * 0.4], 0.012, P('cloth', '#cfc6b2'), 3);
-  }
-};
-
-// ------------------------------------------------------------------ what players build: 4 m wide, 3.2 m high
-const timber = P('planks', '#b99a70'),
-  timber2 = P('planks', '#a58660'),
-  up1 = P('planks', '#b99a70', { t: true }),
-  up2 = P('planks', '#a58660', { t: true });
-export const bwall_w: Plan = (k) => {
-    for (let i = 0; i < 16; i++) k.box([0.243, 3.1, 0.045], [-1.875 + i * 0.25, 1.6, 0.035 + (i % 3) * 0.004], i % 3 ? up1 : up2);
-    for (const x of [-1.93, 0, 1.93]) k.box([0.12, 3.2, 0.1], [x, 1.6, -0.035], P('timber', '#a4845c'), { fix: true });
-    for (const y of [0.07, 1.6, 3.13]) k.box([4, 0.13, 0.1], [0, y, -0.04], P('timber', '#a4845c'));
-    if (k.lod < 2) for (const s of [-1, 1]) beam(k, [s * 1.85, 0.15, -0.045], [s * 0.1, 1.5, -0.045], 0.1, 0.07, P('timber', '#9c7c55'));
-  },
-  bfloor_w: Plan = (k) => {
-    for (let i = 0; i < 14; i++) k.box([0.278, 0.05, 4], [-1.857 + i * 0.2857, -0.025, 0], i % 3 ? timber : timber2, { fix: true });
-    for (const x of [-1.9, -0.65, 0.65, 1.9]) k.box([0.09, 0.17, 3.98], [x, -0.135, 0], P('timber', '#94754e'));
-    for (const z of [-1.95, 1.95]) k.box([3.98, 0.17, 0.08], [0, -0.135, z], P('timber', '#94754e'));
-  },
-  bramp_w: Plan = (k) => {
-    slope(k, (l) => {
-      for (let i = 0; i < 18; i++) k.box([3.9, 0.05, l / 18 - 0.012], [0, -0.02, l / 2 - ((i + 0.5) * l) / 18], i % 3 ? timber : timber2, { fix: true });
-      for (const x of [-1.85, 0, 1.85]) k.box([0.1, 0.22, l], [x, -0.15, 0], P('timber', '#94754e'), { fix: true });
-      if (k.lod < 2) for (let i = 0; i < 9; i++) k.box([3.4, 0.03, 0.05], [0, 0.018, l / 2 - ((i + 0.7) * l) / 9], P('timber', '#8a6c48'));
-    });
-  };
-const brick = P('brick', '#ffffff'),
-  coping = P('slab', '#d9d3c6');
-const slope = (k: Kit, f: (l: number) => void) => k.at(0, 1.6, 0, 0, () => f(Math.hypot(4, 3.2)), (Math.atan2(3.2, 4) * 180) / Math.PI);
-export const bwall_s: Plan = (k) => {
-    k.box([4, 3.08, 0.26], [0, 1.54, 0], brick, { fix: true });
-    k.box([4.02, 0.13, 0.34], [0, 3.14, 0], coping);
-    for (const x of [-1.86, 1.86]) k.box([0.3, 3.08, 0.33], [x, 1.54, 0], brick, { fix: true });
-    k.box([4.01, 0.22, 0.32], [0, 0.11, 0], P('concrete', '#c9c3b6'));
-  },
-  bfloor_s: Plan = (k) => {
-    k.box([4, 0.1, 4], [0, -0.05, 0], P('slab', '#e4ded0'), { fix: true });
-    k.box([3.96, 0.16, 3.96], [0, -0.17, 0], brick, { fix: true });
-  },
-  bramp_s: Plan = (k) =>
-    slope(k, (l) => {
-      k.box([3.96, 0.09, l], [0, -0.03, 0], P('slab', '#e4ded0'), { fix: true });
-      k.box([3.9, 0.22, l], [0, -0.17, 0], brick, { fix: true });
-      if (k.lod < 2) for (let i = 0; i < 10; i++) k.box([3.5, 0.03, 0.06], [0, 0.02, l / 2 - ((i + 0.6) * l) / 10], P('slab', '#cfc8b8'));
-    });
-const sheet = P('corrugated', '#dfe0dc'),
-  angle = P('paint', '#56605e');
-export const bwall_m: Plan = (k) => {
-    k.box([3.9, 3.06, 0.05], [0, 1.6, 0.03], sheet, { fix: true });
-    for (const x of [-1.93, 0, 1.93]) k.box([0.12, 3.2, 0.14], [x, 1.6, -0.03], angle, { fix: true });
-    for (const y of [0.06, 1.6, 3.14]) k.box([4, 0.11, 0.13], [0, y, -0.03], angle);
-    if (k.lod < 2) for (const s of [-1, 1]) for (const y of [0.35, 0.95, 1.95, 2.55, 2.95]) k.lathe([[0.022, 0], [0.018, 0.014], [0, 0.018]], [s * 1.6, y, 0.055], angle, 6, { rx: 90 });
-  },
-  bfloor_m: Plan = (k) => {
-    k.box([4, 0.05, 4], [0, -0.025, 0], P('plating', '#cfd2cf'), { fix: true });
-    for (const x of [-1.93, -0.65, 0.65, 1.93]) k.box([0.1, 0.18, 3.98], [x, -0.14, 0], angle);
-    for (const z of [-1.94, 1.94]) k.box([3.98, 0.18, 0.1], [0, -0.14, z], angle);
-  },
-  bramp_m: Plan = (k) =>
-    slope(k, (l) => {
-      k.box([3.86, 0.05, l], [0, 0, 0], P('plating', '#cfd2cf'), { fix: true });
-      for (const x of [-1.93, 1.93]) k.box([0.1, 0.3, l], [x, -0.08, 0], angle, { fix: true });
-      for (const z of [-1.7, 0, 1.7]) k.box([3.8, 0.14, 0.1], [0, -0.1, z], angle);
-    });
-
-// ------------------------------------------------------------------ what the captain brings up
-const hull = P('paint', '#5f716b'),
-  rib = P('paint', '#4c5a55');
-const rivets = (k: Kit, a: V3, b: V3, n: number, rx: number, ry = 0) => {
-  if (k.lod) return;
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1);
-    k.at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, ry, () => k.lathe([[0.03, 0], [0.024, 0.018], [0, 0.026]], [0, 0, 0], rib, 6, { rx }));
-  }
-};
-export const conj_tower: Plan = (k) => {
-    k.lathe([[1.0, -0.4], [1.0, 0.1], [0.94, 0.14], [0.94, 2.5], [1.0, 2.54], [1.0, 2.66], [0.9, 2.72], [0.5, 2.95], [0.46, 3.1], [0, 3.14]], [0, 0, 0], hull, [26, 16, 9][k.lod], { cut: true });
-    for (let i = 0; i < 4; i++)
-      k.at(0, 1.75, 0, i * 90, () => {
-        k.lathe([[0.3, 0], [0.3, 0.07], [0.22, 0.09], [0.2, 0.03]], [0, 0, 0.92], rib, 16, { rx: 90 });
-        k.lathe([[0.21, 0], [0, 0.03]], [0, 0, 0.94], P('glass', '#ffd58a', { g: 0.7 }), 14, { rx: 90 });
-      });
-    for (const y of [0.3, 1.2, 2.35]) for (let i = 0; i < 20; i++) if (!k.lod) k.at(0, y, 0, i * 18, () => k.lathe([[0.03, 0], [0.024, 0.018], [0, 0.026]], [0, 0, 0.94], rib, 5, { rx: 90 }));
-  },
-  conj_rampart: Plan = (k) => {
-    k.box([9.2, 3.3, 0.16], [0, 1.2, 0], hull, { fix: true });
-    for (let i = 0; i <= 6; i++) for (const s of [-1, 1]) k.box([0.12, 3.3, 0.2], [-4.5 + i * 1.5, 1.2, s * 0.17], rib, { fix: true });
-    for (const y of [-0.3, 1.1, 2.78]) for (const s of [-1, 1]) k.box([9.2, 0.13, 0.16], [0, y, s * 0.15], rib);
-    for (const s of [-1, 1])
-      k.at(0, 0, 0, s > 0 ? 0 : 180, () => {
-        k.lathe([[0.56, 0], [0.56, 0.1], [0.46, 0.12], [0.44, 0.05], [0, 0.07]], [0, 1.95, 0.1], rib, 22, { rx: 90 });
-        k.lathe([[0.2, -0.02], [0.225, 0], [0.2, 0.02], [0.18, 0], [0.2, -0.02]], [0, 1.95, 0.24], brass, 16, { rx: 90 });
-        for (const a of [0, 60, 120]) k.box([0.4, 0.025, 0.025], [0, 1.95, 0.24], brass, { rz: a });
-        for (let i = 0; i < 6; i++) for (const y of [0.4, 1.7]) rivets(k, [-3.75 + i * 1.5 - 0.6, y, 0.08], [-3.75 + i * 1.5 + 0.6, y, 0.08], 5, 90);
-      });
-  };
-
 // ------------------------------------------------------------------ gardens and streets
 const light = P('marble', '#efe9dc'),
   basalt = P('granite', '#5b5753');
@@ -335,6 +210,8 @@ export const pave: Plan = (k) => {
   for (let i = 0; i < 10; i++) k.box([0.985, 0.36, 0.2], [-4.5 + i, -0.05, 1.15], P('granite', shadeOf('#c9c4b8', 0.94 + k.rnd() * 0.1)), { skip: 'yz' });
   if (k.solid) k.cbox([10, 0.35, 2.5], [0, -0.045, 0]);
 };
+const timber = P('planks', '#b99a70'),
+  timber2 = P('planks', '#a58660');
 /** Small wooden bridge, 9 m along z. */
 export const footbridge: Plan = (k) => {
   const y = (z: number) => 0.55 * (1 - (z / 4.5) ** 2) + 0.12;

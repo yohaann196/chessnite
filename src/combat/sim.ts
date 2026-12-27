@@ -13,6 +13,8 @@ import type { Item } from '../world/scenery';
 import type { World } from '../world/world';
 import { Abilities } from './abilities';
 import { Shots } from './shots';
+import { Support } from './support';
+import { Throwing } from './throw';
 import { Zones } from './zones';
 
 export type DamageKind = 'shot' | 'blast' | 'ability' | 'dot' | 'zone' | 'fall' | 'melee';
@@ -91,6 +93,10 @@ export class Sim {
   readonly shots: Shots;
   readonly zones: Zones;
   readonly abilities: Abilities;
+  readonly thrown: Throwing;
+  readonly support: Support;
+  /** places where something is about to go off, for whoever has the sense to run */
+  readonly dangers: { x: number; y: number; z: number; r: number; until: number; by: Actor | null }[] = [];
   readonly root = new THREE.Group();
   time = 0;
   player: Actor | null = null;
@@ -109,6 +115,8 @@ export class Sim {
     this.shots = new Shots(this);
     this.zones = new Zones(this);
     this.abilities = new Abilities(this);
+    this.thrown = new Throwing(this);
+    this.support = new Support(this);
     this.mw = {
       physics: world.physics,
       island: world.island,
@@ -153,6 +161,9 @@ export class Sim {
   /** Something that can be heard far away; whoever is not on the same side turns to it. */
   noise(at: THREE.Vector3, loud: number, by: Actor | null) {
     for (const o of this.actors) if (o.alive && o !== by && (!by || o.hostile(by)) && o.dist(at) < loud) o.brain?.onNoise?.(at, by);
+  }
+  danger(at: { x: number; y: number; z: number }, r: number, seconds: number, by: Actor | null) {
+    this.dangers.push({ x: at.x, y: at.y, z: at.z, r, until: this.time + seconds, by });
   }
   gunshot(a: Actor, at: THREE.Vector3, w: WeaponInfo) {
     this.sfx(`gun_${w.sound}`, at, a === this.player ? 0.85 : 1, 0.97 + Math.random() * 0.06);
@@ -223,6 +234,9 @@ export class Sim {
     for (const f of this.falling) f.g.removeFromParent();
     this.falling.length = 0;
     this.abilities.clear();
+    this.thrown.clear();
+    this.support.clear();
+    this.dangers.length = 0;
   }
   /** Somebody else steps in. */
   transform(a: Actor, hero: HeroId, outfit?: string, grade: Grade = 0) {
@@ -479,7 +493,6 @@ export class Sim {
       a.lastHurt += dt;
       a.lastSwap += dt;
       a.busy -= dt;
-      a.still = Math.hypot(a.vel.x, a.vel.z) < 0.4 && a.body.grounded ? a.still + dt : 0;
       if (!a.alive) {
         a.deadT += dt;
       }
@@ -494,6 +507,9 @@ export class Sim {
     this.shots.update(dt);
     this.zones.update(dt);
     this.abilities.update(dt);
+    this.thrown.update(dt);
+    this.support.update(dt);
+    for (let i = this.dangers.length - 1; i >= 0; i--) if (this.dangers[i].until < this.time) this.dangers.splice(i, 1);
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const f = this.falling[i];
       f.t += dt;
@@ -559,6 +575,9 @@ export class Sim {
       i.roll = false;
       this.abilities.roll(a);
     }
+    // crouching out of a sprint
+    if (i.crouch && !a.crouched) this.abilities.slide(a);
+    a.crouched = i.crouch;
     if (i.melee) {
       i.melee = false;
       this.abilities.melee(a);

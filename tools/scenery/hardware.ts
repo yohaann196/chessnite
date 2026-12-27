@@ -84,7 +84,7 @@ export function loft(k: Kit, secs: [number, Out][], paint: Paint | ((i: number, 
     }
 }
 /** Rounded box as half an outline. */
-const round = (w: number, y0: number, y1: number, r: number, n = 3): Out => {
+export const round = (w: number, y0: number, y1: number, r: number, n = 3): Out => {
   const out: Out = [[0, y0]],
     q = Math.min(r, w * 0.98, (y1 - y0) / 2);
   for (let i = 0; i <= n; i++) {

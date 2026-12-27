@@ -29,7 +29,8 @@ export type StatusId =
   | 'guard'
   /** reloads faster after a takedown */
   | 'drill'
-  | 'bleed';
+  /** everyone ahead is outlined, and the bolt flies */
+  | 'watch';
 export interface Status {
   t: number;
   dur: number;
@@ -192,13 +193,18 @@ export class Actor {
   invulnerable = false;
   hidden = false;
   frozenInput = false;
+  /** wanted to crouch a moment ago */ crouched = false;
   riding = false;
   busy = 0;
   alert = false;
   inv = newInventory();
   using: { id: ItemId; t: number; dur: number } | null = null;
   view: ActorView | null = null;
-  brain: { tick(dt: number): void; onHurt?(by: Actor | null, amount: number): void } | null = null;
+  brain: {
+    tick(dt: number): void;
+    onHurt?(by: Actor | null, amount: number): void;
+    onNoise?(at: THREE.Vector3, by: Actor | null): void;
+  } | null = null;
   home = new THREE.Vector3();
   data: Record<string, unknown> = {};
   constructor(o: ActorOptions) {

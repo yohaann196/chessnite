@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
-import { ULT_COST } from '../data/pieces';
-import type { PieceId } from '../data/types';
+import type { Mat } from '../data/props';
+import { WEAPONS } from '../data/weapons';
 import type { Shape } from '../world/physics';
-import { EIGHT, FOUR } from './patterns';
-import type { Sim, Structure } from './sim';
+import { SUPPORT_COST, type Sim, type Structure } from './sim';
 
 interface Timed {
   t: number;
@@ -12,432 +11,613 @@ interface Timed {
   tick: (dt: number, t: number) => void;
   end?: () => void;
 }
-interface Conjured extends Structure {
+/** Cover, guns and mines that somebody put there for a while. */
+export interface Placed extends Structure {
+  what: 'barricade' | 'sandbags' | 'post' | 'claymore';
   mesh: THREE.Object3D;
   shapes: Shape[];
   life: number;
   age: number;
+  /** resting height, and how deep it starts */ y: number;
   rise: number;
+  tick?: (dt: number) => void;
+  hurt(amount: number, by: Actor | null, at: THREE.Vector3): void;
 }
 const v = new THREE.Vector3(),
+  w = new THREE.Vector3(),
   q = new THREE.Quaternion(),
   UP = new THREE.Vector3(0, 1, 0);
-const STORM_CAP = 24;
+const HOOK = 34;
 
-/** Q, F, X and the dodge roll for every piece. */
+/** Everything on Q, F and X, and the moves anybody can do. */
 export class Abilities {
   private timed: Timed[] = [];
-  readonly conjured: Conjured[] = [];
-  private ghosts: { m: THREE.InstancedMesh; c: THREE.Color } | null = null;
-  private ghostN = 0;
+  readonly placed: Placed[] = [];
   constructor(private sim: Sim) {}
   clear() {
     this.timed.length = 0;
-    for (const c of [...this.conjured]) this.drop(c, false);
-    if (this.ghosts) this.ghosts.m.count = 0;
+    for (const c of [...this.placed]) this.drop(c, false);
   }
-  private run(dur: number, tick: Timed['tick'], end?: () => void) {
+  run(dur: number, tick: Timed['tick'], end?: () => void) {
     this.timed.push({ t: 0, dur, tick, end });
   }
   ready(a: Actor, s: 'q' | 'f' | 'x') {
-    if (s === 'x') return a.ult >= ULT_COST;
-    if (s === 'q' && (a.info.q.charges ?? 1) > 1) return a.charges > 0;
+    if (!a.hero) return false;
+    if (s === 'x') return a.ult >= SUPPORT_COST;
+    if (s === 'q' && (a.hero.q.charges ?? 1) > 1) return a.charges > 0;
     return a.cool[s] <= 0;
   }
+
+  // ---------------------------------------------------------------- moves anybody can do
   roll(a: Actor) {
     if (a.rollCd > 0 || a.motion || !a.body.grounded) return false;
     const d = this.dir(a);
     a.motion = {
       kind: 'roll',
       t: 0,
-      dur: 0.52,
-      vel: d.multiplyScalar(9.4 * Math.max(0.85, a.info.run / 5.3)),
+      dur: 0.56,
+      vel: d.multiplyScalar(8.6 * Math.max(0.85, a.info.run / 5.3)),
       ghost: false,
       tick: () => {
         if (a.motion) a.motion.ghost = a.motion.t > 0.05 && a.motion.t < 0.34;
       },
     };
-    a.rollCd = 0.95;
-    a.busy = 0;
-    a.chargeT = 0;
-    this.sim.sfx('roll', a.pos, a === this.sim.player ? 0.5 : 0.3);
+    a.rollCd = 1.05;
+    a.busy = a.drawT = 0;
+    if (this.sim.heard(a, 30)) this.sim.sfx('roll', a.pos, a === this.sim.player ? 0.5 : 0.35);
     return true;
+  }
+  /** Out of a sprint, feet first. */
+  slide(a: Actor) {
+    if (a.motion || !a.body.grounded || a.rollCd > 0.4) return false;
+    const s = Math.hypot(a.vel.x, a.vel.z);
+    if (s < a.info.run * 1.02) return false;
+    v.set(a.vel.x / s, 0, a.vel.z / s);
+    a.motion = { kind: 'slide', t: 0, dur: 0.72, vel: v.clone().multiplyScalar(Math.max(9.4, s * 1.22)), ghost: false };
+    a.rollCd = 0.9;
+    if (this.sim.heard(a, 35)) {
+      const g = this.sim.world.island.surface(a.pos.x, a.pos.z);
+      this.sim.sfx('slide', a.pos, 0.55);
+      this.sim.fx.dust(a.pos, g, 4, 1.1);
+    }
+    return true;
+  }
+  /** The butt of the weapon, or worse if they have not noticed. */
+  melee(a: Actor) {
+    if (a.meleeT > 0 || (a.motion && a.motion.kind !== 'slide') || a.moveMode === 'swim' || a.moveMode === 'glide' || a.moveMode === 'dive') return false;
+    const sim = this.sim;
+    a.meleeT = 0.62;
+    a.reloadT = a.drawT = a.burst = 0;
+    a.emote = null;
+    a.view?.act('bash', 1.35, 0.06);
+    if (sim.heard(a, 25)) sim.sfx('swing', a.pos, 0.55);
+    // a short step towards whoever it is meant for
+    const t = this.reach(a, 3);
+    if (t && a.body.grounded) {
+      w.subVectors(t.pos, a.pos).setY(0).normalize();
+      a.vel.x += w.x * 3.4;
+      a.vel.z += w.z * 3.4;
+    }
+    this.run(
+      0.2,
+      () => {},
+      () => {
+        if (!a.alive || a.helpless) return;
+        const t = this.reach(a, 2.2);
+        if (t) {
+          const back = t.facing(v).dot(w.subVectors(t.pos, a.pos).setY(0).normalize()) > 0.35,
+            quiet = back && !t.alert && t.kind !== 'boss',
+            at = t.centre(new THREE.Vector3());
+          sim.damage(t, quiet ? 400 : back ? 90 : 55, { src: a, kind: 'melee', at, knock: w.clone().multiplyScalar(3.4).setY(0.6), pierceShield: quiet });
+          sim.fx.hit(at, w, t.shield > 0);
+          sim.sfx('melee', at, 0.8);
+          return;
+        }
+        // or a wall, or a thing
+        const e = a.eye(new THREE.Vector3()),
+          h = sim.world.physics.raycast(e, a.facing(w), 1.7);
+        if (h?.shape) sim.hitShape(h.shape, 30, a, h.point.clone());
+        if (h) sim.sfx(h.shape?.mat === 'wood' ? 'impact_wood' : 'impact_stone', h.point, 0.5);
+      },
+    );
+    return true;
+  }
+  private reach(a: Actor, r: number) {
+    let b: Actor | null = null,
+      best = 9;
+    const f = a.facing(new THREE.Vector3());
+    for (const t of this.sim.enemies(a, a.pos, r)) {
+      if (t.untouchable || Math.abs(t.pos.y - a.pos.y) > 1.5) continue;
+      const d = a.dist(t.pos),
+        k = ((t.pos.x - a.pos.x) * f.x + (t.pos.z - a.pos.z) * f.z) / (d || 1);
+      if ((k > 0.45 || d < 0.9) && d < best) {
+        best = d;
+        b = t;
+      }
+    }
+    return b;
   }
   /** Where the feet want to go, or straight ahead. */
   private dir(a: Actor) {
     const i = a.intent;
     return Math.hypot(i.mx, i.mz) > 0.2 ? new THREE.Vector3(i.mx, 0, i.mz).normalize() : a.facing(new THREE.Vector3());
   }
-  /** Snap a direction to one of the board's own directions. */
-  private snap(d: THREE.Vector3, set: { x: number; z: number }[]) {
-    let b = set[0],
-      s = -9;
-    for (const e of set) {
-      const l = Math.hypot(e.x, e.z),
-        k = (d.x * e.x + d.z * e.z) / l;
-      if (k > s) {
-        s = k;
-        b = e;
-      }
-    }
-    const l = Math.hypot(b.x, b.z);
-    return new THREE.Vector3(b.x / l, 0, b.z / l);
-  }
+
+  // ---------------------------------------------------------------- casting
   cast(a: Actor, s: 'q' | 'f' | 'x'): boolean {
     const sim = this.sim;
-    if (
-      !a.alive ||
-      a.helpless ||
-      a.moveMode === 'glide' ||
-      a.moveMode === 'dive' ||
-      a.moveMode === 'swim' ||
-      (a.motion && a.motion.kind !== 'hover')
-    )
-      return false;
+    if (!a.hero || !a.alive || a.helpless || a.moveMode === 'glide' || a.moveMode === 'dive' || a.moveMode === 'swim' || a.motion || a.meleeT > 0) return false;
+    const info = a.hero[s];
     if (!this.ready(a, s)) {
-      if (a === sim.player) sim.on.emit('blocked', a, s === 'x' ? 'Ultimate is still charging' : 'Not ready yet');
+      if (a === sim.player) sim.on.emit('blocked', a, s === 'x' ? `${info.name}: not earned yet` : `${info.name}: not ready`);
       return false;
     }
-    const ok = this[s === 'q' ? 'castQ' : s === 'f' ? 'castF' : 'castX'](a);
-    if (ok === false) return false;
+    const why = this[s === 'q' ? 'castQ' : s === 'f' ? 'castF' : 'castX'](a);
+    if (why) {
+      if (a === sim.player) sim.on.emit('blocked', a, why);
+      return false;
+    }
     a.emote = null;
-    if (s !== 'q') a.status.delete('invis');
+    if (!(s === 'q' && a.hero.id === 'drac') && s !== 'f') a.status.delete('ghost');
     if (s === 'x') a.ult = 0;
-    else if (s === 'q' && (a.info.q.charges ?? 1) > 1) {
-      if (a.charges === a.info.q.charges) a.cool.q = a.info.q.cd;
+    else if (s === 'q' && (a.hero.q.charges ?? 1) > 1) {
+      if (a.charges === a.hero.q.charges) a.cool.q = a.hero.q.cd;
       a.charges--;
-    } else a.cool[s] = a.info[s].cd;
+    } else a.cool[s] = info.cd;
     sim.on.emit('ability', a, s);
-    if (s === 'x' && sim.heard(a)) sim.sfx('ult', a.pos, a === sim.player ? 0.9 : 0.6);
+    if (s === 'x') {
+      a.view?.gesture('call', 1.5);
+      if (sim.heard(a, 40)) sim.sfx('radio', a.pos, a === sim.player ? 0.8 : 0.5);
+    }
     return true;
   }
-  private puff(a: Actor, at = a.pos) {
-    const c = a.skin.shot;
-    this.sim.fx.particles.emit({
-      sprite: ['aura', 'orb'],
-      n: 10,
-      at: v.copy(at).setY(at.y + 1),
-      box: 0.5,
-      spray: 2.2,
-      life: 0.4,
-      size: 0.5,
-      grow: 0.3,
-      color: c.color2,
-      color2: c.color,
-      bright: 1.8,
-      drag: 3,
-    });
+  private castQ(a: Actor): string | void {
+    const sim = this.sim;
+    switch (a.hero!.id) {
+      case 'mulan':
+        return this.dash(a, 15, 0.34, 0.24);
+      case 'hood':
+        sim.thrown.throw(a, 'sensor');
+        return;
+      case 'red':
+        sim.thrown.throw(a, 'charge');
+        return;
+      case 'nemo':
+        return this.hook(a);
+      case 'drac':
+        sim.status(a, 'ghost', 4, 0, a);
+        sim.sfx('ghost', a.pos, 0.6);
+        return;
+      case 'frost':
+        return this.claymore(a);
+      case 'henry':
+        return this.ram(a);
+      case 'bunyan':
+        return this.cover(a, 'sandbags');
+      case 'icarus':
+        return this.lift(a);
+    }
   }
-  private dash(a: Actor, d: THREE.Vector3, dist: number, dur: number, ghost: boolean, end?: () => void, tick?: (dt: number) => void) {
-    const c = a.skin.shot.color,
-      last = a.centre(new THREE.Vector3());
+  private castF(a: Actor): string | void {
+    const sim = this.sim;
+    switch (a.hero!.id) {
+      case 'mulan':
+        sim.thrown.throw(a, 'frag');
+        return;
+      case 'hood':
+        sim.thrown.throw(a, 'smoke');
+        return;
+      case 'red':
+        sim.thrown.throw(a, 'flash');
+        return;
+      case 'nemo':
+        sim.status(a, 'brace', 6, 0, a);
+        sim.sfx('brace', a.pos, 0.6);
+        return;
+      case 'drac': {
+        if (a.hp >= a.maxHp) return 'Health is already full';
+        a.view?.left('drink', 0.8);
+        sim.sfx('medkit', a.pos, 0.6);
+        let acc = 0;
+        this.run(3, (dt) => {
+          acc += (40 / 3) * dt;
+          if (acc >= 2) {
+            sim.heal(a, Math.floor(acc), true);
+            acc -= Math.floor(acc);
+          }
+        });
+        return;
+      }
+      case 'frost':
+        sim.thrown.throw(a, 'cold');
+        return;
+      case 'henry':
+        return this.cover(a, 'barricade');
+      case 'bunyan':
+        return this.post(a);
+      case 'icarus':
+        a.view?.left('throw_l', 1.6);
+        sim.support.hunter(a);
+        return;
+    }
+  }
+  private castX(a: Actor): string | void {
+    const sim = this.sim,
+      up = sim.support,
+      at = a.intent.aim.clone(),
+      far = a.dist(at),
+      dir = a.facing(new THREE.Vector3());
+    // a call for support needs a place somewhere in front, not the sky
+    const spot = (max: number) => {
+      const d = Math.min(max, Math.max(6, far)),
+        y = Math.atan2(at.x - a.pos.x, at.z - a.pos.z);
+      return at.set(a.pos.x + Math.sin(y) * d, at.y, a.pos.z + Math.cos(y) * d);
+    };
+    switch (a.hero!.id) {
+      case 'mulan':
+        sim.on.emit('raise', a, a.pos.clone(), 2, 25);
+        return;
+      case 'hood':
+        up.mortar(a, spot(130));
+        return;
+      case 'red':
+        up.strafe(a, spot(130), dir);
+        return;
+      case 'nemo':
+        up.missile(a, spot(170));
+        return;
+      case 'drac': {
+        for (const t of sim.enemies(a, a.pos, 45)) sim.status(t, 'lost', 7, 0, a);
+        sim.fx.marks.add('ring', a.pos.x, a.pos.z, 1, '#b9c6d6', 0.8, { grow: 56, alpha: 0.6, fade: 0.5 });
+        sim.sfx('blackout', a.pos, 0.9);
+        return;
+      }
+      case 'frost': {
+        sim.status(a, 'watch', 10, 0, a);
+        let t0 = 0;
+        this.run(10, (dt) => {
+          if ((t0 -= dt) > 0 || !a.alive) return;
+          t0 = 0.4;
+          const f = a.facing(v);
+          for (const t of sim.enemies(a, a.pos, 110)) {
+            const d = a.dist(t.pos);
+            if (((t.pos.x - a.pos.x) * f.x + (t.pos.z - a.pos.z) * f.z) / (d || 1) > 0.55) sim.status(t, 'mark', 0.7, 0, a);
+          }
+        });
+        return;
+      }
+      case 'henry':
+        up.barrage(a, dir);
+        return;
+      case 'bunyan':
+        up.firebreak(a, dir);
+        return;
+      case 'icarus':
+        up.gunship(a);
+        return;
+    }
+  }
+
+  // ---------------------------------------------------------------- moving
+  private dash(a: Actor, speed: number, dur: number, ghost: number) {
+    const d = this.dir(a);
     a.motion = {
       kind: 'dash',
       t: 0,
       dur,
-      vel: d.clone().multiplyScalar(dist / dur),
-      ghost,
-      end,
-      tick: (dt) => {
-        const p = a.centre(new THREE.Vector3());
-        this.sim.fx.ribbons.add(last, p, 0.5, 0.5, c, 0.3, 0.7, 1.1);
-        this.sim.fx.particles.emit({ sprite: 'orb', n: 2, at: p, box: 0.5, spray: 0.6, life: 0.4, size: 0.2, color: c, bright: 1.8 });
-        last.copy(p);
-        tick?.(dt);
+      vel: d.multiplyScalar(speed),
+      ghost: true,
+      tick: () => {
+        if (a.motion && a.motion.t > ghost) a.motion.ghost = false;
       },
     };
     a.vel.y = Math.max(0, a.vel.y);
-    this.puff(a);
-    if (this.sim.heard(a)) this.sim.sfx('dash', a.pos, 0.6);
+    a.busy = a.drawT = 0;
+    this.sim.fx.dust(a.pos, this.sim.world.island.surface(a.pos.x, a.pos.z), 4, 1.3);
+    if (this.sim.heard(a, 40)) this.sim.sfx('rush', a.pos, 0.6);
+  }
+  private ram(a: Actor) {
+    const sim = this.sim,
+      seen = new Set<number>(),
+      d = this.dir(a);
+    a.motion = {
+      kind: 'dash',
+      t: 0,
+      dur: 0.62,
+      vel: d.clone().multiplyScalar(14),
+      ghost: false,
+      tick: () => {
+        for (const t of [...sim.enemies(a, w.copy(a.pos).addScaledVector(d, 0.6), 1.5)]) {
+          if (seen.has(t.id) || Math.abs(t.pos.y - a.pos.y) > 1.8) continue;
+          seen.add(t.id);
+          const c = t.centre(new THREE.Vector3());
+          sim.damage(t, 58 * a.dmgMul, { src: a, kind: 'ability', ability: 'q', at: c, knock: d.clone().multiplyScalar(11).setY(3.4) });
+          sim.status(t, 'stun', 0.9, 0, a);
+          sim.sfx('ram', c, 0.9);
+          if (a === sim.player) sim.fx.onShake?.(c, 0.35);
+        }
+        sim.hitShapes(a, v.copy(a.pos).addScaledVector(d, 0.9).setY(a.pos.y + 0.9), 0.9, 12);
+      },
+    };
+    a.busy = a.drawT = 0;
+    sim.fx.dust(a.pos, sim.world.island.surface(a.pos.x, a.pos.z), 6, 1.6);
+    sim.sfx('rush', a.pos, 0.8, 0.8);
+  }
+  /** Pulls to wherever the hook holds. */
+  private hook(a: Actor): string | void {
+    const sim = this.sim,
+      e = a.eye(new THREE.Vector3()),
+      d = a.intent.aim.clone().sub(e).normalize(),
+      h = sim.world.physics.raycast(e, d, HOOK);
+    if (!h || h.dist < 4) return 'Nothing there for the hook to hold';
+    const at = h.point.clone(),
+      goal = at.clone().addScaledVector(h.normal, 0.75);
+    if (h.normal.y < 0.5) goal.y -= 0.7;
+    const hand = new THREE.Vector3(),
+      len = goal.distanceTo(a.pos),
+      wait = 0.14 + h.dist / 160;
+    a.view?.left('hook', 1.2);
+    sim.sfx('linegun', a.pos, 0.8);
+    // the hook flies first
+    this.run(wait, (_dt, t) => {
+      a.centre(hand);
+      sim.fx.ribbons.add(hand, w.lerpVectors(hand, at, Math.min(1, t / wait)), 0.012, 0.012, '#1b1d1c', 0.05, 1, 1, true);
+    }, () => {
+      if (!a.alive || a.motion || a.helpless) return;
+      sim.sfx('hookhit', at, 0.8);
+      sim.fx.impact(at, h.normal.y > 0.5 ? UP : w.copy(d).negate(), h.kind === 'ground' ? 'ground' : 'stone', sim.world.island.surface(at.x, at.z), 0.8);
+      const sp = 23;
+      a.body.grounded = false;
+      a.motion = {
+        kind: 'pull',
+        t: 0,
+        dur: len / sp + 0.5,
+        vel: new THREE.Vector3(),
+        ghost: false,
+        tick: () => {
+          const m = a.motion;
+          if (!m) return;
+          w.subVectors(goal, a.pos);
+          const l = w.length();
+          m.vel.copy(w).setLength(Math.min(sp, 6 + m.t * 90));
+          a.centre(hand);
+          sim.fx.ribbons.add(hand, at, 0.012, 0.012, '#1b1d1c', 0.05, 1, 1, true);
+          // there, or stuck on something
+          if (l < 1.1 || (m.t > 0.25 && Math.hypot(a.vel.x, a.vel.y, a.vel.z) < 1)) m.dur = 0;
+        },
+        end: () => {
+          a.vel.set(d.x * 3.4, 6.4, d.z * 3.4);
+          a.fallFrom = a.pos.y;
+          a.body.grounded = false;
+        },
+      };
+    });
+  }
+  private lift(a: Actor): string | void {
+    const sim = this.sim,
+      e = a.eye(new THREE.Vector3()),
+      over = sim.world.physics.raycast(e, UP, 22),
+      top = Math.min(17, (over?.dist ?? 22) - 1.6);
+    if (top < 6) return 'No room overhead';
+    const d = this.dir(a).multiplyScalar(4),
+      dur = top / 13 + 0.2;
+    a.body.grounded = false;
+    a.motion = {
+      kind: 'lift',
+      t: 0,
+      dur,
+      vel: new THREE.Vector3(d.x, 0, d.z),
+      ghost: false,
+      tick: () => {
+        const m = a.motion;
+        if (m) m.vel.y = 13 * Math.min(1, m.t * 5);
+      },
+      end: () => {
+        a.vel.set(d.x * 1.6, 4, d.z * 1.6);
+        a.fallFrom = a.pos.y - 100;
+        a.moveMode = 'glide';
+        sim.sfx('canopy', a.pos, 0.7);
+      },
+    };
+    sim.support.lift(a, dur);
+    sim.fx.dust(a.pos, sim.world.island.surface(a.pos.x, a.pos.z), 10, 2.4);
   }
 
-  // ---------------------------------------------------------------- Q: movement
-  private castQ(a: Actor): boolean | void {
-    const sim = this.sim,
-      fx = sim.fx;
-    const d = this.dir(a);
-    switch (a.piece) {
-      case 'pawn':
-        this.dash(a, d, 8, 0.24, false);
-        break;
-      case 'knight': {
-        const f = d.multiplyScalar(11);
-        a.motion = {
-          kind: 'leap',
-          t: 0,
-          dur: 9,
-          vel: f.clone(),
-          ghost: false,
-          tick: () => {
-            if (a.motion) {
-              a.vel.x = f.x;
-              a.vel.z = f.z;
-            }
-          },
-          end: () => {
-            const p = a.pos.clone().setY(a.pos.y + 0.5);
-            a.vel.x *= 0.3;
-            a.vel.z *= 0.3;
-            sim.splash(a, p, 4, 45 * a.dmgMul, { kind: 'ability', ability: 'q', knock: new THREE.Vector3(6, 5, 0), height: 2.4 });
-            fx.tiles(a.pos.x, a.pos.z, 5, a.skin.shot.color);
-            fx.marks.add('cracks', a.pos.x, a.pos.z, 3.2, a.skin.shot.color, 1.4, { alpha: 0.9, fade: 1 });
-            fx.explosion(p, 2, a.skin.shot.color, a.skin.shot.color2, false);
-            fx.dust(a.pos, sim.world.island.surface(a.pos.x, a.pos.z), 14, 2.2);
-            sim.sfx('stomp', a.pos, 0.9);
-            a.view?.act('flipland', 1.8, 0.05);
-          },
-        };
-        a.vel.set(f.x, 11.6, f.z);
-        a.body.grounded = false;
-        a.fallFrom = -999;
-        this.puff(a);
-        sim.sfx('leap', a.pos, 0.7);
-        break;
-      }
-      case 'bishop': {
-        const b = this.snap(
-          d,
-          EIGHT.filter((e) => e.diagonal),
-        );
-        const w = sim.world.physics;
-        let best = 0;
-        const from = a.centre(new THREE.Vector3());
-        for (let k = 10; k >= 2; k -= 1) {
-          const x = a.pos.x + b.x * k,
-            z = a.pos.z + b.z * k,
-            y = w.floor(x, a.pos.y + 1.2, z, 2.6, 7);
-          if (y < -0.8 && k > 3) continue;
-          v.set(x, y + 1.05, z);
-          const h = w.raycast(from, v.clone().sub(from).normalize(), from.distanceTo(v));
-          if (!h || h.dist > from.distanceTo(v) - 0.2) {
-            best = k;
-            break;
-          }
-        }
-        if (!best) {
-          if (a === sim.player) sim.on.emit('blocked', a, 'That diagonal is blocked');
-          return false;
-        }
-        const x = a.pos.x + b.x * best,
-          z = a.pos.z + b.z * best,
-          y = w.floor(x, a.pos.y + 1.2, z, 2.6, 7);
-        this.puff(a);
-        const p0 = a.centre(new THREE.Vector3());
-        a.pos.set(x, y + 0.02, z);
-        a.vel.set(b.x * 3, 0, b.z * 3);
-        a.fallFrom = y;
-        w.resolve(a.body);
-        const p1 = a.centre(new THREE.Vector3());
-        fx.ribbons.add(p0, p1, 0.9, 0.3, a.skin.shot.color, 0.4, 0.9, 1.4);
-        for (let k = 0; k < 14; k++)
-          fx.particles.emit({
-            sprite: 'cross',
-            at: v.lerpVectors(p0, p1, k / 13),
-            box: 0.3,
-            life: 0.6,
-            size: 0.4,
-            color: a.skin.shot.color,
-            bright: 1.7,
-          });
-        this.puff(a);
-        fx.marks.add('tile', x, z, 1.2, a.skin.shot.color, 0.5, { rot: Math.PI / 4 });
-        sim.sfx('blink', a.pos, 0.7);
-        break;
-      }
-      case 'rook': {
-        const b = this.snap(d, FOUR),
-          p = a.pos.clone();
-        this.dash(a, b, 12, 0.34, false, () => {
-          const at = p;
-          this.tower(at.x, at.y, at.z, a, 10);
-        });
-        break;
-      }
-      case 'queen':
-        this.dash(a, this.snap(d, EIGHT), 9.5, 0.22, true);
-        break;
-      case 'king': {
-        const s = a.facing(new THREE.Vector3());
-        for (const k of [-1, 1]) {
-          const x = a.pos.x + s.z * k * 1.9 + s.x * 0.8,
-            z = a.pos.z - s.x * k * 1.9 + s.z * 0.8;
-          sim.on.emit('raise', a, new THREE.Vector3(x, -999, z));
-        }
-        fx.tiles(a.pos.x, a.pos.z, 4, a.skin.shot.color);
-        sim.sfx('summon', a.pos, 0.8);
-        a.view?.gesture('call', 1.8);
-        break;
-      }
+  // ---------------------------------------------------------------- putting things up
+  private spotAhead(a: Actor, dist: number): THREE.Vector3 | null {
+    const f = a.facing(new THREE.Vector3()),
+      ph = this.sim.world.physics,
+      e = a.centre(new THREE.Vector3());
+    const p = a.pos.clone().addScaledVector(f, dist);
+    if (!ph.clear(e, v.copy(p).setY(e.y))) return null;
+    const y = ph.floor(p.x, a.pos.y, p.z, 1.3, 2.4);
+    if (Math.abs(y - a.pos.y) > 1.5 || y < -0.2) return null;
+    return p.setY(y);
+  }
+  private put(a: Actor, what: Placed['what'], names: string[], at: THREE.Vector3, yaw: number, hp: number, life: number, mat: Mat, rise: number): Placed {
+    const W = this.sim.world,
+      g = new THREE.Group();
+    for (const n of names) {
+      const m = new THREE.Mesh(W.scenery.geometry(n).meshes[0], W.solidMat);
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
     }
-  }
-  /** Stone tower left behind by castling. */
-  tower(x: number, y: number, z: number, a: Actor, life: number) {
-    const m = this.masonry('conj_tower');
-    const c = this.conjure(m, a, 200 * a.dmgMul, life);
-    m.position.set(x, y, z);
-    m.userData.y = y;
-    c.shapes.push(this.sim.world.physics.addCylinder(x, y - 0.2, z, 0.95, 3.2, 'stone', c));
-    this.sim.fx.dust(v.set(x, y, z), 'rock', 10, 1.8);
-    this.sim.sfx('castle', m.position, 0.9);
-    return c;
-  }
-  private masonry(name: string) {
-    const w = this.sim.world,
-      m = new THREE.Mesh(w.scenery.geometry(name).meshes[0], w.solidMat);
-    m.castShadow = m.receiveShadow = true;
-    return m;
-  }
-  private conjure(mesh: THREE.Object3D, a: Actor, hp: number, life: number): Conjured {
-    const c: Conjured = {
+    g.position.copy(at);
+    g.rotation.y = yaw;
+    // it stands the way the ground does
+    if (at.y < W.island.field.at(at.x, at.z) + 0.1) {
+      W.island.field.normal(at.x, at.z, w);
+      if (w.y > 0.75) g.quaternion.premultiply(q.setFromUnitVectors(UP, w));
+    }
+    const c: Placed = {
       structure: true,
+      what,
       hp,
       maxHp: hp,
-      mat: 'stone',
+      mat,
       team: a.team,
       owner: a,
-      mesh,
+      mesh: g,
       shapes: [],
       life,
       age: 0,
-      rise: 0,
-      hurt: (n, _by, at) => {
+      y: at.y,
+      rise,
+      hurt: (n) => {
         c.hp -= n;
-        this.sim.fx.chips(at, UP, 'stone');
-        this.sim.sfx('hit_stone', at, 0.4);
         if (c.hp <= 0) this.drop(c, true);
       },
     };
-    this.sim.root.add(mesh);
-    this.conjured.push(c);
+    this.sim.root.add(g);
+    this.placed.push(c);
     return c;
   }
-  private drop(c: Conjured, burst: boolean) {
-    const i = this.conjured.indexOf(c);
+  /** Low enough to shoot over. */
+  private cover(a: Actor, what: 'barricade' | 'sandbags'): string | void {
+    const at = this.spotAhead(a, what === 'barricade' ? 1.35 : 1.6);
+    if (!at) return 'No room for it here';
+    const bags = what === 'sandbags',
+      c = this.put(a, what, [bags ? 'blow_w' : 'barricade'], at, a.yaw, (bags ? 480 : 650) * (a.hero?.id === 'bunyan' ? 2 : 1), bags ? 45 : 20, bags ? 'cloth' : 'metal', bags ? 1.1 : 1.25),
+      ph = this.sim.world.physics;
+    q.setFromAxisAngle(UP, a.yaw);
+    if (bags) c.shapes.push(ph.addBox(v.set(at.x, at.y + 0.56, at.z), new THREE.Vector3(2, 0.6, 0.26), q, 'cloth', c));
+    else {
+      const f = a.facing(new THREE.Vector3()),
+        s = new THREE.Vector3(f.z, 0, -f.x);
+      c.shapes.push(ph.addBox(v.set(at.x, at.y + 0.63, at.z), new THREE.Vector3(0.76, 0.64, 0.06), q, 'metal', c));
+      for (const k of [-1, 1]) {
+        q.setFromAxisAngle(UP, a.yaw + k * 0.489);
+        c.shapes.push(ph.addBox(v.copy(at).addScaledVector(s, k * 1.05).addScaledVector(f, -0.155).setY(at.y + 0.63), new THREE.Vector3(0.32, 0.64, 0.06), q, 'metal', c));
+      }
+    }
+    this.sim.fx.dust(at, this.sim.world.island.surface(at.x, at.z), 7, 1.5);
+    this.sim.sfx(bags ? 'sandbags' : 'barricade', at, 0.8);
+    a.view?.left('push', 1.8);
+  }
+  /** A gun that looks for targets by itself. */
+  private post(a: Actor): string | void {
+    const at = this.spotAhead(a, 1.5),
+      sim = this.sim;
+    if (!at) return 'No room for it here';
+    const c = this.put(a, 'post', ['post_base', 'post_gun'], at, a.yaw, 260, 18, 'metal', 1.1),
+      gun = c.mesh.children[1],
+      w0 = WEAPONS.mg;
+    gun.position.y = 0.68;
+    c.shapes.push(sim.world.physics.addCylinder(at.x, at.y, at.z, 0.34, 1.05, 'metal', c));
+    let aim: Actor | null = null,
+      look = 0.7,
+      wait = 0.8,
+      n = 0,
+      yaw = 0,
+      pitch = 0;
+    const eye = at.clone().setY(at.y + 1);
+    c.tick = (dt) => {
+      look -= dt;
+      wait -= dt;
+      if (look <= 0) {
+        look = 0.3;
+        if (aim && (!aim.alive || aim.has('ghost') || sim.zones.veiled(eye, aim.centre(v)) || !sim.world.physics.clear(eye, v, c.shapes[0]))) aim = null;
+        if (!aim) {
+          let best = 1e9;
+          for (const t of sim.enemies(a, at, 55)) {
+            if (t.kind === 'npc' || t.has('ghost') || sim.zones.veiled(eye, t.centre(v)) || !sim.world.physics.clear(eye, v, c.shapes[0])) continue;
+            const k = t.dist(at);
+            if (k < best) {
+              best = k;
+              aim = t;
+            }
+          }
+          if (aim) sim.sfx('post_lock', at, 0.5);
+        }
+      }
+      let on = false;
+      if (aim) {
+        aim.centre(w).addScaledVector(aim.vel, aim.dist(at) / w0.speed);
+        const dx = w.x - eye.x,
+          dz = w.z - eye.z,
+          y = Math.atan2(dx, dz) - c.mesh.rotation.y,
+          p = -Math.atan2(w.y - eye.y, Math.hypot(dx, dz)),
+          off = Math.atan2(Math.sin(y - yaw), Math.cos(y - yaw));
+        yaw += THREE.MathUtils.clamp(off, -dt * 3.4, dt * 3.4);
+        pitch += THREE.MathUtils.clamp(p - pitch, -dt * 2, dt * 2);
+        on = Math.abs(off) < 0.07;
+      } else yaw += Math.sin(c.age * 0.9) * dt * 0.3;
+      gun.rotation.set(pitch, yaw, 0, 'YXZ');
+      if (on && wait <= 0 && c.age > 0.7) {
+        wait = ++n % 7 === 0 ? 0.55 : 1 / 11;
+        const at0 = new THREE.Vector3(0, 0.24, 1.02),
+          dir = new THREE.Vector3(0, 0, 1).applyEuler(gun.rotation).applyQuaternion(c.mesh.quaternion).normalize();
+        c.mesh.updateMatrixWorld(true);
+        gun.localToWorld(at0);
+        dir.x += (Math.random() - 0.5) * 0.035;
+        dir.y += (Math.random() - 0.5) * 0.02;
+        dir.z += (Math.random() - 0.5) * 0.035;
+        const s = sim.shots.launch(a, w0, at0, dir.normalize().multiplyScalar(w0.speed), w0.dmg * a.dmgMul);
+        s.ability = 'f';
+        sim.fx.muzzle(at0, dir, { size: 1.1 });
+        if (n % 3 === 1) sim.sfx('gun_lmg', at0, 0.7);
+        if (n % 7 === 1) sim.noise(at0, 90, a);
+      }
+    };
+    sim.sfx('post_up', at, 0.8);
+    sim.fx.dust(at, sim.world.island.surface(at.x, at.z), 5, 1.2);
+    a.view?.left('push', 1.8);
+  }
+  private claymore(a: Actor): string | void {
+    const at = this.spotAhead(a, 0.85),
+      sim = this.sim;
+    if (!at) return 'No room for it here';
+    const mine = this.placed.filter((p) => p.what === 'claymore' && p.owner === a);
+    if (mine.length >= 3) this.drop(mine[0], false);
+    const c = this.put(a, 'claymore', [], at, a.yaw, 1, 150, 'metal', 0),
+      f = a.facing(new THREE.Vector3());
+    let m: THREE.Mesh | null = null;
+    c.tick = () => {
+      if (!m) {
+        m = sim.fx.flying.take('claymore', 1.1);
+        if (m) c.mesh.add(m.removeFromParent());
+      }
+      if (c.age < 0.9) return;
+      for (const t of sim.enemies(a, at, 3.4)) {
+        if (Math.abs(t.pos.y - at.y) > 1.6 || t.kind === 'npc') continue;
+        const d = Math.max(0.2, t.dist(at)),
+          k = ((t.pos.x - at.x) * f.x + (t.pos.z - at.z) * f.z) / d;
+        if (k < 0.35 && d > 1) continue;
+        c.hp = 0;
+        this.drop(c, false);
+        const p = at.clone().setY(at.y + 0.3);
+        sim.sfx('claymore', p, 1);
+        sim.shots.later(0.12, () => {
+          sim.explode(a, p, 2.6, 34 * a.dmgMul, { ability: 'q' });
+          for (const o of [...sim.enemies(a, at, 6.5)]) {
+            const e = o.dist(at),
+              g = ((o.pos.x - at.x) * f.x + (o.pos.z - at.z) * f.z) / (e || 1);
+            if (g > 0.4 && sim.world.physics.clear(p, o.centre(v))) sim.damage(o, 96 * a.dmgMul * (1 - e / 11), { src: a, kind: 'blast', ability: 'q', at: o.centre(new THREE.Vector3()), dir: f });
+          }
+        });
+        return;
+      }
+    };
+    c.mesh.userData.give = () => {
+      if (m) sim.fx.flying.give(m);
+    };
+    sim.sfx('claymore_set', at, 0.6);
+    a.view?.left('interact', 2.2);
+  }
+  drop(c: Placed, burst: boolean) {
+    const i = this.placed.indexOf(c);
     if (i < 0) return;
-    this.conjured.splice(i, 1);
+    this.placed.splice(i, 1);
     for (const s of c.shapes) {
-      if (burst) for (let k = 0; k < 2; k++) this.sim.fx.chips(v.set(s.x, s.y + (k - 0.5) * s.hh, s.z).clone(), UP, 'stone', 'rock', 2);
+      if (burst) this.sim.fx.shatter(new THREE.Vector3(s.x, s.y, s.z), 1, c.mat);
       this.sim.world.physics.remove(s);
     }
-    if (burst) this.sim.sfx('break_stone', c.mesh.position, 0.8);
+    if (burst) this.sim.sfx(c.mat === 'metal' ? 'break_metal' : 'break_stone', c.mesh.position, 0.8);
+    (c.mesh.userData.give as (() => void) | undefined)?.();
     c.mesh.removeFromParent();
   }
 
-  // ---------------------------------------------------------------- F: tactics
-  private castF(a: Actor): boolean | void {
-    const sim = this.sim,
-      fx = sim.fx,
-      dm = a.dmgMul,
-      col = a.skin.shot.color;
-    switch (a.piece) {
-      case 'pawn': {
-        const d = this.dir(a),
-          seen = new Set<number>();
-        this.dash(a, d, 7.5, 0.24, true, undefined, () => {
-          for (const t of [...sim.enemies(a, a.pos, 1.7)]) {
-            if (seen.has(t.id) || Math.abs(t.pos.y - a.pos.y) > 2.2) continue;
-            seen.add(t.id);
-            const c = t.centre(new THREE.Vector3());
-            sim.damage(t, 60 * dm, { src: a, kind: 'ability', ability: 'f', at: c });
-            fx.particles.emit({ sprite: 'slash', n: 2, at: c, life: 0.24, size: 2.4, grow: 1.3, color: '#ffffff', color2: col, bright: 2 });
-            sim.sfx('slash', c, 0.7);
-          }
-        });
-        sim.sfx('slash', a.pos, 0.6);
-        break;
-      }
-      case 'knight': {
-        const c = a.centre(new THREE.Vector3()),
-          l = [...sim.enemies(a, a.pos, 22)]
-            .filter((t) => !t.untouchable && sim.world.physics.clear(c, t.centre(v)))
-            .sort((x, y) => a.dist(x.pos) - a.dist(y.pos))
-            .slice(0, 3);
-        const goal = l.length
-          ? l.map((t) => t.centre(new THREE.Vector3()))
-          : [-0.45, 0, 0.45].map((k) => c.clone().add(new THREE.Vector3(Math.sin(a.yaw + k), 0, Math.cos(a.yaw + k)).multiplyScalar(16)));
-        goal.forEach((g, i) => {
-          const m = c.clone().lerp(g, 0.62);
-          m.y += 3 + i * 0.4;
-          const s = sim.shots.sub({
-            owner: a,
-            pts: [c.clone().setY(c.y + 0.6), m, g, g.clone().add(g.clone().sub(m).setLength(1))],
-            dmg: 35 * dm,
-            speed: 40,
-            size: 1.1,
-            ability: 'f',
-            radius: 0.45,
-          });
-          if (l[i]) {
-            s.track = l[i];
-            s.trackAt.copy(g);
-            s.trackSpeed = 9;
-          }
-        });
-        for (const t of l)
-          this.sim.shots.later.push({
-            t: 0.35,
-            go: () => {
-              if (t.alive) sim.status(t, 'stun', 1, 0, a);
-            },
-          });
-        a.view?.shoot();
-        a.lastFire = 0;
-        sim.sfx('fork', a.pos, 0.8);
-        break;
-      }
-      case 'bishop': {
-        const t = a.intent.aim,
-          d = Math.min(9, Math.hypot(t.x - a.pos.x, t.z - a.pos.z)),
-          y = Math.atan2(t.x - a.pos.x, t.z - a.pos.z);
-        const x = a.pos.x + Math.sin(y) * d,
-          z = a.pos.z + Math.cos(y) * d;
-        sim.zones.add({ kind: 'bless', x, y: a.pos.y + 1, z, r: 4, life: 6, src: a });
-        fx.tiles(x, z, 5, '#ffe08a');
-        a.view?.gesture('call', 1.8);
-        sim.sfx('bless', a.pos, 0.8);
-        break;
-      }
-      case 'rook': {
-        const f = this.snap(a.facing(new THREE.Vector3()), FOUR),
-          ry = Math.atan2(f.x, f.z),
-          x = a.pos.x + f.x * 2.6,
-          z = a.pos.z + f.z * 2.6;
-        this.rampart(x, z, ry, a);
-        break;
-      }
-      case 'queen':
-        this.starburst(a, a.centre(new THREE.Vector3()), 30 * dm, 'f');
-        a.view?.gesture('slam', 2.2);
-        a.lastFire = 0;
-        break;
-      case 'king': {
-        const t = a.intent.target ?? this.inSight(a, 40, 0.94);
-        if (!t) {
-          if (a === sim.player) sim.on.emit('blocked', a, 'Aim at an enemy to put them in check');
-          return false;
-        }
-        sim.status(t, 'mark', 5, 0.4, a);
-        t.marks++;
-        const c = t.centre(new THREE.Vector3());
-        fx.ribbons.add(a.centre(new THREE.Vector3()), c, 0.12, 0.12, '#ff4a55', 0.4, 1, 2);
-        fx.particles.emit({
-          sprite: 'king',
-          at: c.setY(c.y + 1.7),
-          vel: new THREE.Vector3(0, 0.4, 0),
-          life: 1.4,
-          size: 1.3,
-          color: '#ff4a55',
-          bright: 1.8,
-          rot: 0,
-          vary: 0,
-        });
-        fx.marks.add('rune', t.pos.x, t.pos.z, 2.4, '#ff4a55', 1);
-        a.view?.gesture('call', 2);
-        sim.sfx('check', t.pos, 0.9);
-        break;
-      }
-    }
-  }
+  /** Whoever is nearest to the line of sight. */
   inSight(a: Actor, r: number, cos: number) {
     const e = a.eye(new THREE.Vector3()),
       d = a.intent.aim.clone().sub(e).normalize();
@@ -453,307 +633,25 @@ export class Abilities {
     }
     return b;
   }
-  starburst(a: Actor, at: THREE.Vector3, dmg: number, ability: string, down = 0) {
-    const f = Math.atan2(this.snap(a.facing(new THREE.Vector3()), EIGHT).x, this.snap(a.facing(new THREE.Vector3()), EIGHT).z);
-    for (let k = 0; k < 8; k++) {
-      const y = f + (k * Math.PI) / 4,
-        d = new THREE.Vector3(Math.sin(y), -down, Math.cos(y)).normalize();
-      this.sim.shots.sub({
-        owner: a,
-        pts: [at.clone(), at.clone().addScaledVector(d, 17)],
-        dmg,
-        speed: 44,
-        ability,
-        size: 1,
-        radius: 0.5,
-        pierce: 1,
-      });
-    }
-    const c = a.skin.shot;
-    this.sim.fx.particles.emit({ sprite: 'ring2', at, life: 0.4, size: 0.8, grow: 7, color: c.color, bright: 1.6, vary: 0 });
-    this.sim.fx.particles.emit({ sprite: 'flare', at, life: 0.25, size: 3.4, color: c.color2, color2: c.color, bright: 2 });
-    this.sim.fx.tiles(at.x, at.z, 6, c.color, 0.45);
-    this.sim.sfx('starburst', at, 0.8);
-  }
-  private rampart(x: number, z: number, ry: number, a: Actor) {
-    const s = this.sim,
-      g = this.masonry('conj_rampart'),
-      y = s.world.physics.floor(x, a.pos.y + 0.6, z, 1.2, 4),
-      c = this.conjure(g, a, 300 * a.dmgMul, 10);
-    g.position.set(x, y, z);
-    g.rotation.y = ry;
-    g.userData.y = y;
-    q.setFromAxisAngle(UP, ry);
-    c.shapes.push(s.world.physics.addBox(new THREE.Vector3(x, y + 1.1, z), new THREE.Vector3(4.6, 1.75, 0.42), q, 'stone', c));
-    s.fx.dust(v.set(x, y, z), 'rock', 16, 2.4);
-    s.sfx('rampart', g.position, 0.9);
-    if (a === s.player) s.fx.onShake?.(g.position, 0.25);
-  }
-
-  // ---------------------------------------------------------------- X: ultimates
-  private castX(a: Actor): boolean | void {
-    const sim = this.sim,
-      fx = sim.fx,
-      dm = a.dmgMul,
-      c = a.skin.shot;
-    fx.flash(a.centre(new THREE.Vector3()), c.color, 90, 0.5, 20);
-    switch (a.piece) {
-      case 'pawn':
-        this.storm(a);
-        break;
-      case 'knight': {
-        sim.status(a, 'gallop', 6, 0, a);
-        const seen = new Map<number, number>();
-        let st = 0;
-        this.run(6, (dt, t) => {
-          if (!a.alive) return;
-          st -= dt;
-          if (st <= 0) {
-            st = 0.05;
-            fx.particles.emit({
-              sprite: ['flame', 'orb'],
-              n: 2,
-              at: v.copy(a.pos).setY(a.pos.y + 0.3),
-              box: 0.4,
-              up: 0.8,
-              life: 0.5,
-              size: 0.6,
-              color: c.color2,
-              color2: c.color,
-              bright: 1.6,
-            });
-          }
-          if (Math.hypot(a.vel.x, a.vel.z) > 4)
-            for (const e of [...sim.enemies(a, a.pos, 1.9)]) {
-              if ((seen.get(e.id) ?? -9) > t - 1 || Math.abs(e.pos.y - a.pos.y) > 2) continue;
-              seen.set(e.id, t);
-              sim.damage(e, 45 * dm, {
-                src: a,
-                kind: 'ability',
-                ability: 'x',
-                knock: new THREE.Vector3(a.vel.x, 0, a.vel.z).normalize().multiplyScalar(9).setY(6),
-              });
-              sim.status(e, 'stun', 0.7, 0, a);
-              fx.impact(e.centre(new THREE.Vector3()), UP, c.color, c.color2, 1.4);
-              sim.sfx('stomp', e.pos, 0.6);
-            }
-        });
-        sim.sfx('neigh', a.pos, 0.9);
-        break;
-      }
-      case 'bishop': {
-        const o = a.centre(new THREE.Vector3());
-        const b = Math.PI / 4;
-        a.view?.gesture('slam', 1.6);
-        fx.marks.add('rune', a.pos.x, a.pos.z, 5, c.color, 1.6);
-        this.run(
-          0.42,
-          () => {},
-          () => {
-            if (!a.alive) return;
-            for (let k = 0; k < 4; k++) {
-              const y = b + (k * Math.PI) / 2,
-                d = new THREE.Vector3(Math.sin(y), 0, Math.cos(y));
-              let p = o.clone();
-              for (let i = 1; i <= 6; i++) {
-                const n = o.clone().addScaledVector(d, i * 5);
-                n.y = Math.max(o.y - 3, Math.min(o.y + 5, sim.world.island.field.at(n.x, n.z) + 1.1));
-                const e = sim.shots.beam(a, p, n, 90 * dm, c.color, c.color2, 0.55, { ability: 'x' });
-                if (e.distanceTo(n) > 0.4) break;
-                p = n;
-              }
-            }
-            fx.onShake?.(a.pos, 0.5);
-            sim.sfx('beam', a.pos, 1);
-          },
-        );
-        break;
-      }
-      case 'rook': {
-        let n = 0;
-        a.busy = 0.2;
-        this.run(1.5, (_dt, t) => {
-          if (n < 3 && t >= n * 0.5 && a.alive) {
-            n++;
-            const o = a.centre(new THREE.Vector3());
-            for (const d of FOUR)
-              for (const k of [-0.6, 0.6]) {
-                const s = o.clone().add(new THREE.Vector3(d.z * k, 0, -d.x * k));
-                sim.shots.sub({
-                  owner: a,
-                  pts: [s, s.clone().add(new THREE.Vector3(d.x, 0, d.z).multiplyScalar(60))],
-                  dmg: 38 * dm,
-                  speed: 120,
-                  pierce: 9,
-                  ability: 'x',
-                  size: 1.2,
-                  radius: 0.5,
-                });
-              }
-            for (const d of FOUR)
-              fx.muzzle(o.clone().add(new THREE.Vector3(d.x, 0, d.z)), new THREE.Vector3(d.x, 0, d.z), c.color, c.color2, 2);
-            fx.onShake?.(a.pos, 0.4);
-            fx.dust(a.pos, 'rock', 8, 2);
-            sim.sfx('cannonade', a.pos, 1);
-          }
-        });
-        break;
-      }
-      case 'queen': {
-        let n = 0;
-        a.motion = { kind: 'hover', t: 0, dur: 4, vel: new THREE.Vector3(), ghost: false };
-        this.run(4, (_dt, t) => {
-          if (a.alive && a.motion?.kind === 'hover' && t >= 0.4 + n * 0.45) {
-            n++;
-            this.starburst(a, a.centre(new THREE.Vector3()), 26 * dm, 'x', n % 2 ? 0.42 : 0.75);
-          }
-          fx.particles.emit({
-            sprite: 'star',
-            at: a.centre(v),
-            box: 1,
-            up: -1.6,
-            life: 0.7,
-            size: 0.35,
-            color: c.color2,
-            color2: c.color,
-            bright: 1.8,
-          });
-        });
-        break;
-      }
-      case 'king': {
-        a.view?.gesture('slam', 1.5);
-        a.busy = 0.5;
-        fx.marks.add('disc', a.pos.x, a.pos.z, 12, c.color, 0.42, { fill: 0.3 });
-        this.run(
-          0.4,
-          () => {},
-          () => {
-            if (!a.alive) return;
-            const p = a.pos.clone().setY(a.pos.y + 0.8);
-            sim.splash(a, p, 12, 80 * dm, {
-              kind: 'ability',
-              ability: 'x',
-              falloff: 0.25,
-              knock: new THREE.Vector3(8, 6, 0),
-              status: ['stun', 2],
-              height: 5,
-            });
-            fx.tiles(p.x, p.z, 14, c.color, 0.9);
-            fx.marks.add('cracks', p.x, p.z, 8, c.color, 2.2, { fade: 1.6 });
-            fx.marks.add('ring', p.x, p.z, 2, c.color2, 0.5, { grow: 22 });
-            fx.explosion(p, 3.4, c.color, c.color2);
-            fx.onShake?.(p, 1);
-            sim.sfx('checkmate', p, 1);
-          },
-        );
-        break;
-      }
-    }
-  }
-  /** A rank of spectral pawns that marches forward. */
-  private storm(a: Actor) {
-    const sim = this.sim,
-      g = sim.assets.gear.chessmen.pawn;
-    if (!this.ghosts) {
-      const m = new THREE.InstancedMesh(
-        g,
-        new THREE.ShaderMaterial({
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          uniforms: { uC: { value: new THREE.Color('#7fd8ff') } },
-          vertexShader:
-            'varying vec3 vN, vV; varying float vY; void main() { vec4 p = viewMatrix * instanceMatrix * vec4(position, 1.); vN = normalize(mat3(viewMatrix) * mat3(instanceMatrix) * normal); vV = -normalize(p.xyz); vY = position.y; gl_Position = projectionMatrix * p; }',
-          fragmentShader:
-            'uniform vec3 uC; varying vec3 vN, vV; varying float vY; void main() { float f = pow(1. - abs(dot(normalize(vN), normalize(vV))), 1.6); gl_FragColor = vec4(uC * (f * 2.4 + .22), 1.); }',
-        }),
-        STORM_CAP,
-      );
-      m.frustumCulled = false;
-      m.count = 0;
-      sim.root.add(m);
-      this.ghosts = { m, c: new THREE.Color() };
-      g.computeBoundingBox();
-    }
-    const G = this.ghosts,
-      f = this.snap(a.facing(new THREE.Vector3()), EIGHT),
-      side = new THREE.Vector3(f.z, 0, -f.x),
-      o = a.pos.clone(),
-      h = g.boundingBox!.max.y - g.boundingBox!.min.y,
-      sc = 2.1 / h,
-      m = new THREE.Matrix4();
-    const seen = new Set<number>();
-    (G.m.material as THREE.ShaderMaterial).uniforms.uC.value.set(a.skin.shot.color);
-    let step = 0;
-    const dur = 2.1;
-    this.ghostN++;
-    const slot = (this.ghostN % 3) * 8;
-    q.setFromAxisAngle(UP, Math.atan2(f.x, f.z));
-    const rot = q.clone();
-    this.run(
-      dur,
-      (dt, t) => {
-        const d = (t / dur) * 27;
-        step -= dt;
-        for (let k = 0; k < 8; k++) {
-          const x = o.x + f.x * d + side.x * (k - 3.5) * 1.7,
-            z = o.z + f.z * d + side.z * (k - 3.5) * 1.7,
-            y = sim.world.physics.floor(x, o.y + 2, z, 2, 9) + Math.abs(Math.sin(t * 11 + k)) * 0.35;
-          const s = sc * Math.min(1, t * 6, (dur - t) * 6);
-          m.compose(v.set(x, y - g.boundingBox!.min.y * s, z), rot, new THREE.Vector3(s, s, s));
-          G.m.setMatrixAt(slot + k, m);
-          if (step <= 0) {
-            sim.fx.dust(v.set(x, y, z), sim.world.island.surface(x, z), 1, 1);
-          }
-          for (const e of [...sim.enemies(a, { x, z }, 1.1)]) {
-            if (seen.has(e.id) || Math.abs(e.pos.y - y) > 3) continue;
-            seen.add(e.id);
-            sim.damage(e, 55 * a.dmgMul, { src: a, kind: 'ability', ability: 'x', knock: f.clone().multiplyScalar(11).setY(6) });
-            sim.fx.impact(e.centre(new THREE.Vector3()), UP, a.skin.shot.color, '#ffffff', 1.4);
-          }
-        }
-        if (step <= 0) {
-          step = 0.14;
-          sim.sfx('march', v.set(o.x + f.x * d, o.y, o.z + f.z * d), 0.5);
-        }
-        G.m.count = STORM_CAP;
-        G.m.instanceMatrix.needsUpdate = true;
-      },
-      () => {
-        m.makeScale(0, 0, 0);
-        for (let k = 0; k < 8; k++) G.m.setMatrixAt(slot + k, m);
-        G.m.instanceMatrix.needsUpdate = true;
-      },
-    );
-    if (this.ghostN === 1) {
-      m.makeScale(0, 0, 0);
-      for (let k = 0; k < STORM_CAP; k++) G.m.setMatrixAt(k, m);
-    }
-  }
-
   update(dt: number) {
     for (let i = this.timed.length - 1; i >= 0; i--) {
       const t = this.timed[i];
       t.t += dt;
       t.tick(dt, t.t);
       if (t.t >= t.dur) {
-        this.timed.splice(i, 1);
+        this.timed.splice(this.timed.indexOf(t), 1);
         t.end?.();
       }
     }
-    for (const c of [...this.conjured]) {
+    for (const c of [...this.placed]) {
       c.age += dt;
-      const k = Math.min(1, c.age / 0.22),
-        out = Math.min(1, (c.life - c.age) / 0.35);
-      const s = c.mesh as THREE.Object3D;
-      if (s.userData.y !== undefined) s.position.y = s.userData.y - (1 - k * out) * 3.4;
-      else {
-        s.userData.k ??= s.position.y;
-        s.position.y = s.userData.k - (1 - k * out) * 3;
-      }
+      // up out of the ground in a moment, and down again at the end
+      const k = Math.min(1, c.age / 0.28),
+        up = 1 - (1 - k) ** 3,
+        out = Math.min(1, Math.max(0, (c.life - c.age) / 0.5));
+      c.mesh.position.y = c.y - (1 - up * out) * c.rise;
+      c.tick?.(dt);
       if (c.age >= c.life) this.drop(c, false);
     }
   }
 }
-export const ABILITY_PIECES: PieceId[] = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];

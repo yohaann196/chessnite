@@ -168,7 +168,7 @@ export class Shots {
       a.fireT = 1 / 14;
     } else {
       this.fire(a, 1);
-      a.fireT = 1 / w.rate / (a.has('brace') && w.fire !== 'auto' ? 1.15 : 1);
+      a.fireT = 1 / w.rate / (a.has('watch') ? 2 : a.has('brace') && w.fire !== 'auto' ? 1.15 : 1);
     }
   }
   /** Degrees a round may stray at this moment. */

@@ -4,6 +4,7 @@ import * as grand from './grand.ts';
 import * as hardware from './hardware.ts';
 import * as military from './military.ts';
 import * as street from './street.ts';
+import * as support from './support.ts';
 import * as things from './things.ts';
 import * as town from './town.ts';
 import * as village from './village.ts';
@@ -20,10 +21,10 @@ export interface Prefab {
 /** Big plain faces need fewer corners for their light. */
 const CELL: Record<string, number> = { dam: 7, hangar: 3.2, hq: 2.8, apron: 9, runway: 12, runway_end: 12, taxiway: 9, airlifter: 3 };
 export const BUILDINGS: Record<string, Prefab> = Object.fromEntries(
-  Object.entries({ ...village, ...town, ...grand, ...works, ...street, ...things, ...military, ...hardware } as Record<string, unknown>)
+  Object.entries({ ...village, ...town, ...grand, ...works, ...street, ...things, ...support, ...military, ...hardware } as Record<string, unknown>)
     .filter(([n, f]) => typeof f === 'function' && !HELPERS().includes(n))
     .map(([n, f]) => [n, { plan: f as Plan, cell: CELL[n] }]),
 );
 function HELPERS() {
-  return ['gables', 'dormer', 'awning', 'mansard', 'railing', 'column', 'balustrade', 'spiral', 'ruined', 'gourd', 'bag', 'cotAt', 'mapAt', 'screens', 'radioAt', 'crateOf', 'loft', 'wheel'];
+  return ['gables', 'dormer', 'awning', 'mansard', 'railing', 'column', 'balustrade', 'spiral', 'ruined', 'gourd', 'bag', 'cotAt', 'mapAt', 'screens', 'radioAt', 'crateOf', 'bags', 'line', 'loft', 'round', 'wheel'];
 }

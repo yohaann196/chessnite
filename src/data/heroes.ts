@@ -47,7 +47,7 @@ export const HERO: Record<HeroId, HeroInfo> = {
     scale: 1,
     weapon: 'rifle',
     q: { id: 'rush', name: 'Rush', text: 'A short sprint nobody can aim at. Two in a row.', cd: 6, charges: 2 },
-    f: { id: 'frag', name: 'Fragmentation grenade', text: 'Three seconds, five metres. Hold it longer to throw it further.', cd: 11 },
+    f: { id: 'frag', name: 'Fragmentation grenade', text: 'Three seconds, five metres. Bounces.', cd: 11 },
     x: { id: 'fireteam', name: 'Fireteam', text: 'Two riflemen fight at your side for twenty-five seconds.', cd: 0 },
     passive: { name: 'Next', text: 'Reloads a third faster for four seconds after a takedown.' },
   },

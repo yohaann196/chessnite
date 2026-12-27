@@ -27,11 +27,11 @@ export function bag(k: Kit, x: number, y: number, z: number, ry = 0, s = 1) {
   }, 0, k.rnd() * 4 - 2);
 }
 /** Courses of bags along an arc or a line. */
-function bags(k: Kit, pts: [number, number, number][], rows: number, y0 = 0.08) {
+export function bags(k: Kit, pts: [number, number, number][], rows: number, y0 = 0.08) {
   // pts: x, z, direction
   for (let r = 0; r < rows; r++) for (let i = r % 2; i < pts.length; i += 2) bag(k, pts[i][0], y0 + r * 0.165, pts[i][1], pts[i][2]);
 }
-const line = (a: [number, number], b: [number, number]): [number, number, number][] => {
+export const line = (a: [number, number], b: [number, number]): [number, number, number][] => {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]),
     n = Math.max(2, Math.round(l / 0.265)),
     ry = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI;
