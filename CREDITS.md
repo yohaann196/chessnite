@@ -46,6 +46,16 @@ All CC0. Clips were cut, layered and levelled by `tools/audio/build_sfx.py`.
 | Interface icons | [game-icons.net](https://game-icons.net) | Lorc, Delapouite, Skoll, sbed, Caro Asercion, Guard13007, DarkZaitzev, HeavenlyDog, Zajkonur | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Changed: recoloured |
 | Fonts | [Lilita One](https://fonts.google.com/specimen/Lilita+One), [Barlow Condensed](https://fonts.google.com/specimen/Barlow+Condensed) | Juan Montoreano; Jeremy Tribby | [SIL OFL 1.1](https://openfontlicense.org/) |
 
+### New look (being built, not in the game online yet)
+
+| Used for | Source | Author | Licence |
+|---|---|---|---|
+| Surfaces, skies, small props | [Poly Haven](https://polyhaven.com) | Poly Haven and its artists | CC0 |
+| People | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) | Microsoft | [MIT](licences/microsoft-rocketbox.txt). Changed: clothes recoloured, parts removed, joined into one picture each |
+| Trees and bushes | Grown with [ez-tree](https://github.com/dgreenheck/ez-tree), with its bark and leaves | Daniel Greenheck | [MIT](licences/ez-tree.txt) |
+| Fern | [Free Fern Plant](https://opengameart.org/content/free-fern-plant) | Yughues, [yughues.artstation.com](https://yughues.artstation.com) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Changed: simplified and recoloured |
+| Grass and weeds | [Grass Pack 02](https://opengameart.org/content/grass-pack-02), [Grass Pack 03](https://opengameart.org/content/grass-pack-03), [Tiny Weeds 2](https://opengameart.org/content/tiny-weeds-2) | Yughues | CC0 |
+
 The clothes started from the optimised copies in [The Lost Storm](https://github.com/marginsystems/the-lost-storm).
 Chess symbols inside the effects are drawn with DejaVu Sans.
 

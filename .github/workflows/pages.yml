@@ -21,8 +21,11 @@ concurrency:
 
 jobs:
   build:
-    # asks which branch is the default one instead of naming it, so renaming the branch changes nothing here
-    if: github.ref_name == github.event.repository.default_branch
+    # Asks which branch is the default one instead of naming it, so renaming the branch changes nothing here.
+    # A commit marked [wip] is saved work that is not ready to play: the game online stays as it is.
+    if: >-
+      github.ref_name == github.event.repository.default_branch
+      && !contains(github.event.head_commit.message || github.event.workflow_run.head_commit.message, '[wip]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
