@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { BloomEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset } from 'postprocessing';
+import { BloomEffect, EffectComposer, EffectPass, Pass, RenderPass, SMAAEffect, SMAAPreset } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
+import { airU } from '../fx/sheets';
 import { Film } from './film';
 import type { Quality } from './quality';
 
@@ -21,6 +22,36 @@ function materials(x: unknown, out = new Set<THREE.Material>(), seen = new Set<u
   )
     for (const v of Object.values(x)) materials(v, out, seen);
   return out;
+}
+
+/** Smoke, fire and tracers, drawn over the finished world: they know how far away everything is and fade out where they touch it. */
+class AirPass extends Pass {
+  constructor(
+    private air: THREE.Scene,
+    private eye: THREE.PerspectiveCamera,
+  ) {
+    super('AirPass');
+    this.needsSwap = false;
+    this.needsDepthTexture = true;
+  }
+  override setDepthTexture(t: THREE.Texture) {
+    airU.uDepth.value = t;
+  }
+  override setSize(w: number, h: number) {
+    airU.uView.value.x = 1 / w;
+    airU.uView.value.y = 1 / h;
+  }
+  override render(r: THREE.WebGLRenderer, input: THREE.WebGLRenderTarget | null) {
+    const { autoClear, shadowMap } = r,
+      { autoUpdate } = shadowMap;
+    airU.uView.value.z = this.eye.near;
+    airU.uView.value.w = this.eye.far;
+    r.autoClear = shadowMap.autoUpdate = false;
+    r.setRenderTarget(input);
+    r.render(this.air, this.eye);
+    r.autoClear = autoClear;
+    shadowMap.autoUpdate = autoUpdate;
+  }
 }
 
 /** WebGL renderer plus the post chain: soft contact shadows, glow, film, smooth edges. */
@@ -52,11 +83,13 @@ export class Renderer {
     this.gl.toneMapping = THREE.NoToneMapping;
     this.gl.info.autoReset = false;
   }
-  configure(q: Quality, scene: THREE.Scene, cam: THREE.PerspectiveCamera, w: number, h: number) {
+  /** `air` holds what floats; true comes back when it is drawn separately, otherwise it belongs into the scene. */
+  configure(q: Quality, scene: THREE.Scene, cam: THREE.PerspectiveCamera, w: number, h: number, air?: THREE.Scene): boolean {
     // Set together with the next picture: a canvas goes blank when its size changes.
     this.size = { w, h, dpr: Math.min(q.dpr, globalThis.devicePixelRatio || 1) * this.scale };
-    const key = `${q.ao}|${q.bloom}|${q.aa}`;
-    if (this.composer && key === this.key) return;
+    const key = `${q.ao}|${q.bloom}|${q.aa}`,
+      apart = !!air && (q.ao || q.bloom);
+    if (this.composer && key === this.key) return apart;
     this.key = key;
     this.composer?.dispose();
     const c = (this.composer = new EffectComposer(this.gl, { frameBufferType: THREE.HalfFloatType, multisampling: 0 }));
@@ -79,6 +112,7 @@ export class Renderer {
       (ao.configuration.color as THREE.Color | undefined)?.set('#0b0a09');
       c.addPass(ao);
     }
+    if (apart) c.addPass(new AirPass(air, cam));
     const fx: import('postprocessing').Effect[] = [];
     if (q.bloom) {
       const b = new BloomEffect({
@@ -94,12 +128,13 @@ export class Renderer {
     fx.push(this.film);
     c.addPass(new EffectPass(cam, ...fx));
     if (q.aa) c.addPass(new EffectPass(cam, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
+    return apart;
   }
   /**
    * Have the shaders for the next pictures made in the background. A graphics driver can take half a second for each,
    * and a page that draws with one that is not finished stands still until it is.
    */
-  async warm(scene: THREE.Scene, cam: THREE.Camera, onStep: (k: number) => void) {
+  async warm(scene: THREE.Scene, cam: THREE.Camera, onStep: (k: number) => void, air?: THREE.Scene) {
     const { gl } = this,
       c = this.composer!,
       target = gl.getRenderTarget(),
@@ -109,6 +144,7 @@ export class Renderer {
     // three.js makes different programs for drawing into a buffer and onto the screen
     gl.setRenderTarget(c.inputBuffer);
     gl.compile(scene, cam);
+    if (air?.children.length) gl.compile(air, cam);
     // the same meshes again, dressed the way three.js does it to draw their shadows
     scene.traverse((o) => {
       const m = o as THREE.Mesh;

@@ -3,27 +3,23 @@ import type { Actor } from '../actors/actor';
 import type { Mark } from '../fx/marks';
 import type { Sim } from './sim';
 
-export type ZoneKind = 'ice' | 'fire' | 'toxin' | 'hole' | 'bless';
+export type ZoneKind = 'fire' | 'cold' | 'gas' | 'smoke';
 export interface Zone {
   kind: ZoneKind;
   x: number;
   y: number;
   z: number;
   r: number;
-  /** second end of a line-shaped zone */ x2: number;
+  /** second end of a line */ x2: number;
   z2: number;
   line: boolean;
   life: number;
   age: number;
   src: Actor;
-  team: number;
   dps: number;
   tick: number;
-  fxT: number;
-  /** counts effect ticks */ beat?: number;
+  puffT: number;
   marks: Mark[];
-  dead: boolean;
-  flat: boolean;
 }
 export interface ZoneSpec {
   kind: ZoneKind;
@@ -38,9 +34,12 @@ export interface ZoneSpec {
   z2?: number;
 }
 const p = new THREE.Vector3(),
-  q = new THREE.Vector3();
+  q = new THREE.Vector3(),
+  d = new THREE.Vector3();
+/** how high it stands */
+const HIGH: Record<ZoneKind, number> = { fire: 1.4, cold: 1.3, gas: 2.6, smoke: 4 };
 
-/** Areas that stay behind: ice, fire, gas, black holes and blessed squares. */
+/** Areas that stay behind: burning and frozen ground, gas, and smoke that nobody sees through. */
 export class Zones {
   readonly list: Zone[] = [];
   constructor(private sim: Sim) {}
@@ -49,64 +48,29 @@ export class Zones {
   }
   add(o: ZoneSpec): Zone {
     const s = this.sim,
-      g = s.world.physics.floor(o.x, (o.y ?? s.world.island.field.at(o.x, o.z)) + 0.3, o.z, 0.6, 20);
-    const ground = s.world.island.field.at(o.x, o.z),
-      flat = g > ground + 0.12;
-    const y = o.kind === 'hole' ? Math.max(g + 0.9, o.y ?? g + 1) : g;
-    const z: Zone = {
-      kind: o.kind,
-      x: o.x,
-      y,
-      z: o.z,
-      r: o.r,
-      x2: o.x2 ?? o.x,
-      z2: o.z2 ?? o.z,
-      line: o.x2 !== undefined,
-      life: o.life,
-      age: 0,
-      src: o.src,
-      team: o.src.team,
-      dps: o.dps ?? 0,
-      tick: 0,
-      fxT: 0,
-      marks: [],
-      dead: false,
-      flat,
-    };
-    const M = s.fx.marks,
-      my = flat ? { y: g } : {};
-    if (o.kind === 'ice') z.marks.push(M.add('ice', o.x, o.z, o.r, '#bff0ff', o.life, { ...my, rot: Math.random() * 6, fade: 0.8 }));
-    else if (o.kind === 'toxin') z.marks.push(M.add('cloud', o.x, o.z, o.r * 1.15, '#8fe83a', o.life, { ...my, alpha: 0.8, fade: 0.8 }));
-    else if (o.kind === 'hole') z.marks.push(M.add('hole', o.x, o.z, o.r, '#a34bff', o.life, { ...my, rot: 0 }));
-    else if (o.kind === 'bless')
-      z.marks.push(
-        M.add('tile', o.x, o.z, o.r, '#ffe08a', o.life, { ...my }),
-        M.add('rune', o.x, o.z, o.r * 0.92, '#fff0b8', o.life, { ...my, rot: 0.4 }),
-      );
-    else if (z.line) {
-      const l = Math.hypot(z.x2 - z.x, z.z2 - z.z),
-        n = Math.max(1, Math.round(l / (o.r * 1.7)));
+      ground = s.world.island.field.at(o.x, o.z),
+      y = s.world.physics.floor(o.x, (o.y ?? ground) + 0.3, o.z, 0.6, 20),
+      flat = y > ground + 0.12,
+      z: Zone = { kind: o.kind, x: o.x, y, z: o.z, r: o.r, x2: o.x2 ?? o.x, z2: o.z2 ?? o.z, line: o.x2 !== undefined, life: o.life, age: 0, src: o.src, dps: o.dps ?? 0, tick: 0, puffT: 0, marks: [] },
+      M = s.fx.marks,
+      my = flat ? { y } : {};
+    if (o.kind === 'cold') z.marks.push(M.add('frost', o.x, o.z, o.r * 1.1, '#fff', o.life, { ...my, rot: Math.random() * 6, fade: 1.6 }));
+    if (o.kind === 'fire') {
+      const n = z.line ? Math.max(1, Math.round(Math.hypot(z.x2 - z.x, z.z2 - z.z) / (o.r * 1.6))) : 0;
       for (let i = 0; i <= n; i++) {
-        const x = z.x + ((z.x2 - z.x) * i) / n,
-          w = z.z + ((z.z2 - z.z) * i) / n;
-        if (i % 2 === 0 || n < 8)
-          M.add('fire', x, w, o.r * 1.35, '#ff5a14', o.life * (0.85 + Math.random() * 0.15), {
-            rot: Math.random() * 6,
-            alpha: 0.95,
-            fade: 0.8,
-          });
+        const k = n ? i / n : 0;
+        z.marks.push(
+          M.add('fire', z.x + (z.x2 - z.x) * k, z.z + (z.z2 - z.z) * k, o.r * 1.3, '#fff', o.life * (0.9 + Math.random() * 0.1) + 1.5, { ...(z.line ? {} : my), rot: Math.random() * 6, fade: 1.5 }),
+        );
       }
-    } else z.marks.push(M.add('fire', o.x, o.z, o.r * 1.2, '#ff5a14', o.life, { ...my, fade: 0.8 }));
+    }
     this.list.push(z);
     return z;
   }
-  line(kind: ZoneKind, a: THREE.Vector3, b: THREE.Vector3, r: number, life: number, src: Actor, dps: number) {
-    return this.add({ kind, x: a.x, y: a.y, z: a.z, x2: b.x, z2: b.z, r, life, src, dps: dps * src.dmgMul });
-  }
-  /** Distance outside the zone's edge, on the ground plane. */
-  private inside(z: Zone, a: Actor) {
-    let dx = a.pos.x - z.x,
-      dz = a.pos.z - z.z;
+  /** Metres from the middle of it, on the ground. */
+  private off(z: Zone, x: number, w: number) {
+    let dx = x - z.x,
+      dz = w - z.z;
     if (z.line) {
       const lx = z.x2 - z.x,
         lz = z.z2 - z.z,
@@ -115,10 +79,25 @@ export class Zones {
       dx -= lx * t;
       dz -= lz * t;
     }
-    const r = z.r + a.body.r * 0.6;
-    if (dx * dx + dz * dz > r * r) return false;
+    return Math.hypot(dx, dz);
+  }
+  private inside(z: Zone, a: Actor) {
+    if (this.off(z, a.pos.x, a.pos.z) > z.r + a.body.r * 0.6) return false;
     const y = z.line ? this.sim.world.island.field.at(a.pos.x, a.pos.z) : z.y;
-    return a.pos.y - y < (z.kind === 'toxin' || z.kind === 'hole' ? 3 : 1.3) && y - a.pos.y < 3;
+    return a.pos.y - y < HIGH[z.kind] && y - a.pos.y < 3;
+  }
+  /** Does smoke stand between these two points? */
+  veiled(a: THREE.Vector3, b: THREE.Vector3) {
+    for (const z of this.list) {
+      if (z.kind !== 'smoke' || z.age < 0.7) continue;
+      d.subVectors(b, a);
+      const l = d.length() || 1,
+        r = z.r * 0.85;
+      d.divideScalar(l);
+      const k = Math.max(0, Math.min(l, (z.x - a.x) * d.x + (z.y + 1.4 - a.y) * d.y + (z.z - a.z) * d.z));
+      if ((a.x + d.x * k - z.x) ** 2 + (a.y + d.y * k - z.y - 1.4) ** 2 + (a.z + d.z * k - z.z) ** 2 < r * r) return true;
+    }
+    return false;
   }
   update(dt: number) {
     const s = this.sim,
@@ -126,136 +105,48 @@ export class Zones {
     for (const z of this.list) {
       z.age += dt;
       z.tick -= dt;
-      z.fxT -= dt;
-      const tick = z.tick <= 0;
-      if (tick) z.tick = 0.4;
-      for (const a of s.actors) {
-        if (!a.alive || !this.inside(z, a) || a.untouchable) continue;
-        const foe = z.src.hostile(a),
-          ally = a.team === z.team;
-        if (z.kind === 'bless') {
-          if (ally && tick) {
-            s.heal(a, 10 * 0.4, true);
-            if (a.hp >= a.maxHp) s.addShield(a, 2, 40);
-            P.emit({ sprite: 'plus', n: 1, at: a.centre(p), box: 0.5, up: 1.4, life: 0.8, size: 0.2, color: '#ffe9a0', rot: 0 });
-          } else if (foe && tick) {
-            s.damage(a, 8 * 0.4 * z.src.dmgMul, { src: z.src, kind: 'dot', ability: 'f' });
-            s.status(a, 'burn', 0.7, 2, z.src);
+      z.puffT -= dt;
+      if (z.tick <= 0 && z.kind !== 'smoke') {
+        z.tick = 0.4;
+        for (const a of s.actors) {
+          if (!a.alive || a.untouchable || !z.src.hostile(a) || !this.inside(z, a)) continue;
+          if (z.kind === 'cold') {
+            s.status(a, 'cold', 0.8, 0.5, z.src);
+            if (z.dps) s.damage(a, z.dps * 0.4, { src: z.src, kind: 'dot' });
+          } else if (z.kind === 'gas') {
+            if (a.hero?.id !== 'nemo') s.damage(a, z.dps * 0.4, { src: z.src, kind: 'dot', pierceShield: true });
+          } else {
+            s.damage(a, z.dps * 0.4, { src: z.src, kind: 'dot' });
+            s.status(a, 'burn', 1.2, 5, z.src);
           }
-          continue;
-        }
-        if (!foe) continue;
-        if (z.kind === 'ice') {
-          if (tick) s.status(a, 'slow', 0.6, 0.4, z.src);
-          a.vel.x *= 1 + dt * 0.4;
-        } else if (z.kind === 'hole') {
-          const dx = z.x - a.pos.x,
-            dz = z.z - a.pos.z,
-            d = Math.hypot(dx, dz) || 1;
-          if (a.kind !== 'boss' && a.piece !== 'rook') {
-            const k = (1 - d / (z.r + 1)) * 34 + 9;
-            a.vel.x += (dx / d) * k * dt;
-            a.vel.z += (dz / d) * k * dt;
-          }
-          if (tick) s.status(a, 'slow', 0.6, 0.35, z.src);
-        } else if (tick) s.damage(a, z.dps * 0.4, { src: z.src, kind: 'dot', pierceShield: z.kind === 'toxin' });
-      }
-      if (z.kind === 'hole') {
-        const k = z.age / z.life;
-        if (z.fxT <= 0) {
-          z.fxT = 0.02;
-          const a = Math.random() * 6.283,
-            r = z.r * (0.5 + Math.random() * 0.5);
-          q.set(z.x + Math.sin(a) * r, z.y + (Math.random() - 0.4) * 2, z.z + Math.cos(a) * r);
-          p.set(z.x - q.x, (z.y - q.y) * 1.2, z.z - q.z).multiplyScalar(2.1);
-          p.x += Math.cos(a) * 5;
-          p.z -= Math.sin(a) * 5;
-          P.emit({
-            sprite: ['orb', 'streak'],
-            at: q,
-            vel: p,
-            life: 0.42,
-            size: 0.3,
-            grow: 0.1,
-            color: '#c98bff',
-            color2: '#5a1fd0',
-            bright: 2.4,
-            stretch: 0.06,
-          });
-          P.emit({ sprite: 'disc', at: q.set(z.x, z.y, z.z), life: 0.07, size: 0.7 + k * 1.1, color: '#050008', glow: 0, vary: 0 });
-          z.beat = ((z.beat ?? 0) + 1) % 3;
-          if (!z.beat)
-            P.emit({
-              sprite: 'twirl',
-              at: q,
-              life: 0.22,
-              size: 2.4 + k * 1.3,
-              grow: 0.8,
-              color: '#a34bff',
-              bright: 1.5,
-              alpha: 0.7,
-              spin: 14,
-            });
-        }
-        if (z.age >= z.life) {
-          q.set(z.x, z.y, z.z);
-          s.splash(z.src, q, 4, z.dps, { knock: new THREE.Vector3(6, 4, 0), falloff: 0.2 });
-          s.fx.explosion(q, 3, '#a34bff', '#d9b0ff', false);
-          s.sfx('implode', q, 0.9);
-        }
-      } else if (z.fxT <= 0) {
-        const l = z.line ? Math.hypot(z.x2 - z.x, z.z2 - z.z) : 0;
-        z.fxT = z.line ? Math.max(0.014, 0.11 / Math.max(1, l / 3)) : 0.09;
-        const t = Math.random(),
-          a = Math.random() * 6.283,
-          r = Math.sqrt(Math.random()) * z.r;
-        q.set(z.x + (z.x2 - z.x) * t + Math.sin(a) * r, 0, z.z + (z.z2 - z.z) * t + Math.cos(a) * r);
-        q.y = z.line ? s.world.physics.floor(q.x, s.world.island.field.at(q.x, q.z) + 1, q.z, 1, 3) : z.y;
-        if (z.kind === 'fire') {
-          q.y += 0.25;
-          P.emit({
-            sprite: ['flame', 'flame2', 'fire'],
-            at: q,
-            vel: p.set(0, 1.5, 0),
-            life: 0.6,
-            size: 0.85,
-            grow: 0.4,
-            color: '#ffc05a',
-            color2: '#ff3a0a',
-            bright: 1.9,
-            rot: 0,
-            spin: 0.6,
-          });
-          if (Math.random() < 0.25)
-            P.emit({ sprite: 'smoke', at: q, vel: p, life: 1.2, size: 0.5, grow: 2.4, color: '#2a2226', alpha: 0.28, glow: 0 });
-        } else if (z.kind === 'toxin') {
-          q.y += 0.3 + Math.random() * 1.1;
-          P.emit({
-            sprite: ['smoke', 'smoke2', 'puff'],
-            at: q,
-            vel: p.set(0, 0.25, 0),
-            spray: 0.4,
-            life: 1.5,
-            size: 1.4,
-            grow: 1.6,
-            color: '#a6ff4a',
-            color2: '#3f7a1c',
-            alpha: 0.3,
-            glow: 0.12,
-            spin: 0.7,
-            fadeIn: 0.25,
-          });
-          if (Math.random() < 0.4) P.emit({ sprite: 'bubble', at: q, up: 0.9, life: 0.8, size: 0.2, color: '#d8ff7a' });
-        } else if (z.kind === 'ice') {
-          q.y += 0.1;
-          P.emit({ sprite: 'flake', at: q, vel: p.set(0, 0.5, 0), life: 1, size: 0.17, color: '#ffffff', bright: 1.2, spin: 2 });
-        } else if (z.kind === 'bless') {
-          q.y += 0.1;
-          P.emit({ sprite: ['streak', 'spark'], at: q, vel: p.set(0, 1.6, 0), life: 1, size: 0.3, color: '#ffe9a0', bright: 1.5, rot: 0 });
         }
       }
-      if (z.age >= z.life) z.dead = true;
+      if (z.puffT > 0 || z.age > z.life - 0.4 || !s.near(z, 170)) continue;
+      const l = z.line ? Math.hypot(z.x2 - z.x, z.z2 - z.z) : 0,
+        t = Math.random(),
+        a = Math.random() * 6.283,
+        r = Math.sqrt(Math.random()) * z.r * 0.85;
+      q.set(z.x + (z.x2 - z.x) * t + Math.sin(a) * r, z.y, z.z + (z.z2 - z.z) * t + Math.cos(a) * r);
+      if (z.line) q.y = s.world.physics.floor(q.x, s.world.island.field.at(q.x, q.z) + 1, q.z, 1, 3);
+      if (z.kind === 'fire') {
+        z.puffT = Math.max(0.012, 0.17 / Math.max(1, (z.r * z.r + l * z.r) / 3)) / P.budget;
+        s.fx.burn(q, 0.75 + Math.random() * 0.7);
+      } else if (z.kind === 'smoke') {
+        // thick at once, and kept that way
+        const early = z.age < 1.6;
+        z.puffT = early ? 0.05 : 0.17;
+        q.y += 0.5 + Math.random() * (early ? 1.2 : 2);
+        P.emit({ sprite: 'puff', at: early ? p.set(z.x + (q.x - z.x) * 0.35, q.y, z.z + (q.z - z.z) * 0.35) : q, vel: d.set((q.x - z.x) * (early ? 0.7 : 0.1), 0.25, (q.z - z.z) * (early ? 0.7 : 0.1)), life: early ? 4.4 : 3.6, size: z.r * 0.6, grow: 1.9, color: '#c3c5c4', color2: '#d3d5d4', alpha: 0.85, drag: 0.9, spin: 0.15, fadeIn: 0.12, fadeOut: 0.55, from: 0.1, to: 0.85, vary: 0.25, soft: 1 });
+      } else if (z.kind === 'gas') {
+        z.puffT = 0.13;
+        q.y += 0.3 + Math.random() * 1.1;
+        P.emit({ sprite: 'puff', at: q, vel: d.set(0.2, 0.15, 0.1), life: 2.8, size: z.r * 0.45, grow: 1.9, color: '#a5a167', color2: '#8f8d64', alpha: 0.42, drag: 0.6, spin: 0.2, fadeIn: 0.25, fadeOut: 0.7, from: 0.15, soft: 0.7 });
+      } else {
+        z.puffT = 0.1;
+        q.y += 0.12 + Math.random() * 0.25;
+        P.emit({ sprite: 'puff', at: q, vel: d.set((q.x - z.x) * 0.14, 0.05, (q.z - z.z) * 0.14), life: 2.6, size: z.r * 0.4, grow: 1.7, color: '#e4ebef', alpha: 0.34, drag: 0.8, fadeIn: 0.2, fadeOut: 0.8, from: 0.2, soft: 0.5 });
+      }
     }
-    for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].dead) this.list.splice(i, 1);
+    for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].age >= this.list[i].life) this.list.splice(i, 1);
   }
 }

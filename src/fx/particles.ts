@@ -1,67 +1,73 @@
 import * as THREE from 'three';
-import SPRITES from '../data/sprites.json';
+import { FAR_SUN, farU } from '../world/light';
 import { withFog } from '../world/fog';
+import { BIT, IN_FRONT, airU, type SpriteId } from './sheets';
 
-export type SpriteId = keyof typeof SPRITES;
+export type { SpriteId };
 export interface Emit {
-  sprite: SpriteId | SpriteId[];
+  sprite: SpriteId;
   n?: number;
   at: THREE.Vector3;
   /** random box around `at` */ box?: number;
   vel?: THREE.Vector3;
   /** random speed in a ball */ spray?: number;
-  /** push spray upward */ up?: number;
+  /** extra speed upwards */ up?: number;
   life?: number;
   size?: number;
-  grow?: number;
-  color?: THREE.ColorRepresentation;
+  /** size at the end, times the size at the start */ grow?: number;
+  /** what it is made of, seen in white light */ color?: THREE.ColorRepresentation;
   color2?: THREE.ColorRepresentation;
   alpha?: number;
   gravity?: number;
   drag?: number;
-  /** 1 = light, 0 = paint */ glow?: number;
-  bright?: number;
+  /** how brightly it burns by itself */ glow?: number;
   spin?: number;
   rot?: number;
-  /** stretch along velocity */ stretch?: number;
-  /** fraction of life used to fade in */ fadeIn?: number;
-  vary?: number;
+  /** drawn out along its way */ stretch?: number;
+  /** share of its life in which it appears */ fadeIn?: number;
+  /** share of its life in which it goes */ fadeOut?: number;
+  /** how different they are from one another */ vary?: number;
+  /** part of the moving picture that is shown, 0–1 */ from?: number;
+  to?: number;
+  /** metres over which it blends into walls and ground */ soft?: number;
+  /** height it bounces off */ floor?: number;
 }
-const N = 5000,
+const MAX = 2600,
+  K = 30,
   c1 = new THREE.Color(),
   c2 = new THREE.Color();
 const rnd = () => Math.random() * 2 - 1;
+/** The explosion was filmed quickly at first and slowly afterwards. */
+const blastFrame = (s: number) => (s < 0.36 ? 25 * (s / 0.36) : 25 + 38 * Math.min(1, (s - 0.36) / 3.04));
 
-/** One draw call of camera-facing sprites; light and paint can mix thanks to premultiplied blending. */
+/** Everything that floats, burns or flies in pieces: one draw call, sorted from far to near and lit by the real sun. */
 export class Particles {
   readonly mesh: THREE.Mesh;
   private n = 0;
-  private p = new Float32Array(N * 3);
-  private v = new Float32Array(N * 3);
-  private a = new Float32Array(N * 12);
-  private c = new Float32Array(N * 6);
+  private d = new Float32Array(MAX * K);
+  private key = new Uint32Array(MAX);
   private aPos: THREE.InstancedBufferAttribute;
   private aCol: THREE.InstancedBufferAttribute;
   private aMisc: THREE.InstancedBufferAttribute;
   private aVel: THREE.InstancedBufferAttribute;
   private g = new THREE.InstancedBufferGeometry();
+  readonly mat: THREE.ShaderMaterial;
   budget = 1;
-  constructor(atlas: THREE.Texture) {
+  constructor(sheets: THREE.DataArrayTexture, height16: THREE.Texture) {
     const q = new THREE.PlaneGeometry(1, 1);
     this.g.index = q.index;
     this.g.setAttribute('position', q.attributes.position);
-    this.g.setAttribute('uv', q.attributes.uv);
     const mk = (k: number) => {
-      const b = new THREE.InstancedBufferAttribute(new Float32Array(N * k), k);
+      const b = new THREE.InstancedBufferAttribute(new Float32Array(MAX * k), k);
       b.setUsage(THREE.DynamicDrawUsage);
       return b;
     };
     this.g.setAttribute('aPos', (this.aPos = mk(4)));
     this.g.setAttribute('aCol', (this.aCol = mk(4)));
-    this.g.setAttribute('aMisc', (this.aMisc = mk(3)));
-    this.g.setAttribute('aVel', (this.aVel = mk(3)));
+    this.g.setAttribute('aMisc', (this.aMisc = mk(4)));
+    this.g.setAttribute('aVel', (this.aVel = mk(4)));
     this.g.instanceCount = 0;
-    const m = new THREE.ShaderMaterial({
+    const m = (this.mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       fog: true,
@@ -69,14 +75,55 @@ export class Particles {
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
       blendEquation: THREE.AddEquation,
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMap: { value: atlas } },
-      vertexShader: /* glsl */ `attribute vec4 aPos, aCol; attribute vec3 aMisc, aVel; varying vec2 vUv; varying vec4 vCol; varying float vGlow;\n#include <fog_pars_vertex>
-        void main() { vec4 mvPosition = viewMatrix * vec4(aPos.xyz, 1.); vec2 q = position.xy * aPos.w; vec3 vv = (viewMatrix * vec4(aVel, 0.)).xyz; float l = length(vv.xy);
-          if (l > .001) { vec2 d = vv.xy / l; q.y *= 1. + l; q = vec2(q.x * d.y + q.y * d.x, -q.x * d.x + q.y * d.y); } else { float s = sin(aMisc.x), c = cos(aMisc.x); q = mat2(c, s, -s, c) * q; }
-          mvPosition.xy += q; gl_Position = projectionMatrix * mvPosition; float i = aMisc.y; vUv = (vec2(mod(i, 8.), 7. - floor(i / 8.)) + uv * .984 + .008) / 8.; vCol = aCol; /* thin out as a sprite fills the view, so blasts next to the camera never hide the fight */ vCol.a *= mix(1., .14, smoothstep(.4, 1.8, aPos.w / max(.05, -mvPosition.z))) * smoothstep(.2, .8, -mvPosition.z); vGlow = aMisc.z;\n#ifdef USE_FOG\n vFogView = mvPosition.xyz;\n#endif\n }`,
-      fragmentShader: /* glsl */ `uniform sampler2D uMap; varying vec2 vUv; varying vec4 vCol; varying float vGlow;\n#include <common>\n#include <fog_pars_fragment>
-        void main() { float t = texture2D(uMap, vUv).r; float a = t * vCol.a; if (a < .004) discard; vec3 c = vCol.rgb * (1. + vGlow * t * t * .8); float f = exp(-length(vFogView) / 520.); gl_FragColor = vec4(c * a * mix(1., f, .8), a * (1. - vGlow));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }`,
-    });
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMap: { value: sheets }, uH: { value: height16 }, ...airU, ...farU },
+      vertexShader: /* glsl */ `attribute vec4 aPos, aCol, aMisc, aVel; uniform vec3 uSunDir, uSun; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain; varying vec2 vEnd; varying float vZ;
+        #ifndef SOFT
+        varying vec3 vAt;
+        #endif
+        ${FAR_SUN}
+        vec2 cell(float i, vec2 q) { return (vec2(mod(i, 8.), 7. - floor(i / 8.)) + q * .984 + .008) / 8.; }
+        void main() {
+          vec4 mvPosition = viewMatrix * vec4(aPos.xyz, 1.); float flip = aVel.w < 0. ? -1. : 1., size = aPos.w; vec2 q = position.xy * size; vec3 vv = (viewMatrix * vec4(aVel.xyz, 0.)).xyz; float l = length(vv.xy), s, c;
+          if (l > .0005) { vec2 d = vv.xy / l; q.y *= 1. + l / max(size, .001); s = -d.x; c = d.y; } else { s = sin(aMisc.x); c = cos(aMisc.x); }
+          q = vec2(q.x * c - q.y * s, q.x * s + q.y * c); mvPosition.xy += q;
+          #ifndef SOFT
+          vAt = aPos.xyz + (vec4(q, 0., 0.) * viewMatrix).xyz;
+          #endif
+          gl_Position = projectionMatrix * mvPosition; vZ = mvPosition.z;
+          float sheet = floor(aMisc.y / 64.), f = aMisc.y - sheet * 64., f0 = floor(f); vec2 u = vec2(position.x * flip + .5, position.y + .5);
+          vUvs = vec4(cell(f0, u), cell(min(f0 + 1., 63.), u)); vLay = vec3(sheet, sheet < 2.5 ? f - f0 : 0., aMisc.z); vEnd = vec2(max(abs(aVel.w), .02), 0.);
+          // light from each side of the picture
+          vec3 L = (viewMatrix * vec4(uSunDir, 0.)).xyz; L.xy = vec2(L.x * c + L.y * s, -L.x * s + L.y * c); L.x *= flip; vec3 L2 = L * L;
+          vSide = vec4(L.y > 0. ? L2.y : 0., L.x > 0. ? L2.x : 0., L.x > 0. ? 0. : L2.x, L.y > 0. ? 0. : L2.y); vPlain = vec3(L.z > 0. ? L2.z : 0., L.z > 0. ? 0. : L2.z, farSun(aPos.xyz + vec3(0., size * .2, 0.)));
+          vCol = aCol; // thinner as it fills the view, so that a blast beside the camera never hides the fight
+          vCol.a *= mix(1., .25, smoothstep(.5, 2.4, size / max(.05, -mvPosition.z))) * smoothstep(.15, .9, -mvPosition.z);
+          #ifdef USE_FOG
+          vFogView = mvPosition.xyz;
+          #endif
+        }`.replace('void main()', '#include <fog_pars_vertex>\n        void main()'),
+      fragmentShader: /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uMap; uniform vec3 uSun, uSkyLight, uGroundLight; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain; varying vec2 vEnd; varying float vZ;
+        #include <common>
+        #include <fog_pars_fragment>
+        ${IN_FRONT}
+        #ifdef SOFT
+        #define TOUCH(s) inFront(vZ, s)
+        #else
+        varying vec3 vAt; uniform highp sampler2D uH;
+        #define TOUCH(s) clamp((vAt.y - texture2D(uH, (vAt.xz + 512.5) / 1025.).r) / s + .15, 0., 1.)
+        #endif
+        void main() {
+          vec4 t = texture(uMap, vec3(vUvs.xy, vLay.x)); if (vLay.y > .004) t = mix(t, texture(uMap, vec3(vUvs.zw, vLay.x)), vLay.y);
+          float seen = TOUCH(vEnd.x) * vCol.a; if (seen * max(t.a, t.g) < .003) discard;
+          bool puff = vLay.x > .5 && vLay.x < 1.5; float up = t.r, right = puff ? t.g : t.b, left = puff ? t.b : mix(up, 1. - right, .35), all = (up + right + left) / 3.;
+          float lit = dot(vec4(up, right, left, (right + left) * .28), vSide) + all * 1.1 * vPlain.x + (all * .5 + (1. - t.a) * .75) * vPlain.y;
+          vec3 c = vCol.rgb * (uSun * lit * vPlain.z + mix(uGroundLight, uSkyLight, .25 + .75 * up) * (.35 + .65 * all));
+          float a = t.a * seen; c = applyFog(c, vFogView);
+          if (!puff && vLay.z > 0.) { float g = max(0., t.g - .03) * 1.031; vec3 e = vec3(4.8 * pow(g, 1.55), 2.05 * pow(g, 2.05), .8 * pow(g, 3.3)) * vLay.z; if (vLay.x > 2.5) e *= vCol.rgb; c = c * a + e * seen * exp(-length(vFogView) / 700.); a *= vLay.x > 2.5 ? 1. - g : 1. - g * .55; } else c *= a;
+          gl_FragColor = vec4(c, a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
     withFog(m);
     this.mesh = new THREE.Mesh(this.g, m);
     this.mesh.frustumCulled = false;
@@ -87,121 +134,148 @@ export class Particles {
     if (n > 3) n = Math.max(2, Math.round(n * this.budget));
     c1.set(e.color ?? '#fff');
     c2.set(e.color2 ?? e.color ?? '#fff');
-    const b = e.bright ?? 1,
-      sp = e.spray ?? 0,
+    const sp = e.spray ?? 0,
       bx = e.box ?? 0,
-      vr = e.vary ?? 0.35;
+      vr = e.vary ?? 0.35,
+      sheet = e.sprite === 'blast' ? 0 : e.sprite === 'puff' ? 1 : e.sprite === 'flame' ? 2 : 3,
+      bit = sheet === 3 ? BIT[e.sprite as keyof typeof BIT] : null,
+      d = this.d;
     for (let k = 0; k < n; k++) {
       let i = this.n;
-      if (i >= N) i = Math.floor(Math.random() * N);
+      if (i >= MAX) i = Math.floor(Math.random() * MAX);
       else this.n++;
-      const o = i * 3,
-        q = i * 12,
-        r = i * 6;
       let x = rnd(),
         y = rnd(),
         z = rnd();
-      const l = Math.hypot(x, y, z) || 1,
-        s = sp * (0.35 + Math.random() * 0.65);
-      x = (x / l) * s;
-      y = (y / l) * s + (e.up ?? 0) * (0.5 + Math.random() * 0.5);
-      z = (z / l) * s;
+      const o = i * K,
+        l = Math.hypot(x, y, z) || 1,
+        s = (sp * (0.35 + Math.random() * 0.65)) / l;
+      x *= s;
+      y = y * s + (e.up ?? 0) * (0.5 + Math.random() * 0.5);
+      z *= s;
       if (e.vel) {
         x += e.vel.x;
         y += e.vel.y;
         z += e.vel.z;
       }
-      this.p[o] = e.at.x + rnd() * bx;
-      this.p[o + 1] = e.at.y + rnd() * bx;
-      this.p[o + 2] = e.at.z + rnd() * bx;
-      this.v[o] = x;
-      this.v[o + 1] = y;
-      this.v[o + 2] = z;
-      const life = (e.life ?? 0.6) * (1 - vr * Math.random()),
-        size = (e.size ?? 0.3) * (1 - vr * Math.random());
-      const sprite = Array.isArray(e.sprite) ? e.sprite[Math.floor(Math.random() * e.sprite.length)] : e.sprite;
-      this.a.set(
-        [
-          0,
-          life,
-          size,
-          size * (e.grow ?? 1),
-          e.alpha ?? 1,
-          e.gravity ?? 0,
-          e.drag ?? 0,
-          e.glow ?? 1,
-          e.rot ?? Math.random() * 6.283,
-          (e.spin ?? 0) * rnd(),
-          SPRITES[sprite],
-          (e.stretch ?? 0) + Math.round((e.fadeIn ?? 0) * 100) * 1000,
-        ],
-        q,
-      );
-      this.c.set([c1.r * b, c1.g * b, c1.b * b, c2.r * b, c2.g * b, c2.b * b], r);
+      const size = (e.size ?? 0.3) * (1 - vr * Math.random());
+      d[o] = e.at.x + rnd() * bx;
+      d[o + 1] = e.at.y + rnd() * bx;
+      d[o + 2] = e.at.z + rnd() * bx;
+      d[o + 3] = x;
+      d[o + 4] = y;
+      d[o + 5] = z;
+      d[o + 6] = 0;
+      d[o + 7] = (e.life ?? 0.6) * (1 - vr * Math.random());
+      d[o + 8] = size;
+      d[o + 9] = size * (e.grow ?? 1);
+      d[o + 10] = e.alpha ?? 1;
+      d[o + 11] = e.gravity ?? 0;
+      d[o + 12] = e.drag ?? 0;
+      d[o + 13] = e.glow ?? 0;
+      d[o + 14] = e.rot ?? Math.random() * 6.283;
+      d[o + 15] = (e.spin ?? 0) * rnd();
+      d[o + 16] = sheet;
+      d[o + 17] = bit ? bit[0] + Math.floor(Math.random() * bit[1]) : (e.from ?? (sheet === 2 ? Math.random() : 0));
+      d[o + 18] = e.to ?? 1;
+      d[o + 19] = e.stretch ?? 0;
+      d[o + 20] = e.fadeIn ?? 0;
+      d[o + 21] = e.fadeOut ?? 0.6;
+      d[o + 22] = c1.r;
+      d[o + 23] = c1.g;
+      d[o + 24] = c1.b;
+      d[o + 25] = c2.r;
+      d[o + 26] = c2.g;
+      d[o + 27] = c2.b;
+      d[o + 28] = (e.soft ?? Math.min(1.2, size * 0.35)) * (sheet !== 3 && Math.random() < 0.5 ? -1 : 1);
+      d[o + 29] = e.floor ?? -1e9;
     }
   }
-  update(dt: number) {
-    const { p, v, a, c } = this,
+  update(dt: number, eye: THREE.Vector3, look: THREE.Vector3) {
+    const d = this.d,
+      key = this.key,
       P = this.aPos.array as Float32Array,
       C = this.aCol.array as Float32Array,
       M = this.aMisc.array as Float32Array,
       V = this.aVel.array as Float32Array;
     for (let i = 0; i < this.n; i++) {
-      const o = i * 3,
-        q = i * 12;
-      let r = i * 6;
-      a[q] += dt;
-      if (a[q] >= a[q + 1]) {
+      const o = i * K;
+      d[o + 6] += dt;
+      if (d[o + 6] >= d[o + 7]) {
         const l = --this.n;
         if (l !== i) {
-          p.copyWithin(o, l * 3, l * 3 + 3);
-          v.copyWithin(o, l * 3, l * 3 + 3);
-          a.copyWithin(q, l * 12, l * 12 + 12);
-          c.copyWithin(r, l * 6, l * 6 + 6);
+          d.copyWithin(o, l * K, l * K + K);
+          d[o + 6] -= dt;
           i--;
         }
         continue;
       }
-      const t = a[q] / a[q + 1],
-        dr = Math.exp(-a[q + 6] * dt);
-      v[o] *= dr;
-      v[o + 1] = v[o + 1] * dr - a[q + 5] * dt;
-      v[o + 2] *= dr;
-      p[o] += v[o] * dt;
-      p[o + 1] += v[o + 1] * dt;
-      p[o + 2] += v[o + 2] * dt;
-      a[q + 8] += a[q + 9] * dt;
-      const st = a[q + 11] % 1000,
-        fin = (a[q + 11] - st) / 1e5;
-      const e = 1 - (1 - t) * (1 - t);
-      P[i * 4] = p[o];
-      P[i * 4 + 1] = p[o + 1];
-      P[i * 4 + 2] = p[o + 2];
-      P[i * 4 + 3] = a[q + 2] + (a[q + 3] - a[q + 2]) * e;
-      r = i * 6;
-      C[i * 4] = c[r] + (c[r + 3] - c[r]) * t;
-      C[i * 4 + 1] = c[r + 1] + (c[r + 4] - c[r + 1]) * t;
-      C[i * 4 + 2] = c[r + 2] + (c[r + 5] - c[r + 2]) * t;
-      C[i * 4 + 3] = a[q + 4] * Math.min(1, (1 - t) * 1.6) * (fin > 0 ? Math.min(1, t / fin) : 1);
-      M[o] = a[q + 8];
-      M[o + 1] = a[q + 10];
-      M[o + 2] = a[q + 7];
-      V[o] = v[o] * st;
-      V[o + 1] = v[o + 1] * st;
-      V[o + 2] = v[o + 2] * st;
+      const dr = Math.exp(-d[o + 12] * dt);
+      d[o + 3] *= dr;
+      d[o + 4] = d[o + 4] * dr - d[o + 11] * dt;
+      d[o + 5] *= dr;
+      d[o] += d[o + 3] * dt;
+      d[o + 1] += d[o + 4] * dt;
+      d[o + 2] += d[o + 5] * dt;
+      d[o + 14] += d[o + 15] * dt;
+      if (d[o + 1] < d[o + 29] && d[o + 4] < 0) {
+        d[o + 1] = d[o + 29];
+        d[o + 4] *= -0.28;
+        d[o + 3] *= 0.45;
+        d[o + 5] *= 0.45;
+        d[o + 15] *= 0.4;
+      }
     }
-    this.g.instanceCount = this.n;
-    for (const [b, k] of [
-      [this.aPos, 4],
-      [this.aCol, 4],
-      [this.aMisc, 3],
-      [this.aVel, 3],
-    ] as const) {
+    const n = this.n;
+    for (let i = 0; i < n; i++) {
+      const o = i * K,
+        z = (d[o] - eye.x) * look.x + (d[o + 1] - eye.y) * look.y + (d[o + 2] - eye.z) * look.z;
+      // far ones first, 6 cm apart
+      key[i] = ((1048575 - Math.max(0, Math.min(1048575, Math.round((z + 60) * 16)))) << 12) | i;
+    }
+    key.subarray(0, n).sort();
+    for (let k = 0; k < n; k++) {
+      const o = (key[k] & 4095) * K,
+        j = k * 4,
+        t = d[o + 6] / d[o + 7],
+        e = 1 - (1 - t) * (1 - t),
+        fin = d[o + 20],
+        fout = d[o + 21],
+        sheet = d[o + 16],
+        st = d[o + 19];
+      P[j] = d[o];
+      P[j + 1] = d[o + 1];
+      P[j + 2] = d[o + 2];
+      P[j + 3] = d[o + 8] + (d[o + 9] - d[o + 8]) * e;
+      C[j] = d[o + 22] + (d[o + 25] - d[o + 22]) * t;
+      C[j + 1] = d[o + 23] + (d[o + 26] - d[o + 23]) * t;
+      C[j + 2] = d[o + 24] + (d[o + 27] - d[o + 24]) * t;
+      let a = fin > 0 ? Math.min(1, t / fin) : 1;
+      if (fout > 0) {
+        const q = Math.min(1, (1 - t) / fout);
+        a *= q * q * (3 - 2 * q);
+      }
+      C[j + 3] = d[o + 10] * a;
+      M[j] = d[o + 14];
+      let f = d[o + 17];
+      if (sheet === 0) f = blastFrame(t * 3.4);
+      else if (sheet === 1) f = (f + (d[o + 18] - f) * t) * 63;
+      else if (sheet === 2) f = (f * 64 + d[o + 6] * 28) % 63;
+      M[j + 1] = sheet * 64 + Math.min(62.99, f);
+      M[j + 2] = d[o + 13];
+      M[j + 3] = 0;
+      V[j] = d[o + 3] * st;
+      V[j + 1] = d[o + 4] * st;
+      V[j + 2] = d[o + 5] * st;
+      V[j + 3] = d[o + 28];
+    }
+    this.g.instanceCount = n;
+    for (const b of [this.aPos, this.aCol, this.aMisc, this.aVel]) {
       b.clearUpdateRanges();
-      b.addUpdateRange(0, this.n * k);
+      b.addUpdateRange(0, n * 4);
       b.needsUpdate = true;
     }
-    this.mesh.visible = this.n > 0;
+    this.mesh.visible = n > 0;
   }
   clear() {
     this.n = 0;

@@ -1,32 +1,30 @@
 import * as THREE from 'three';
 import { Actor, type ActorOptions, type StatusId } from '../actors/actor';
 import { separate, stepActor, type MoveWorld } from '../actors/motion';
-import { ActorView, chestMuzzle, type ActorAssets } from '../actors/view';
+import { ActorView, FADE_AFTER, chestMuzzle, gearFor, type ActorAssets } from '../actors/view';
 import { Emitter } from '../core/emitter';
-import { PROMOTE_AT, ULT_COST } from '../data/pieces';
 import type { Mat } from '../data/props';
-import { DEFAULT_SKIN } from '../data/skins';
-import { isLightTile } from '../data/world';
+import type { Grade, HeroId } from '../data/types';
+import type { WeaponInfo } from '../data/weapons';
 import type { Fx } from '../fx/fx';
-import { ShotHeads } from '../fx/heads';
 import type { Surface } from '../world/island';
 import type { Shape } from '../world/physics';
 import type { Item } from '../world/scenery';
 import type { World } from '../world/world';
 import { Abilities } from './abilities';
-import { Shots } from './shotsim';
+import { Shots } from './shots';
 import { Zones } from './zones';
 
-export type DamageKind = 'shot' | 'ability' | 'dot' | 'storm' | 'fall' | 'melee';
+export type DamageKind = 'shot' | 'blast' | 'ability' | 'dot' | 'zone' | 'fall' | 'melee';
 export interface DamageOptions {
   src?: Actor | null;
   kind?: DamageKind;
-  crit?: boolean;
+  head?: boolean;
   at?: THREE.Vector3;
+  dir?: THREE.Vector3;
   pierceShield?: boolean;
   knock?: THREE.Vector3;
   ability?: string;
-  quiet?: boolean;
 }
 export interface DamageEvent {
   target: Actor;
@@ -35,12 +33,12 @@ export interface DamageEvent {
   /** What it really took off, without the overkill. */
   dealt: number;
   shield: number;
-  crit: boolean;
+  head: boolean;
   kind: DamageKind;
   at: THREE.Vector3;
   dead: boolean;
 }
-/** Player-built pieces and conjured walls sit in the physics grid as shapes with this as their `ref`. */
+/** Walls and barricades that people put up sit in the physics grid as shapes with this as their `ref`. */
 export interface Structure {
   structure: true;
   hp: number;
@@ -54,24 +52,37 @@ export const isStructure = (r: unknown): r is Structure => !!r && (r as Structur
 
 export type SimEvents = {
   damage: [DamageEvent];
-  kill: [target: Actor, src: Actor | null, kind: DamageKind];
+  kill: [target: Actor, src: Actor | null, kind: DamageKind, head: boolean];
   heal: [target: Actor, amount: number, shield: boolean];
   sound: [id: string, at: THREE.Vector3 | null, volume: number, rate: number];
   break: [item: Item, by: Actor | null, at: THREE.Vector3];
   chop: [item: Item, by: Actor | null, at: THREE.Vector3, amount: number];
   fire: [a: Actor];
-  promote: [a: Actor, on: boolean];
+  /** a round went past the player, this many metres away */
+  near: [a: Actor, off: number];
   ability: [a: Actor, slot: 'q' | 'f' | 'x'];
-  raise: [a: Actor, at: THREE.Vector3];
+  /** somebody calls people to their side */
+  raise: [a: Actor, at: THREE.Vector3, n: number, seconds: number];
   blocked: [a: Actor, why: string];
-  cheat: [a: Actor];
   status: [a: Actor, s: StatusId];
 };
+/** What it takes to earn a support call, in damage done. */
+export const SUPPORT_COST = 520;
+/** how much a round has to do before somebody flinches */
+const FLINCH = 14;
 const v = new THREE.Vector3(),
   sph = new THREE.Sphere(),
   fr = new THREE.Frustum(),
   pm = new THREE.Matrix4();
-const CROWN = { pawn: '#e9dcc0', knight: '#e9dcc0', bishop: '#e9dcc0', rook: '#e9dcc0', queen: '#e9dcc0', king: '#e9dcc0' };
+/** what bigger things are made of, by the name of their model */
+const MADE: [RegExp, Mat][] = [
+  [/(tent|hesco|sandwall|nest|camonet|cot|bladder|haybale|tarp)/, 'cloth'],
+  [
+    /(truck|mrap|jeep|apc|tank|car|heli|rotor|airlifter|uav|howitzer|mortar|sam|^mg|boxcar|flatcar|signal|shunter|buffer|iso|hangar|quonset|radome|dish|mast|silo|chain|relay|crane|gantry|boom|pylon|wire)/,
+    'metal',
+  ],
+  [/(barn|shed|sawmill|hut|cabin|dock|pier|logs|fence|platform|footbridge|stall|cart|crate|booth|mill)/, 'wood'],
+];
 
 /** The fight: every actor, projectile and lingering area, and the rules between them. */
 export class Sim {
@@ -80,7 +91,6 @@ export class Sim {
   readonly shots: Shots;
   readonly zones: Zones;
   readonly abilities: Abilities;
-  readonly heads: ShotHeads;
   readonly root = new THREE.Group();
   time = 0;
   player: Actor | null = null;
@@ -96,11 +106,9 @@ export class Sim {
     readonly fx: Fx,
     readonly assets: ActorAssets,
   ) {
-    this.heads = new ShotHeads(assets.gear);
     this.shots = new Shots(this);
     this.zones = new Zones(this);
     this.abilities = new Abilities(this);
-    this.root.add(this.heads.group);
     this.mw = {
       physics: world.physics,
       island: world.island,
@@ -108,33 +116,20 @@ export class Sim {
       events: {
         land: (a, s, h) => this.landed(a, s, h),
         step: (a, s) => {
-          const near = this.heard(a);
-          if (near) {
+          const loud = a.low ? 0.25 : a.intent.sprint ? 1 : 0.6;
+          if (!(a.hero?.id === 'hood' && a !== this.player) && this.heard(a, 10 + loud * 26)) {
             this.sfx(
               `step_${s === 'path' || s === 'soil' || s === 'litter' || s === 'needles' ? 'dirt' : s === 'rock' || s === 'cobble' ? 'stone' : s}`,
               a.pos,
-              a.kind === 'player' ? 0.35 : 0.5,
+              loud * (a === this.player ? 0.32 : 0.6) * (a.hero?.id === 'hood' ? 0.4 : 1),
               0.92 + Math.random() * 0.16,
             );
-            if (s === 'water') this.fx.splash(v.set(a.pos.x, 0.05, a.pos.z), 0.5);
-            else if (a.intent.sprint && s !== 'wood' && s !== 'stone' && s !== 'cobble') this.fx.dust(a.pos, s, 2, 0.8);
+            if (s === 'water') this.fx.splash(v.set(a.pos.x, 0.05, a.pos.z), 0.45);
+            else if (a.intent.sprint && !['wood', 'stone', 'cobble', 'snow'].includes(s)) this.fx.dust(a.pos, s, 1, 0.8);
           }
         },
-        jump: (a, second) => {
-          if (this.heard(a)) {
-            this.sfx(second ? 'jump2' : 'jump', a.pos, 0.4);
-            if (second)
-              this.fx.particles.emit({
-                sprite: 'ring2',
-                at: a.pos,
-                life: 0.35,
-                size: 0.5,
-                grow: 4,
-                color: a.skin.shot.color,
-                bright: 1.6,
-                vary: 0,
-              });
-          }
+        jump: (a) => {
+          if (this.heard(a, 25)) this.sfx('jump', a.pos, 0.35);
         },
         splash: (a, s) => {
           if (this.heard(a)) {
@@ -148,8 +143,26 @@ export class Sim {
       },
     };
   }
-  heard(a: Actor) {
-    return !this.player || a === this.player || a.dist(this.player.pos) < 60;
+  /** Is the player close enough to notice? */
+  near(p: { x: number; z: number }, d: number) {
+    return !this.player || this.player.dist(p) < d;
+  }
+  heard(a: Actor, d = 60) {
+    return a === this.player || this.near(a.pos, d);
+  }
+  /** Something that can be heard far away; whoever is not on the same side turns to it. */
+  noise(at: THREE.Vector3, loud: number, by: Actor | null) {
+    for (const o of this.actors) if (o.alive && o !== by && (!by || o.hostile(by)) && o.dist(at) < loud) o.brain?.onNoise?.(at, by);
+  }
+  gunshot(a: Actor, at: THREE.Vector3, w: WeaponInfo) {
+    this.sfx(`gun_${w.sound}`, at, a === this.player ? 0.85 : 1, 0.97 + Math.random() * 0.06);
+    if (a.lastFire < 0.02 && (a.shots % 4 === 1 || w.rate < 4)) this.noise(at, w.loud * (a.hero?.id === 'hood' ? 0.7 : 1), a);
+  }
+  /** What a piece of the fixed world is made of. */
+  matOf(owner: number, _at: THREE.Vector3): Mat {
+    const n = this.world.scenery.items[owner]?.name ?? '';
+    for (const [re, m] of MADE) if (re.test(n)) return m;
+    return 'stone';
   }
   sfx(id: string, at: THREE.Vector3 | null = null, volume = 1, rate = 1) {
     this.on.emit('sound', id, at, volume, rate);
@@ -162,7 +175,7 @@ export class Sim {
       : m
         ? 'stone'
         : a.body.floor === 'static'
-          ? /(bridge|dock|pier|deck|house|inn|tavern|mill|barn)/.test(this.world.scenery.items[a.body.owner]?.name ?? '')
+          ? this.matOf(a.body.owner, a.pos) === 'wood'
             ? 'wood'
             : 'stone'
           : 'grass';
@@ -193,12 +206,14 @@ export class Sim {
     a.hp = Math.round(a.maxHp * hp);
     a.status.clear();
     a.motion = null;
-    a.mag = a.info.mag;
-    a.reloadT = 0;
+    for (const g of a.slots) g.mag = g.w.mag;
+    a.reloadT = a.drawT = a.burst = 0;
     a.streak = 0;
     a.body.vel.set(0, 0, 0);
     a.moveMode = 'ground';
-    if (a.view) a.view.dissolve = 0;
+    // a fresh body: the fallen one lies in a different pose
+    a.view?.dispose();
+    a.view = null;
   }
   clear() {
     for (const a of [...this.actors]) this.despawn(a);
@@ -209,13 +224,11 @@ export class Sim {
     this.falling.length = 0;
     this.abilities.clear();
   }
-  /** Rebuild the model after a change of piece or skin. */
-  transform(a: Actor, piece: Actor['piece'], skin: string) {
-    if (a.view) {
-      a.view.dispose();
-      a.view = null;
-    }
-    a.setPiece(piece, skin);
+  /** Somebody else steps in. */
+  transform(a: Actor, hero: HeroId, outfit?: string, grade: Grade = 0) {
+    a.view?.dispose();
+    a.view = null;
+    a.setHero(hero, outfit, grade);
   }
   hostileTo(a: Actor, o: Actor) {
     return o.alive && a !== o && a.hostile(o);
@@ -227,7 +240,7 @@ export class Sim {
     let best: Actor | null = null,
       bd = r;
     for (const o of this.actors) {
-      if (!o.alive || !a.hostile(o) || skip?.has(o.id) || o.untouchable || o.has('invis')) continue;
+      if (!o.alive || !a.hostile(o) || skip?.has(o.id) || o.untouchable || o.has('ghost')) continue;
       const d = o.centre(v).distanceTo(at);
       if (d < bd && (!los || this.world.physics.clear(at, o.centre(new THREE.Vector3())))) {
         bd = d;
@@ -243,35 +256,24 @@ export class Sim {
   }
 
   // ---------------------------------------------------------------- damage
+  /** Damage computer opponents do to each other, so their duels last long enough to walk in on. */
+  botDuel = 1;
   damage(t: Actor, amount: number, o: DamageOptions = {}): number {
-    if (!t.alive || (t.untouchable && o.kind !== 'storm') || amount <= 0) return 0;
+    if (!t.alive || (t.untouchable && o.kind !== 'zone') || amount <= 0) return 0;
     const src = o.src ?? null,
-      kind = o.kind ?? 'shot';
+      kind = o.kind ?? 'shot',
+      rule = kind !== 'zone' && kind !== 'fall';
     let d = amount * t.takenMul * (src?.kind === 'bot' && t.kind === 'bot' ? this.botDuel : 1);
-    let crit = o.crit ?? false;
     const at = o.at ?? t.centre(new THREE.Vector3());
-    if (src && kind !== 'dot' && kind !== 'storm') {
-      if (!crit && src.critBonus > 0 && Math.random() < src.critBonus) crit = true;
-      if (src.piece === 'bishop' && kind === 'shot' && isLightTile(t.pos.x, t.pos.z) === (src.data.dark !== true)) d *= 1.2;
-      if (src.piece === 'queen' && kind === 'shot') {
-        if (src.comboTarget === t.id && src.comboT > 0) src.combo++;
-        else src.combo = 1;
-        src.comboTarget = t.id;
-        src.comboT = 3;
-        if (src.combo >= 3) {
-          crit = true;
-          src.combo = 0;
-        }
-      }
-      if (t.has('mark') || t.has('open')) d *= 1.25;
-      if (t.has('dance')) d *= 1.15;
+    if (rule) {
+      if (src && kind !== 'dot' && t.has('open')) d *= 1.4;
+      d *= 1 - t.info.armor;
+      if (t.has('guard') || t.has('brace')) d *= 0.6;
+      if (kind === 'blast' && t.hero?.id === 'red') d *= 0.6;
     }
-    if (crit) d *= 1.5;
-    if (kind !== 'storm' && kind !== 'fall') d *= 1 - t.info.armor;
-    if (t.has('guard')) d *= 0.6;
     d = Math.max(1, Math.round(d));
     let sh = 0;
-    if (!o.pierceShield && kind !== 'storm' && kind !== 'fall' && t.shield > 0) {
+    if (!o.pierceShield && rule && t.shield > 0) {
       sh = Math.min(t.shield, d);
       t.shield -= sh;
     }
@@ -280,24 +282,8 @@ export class Sim {
     t.hp -= hp;
     t.lastHurt = 0;
     if (src) t.lastHurtBy = src;
-    if (t.view) t.view.flash = Math.min(1, 0.55 + d / 80);
-    if (sh > 0 && t.shield <= 0) {
-      this.sfx('shieldbreak', t.pos, 0.8);
-      this.fx.particles.emit({
-        sprite: ['ngon', 'hexagon'],
-        n: 14,
-        at: t.centre(v),
-        box: 0.5,
-        spray: 4,
-        life: 0.6,
-        size: 0.28,
-        color: '#6fd3ff',
-        bright: 1.8,
-        spin: 8,
-        gravity: 5,
-      });
-    }
-    if (o.knock && t.piece !== 'rook' && t.kind !== 'boss' && t.kind !== 'npc' && !t.motion) {
+    if (sh > 0 && t.shield <= 0 && this.heard(t, 40)) this.sfx('platebreak', t.pos, 0.8);
+    if (o.knock && t.hero?.id !== 'henry' && t.kind !== 'boss' && t.kind !== 'npc' && !t.motion) {
       t.vel.x += o.knock.x;
       t.vel.z += o.knock.z;
       if (o.knock.y > 0) {
@@ -307,56 +293,18 @@ export class Sim {
     }
     if (src && src !== t) {
       src.damageDone += dealt;
-      src.ult = Math.min(ULT_COST, src.ult + d * (kind === 'dot' ? 0.5 : o.ability === 'x' ? 0 : 1));
-      if (src.leech) this.heal(src, dealt * src.leech, true);
+      src.ult = Math.min(SUPPORT_COST, src.ult + d * (kind === 'dot' ? 0.5 : o.ability === 'x' ? 0 : 1));
     }
-    if (t.hp <= 0 && this.cheatDeath(t)) t.hp = Math.min(50, t.maxHp);
     const dead = t.hp <= 0;
     if (dead) t.hp = 0;
-    this.on.emit('damage', { target: t, src, amount: d, dealt, shield: sh, crit, kind, at: at.clone(), dead });
+    this.on.emit('damage', { target: t, src, amount: d, dealt, shield: sh, head: !!o.head, kind, at: at.clone(), dead });
     t.brain?.onHurt?.(src, d);
-    if (
-      !dead &&
-      t.view &&
-      kind !== 'dot' &&
-      kind !== 'storm' &&
-      t !== this.player &&
-      d >= 12 &&
-      !t.motion &&
-      t.lastFire > 0.25 &&
-      t.reloadT <= 0
-    )
-      t.view.gesture(d > 40 ? 'hithead' : 'hit', 1.2);
-    if (dead) this.kill(t, src, kind);
+    if (!dead && t.view && kind !== 'dot' && kind !== 'zone' && t !== this.player && d >= FLINCH && !t.motion && t.lastFire > 0.2 && t.reloadT <= 0)
+      t.view.gesture(o.head || d > 45 ? 'hithead' : 'hit', 1.25);
+    if (dead) this.kill(t, src, kind, !!o.head);
     return d;
   }
-  private cheatDeath(t: Actor) {
-    if (t.piece !== 'king' || t.kind === 'boss' || ((t.data.cheat as number) ?? 0) > this.time) return false;
-    t.data.cheat = this.time + 120;
-    const from = t.pos.clone();
-    this.abilities.tower(from.x, from.y, from.z, t, 6);
-    const a = Math.random() * 6.28;
-    for (let k = 0; k < 8; k++) {
-      const q = a + (k * Math.PI) / 4,
-        x = from.x + Math.sin(q) * 10,
-        z = from.z + Math.cos(q) * 10,
-        y = this.world.physics.floor(x, from.y + 1.5, z, 2, 6);
-      if (y > 0.2 && Math.abs(y - from.y) < 4) {
-        t.pos.set(x, y + 0.05, z);
-        break;
-      }
-    }
-    t.vel.set(0, 0, 0);
-    t.invulnerable = true;
-    t.data.cheatEnd = this.time + 0.8;
-    this.fx.tiles(from.x, from.z, 8, '#ffd76a');
-    this.fx.explosion(from.clone().setY(from.y + 1), 2.4, '#ffd76a', '#ffffff', false);
-    this.fx.tiles(t.pos.x, t.pos.z, 5, '#ffd76a');
-    this.sfx('castle', t.pos, 1);
-    this.on.emit('cheat', t);
-    return true;
-  }
-  kill(t: Actor, src: Actor | null, kind: DamageKind = 'shot') {
+  kill(t: Actor, src: Actor | null, kind: DamageKind = 'shot', head = false) {
     if (!t.alive) return;
     t.alive = false;
     t.deadT = 0;
@@ -364,50 +312,23 @@ export class Sim {
     t.motion = null;
     t.emote = null;
     if (t.moveMode === 'glide' || t.moveMode === 'dive') t.moveMode = 'air';
-    const frozen = t.has('freeze');
     t.status.clear();
-    this.fx.shatter(
-      t.centre(new THREE.Vector3()),
-      t.team === 2 && t.kind !== 'bot' ? '#3a3342' : CROWN[t.piece],
-      t.piece,
-      src?.skin.shot.color ?? '#9fe8ff',
-    );
-    this.sfx('capture', t.pos, t.kind === 'boss' ? 1 : 0.8);
-    if (frozen) this.sfx('icebreak', t.pos, 0.8);
+    if (this.heard(t, 30)) this.sfx('down', t.pos, 0.6);
     if (src && src !== t) {
       src.kills++;
       src.streak++;
-      src.ult = Math.min(ULT_COST, src.ult + 45);
+      src.ult = Math.min(SUPPORT_COST, src.ult + 45);
+      if (src.hero?.id === 'drac') this.heal(src, 25, true);
+      if (src.hero?.id === 'mulan') this.status(src, 'drill', 4);
     }
-    this.on.emit('kill', t, src, kind);
-    if (src && src.piece === 'pawn' && src.streak >= PROMOTE_AT && (src.kind === 'player' || src.kind === 'bot') && !src.data.promoted)
-      this.promote(src, this.queenTime);
-  }
-  /** Damage computer opponents do to each other, so their duels last long enough to walk in on. */
-  botDuel = 1;
-  /** How long a promoted pawn stays a queen. */
-  queenTime = 60;
-  promote(a: Actor, seconds = 60) {
-    a.data.promoted = true;
-    a.data.was = [a.piece, a.skin.id];
-    a.data.until = this.time + seconds;
-    const q = (a.data.queenSkin as string) ?? DEFAULT_SKIN.queen;
-    this.transform(a, 'queen', q);
-    a.hp = a.maxHp;
-    this.fx.tiles(a.pos.x, a.pos.z, 9, '#ffb0f8', 1);
-    this.fx.explosion(a.centre(new THREE.Vector3()), 3, '#ff9df5', '#ffffff', false);
-    this.sfx('promote', a.pos, 1);
-    this.on.emit('promote', a, true);
+    this.on.emit('kill', t, src, kind, head);
   }
   heal(t: Actor, n: number, quiet = false) {
     if (!t.alive) return 0;
     const k = Math.min(n, t.maxHp - t.hp);
     if (k <= 0) return 0;
     t.hp += k;
-    if (!quiet) {
-      this.on.emit('heal', t, k, false);
-      this.fx.heal(t.centre(new THREE.Vector3()));
-    }
+    if (!quiet) this.on.emit('heal', t, k, false);
     return k;
   }
   addShield(t: Actor, n: number, cap = t.maxShield) {
@@ -415,46 +336,20 @@ export class Sim {
     if (k <= 0) return 0;
     t.shield += k;
     this.on.emit('heal', t, k, true);
-    this.fx.heal(t.centre(new THREE.Vector3()), '#6fd3ff');
     return k;
   }
   status(t: Actor, id: StatusId, dur: number, power = 0, src: Actor | null = null) {
-    if (!t.alive || t.untouchable) return;
+    if (!t.alive || (t.untouchable && src !== t && t !== this.player)) return;
     const boss = t.kind === 'boss';
-    if (id === 'chill') {
-      const c = t.status.get('chill');
-      const n = (c?.stacks ?? 0) + 1;
-      if (n >= (boss ? 8 : 3)) {
-        t.status.delete('chill');
-        this.status(t, 'freeze', boss ? 0.8 : 1.5, 0, src);
-        return;
-      }
-      t.status.set('chill', { t: 3, dur: 3, power: 0, src, tick: 0, stacks: n });
-      return;
-    }
-    if (id === 'dance') {
-      if (t.has('danced') || (boss && Math.random() < 0.5)) return;
-      t.status.set('danced', { t: dur + 6, dur: dur + 6, power: 0, src, tick: 0, stacks: 1 });
-      this.sfx('disco', t.pos, 0.7);
-    }
-    if (id === 'freeze') {
-      if ((t.data.thaw as number) > this.time) return;
-      t.data.thaw = this.time + dur + 4;
-      this.sfx('freeze', t.pos, 0.8);
-      t.motion = null;
-    }
-    if (id === 'stun') {
-      if (boss) dur *= 0.35;
-      t.motion = null;
-    }
+    if (id === 'gas' && t.hero?.id === 'nemo') return;
+    if (boss && (id === 'stun' || id === 'blind' || id === 'lost')) dur *= 0.35;
+    if (boss && (id === 'slow' || id === 'cold')) power *= 0.5;
+    if (id === 'stun') t.motion = null;
     const o = t.status.get(id);
     if (o && o.t > dur && o.power >= power) return;
-    t.status.set(id, { t: dur, dur, power, src, tick: o?.tick ?? 0.5, stacks: 1 });
+    t.status.set(id, { t: Math.max(dur, o?.t ?? 0), dur, power, src, tick: o?.tick ?? 0.25 });
     if (!o) this.on.emit('status', t, id);
-    if (t.helpless) {
-      t.chargeT = 0;
-      t.reloadT = 0;
-    }
+    if (t.helpless) t.reloadT = t.drawT = t.burst = 0;
   }
   /** Damage everyone hostile inside a circle. */
   splash(
@@ -466,7 +361,7 @@ export class Sim {
       skip?: Set<number>;
       falloff?: number;
       status?: [StatusId, number, number?];
-      los?: boolean;
+      /** walls between keep most of it away */ cover?: boolean;
       height?: number;
       props?: number;
     } = {},
@@ -477,14 +372,10 @@ export class Sim {
         if (o.skip?.has(t.id) || Math.abs(t.pos.y + t.height / 2 - at.y) > (o.height ?? r) + t.height / 2) continue;
         const c = t.centre(new THREE.Vector3()),
           d = Math.hypot(t.pos.x - at.x, t.pos.z - at.z);
-        if (o.los && !this.world.physics.clear(v.copy(at).setY(at.y + 0.4), c)) continue;
-        const k = 1 - (o.falloff ?? 0.3) * Math.min(1, d / r);
+        let k = 1 - (o.falloff ?? 0.3) * Math.min(1, d / r);
+        if (o.cover && !this.world.physics.clear(v.copy(at).setY(at.y + 0.35), c) && !this.world.physics.clear(v, t.eye(new THREE.Vector3()))) k *= 0.25;
         const knock = o.knock
-          ? new THREE.Vector3(
-              ((t.pos.x - at.x) / Math.max(0.5, d)) * o.knock.x,
-              o.knock.y,
-              ((t.pos.z - at.z) / Math.max(0.5, d)) * o.knock.x,
-            )
+          ? new THREE.Vector3(((t.pos.x - at.x) / Math.max(0.5, d)) * o.knock.x, o.knock.y, ((t.pos.z - at.z) / Math.max(0.5, d)) * o.knock.x)
           : undefined;
         if (this.damage(t, amount * k, { ...o, src, at: c, knock })) n++;
         if (o.status) this.status(t, o.status[0], o.status[1], o.status[2] ?? 0, src);
@@ -492,11 +383,31 @@ export class Sim {
     if (o.props !== 0) this.hitShapes(src, at, r, amount * (o.props ?? 1));
     return n;
   }
+  /** A charge goes off. */
+  explode(
+    src: Actor | null,
+    at: THREE.Vector3,
+    r: number,
+    amount: number,
+    o: { air?: boolean; ground?: string; ability?: string; props?: number; quiet?: boolean } = {},
+  ) {
+    const g = this.world.island.field.at(at.x, at.z),
+      ground = o.ground ?? (g < 0.02 && at.y < 0.4 ? 'water' : this.world.island.surface(at.x, at.z));
+    this.fx.blast(at, r, { air: o.air, ground });
+    this.sfx(r > 6 ? 'blast_big' : r > 3 ? 'blast' : 'blast_small', at, 1, 0.94 + Math.random() * 0.12);
+    if (!o.quiet) this.noise(at, 60 + r * 14, src);
+    this.splash(src, at, r, amount, { kind: 'blast', falloff: 0.62, cover: true, ability: o.ability, knock: new THREE.Vector3(3 + r * 0.8, 2.6, 0), props: o.props ?? 2.4 });
+    // nobody is spared by their own charge
+    if (src?.alive && src.kind !== 'boss') {
+      const d = src.centre(v).distanceTo(at);
+      if (d < r * 0.8) this.damage(src, amount * 0.4 * (1 - d / r), { src: null, kind: 'blast' });
+    }
+  }
   hitShapes(src: Actor | null, at: THREE.Vector3, r: number, amount: number) {
     const l: Shape[] = [];
     this.world.physics.near(at.x, at.z, r, (s) => {
       const e = s.kind === 'cyl' ? s.r : Math.max(s.half!.x, s.half!.z);
-      if (Math.hypot(s.x - at.x, s.z - at.z) < r + e * 0.8 && Math.abs(s.y - at.y) < r + s.hh) l.push(s);
+      if (Math.hypot(s.x - at.x, s.z - at.z) < r * 0.8 + e * 0.8 && Math.abs(s.y - at.y) < r + s.hh) l.push(s);
     });
     for (const s of l) if (!s.off) this.hitShape(s, amount, src, v.set(s.x, Math.min(at.y, s.y + s.hh), s.z).clone());
   }
@@ -530,16 +441,10 @@ export class Sim {
       this.falling.push({ g, t: 0, ax: new THREE.Vector3(dir.z, 0, -dir.x), q: g.quaternion.clone(), it });
       this.sfx('treefall', c, 0.9);
     } else {
-      for (let k = 0; k < 3; k++)
-        this.fx.chips(
-          v.copy(c).add(new THREE.Vector3((Math.random() - 0.5) * it.size, Math.random() * it.size * 0.4, (Math.random() - 0.5) * it.size)),
-          new THREE.Vector3(0, 1, 0),
-          it.mat,
-          'grass',
-          1.5,
-        );
+      this.fx.shatter(c, it.size, it.mat);
       this.sfx(it.mat === 'stone' || it.mat === 'crystal' ? 'break_stone' : it.mat === 'metal' ? 'break_metal' : 'break_wood', c, 0.8);
     }
+    this.fx.decals.wipe(c, it.size * 0.7 + 0.6);
     w.scenery.kill(it, w.physics);
     this.broken.push({ it, t: this.time });
     this.on.emit('break', it, by, at);
@@ -557,13 +462,13 @@ export class Sim {
 
   // ---------------------------------------------------------------- landing
   private landed(a: Actor, speed: number, height: number) {
-    if (this.heard(a)) {
+    if (speed > 4 && this.heard(a, 40)) {
       const s = a.body.floor === 'ground' ? this.world.island.surface(a.pos.x, a.pos.z) : this.surfaceOf(a);
-      this.fx.dust(a.pos, s, Math.min(9, 2 + speed * 0.4), Math.min(1.8, speed * 0.09));
-      this.sfx('land', a.pos, Math.min(0.9, speed * 0.045));
+      this.fx.dust(a.pos, s, Math.min(6, 1 + speed * 0.3), Math.min(1.6, speed * 0.1));
+      this.sfx('land', a.pos, Math.min(0.9, speed * 0.05));
     }
-    if (a === this.player && speed > 11) this.fx.onShake?.(a.pos, Math.min(0.5, speed * 0.02));
-    if (height > 9 && !a.motion && a.kind !== 'boss' && a.piece !== 'knight') this.damage(a, (height - 8) * 5.5, { kind: 'fall' });
+    if (a === this.player && speed > 9) this.fx.onShake?.(a.pos, Math.min(0.4, speed * 0.018));
+    if (height > 6.5 && !a.motion && a.kind !== 'boss') this.damage(a, (height - 5.5) * 8, { kind: 'fall' });
   }
 
   // ---------------------------------------------------------------- frame
@@ -572,13 +477,14 @@ export class Sim {
     for (const a of this.actors) {
       a.age += dt;
       a.lastHurt += dt;
-      a.comboT -= dt;
+      a.lastSwap += dt;
       a.busy -= dt;
+      a.still = Math.hypot(a.vel.x, a.vel.z) < 0.4 && a.body.grounded ? a.still + dt : 0;
       if (!a.alive) {
         a.deadT += dt;
       }
     }
-    for (const a of [...this.actors]) if (!a.alive && a.deadT > 2.1 && a !== this.player && !a.data.keep) this.despawn(a);
+    for (const a of [...this.actors]) if (!a.alive && a.deadT > FADE_AFTER + 1.2 && a !== this.player && !a.data.keep) this.despawn(a);
     for (const a of this.actors) {
       a.brain?.tick(dt);
       this.think(a, dt);
@@ -596,27 +502,17 @@ export class Sim {
       f.g.quaternion.setFromAxisAngle(f.ax, an).multiply(f.q);
       if (f.t - dt < 1.15 && f.t >= 1.15) {
         const tip = new THREE.Vector3(-f.ax.z, 0, f.ax.x);
-        for (let q = 1; q < 5; q++)
-          this.fx.particles.emit({
-            sprite: ['leaf', 'puff'],
-            n: 8,
-            at: v.set(f.it.x + tip.x * q * 1.6, f.it.y + 0.7, f.it.z + tip.z * q * 1.6),
-            box: 0.8,
-            spray: 2.4,
-            up: 1.6,
-            life: 1.1,
-            size: 0.3,
-            color: f.it.tint,
-            glow: 0,
-            gravity: 4,
-            drag: 1.5,
-            spin: 5,
-          });
+        for (let q = 1; q < 5; q++) {
+          v.set(f.it.x + tip.x * q * 1.6, f.it.y + 0.5, f.it.z + tip.z * q * 1.6);
+          this.fx.shatter(v.clone(), 1.6, 'plant');
+          this.fx.dust(v.clone(), 'litter', 3, 2.4);
+        }
         this.sfx('treeland', f.g.position, 0.9);
         if (this.player && this.player.dist(f.it) < 14) this.fx.onShake?.(f.g.position, 0.25);
       }
-      if (f.t > 1.6) f.g.scale.multiplyScalar(Math.exp(-dt * 7));
-      if (f.t > 2.2) {
+      // it lies there for a while and then sinks into the undergrowth
+      if (f.t > 9) f.g.position.y -= dt * 0.55;
+      if (f.t > 12) {
         f.g.removeFromParent();
         this.falling.splice(i, 1);
       }
@@ -629,105 +525,63 @@ export class Sim {
     const i = a.intent;
     a.lastFire += dt;
     a.fireT -= dt;
-    if (a.data.cheatEnd && (a.data.cheatEnd as number) < this.time) {
-      a.invulnerable = false;
-      a.data.cheatEnd = 0;
-    }
-    if (a.data.until && a.data.promoted && (a.data.until as number) < this.time) {
-      const w = a.data.was as [Actor['piece'], string];
-      a.data.promoted = false;
-      a.data.until = 0;
-      a.streak = 0;
-      this.transform(a, w[0], w[1]);
-      this.fx.tiles(a.pos.x, a.pos.z, 6, '#7fd8ff');
-      this.on.emit('promote', a, false);
-    }
+    a.meleeT = Math.max(0, a.meleeT - dt);
     for (const [id, s] of a.status) {
       s.t -= dt;
       s.tick -= dt;
-      if (s.tick <= 0 && (id === 'burn' || id === 'toxin')) {
+      if (s.tick <= 0 && (id === 'burn' || id === 'gas')) {
         s.tick = 0.5;
-        this.damage(a, s.power * 0.5, { src: s.src, kind: 'dot', pierceShield: id === 'toxin' });
+        this.damage(a, s.power * 0.5, { src: s.src, kind: 'dot', pierceShield: id === 'gas' });
         if (!a.alive) return;
-        if (a.view?.root.visible)
-          this.fx.particles.emit(
-            id === 'burn'
-              ? {
-                  sprite: ['flame', 'fire'],
-                  n: 5,
-                  at: a.centre(v),
-                  box: 0.4,
-                  up: 1.8,
-                  life: 0.5,
-                  size: 0.5,
-                  grow: 0.3,
-                  color: '#ffb35c',
-                  color2: '#ff4a12',
-                  bright: 2,
-                }
-              : { sprite: 'bubble', n: 4, at: a.centre(v), box: 0.4, up: 1, life: 0.7, size: 0.2, color: '#9dff3c', bright: 1.3 },
-          );
-      }
-      if (id === 'open' && s.tick <= 0) {
-        s.tick = 0.16;
-        const q = this.time * 5;
-        this.fx.particles.emit({
-          sprite: 'star',
-          at: v.set(a.pos.x + Math.sin(q) * 0.62 * a.scale, a.pos.y + a.height + 0.22, a.pos.z + Math.cos(q) * 0.62 * a.scale),
-          life: 0.55,
-          size: 0.42 * a.scale,
-          grow: 0.5,
-          color: '#ffe066',
-          bright: 1.7,
-          spin: 3,
-        });
+        if (id === 'burn' && a.view?.root.visible) this.fx.burn(v.set(a.pos.x + (Math.random() - 0.5) * 0.3, a.pos.y + 0.35 + Math.random() * 0.6, a.pos.z + (Math.random() - 0.5) * 0.3), 0.6);
       }
       if (s.t <= 0) a.status.delete(id);
     }
     a.cool.q -= dt * a.coolMul;
     a.cool.f -= dt * a.coolMul;
-    const mc = a.info.q.charges ?? 1;
-    if (mc > 1) {
-      if (a.charges < mc && a.cool.q <= 0) {
-        a.charges++;
-        a.cool.q = a.charges < mc ? a.info.q.cd : 0;
-      }
+    const mc = a.hero?.q.charges ?? 1;
+    if (a.hero && mc > 1 && a.charges < mc && a.cool.q <= 0) {
+      a.charges++;
+      a.cool.q = a.charges < mc ? a.hero.q.cd : 0;
     }
     if (a.reloadT > 0) {
-      a.reloadT -= dt * a.reloadMul;
+      a.reloadT -= dt * a.reloadMul * (a.has('drill') ? 1.5 : 1);
       if (a.reloadT <= 0) {
-        a.mag = a.info.mag;
+        a.gun.mag = a.gun.w.mag;
         a.reloadT = 0;
-        if (a === this.player) this.sfx('reloaded', a.pos, 0.5);
       }
     }
     if (a.helpless || a.busy > 0 || a.kind === 'npc') {
-      a.chargeT = 0;
+      a.drawT = 0;
       return;
     }
     if (i.roll) {
       i.roll = false;
       this.abilities.roll(a);
     }
-    if (i.q) {
-      i.q = false;
-      this.abilities.cast(a, 'q');
+    if (i.melee) {
+      i.melee = false;
+      this.abilities.melee(a);
     }
-    if (i.f) {
-      i.f = false;
-      this.abilities.cast(a, 'f');
-    }
-    if (i.x) {
-      i.x = false;
-      this.abilities.cast(a, 'x');
-    }
-    if (a.tool === 'weapon') {
-      if (i.reload) {
-        i.reload = false;
-        this.shots.reload(a);
+    for (const k of ['q', 'f', 'x'] as const)
+      if (i[k]) {
+        i[k] = false;
+        this.abilities.cast(a, k);
       }
+    if (a.tool === 'weapon') {
+      if (i.reload) this.shots.reload(a);
       this.shots.trigger(a, dt);
-    } else i.reload = false;
+    }
+    i.reload = false;
+  }
+  /** Models and pictures arrive the first time they are needed. */
+  private ready(a: Actor) {
+    const { people, gear } = this.assets,
+      ids = a.slots.flatMap((g) => gearFor(g.w.id));
+    if (people.assets.has(a.look) && ids.every((id) => gear.has(id))) return true;
+    void people.load(a.look).catch(() => 0);
+    void gear.need(ids).catch(() => 0);
+    return false;
   }
   private views(dt: number, cam: THREE.PerspectiveCamera) {
     pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
@@ -741,6 +595,7 @@ export class Sim {
       if (want) {
         n++;
         if (!a.view) {
+          if (!this.ready(a)) continue;
           a.view = new ActorView(a, this.assets);
           this.root.add(a.view.root);
         }
