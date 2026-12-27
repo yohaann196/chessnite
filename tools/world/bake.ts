@@ -1,5 +1,5 @@
 /**
- * Bakes the island: heights with weathering, roads and building pads, ground weights, tints, ambient occlusion,
+ * Bakes the glen: heights with weathering, roads and building pads, ground weights, tints, ambient occlusion,
  * plants and the walk grid.
  *   node tools/world/bake.ts [--preview out.png]
  */
@@ -33,7 +33,7 @@ const P = W.POI;
 // ---------------------------------------------------------------- 1. raw ground
 const H = new Float32Array(N * N);
 {
-  // kept from the last run as long as the island's data has not changed
+  // kept from the last run as long as the map's data has not changed
   const id = createHash('sha1').update(readFileSync(path.join(ROOT, 'src/data/world.ts'))).digest('hex').slice(0, 12),
     dir = path.join(ROOT, 'node_modules/.cache/scenery'),
     file = path.join(dir, `raw.${id}`);
@@ -47,6 +47,8 @@ const H = new Float32Array(N * N);
   }
 }
 const field = new Heightfield(H, N, H2);
+/** metres to the runway's level ground, negative on it */
+const inStrip = (x: number, z: number) => Math.max(Math.abs(x - W.STRIP.x) - W.STRIP.w / 2, Math.abs(z - W.STRIP.z) - W.STRIP.d / 2);
 log('raw heights');
 
 // ---------------------------------------------------------------- 2. weather: rain cuts gullies and washes them out below
@@ -62,7 +64,8 @@ log('raw heights');
       for (const p of W.POIS) m = Math.min(m, smooth(p.r + 1, p.r + p.fall + 6, Math.hypot(x - p.x, z - p.z)));
       for (const c of W.CAMPS) m = Math.min(m, smooth(12, 26, Math.hypot(x - c.x, z - c.z)));
       m = Math.min(m, smooth(20, 34, Math.hypot(x - W.FALLS.x, z - W.FALLS.z)), smooth(9, 24, Math.hypot(x - W.PEAK.x, z - W.PEAK.z)));
-      if (x > 296 && Math.abs(z + 134) < 24) m = 0; // the tunnel
+      m = Math.min(m, smooth(1, 16, inStrip(x, z)), smooth(56, 76, Math.hypot(x - W.DAM.x, z - W.DAM.z)));
+      if (x < -264 && Math.abs(z - W.TUNNEL.z) < 16) m = 0;
       free[q] = m;
     }
   const rnd = W.mulberry(4711),
@@ -76,9 +79,9 @@ log('raw heights');
       sum += w;
     }
   for (const b of brush) b[2] /= sum;
-  for (let n = 0; n < 170000; n++) {
-    let x = 90 + rnd() * (N - 181),
-      z = 90 + rnd() * (N - 181),
+  for (let n = 0; n < 260000; n++) {
+    let x = 12 + rnd() * (N - 25),
+      z = 12 + rnd() * (N - 25),
       dx = 0,
       dz = 0,
       v = 1,
@@ -131,7 +134,9 @@ log('raw heights');
   }
   let most = 0;
   for (let q = 0; q < H.length; q++) {
-    const d = Math.max(-4, Math.min(3, H[q] - before[q]));
+    // much more in the mountains than in the glen
+    const wild = smooth(6, -30, W.rim((q % N) - H2, Math.floor(q / N) - H2)),
+      d = Math.max(-4 - 9 * wild, Math.min(3 + 3 * wild, (H[q] - before[q]) * (1 + wild * 0.6)));
     H[q] = before[q] + d;
     most = Math.max(most, Math.abs(d));
   }
@@ -168,7 +173,7 @@ const catmull = (p: [number, number][]) => {
   return out;
 };
 /** the bridge this point belongs to, if any */
-const bridgeAt = (x: number, z: number, r: number) => W.BRIDGES.find((b) => Math.hypot(x - b.x, z - b.z) < r);
+const bridgeAt = (x: number, z: number, r: number) => W.BRIDGES.find((b) => Math.hypot(x - b.x, z - b.z) < r + (b.half ? b.half - 17 : 0));
 const roads: RP[][] = [];
 const roadD = new Float32Array(N * N).fill(1e9),
   roadH = new Float32Array(N * N);
@@ -257,7 +262,7 @@ for (let j = 0; j < N; j++)
 log('roads');
 
 // ---------------------------------------------------------------- 4. level ground under buildings
-const SMALL = /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat)$/;
+const SMALL = /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat|hesco2?|twall|nest|sandwall|wire|chainlink|chaingate|boom|crater|rubble2?|pallet|stores|truck\w*|mrap\w*|jeep\w*|apc|tankwreck|carwreck|howitzer|mortar|sam|mg|relay|windsock|signal|radioset|maptable|opsdesk|cot|heliwreck|heli_parked|mast|camonet|buffer|shunter|boxcar|tanker|flatcar|barrier|iso|iso_open|uav|airlifter|dish)$/;
 interface Rect {
   x: number;
   z: number;
@@ -391,13 +396,15 @@ for (let j = 0; j < M; j++)
     over(SAND, smooth(0.5, 0.8, b[5]) * smooth(0.62, 0.42, pa));
     over(SOIL, b[4] * smooth(1.3, 0.35, h) * 0.95);
     over(SOIL, b[0] * smooth(0.8, 0.9, pc) * 0.35 + b[2] * smooth(0.72, 0.86, pc) * 0.5);
-    over(SAND, smooth(3.2 + pb * 1.1, 1.9 + pb * 0.5, h) * (1 - b[4] * 0.9) * smooth(70, 40, Math.max(0, W.coast(x, z))));
-    if (h < 1) over(SOIL, smooth(1.0, 0.2, h) * smooth(34, 70, W.coast(x, z)) * 0.8);
+    const shore = h > -8 ? 1 : 0;
+    over(SAND, smooth(1.7 + pb * 0.9, 0.7 + pb * 0.4, h) * (1 - b[4] * 0.9) * 0.9 * shore);
+    if (h < 0.4) over(SOIL, smooth(0.4, -0.6, h) * 0.7 * shore);
     const steep = smooth(lerp(0.62, 0.5, b[5]) + (pb - 0.5) * 0.35, lerp(0.95, 0.78, b[5]) + (pb - 0.5) * 0.35, sl);
     over(ROCK, steep);
     const pk = Math.hypot(x - W.PEAK.x, z - W.PEAK.z);
-    if (pk < 190) over(ROCK, smooth(46, 66, h + (pb - 0.5) * 24) * 0.92);
-    over(SNOW, smooth(62, 80, h + (pa - 0.5) * 18) * smooth(210, 150, pk) * smooth(1.25, 0.8, sl));
+    const high = Math.max(smooth(190, 150, pk), smooth(0, -30, W.rim(x, z)));
+    over(ROCK, high * smooth(58, 88, h + (pb - 0.5) * 34) * 0.85);
+    over(SNOW, high * smooth(90, 110, h + (pa - 0.5) * 26) * smooth(1.45, 0.9, sl));
     over(PATH, smooth(3.1, 1.5, d + (pb - 0.5) * 1.6 + (pc - 0.5) * 1.2));
     for (let n = 0; n < 8; n++) wt[n][q] = a[n];
   }
@@ -445,7 +452,7 @@ for (let j = 0; j < T; j++)
       gh += GH[k] * b[k];
     }
     // mown lawns round the big house
-    const lawn = Math.max(smooth(54, 44, Math.hypot(x - P.pemberley.x, z - P.pemberley.z)), smooth(18, 12, Math.hypot(x - P.avalon.x, z - P.avalon.z)));
+    const lawn = Math.max(smooth(54, 44, Math.hypot(x - P.ardlair.x, z - P.ardlair.z)), smooth(18, 12, Math.hypot(x - P.intake.x, z - P.intake.z)));
     g.forEach((_, c) => (g[c] = lerp(g[c], [112, 126, 66][c], lawn)));
     gh = lerp(gh, 0.05, lawn);
     const des = smooth(0.25, 0.7, b[5]);
@@ -518,7 +525,9 @@ const add = (name: string, x: number, z: number, s: number, pad = 1, near = 1.2)
 const pick = <V>(a: V[]) => a[Math.floor(rnd() * a.length)];
 const openAir = (x: number, z: number, r: number) => {
   for (const c of W.CAMPS) if (Math.hypot(x - c.x, z - c.z) < 11 + r) return false;
-  for (const c of W.BOARDS) if (Math.hypot(x - c.x, z - c.z) < 9 + r) return false;
+  for (const c of W.RELAYS) if (Math.hypot(x - c.x, z - c.z) < 5 + r) return false;
+  if (inStrip(x, z) < 9 + r || (Math.abs(x - W.DAM.x) < 14 + r && Math.abs(z - W.DAM.z) < 52)) return false;
+  if (x < -262 && Math.abs(z - W.TUNNEL.z) < 8 + r) return false;
   const f = Math.hypot(x - W.FALLS.x, z - W.FALLS.z);
   if (f < 15 + r || W.along(x, z, W.FALLS.above).d < 4 + r || W.along(x, z, W.FALLS.below).d < 3 + r) return false;
   return true;
@@ -550,9 +559,11 @@ const wheat = plants.length;
 const OAK = ['oak1', 'oak2', 'oak3', 'oak4', 'oak5'],
   BEECH = ['beech1', 'beech2', 'beech3'],
   PINE = ['pine1', 'pine2', 'pine4', 'pine1', 'pine3'];
-for (let gz = -404; gz < 404; gz += 4.8)
-  for (let gx = -404; gx < 404; gx += 4.8) {
-    // trees
+for (let gz = -500; gz < 500; gz += 4.8)
+  for (let gx = -500; gx < 500; gx += 4.8) {
+    // trees; behind the first slopes only as many as are seen from below
+    const back = W.rim(gx, gz);
+    if (back < -74 || (back < -24 && rnd() < 0.45)) continue;
     const x = gx + rnd() * 4.8,
       z = gz + rnd() * 4.8,
       h = field.at(x, z),
@@ -578,8 +589,9 @@ for (let gz = -404; gz < 404; gz += 4.8)
     } else if (r < (0.012 + 0.06 * clump) * core * hi) add(pick(['pine5', 'dead1', 'pine5', 'dead3']), x, z, 0.55 + rnd() * 0.4, 1, 3.4);
   }
 const trees = plants.length;
-for (let gz = -404; gz < 404; gz += 6.5)
-  for (let gx = -404; gx < 404; gx += 6.5) {
+for (let gz = -440; gz < 440; gz += 6.5)
+  for (let gx = -440; gx < 440; gx += 6.5) {
+    if (W.rim(gx, gz) < -36) continue;
     // boulders and bushes
     const x = gx + rnd() * 6.5,
       z = gz + rnd() * 6.5,
@@ -622,7 +634,7 @@ for (let gz = -400; gz < 400; gz += 5.2)
       },
       few = (n: number) => 1 + Math.floor(rnd() * n);
     // the edge of still water
-    if (h > -0.55 && h < 0.45 && W.coast(x, z) > 40 && r < 0.75 && openAir(x, z, -3)) {
+    if (h > -0.55 && h < 0.45 && r < (b === 'mire' ? 0.75 : 0.34) && openAir(x, z, -3)) {
       some(['reeds', 'reeds', 'reeds', 'horsetail'], 2 + few(4), 0.7, 1.15, 2.8, 1);
       continue;
     }
@@ -757,7 +769,7 @@ log(`walkable ${((open_ / G / G) * 100).toFixed(0)}%`);
 {
   // everything important must be reachable from the start
   const seen = new Uint8Array(G * G),
-    st = [Math.floor((P.sherwood.z + 2 + 400) / 2) * G + Math.floor((P.sherwood.x + 6 + 400) / 2)];
+    st = [Math.floor((P.anvil.z + 2 + 400) / 2) * G + Math.floor((P.anvil.x + 6 + 400) / 2)];
   if (!nav[st[0]]) throw new Error('the start is blocked');
   seen[st[0]] = 1;
   while (st.length) {
@@ -776,8 +788,7 @@ log(`walkable ${((open_ / G / G) * 100).toFixed(0)}%`);
   const bad = [
     ...W.POIS.map((p) => [p.name, p.x, p.z] as const),
     ...W.CAMPS.map((p) => [p.id, p.x, p.z] as const),
-    ...W.BOARDS.map((p) => [p.id, p.x, p.z] as const),
-    ['the summit', W.PEAK.x, W.PEAK.z] as const,
+    ...W.RELAYS.map((p) => [p.id, p.x, p.z] as const),
   ].filter(([, x, z]) => !reach(x, z));
   console.log('unreachable on foot:', bad.map((b) => b[0]).join(', ') || 'none');
   for (let q = 0; q < nav.length; q++) if (nav[q] && !seen[q]) nav[q] = 0;

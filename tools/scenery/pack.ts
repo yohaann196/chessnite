@@ -35,7 +35,7 @@ if (!isMainThread) {
     t = Date.now(),
     n = Math.max(1, cpus().length - 1),
     // the slow ones first, dealt round
-    heavy = ['manor', 'abbey', 'inn', 'clocktower', 'pub', 'bookshop', 'farmhouse', 'keep', 'church', 'baker1', 'baker2', 'baker3', 'tavern', 'lodge', 'colonial', 'bridge'],
+    heavy = ['dam', 'hq', 'hangar', 'airlifter', 'atc', 'radome', 'ruin1', 'ruin2', 'manor', 'abbey', 'inn', 'clocktower', 'pub', 'bookshop', 'farmhouse', 'keep', 'church', 'baker1', 'baker2', 'baker3', 'tavern', 'lodge', 'colonial', 'bridge'],
     order = [...heavy.filter((h) => todo.includes(h)), ...todo.filter((q) => !heavy.includes(q))];
   await Promise.all(
     Array.from(

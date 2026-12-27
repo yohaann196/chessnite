@@ -219,10 +219,10 @@ const STOCK = P('tanbrick', '#efe0c6'),
 export const baker1 = terrace({ brick: STOCK, number: '221B', doorC: '#1c2126' });
 export const baker2 = terrace({ brick: REDB, doorC: '#7a2a22', mirrored: true, open: false });
 export const baker3 = terrace({ brick: STUC, low: STUC, doorC: '#27405a', X: 3.7, bays: 3, open: false });
-export const bookshop = terrace({ brick: STOCK, shop: { name: 'BASKERVILLE BOOKS', back: '#22382f', fore: '#e6d3a0', awn: ['#ebe5d6', '#3d5a4c'] }, room: 'books' });
-export const pub = terrace({ brick: REDB, X: 4.0, bays: 3, shop: { name: 'THE SPECKLED BAND', back: '#3a1f1c', fore: '#e6c98a' }, room: 'pub', sides: true });
-export const barber = terrace({ brick: P('tanbrick', '#f4d9c8'), shop: { name: 'RED-HEADED LEAGUE', back: '#6d2620', fore: '#f0e3c8', awn: ['#efe9dc', '#9a3b30'] }, room: 'barber', mirrored: true, h: [3.5, 3.35, 2.95] });
-export const tailor = terrace({ brick: STUC, shop: { name: 'BOWLER & CROWN', back: '#23303a', fore: '#e9dcc0' }, room: 'tailor', h: [3.5, 3.35, 2.95] });
+export const bookshop = terrace({ brick: STOCK, shop: { name: 'LORNE & SON BOOKS', back: '#22382f', fore: '#e6d3a0', awn: ['#ebe5d6', '#3d5a4c'] }, room: 'books' });
+export const pub = terrace({ brick: REDB, X: 4.0, bays: 3, shop: { name: 'THE DROVERS ARMS', back: '#3a1f1c', fore: '#e6c98a' }, room: 'pub', sides: true });
+export const barber = terrace({ brick: P('tanbrick', '#f4d9c8'), shop: { name: 'HIGH STREET BARBER', back: '#6d2620', fore: '#f0e3c8', awn: ['#efe9dc', '#9a3b30'] }, room: 'barber', mirrored: true, h: [3.5, 3.35, 2.95] });
+export const tailor = terrace({ brick: STUC, shop: { name: 'A. WEIR OUTFITTERS', back: '#23303a', fore: '#e9dcc0' }, room: 'tailor', h: [3.5, 3.35, 2.95] });
 
 /** Brick and stone, four faces, a stair inside and an open belfry under the bells. */
 export const clocktower: Plan = (k) => {

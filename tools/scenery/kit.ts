@@ -78,6 +78,8 @@ export class Kit {
   private count = 0;
   /** colliders are only made once */
   solid = true;
+  /** Mud thrown up from the road: everything below this height takes on its colour. */
+  mud: { to: number; c: THREE.Color } | null = null;
   readonly lod: 0 | 1 | 2;
   private seed: number;
   constructor(lod: 0 | 1 | 2, seed = 1) {
@@ -89,6 +91,11 @@ export class Kit {
   }
   pick<T>(a: readonly T[]) {
     return a[Math.floor(this.rnd() * a.length * 0.9999)];
+  }
+
+  /** From here on, things have been driven through the wet. */
+  dirty(to: number, c = '#8d7a5f') {
+    this.mud = { to, c: new THREE.Color(c).convertLinearToSRGB() };
   }
 
   // ------------------------------------------------------------------ frames
@@ -127,6 +134,10 @@ export class Kit {
     this.p.push(q.x, q.y, q.z);
     this.n.push(m.x, m.y, m.z);
     this.uv.push(u, v);
+    if (this.mud && !paint.g) {
+      const f = Math.max(0, 1 - Math.max(0, q.y) / this.mud.to) ** 1.3 * (0.75 + 0.25 * Math.sin(q.x * 7 + q.z * 9));
+      rgb = _c.copy(rgb).lerp(this.mud.c, f * 0.8);
+    }
     this.c.push(rgb.r, rgb.g, rgb.b);
     this.d.push(l, paint.g ?? 0);
     return this.p.length / 3 - 1;
@@ -647,7 +658,8 @@ export class Kit {
   }
 }
 const _p = new THREE.Vector3(),
-  _n = new THREE.Vector3();
+  _n = new THREE.Vector3(),
+  _c = new THREE.Color();
 interface Scan {
   page: number;
   lo: number[];

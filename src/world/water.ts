@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FALLS, POI } from '../data/world';
+import { DAM, FALLS, GORGE, TERRAIN } from '../data/world';
 import { withFog } from './fog';
 import type { Heightfield } from './heightfield';
 import { worldU } from './light';
@@ -13,7 +13,7 @@ vec3 skyAt(vec3 d) { d.y = max(d.y, .02); vec3 c = photo(uSkyA, uMapA, d) * uTin
 `;
 const VERTEX = `varying vec3 vW; varying vec2 vU;\n#include <fog_pars_vertex>\nvoid main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vU = uv; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; vFogView = mvPosition.xyz; }`;
 
-/** Sea, lake and rivers: planes that know how deep the ground lies below them, and mirror the photographed sky. */
+/** Loch and river: a surface that knows how deep the ground lies below it, and mirrors the photographed sky. */
 export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: THREE.Texture, sky: Sky) {
   const src = height.image.data as unknown as Float32Array,
     half = new Uint16Array(src.length);
@@ -54,7 +54,7 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
   const still = make(/* glsl */ `
       void main() {
         vec2 uv = (vW.xz + 512.5) / 1025.; float inside = step(max(abs(vW.x), abs(vW.z)), 511.), depth = mix(15., max(0., vW.y - texture(uH, uv).r), inside), dist = distance(vW, cameraPosition), t = uTime;
-        float inland = max(smoothstep(96., 74., distance(vW.xz, vec2(${POI.avalon.x.toFixed(1)}, ${POI.avalon.z.toFixed(1)}))), step(.5, vW.y));
+        const float inland = 1.;
         vec2 p = vW.xz, w1 = vec2(.8, .6) * t, w2 = vec2(-.5, .86) * t;
         vec2 s = (texture(uNoise, p * .011 + w1 * .008).rg - .5) * 1.1 + (texture(uNoise, p.yx * .029 - w2 * .013).gr - .5) * .9;
         float f1 = exp(-dist / 190.), f2 = exp(-dist / 48.);
@@ -66,7 +66,7 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
         vec3 R = reflect(-V, N); vec3 col = body * (1. - F) + skyAt(R) * F;
         float a = 1. - (1. - F) * tr.g; col /= max(a, .02);
         float g = max(dot(R, uSunDir), 0.); col += uSunColor * (pow(g, mix(260., 900., f2)) * 9. + pow(g, 60.) * .1) * F * 6.;
-        // where the sea runs up the beach
+        // a thin line of foam where it laps against the shore
         float cells = texture(uNoise, p * .085 + s * .5 + vec2(t * .008, 0.)).b, fine = texture(uNoise, p * .24 - vec2(0., t * .02)).g, far = texture(uNoise, p * .02).r;
         float swash = depth + sin(t * .55 + far * 14.) * .16 * (1. - inland), lace = smoothstep(.32, .75, fine * .6 + (1. - cells) * .55);
         float foam = (smoothstep(.34, .05, swash + (fine - .5) * .25) + smoothstep(1.5, .3, depth) * smoothstep(.72, .98, sin(depth * 4.6 - t * .8 + far * 9.) * .5 + .5) * .6) * lace * mix(1., .16, inland);
@@ -106,15 +106,39 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
       return q;
     },
     flat = (w: number, d: number) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
-  put(flat(1024, 1024), still);
-  for (const [x, z, w, d] of [
-    [0, -1762, 4548, 2500],
-    [0, 1762, 4548, 2500],
-    [-1393, 0, 1762, 1024],
-    [1393, 0, 1762, 1024],
-  ])
-    put(flat(w, d), still, x, 0, z);
-  // Reichenbach
+  {
+    // only where the ground lies below the surface, and not behind the dam
+    const cell = 8,
+      m = TERRAIN / cell,
+      at: number[] = [],
+      ix: number[] = [],
+      id = new Map<number, number>(),
+      corner = (i: number, j: number) => {
+        const k = j * (m + 1) + i;
+        if (!id.has(k)) {
+          id.set(k, at.length / 3);
+          at.push(i * cell - TERRAIN / 2, 0, j * cell - TERRAIN / 2);
+        }
+        return id.get(k)!;
+      };
+    for (let j = 0; j < m; j++)
+      for (let i = 0; i < m; i++) {
+        const x = i * cell - TERRAIN / 2,
+          z = j * cell - TERRAIN / 2;
+        if (x >= DAM.x - 6 && Math.abs(z - DAM.z) < 120) continue;
+        let low = 1e9;
+        for (let b = 0; b <= 4; b++) for (let a = 0; a <= 4; a++) low = Math.min(low, field.at(x + a * 2, z + b * 2));
+        if (low > 0.2) continue;
+        const [p, q, r, t] = [corner(i, j), corner(i + 1, j), corner(i, j + 1), corner(i + 1, j + 1)];
+        ix.push(p, r, q, q, r, t);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((at.length / 3) * 2), 2));
+    g.setIndex(ix);
+    put(g, still);
+  }
+  // Harrow Falls
   put(new THREE.CircleGeometry(FALLS.r + 3, 40).rotateX(-Math.PI / 2), still, FALLS.x, FALLS.level, FALLS.z);
   const curve = (p: [number, number, number][], wide: (t: number) => number, seg: number) => {
       const c = new THREE.CatmullRomCurve3(p.map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'centripetal'),
@@ -148,12 +172,12 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
       return g;
     },
     /** a line of water (x, z, level) laid on the ground */
-    laid = (line: [number, number, number][]) => {
+    laid = (line: [number, number, number][], least = -0.05) => {
       const c = new THREE.CatmullRomCurve3(line.map(([x, z, y]) => new THREE.Vector3(x, y, z)), false, 'centripetal'),
         m = Math.ceil(c.getLength() / 3);
       let y = 1e9;
       return c.getSpacedPoints(m).map((p): [number, number, number] => {
-        y = Math.min(y, Math.max(field.at(p.x, p.z) + 0.42, -0.05));
+        y = Math.min(y, Math.max(field.at(p.x, p.z) + 0.42, least));
         return [p.x, y, p.z];
       });
     },
@@ -162,6 +186,9 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
   put(curve(up, () => 5.4, up.length * 2), running, 0, 0, 0, 6);
   const down = laid(FALLS.below).filter(([x, , z]) => Math.hypot(x - FALLS.x, z - FALLS.z) > FALLS.r - 1);
   put(curve([[down[0][0], FALLS.level + 0.03, down[0][2]], ...down.slice(1)], (t) => 4.2 + t * 1.6, down.length * 2), running, 0, 0, 0, 6);
+  // what the turbines let go, on its way out of the glen
+  const out = laid(GORGE.map(([x, z]): [number, number, number] => [x, z, 0]), -99);
+  put(curve(out, (t) => 7 + t * 4, out.length), running, 0, 0, 0, 6);
   // the plume, and two thinner strands beside it
   const px = -FALLS.uz,
     pz = FALLS.ux,

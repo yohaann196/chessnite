@@ -372,7 +372,7 @@ export const grave1 = grave('YORICK', 'I KNEW HIM', 'round'),
   grave4 = grave('J. MARLEY', 'DEAD AS A DOORNAIL', 'round'),
   grave5 = grave('', '', 'cross');
 
-// ------------------------------------------------------------------ guard posts of The Estate
+// ------------------------------------------------------------------ guard posts
 export const floodlight: Plan = (k) => {
   for (let i = 0; i < 3; i++) k.rod([0, 0.9, 0], [Math.sin(i * 2.094) * 0.75, 0, Math.cos(i * 2.094) * 0.75], 0.024, P('paint', '#c9a03a'), 6, true);
   k.rod([0, 0.7, 0], [0, 2.5, 0], 0.028, P('paint', '#c9a03a'), 7);
@@ -385,7 +385,7 @@ export const floodlight: Plan = (k) => {
 };
 export const notice: Plan = (k) => {
   for (const s of [-1, 1]) k.box([0.07, 1.9, 0.07], [s * 0.5, 0.85, -0.05], P('plating', '#a7a5a0'), { cut: false });
-  k.at(0, 1.42, 0, 0, () => sign(k, ['PRIVATE PROPERTY', 'OF THE ESTATE'], 1.25, 0.72, '#e9e6dc', '#8d2a22', { f: 'sans', size: 0.13 }));
+  k.at(0, 1.42, 0, 0, () => sign(k, ['MILITARY AREA', 'NO ENTRY'], 1.25, 0.72, '#dedbd0', '#8d2a22', { f: 'sans', size: 0.15 }));
 };
 export const reel: Plan = (k) => {
   for (const s of [-1, 1]) k.lathe([[0, -0.03], [0.62, -0.03], [0.62, 0.03], [0, 0.03]], [0, 0.62, s * 0.36], worn, 22, { rx: 90 });

@@ -9,7 +9,7 @@ const oak = P('planks', OAKEN),
   steel = P('plating', '#a7a5a0'),
   black = P('paint', IRON);
 
-/** Site office of The Estate: a grey steel cabin on blocks, with a light over the door. */
+/** Site office: a grey steel cabin on blocks, with a light over the door. */
 export const cabin: Plan = (k) => {
   const X = 3.05,
     Z = 1.35,
@@ -39,7 +39,7 @@ export const cabin: Plan = (k) => {
     shelf(k, X - 0.3, 0.2, -90, 0.05, 1.0, 1.9, '#6b7072', 'books');
     k.lamp(0.6, 2.2, 0, 4);
     if (k.lod === 0) k.box([1.2, 0.05, 0.16], [0.4, H - 0.1, 0], P('flat', '#f4f1e6', { g: 0.8 }), { cut: false });
-    k.at(1.1, 2.42, Z + 0.03, 0, () => sign(k, ['THE ESTATE'], 1.7, 0.32, '#1f2a30', '#e8e4da', { f: 'sans', size: 0.18 }));
+    k.at(1.1, 2.42, Z + 0.03, 0, () => sign(k, ['SITE OFFICE'], 1.7, 0.32, '#3c4542', '#dcdad2', { f: 'sans', size: 0.18 }));
   });
   for (const x of [-X + 0.3, 0, X - 0.3]) for (const z of [-1, 1]) k.box([0.4, 0.9, 0.3], [x, y - 0.45, z * (Z - 0.2)], P('concrete', '#c9c4b8'), { cut: false });
   k.box([1.5, 0.18, 0.8], [-1.7, 0.09, Z + 0.5], P('plating', '#8d8c88'), { col: true });
