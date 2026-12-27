@@ -567,6 +567,46 @@ const cases = {
     p.check('and a game starts', (await p.state()).mode === 'adventure');
   },
 
+  /**
+   * When the lobby shows, the buttons work: whatever keeps a graphics driver busy is over by then. Here it needs a while
+   * for each shader, as real ones do.
+   */
+  async ready(p) {
+    await p.page.addInitScript(() => {
+      const G = WebGL2RenderingContext.prototype,
+        { linkProgram, getProgramParameter } = G,
+        until = new WeakMap();
+      let free = 0;
+      G.linkProgram = function (x) {
+        until.set(x, (free = Math.max(free, performance.now()) + 60));
+        return linkProgram.call(this, x);
+      };
+      G.getProgramParameter = function (x, what) {
+        const t = until.get(x) ?? 0;
+        if (what === 0x91b1) return performance.now() >= t; // COMPLETION_STATUS_KHR
+        while (performance.now() < t); // everything else waits for the driver
+        return getProgramParameter.call(this, x, what);
+      };
+      globalThis.shaders = () => chessnite.app.game.renderer.gl.info.programs.map((x) => x.id);
+    });
+    await p.page.goto(p.url);
+    await p.page.waitForSelector('.lobby nav', { timeout: 60000 });
+    const before = await p.eval(() => shaders()),
+      t0 = Date.now();
+    await p.press(p.page.locator('.pieces button').nth(2));
+    p.check('the first click counts', (await p.page.locator('.who h2').textContent()) === 'Bishop');
+    p.check('and at once', Date.now() - t0 < 1500, Date.now() - t0);
+    for (let i = 5; i >= 0; i--) {
+      await p.press(p.page.locator('.pieces button').nth(i));
+      await p.page.waitForTimeout(60);
+    }
+    await p.eval(() => chessnite.app.game.halt());
+    await p.shot('lobby');
+    const late = async () => (await p.eval(() => shaders())).filter((x) => !before.includes(x)).length;
+    p.check('no shader is made while the lobby is on screen', (await late()) === 0, await late());
+    p.check('the quality was measured', (await p.eval(() => chessnite.app.game.pace.ms)) !== 16);
+  },
+
   /** Opened in the middle of an update, when the script the page asks for is not there yet. */
   async update(p) {
     let there = false;

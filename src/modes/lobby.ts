@@ -36,7 +36,8 @@ export class Lobby implements Mode {
     const { sim, world, input, save } = this.g;
     input.enabled = false;
     input.release();
-    ui.screen.value = 'lobby';
+    // the first time the loading screen stays until the picture is ready
+    if (ui.screen.value !== 'loading') ui.screen.value = 'lobby';
     world.sky.setHour(17.4);
     world.sky.environment(this.g.renderer.gl, world.scene, true);
     const f = world.island.field;

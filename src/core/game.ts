@@ -20,7 +20,7 @@ import { loadWorldAssets, World } from '../world/world';
 import { CameraRig } from './cameraRig';
 import { Input } from './input';
 import { PlayerController, type Interactable } from './player';
-import { Governor } from './governor';
+import { Governor, SLOW } from './governor';
 import { QUALITY, type Quality, type QualityId } from './quality';
 import { Renderer } from './renderer';
 import { SaveFile } from './save';
@@ -50,6 +50,8 @@ export interface Mode {
   key?(k: 'map' | 'quests' | 'pause'): boolean;
 }
 
+/** Presets, cheapest first. */
+const STEPS: QualityId[] = ['low', 'medium', 'high', 'ultra'];
 /** Owns every system and runs the frame. */
 export class Game {
   mode: Mode | null = null;
@@ -158,6 +160,8 @@ export class Game {
     const g = new Game(canvas, renderer, world, fx, sim, loot, build, items, input, rig, player, path, overlay, nav, save, guess);
     g.auto = s.quality === 'auto' && !force;
     g.applySettings();
+    g.resize();
+    addEventListener('resize', () => g.resize());
     return g;
   }
   applySettings() {
@@ -175,8 +179,9 @@ export class Game {
       this.pace.reset();
       this.renderer.scale = 1;
       this.setQuality(s.quality === 'auto' ? this.qualityId : s.quality);
+      this.auto = auto;
+      void this.ready();
     }
-    this.auto = auto;
   }
   setQuality(id: QualityId) {
     this.qualityId = id;
@@ -223,9 +228,48 @@ export class Game {
     this.slowK = k;
     this.slowT = t;
   }
+  /**
+   * Behind a curtain: have the shaders made, draw the first pictures and, on automatic, step the quality down until
+   * this computer keeps up. All of that would otherwise freeze the page while the player looks at it and clicks.
+   * Resolves with the time one picture takes, in milliseconds, or 0 if there was no way to tell.
+   */
+  async ready(onStep: (k: number) => void = () => {}): Promise<number> {
+    const me = ++this.making;
+    try {
+      this.frame(1 / 60, false); // puts everybody on stage
+      for (;;) {
+        await this.renderer.warm(this.world.scene, this.rig.cam, onStep);
+        let ms = 0;
+        // the first picture also sends all the models and textures over, so it does not count
+        for (let i = 0; i < 3; i++) {
+          if (me !== this.making) return 0;
+          const t = performance.now();
+          this.frame(1 / 60);
+          await this.renderer.finished();
+          if (i && !document.hidden) ms = Math.min(ms || Infinity, performance.now() - t);
+        }
+        this.renderer.keepAll();
+        if (me !== this.making) return 0;
+        if (this.auto && ms > SLOW * 0.75 && this.cheaper()) continue;
+        if (this.auto && ms) {
+          this.renderer.scale = this.pace.fit(ms);
+          this.resize();
+        }
+        if (ms) this.pace.ms = ms;
+        return ms;
+      }
+    } finally {
+      if (me === this.making) this.making = 0;
+    }
+  }
+  /** Not 0 while ready() is at work; the loop waits for it. */
+  private making = 0;
+  private cheaper() {
+    const i = STEPS.indexOf(this.qualityId);
+    if (i > 0) this.setQuality(STEPS[i - 1]);
+    return i > 0;
+  }
   run() {
-    this.resize();
-    addEventListener('resize', () => this.resize());
     let last = 0;
     const loop = (now: number) => {
       if (this.stopped) return;
@@ -233,8 +277,14 @@ export class Game {
       // Compare frame times only with each other: the first one can be older than performance.now().
       const ms = last ? Math.min(200, Math.max(0, now - last)) : 16;
       last = now;
-      this.adapt(ms);
-      this.frame(Math.min(0.05, ms / 1000));
+      if (this.making) return;
+      // On a slow computer the buttons of a menu come before the picture behind them.
+      const calm = !this.input.enabled && this.pace.ms > SLOW,
+        took = calm ? this.renderer.turn(now) : ms;
+      if (took) this.adapt(took);
+      if (this.making) return;
+      this.frame(Math.min(0.05, ms / 1000), took !== null);
+      if (calm && took !== null) this.renderer.mark(now);
     };
     this.raf = requestAnimationFrame(loop);
   }
@@ -244,16 +294,14 @@ export class Game {
   }
   /** Keep the frame rate steady while the player leaves the quality on automatic. */
   private adapt(ms: number) {
-    const v = this.pace,
-      o: QualityId[] = ['low', 'medium', 'high', 'ultra'],
-      i = o.indexOf(this.qualityId);
+    const v = this.pace;
     if (document.hidden) return;
-    const say = this.auto ? v.tick(ms, i > 0) : null;
+    const say = this.auto ? v.tick(ms, this.qualityId !== 'low') : null;
     if (!this.auto) v.ms += (ms - v.ms) * 0.05;
     if (++this.frames % 30 === 0) ui.fps.value = Math.round(1000 / v.ms);
     if (!say) return;
     this.renderer.scale = v.scale;
-    if (say === 'cut') this.setQuality(o[i - 1]);
+    if (say === 'cut' && this.cheaper()) void this.ready();
     else this.resize();
   }
   /** One frame of everything. Tests call this directly with a fixed dt. */
@@ -418,14 +466,13 @@ export class Game {
 }
 const tmp = new THREE.Vector3();
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
-/** First guess at a quality preset from the graphics card's name; the frame-rate governor corrects it later. */
+/** First guess at a quality preset from the graphics card's name. ready() lowers it if the pictures take too long. */
 function detect(gl: THREE.WebGLRenderer): QualityId {
   const c = gl.getContext();
   const e = c.getExtension('WEBGL_debug_renderer_info');
   const n = String(e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER)).toLowerCase();
   if (/swiftshader|llvmpipe|software|basic render/.test(n)) return 'low';
   if (matchMedia('(pointer: coarse)').matches) return /apple|adreno \(tm\) [78]|mali-g7|xclipse/.test(n) ? 'medium' : 'low';
-  if (/rtx|rx [5-9]\d{3}|radeon pro|apple m\d|geforce gtx 1[06][678]0|arc\(tm\) a/.test(n)) return 'high';
-  if (/intel|uhd|iris|vega|radeon graphics|mali|adreno/.test(n)) return 'medium';
-  return 'high';
+  if (/rtx|rx [5-9]\d{3}|radeon pro|apple|geforce gtx 1[06][678]0|arc\(tm\) a/.test(n)) return 'high';
+  return /mali|powervr|adreno \(tm\) [1-6]/.test(n) ? 'low' : 'medium';
 }

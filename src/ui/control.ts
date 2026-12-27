@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { Game } from '../core/game';
+import { Game, type Mode } from '../core/game';
 import { SaveFile, type Settings } from '../core/save';
 import { SKIN, SKINS, skinsFor } from '../data/skins';
 import type { PieceId } from '../data/types';
@@ -32,7 +32,7 @@ export async function boot(canvas: HTMLCanvasElement, parent: HTMLElement) {
   if (calm && !localStorageHas()) save.data.settings.shake = 0.25;
   try {
     const g = await Game.load(canvas, parent, save, (k, t) => {
-      ui.progress.value = Math.min(1, k);
+      ui.progress.value = Math.min(1, k) * 0.7;
       ui.step.value = t;
     });
     const { Sound } = await import('../audio/sound');
@@ -42,17 +42,36 @@ export async function boot(canvas: HTMLCanvasElement, parent: HTMLElement) {
     g.menu = new PadNav();
     hooks(g);
     g.start(new Lobby(g));
+    ui.step.value = 'Painting the squares';
+    await g.ready((k) => (ui.progress.value = 0.7 + 0.3 * k));
     g.run();
     ui.fps.value = 0;
     ui.screen.value = 'lobby';
   } catch (e) {
-    console.error(e);
-    const m = String((e as Error)?.message ?? e);
-    ui.error.value = /webgl/i.test(m)
-      ? 'This browser could not start WebGL 2. Turn on hardware acceleration in its settings, or try Chrome, Edge, Firefox or Safari on another device.'
-      : /fetch|network|load/i.test(m)
-        ? 'Some of the game’s files did not arrive. Check the connection and reload.'
-        : `Something went wrong while loading: ${m}`;
+    fail(e);
+  }
+}
+function fail(e: unknown) {
+  console.error(e);
+  const m = String((e as Error)?.message ?? e);
+  ui.error.value = /webgl/i.test(m)
+    ? 'This browser could not start WebGL 2. Turn on hardware acceleration in its settings, or try Chrome, Edge, Firefox or Safari on another device.'
+    : /fetch|network|load/i.test(m)
+      ? 'Some of the game’s files did not arrive. Check the connection and reload.'
+      : `Something went wrong while loading: ${m}`;
+  ui.screen.value = 'loading';
+  ui.loadingMode.value = null;
+  ui.fade.value = 0;
+}
+/** Change what is on stage behind the curtain, and open it when the first picture is there. */
+async function stage(g: Game, make: () => Mode) {
+  try {
+    g.start(make());
+    await g.ready();
+    ui.fade.value = 0;
+    ui.loadingMode.value = null;
+  } catch (e) {
+    fail(e);
   }
 }
 function localStorageHas() {
@@ -177,11 +196,7 @@ export function play(mode: 'adventure' | 'royale') {
   g.input.capture();
   setTimeout(() => {
     demo.value = false;
-    g.start(mode === 'adventure' ? new Adventure(g) : new Royale(g));
-    setTimeout(() => {
-      ui.fade.value = 0;
-      ui.loadingMode.value = null;
-    }, 120);
+    void stage(g, () => (mode === 'adventure' ? new Adventure(g) : new Royale(g)));
   }, 380);
 }
 export function leave(to: Tab = 'play') {
@@ -191,12 +206,9 @@ export function leave(to: Tab = 'play') {
   ui.fade.value = 1;
   setTimeout(() => {
     ui.tab.value = to;
-    g.start(new Lobby(g));
     shown.value = { piece: save.data.piece, skin: save.data.skins[save.data.piece] };
+    void stage(g, () => new Lobby(g));
     save.write();
-    setTimeout(() => {
-      ui.fade.value = 0;
-    }, 100);
   }, 350);
 }
 export function resetAdventure() {

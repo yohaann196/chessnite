@@ -15,18 +15,44 @@ import {
 import { N8AOPostPass } from 'n8ao';
 import type { Quality } from './quality';
 
+type Program = NonNullable<THREE.WebGLRenderer['info']['programs']>[number] & { isReady(): boolean };
+/** Shadows are drawn from the back of things. */
+const TURNED = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide } as const;
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Every material the passes use, also those of the helpers inside them. */
+function materials(x: unknown, out = new Set<THREE.Material>(), seen = new Set<unknown>()) {
+  if (!x || typeof x !== 'object' || seen.has(x) || (x as { enabled?: boolean }).enabled === false) return out;
+  seen.add(x);
+  // comes with a light meter that this curve does not need
+  if (x instanceof ToneMappingEffect) return out;
+  if (x instanceof THREE.Material) out.add(x);
+  else if (x instanceof THREE.Mesh) materials(x.material, out, seen);
+  else if (
+    !(x instanceof THREE.Object3D || x instanceof THREE.Texture || x instanceof THREE.RenderTarget || x instanceof THREE.WebGLRenderer) &&
+    !ArrayBuffer.isView(x)
+  )
+    for (const v of Object.values(x)) materials(v, out, seen);
+  return out;
+}
+
 /** WebGL renderer plus the post chain: ambient occlusion, bloom, filmic curve, grade, anti-aliasing. */
 export class Renderer {
   readonly gl: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
   private tone: ToneMappingEffect | null = null;
   private key = '';
-  private w = 1;
-  private h = 1;
+  private size: { w: number; h: number; dpr: number } | null = null;
   scale = 1;
   exposure = 1;
   vignette: VignetteEffect | null = null;
-  private bloom: BloomEffect | null = null;
+  private made = new WeakSet<Program>();
+  private shades = new Map<THREE.Side, THREE.MeshDepthMaterial>();
+  private quad = new THREE.Mesh(new THREE.PlaneGeometry().deleteAttribute('normal'));
+  private sync: WebGLSync | null = null;
+  private asked = 0;
+  private took = 0;
+  private until = 0;
   constructor(canvas: HTMLCanvasElement, preserve = false) {
     this.gl = new THREE.WebGLRenderer({
       canvas,
@@ -41,16 +67,10 @@ export class Renderer {
     this.gl.info.autoReset = false;
   }
   configure(q: Quality, scene: THREE.Scene, cam: THREE.PerspectiveCamera, w: number, h: number) {
-    const dpr = Math.min(q.dpr, globalThis.devicePixelRatio || 1) * this.scale;
-    this.w = w;
-    this.h = h;
-    this.gl.setPixelRatio(dpr);
-    this.gl.setSize(w, h, false);
+    // Set together with the next picture: a canvas goes blank when its size changes.
+    this.size = { w, h, dpr: Math.min(q.dpr, globalThis.devicePixelRatio || 1) * this.scale };
     const key = `${q.ao}|${q.bloom}|${q.aa}`;
-    if (this.composer && key === this.key) {
-      this.composer.setSize(w, h, false);
-      return;
-    }
+    if (this.composer && key === this.key) return;
     this.key = key;
     this.composer?.dispose();
     const c = (this.composer = new EffectComposer(this.gl, { frameBufferType: THREE.HalfFloatType, multisampling: 0 }));
@@ -75,29 +95,140 @@ export class Renderer {
     }
     this.tone = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
     const fx: import('postprocessing').Effect[] = [];
-    if (q.bloom)
-      fx.push(
-        (this.bloom = new BloomEffect({
-          intensity: 0.75,
-          luminanceThreshold: 1.05,
-          luminanceSmoothing: 0.35,
-          mipmapBlur: true,
-          radius: 0.68,
-        })),
-      );
+    if (q.bloom) {
+      const b = new BloomEffect({
+        intensity: 0.75,
+        luminanceThreshold: 1.05,
+        luminanceSmoothing: 0.35,
+        mipmapBlur: true,
+        radius: 0.68,
+      });
+      (b as unknown as { blurPass: { enabled: boolean } }).blurPass.enabled = false; // the other way to blur, not used
+      fx.push(b);
+    }
     fx.push(this.tone, new HueSaturationEffect({ saturation: 0.04 }), new BrightnessContrastEffect({ contrast: 0.07, brightness: 0.0 }));
     this.vignette = new VignetteEffect({ darkness: 0.36, offset: 0.24 });
     fx.push(this.vignette);
     c.addPass(new EffectPass(cam, ...fx));
     if (q.aa) c.addPass(new EffectPass(cam, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
-    c.setSize(w, h, false);
+  }
+  /**
+   * Have the shaders for the next pictures made in the background. A graphics driver can take half a second for each,
+   * and a page that draws with one that is not finished stands still until it is.
+   */
+  async warm(scene: THREE.Scene, cam: THREE.Camera, onStep: (k: number) => void) {
+    const { gl } = this,
+      c = this.composer!,
+      target = gl.getRenderTarget(),
+      { fog } = scene,
+      worn = new Map<THREE.Mesh, THREE.Material>(),
+      casters = new THREE.Object3D();
+    // three.js makes different programs for drawing into a buffer and onto the screen
+    gl.setRenderTarget(c.inputBuffer);
+    gl.compile(scene, cam);
+    // the same meshes again, dressed the way three.js does it to draw their shadows
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.castShadow || Array.isArray(m.material)) return;
+      worn.set(m, m.material);
+      m.material = this.shade(m, m.material);
+    });
+    casters.traverse = (f) => worn.forEach((_, m) => f(m));
+    scene.fog = null;
+    gl.compile(casters, cam, scene);
+    scene.fog = fog;
+    worn.forEach((x, m) => (m.material = x));
+    const last = c.passes.at(-1)!.fullscreenMaterial;
+    for (const m of materials(c.passes.slice(1))) {
+      gl.setRenderTarget(m === last ? null : c.inputBuffer);
+      this.quad.material = m;
+      gl.compile(this.quad, cam);
+    }
+    gl.setRenderTarget(target);
+
+    const left = new Set((gl.info.programs as Program[]).filter((p) => !this.made.has(p))),
+      all = left.size;
+    while (left.size) {
+      if (gl.getContext().isContextLost()) throw new Error('WebGL stopped');
+      let t = performance.now();
+      for (const p of left) {
+        if (!p.isReady()) continue;
+        this.keep(p);
+        left.delete(p);
+        if (document.hidden || performance.now() - t < 20) continue; // timers crawl in a hidden tab
+        onStep(1 - left.size / all);
+        await pause(0);
+        t = performance.now();
+      }
+      onStep(1 - left.size / all);
+      if (left.size) await pause(8);
+    }
+  }
+  /** three.js throws a program away with the last thing that used it. Keep it: the next one like it comes soon. */
+  private keep(p: Program) {
+    p.getUniforms(); // where the page stands still if the driver cannot work in the background
+    p.usedTimes++;
+    this.made.add(p);
+  }
+  /** Do so for everything that was made on the way as well. */
+  keepAll() {
+    for (const p of this.gl.info.programs as Program[]) if (!this.made.has(p)) this.keep(p);
+  }
+  /** What three.js puts on a mesh to draw its shadow. */
+  private shade(m: THREE.Mesh, worn: THREE.Material) {
+    const side = worn.shadowSide ?? TURNED[worn.side];
+    if (m.customDepthMaterial) return Object.assign(m.customDepthMaterial, { side });
+    let s = this.shades.get(side);
+    if (!s) this.shades.set(side, (s = new THREE.MeshDepthMaterial({ side })));
+    return s;
+  }
+  private fence() {
+    const c = this.gl.getContext() as WebGL2RenderingContext,
+      s = c.fenceSync(c.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    c.flush();
+    return s;
+  }
+  private done(s: WebGLSync) {
+    const c = this.gl.getContext() as WebGL2RenderingContext;
+    if (c.clientWaitSync(s, 0, 0) === c.TIMEOUT_EXPIRED) return false;
+    c.deleteSync(s);
+    return true;
+  }
+  /** Resolves when the graphics card has drawn everything it was told to. */
+  async finished() {
+    const s = this.fence(),
+      t = performance.now();
+    while (s && !this.done(s) && performance.now() - t < 5000) await pause(2);
+  }
+  /**
+   * For menus on a slow computer. Buttons need the graphics card as well, so it gets one picture at a time and a rest
+   * after each. Says how long the last one took, or null while it is too early for the next.
+   */
+  turn(now: number): number | null {
+    if (this.sync) {
+      if (!this.done(this.sync)) return null;
+      this.sync = null;
+      this.took = Math.min(1000, now - this.asked);
+      this.until = now + this.took;
+    }
+    return now < this.until ? null : this.took;
+  }
+  /** Remember when this picture was asked for. */
+  mark(now: number) {
+    this.asked = now;
+    this.sync = this.fence();
   }
   render(dt: number) {
-    this.gl.info.reset();
-    this.gl.toneMappingExposure = this.exposure;
-    this.composer!.render(dt);
-    void this.w;
-    void this.h;
-    void this.bloom;
+    const { gl, size: s } = this,
+      c = this.composer!;
+    if (s) {
+      gl.setPixelRatio(s.dpr);
+      gl.setSize(s.w, s.h, false);
+      c.setSize(s.w, s.h, false);
+      this.size = null;
+    }
+    gl.info.reset();
+    gl.toneMappingExposure = this.exposure;
+    c.render(dt);
   }
 }

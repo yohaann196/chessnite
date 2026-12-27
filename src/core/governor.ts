@@ -1,5 +1,7 @@
 export type Verdict = 'scale' | 'cut' | null;
 const LOW = 0.6;
+/** Frames this long, in milliseconds, get in the way of the buttons. */
+export const SLOW = 60;
 /**
  * Trades resolution, then effects, for a steady frame rate. Feed it every frame's length; it says when the
  * resolution changed or when the next cheaper preset is needed.
@@ -25,6 +27,13 @@ export class Governor {
       this.capped = 0;
     }
     if (this.wait > 0) return null;
+    // Far too slow: going down step by step would take half a minute.
+    if (this.ms > SLOW && (canCut || this.scale > LOW + 0.01)) {
+      this.wait = 2500;
+      this.ceiling = 1;
+      this.scale = canCut ? 0.85 : LOW;
+      return canCut ? 'cut' : 'scale';
+    }
     if (this.ms > 24 && this.scale > LOW + 0.01) {
       // It struggles right after going up: remember that limit for a minute and a half.
       if (this.raised > 0) {
@@ -51,6 +60,13 @@ export class Governor {
       return 'scale';
     }
     return null;
+  }
+  /** One frame took this long before anybody was watching: begin at a resolution that fits. */
+  fit(ms: number) {
+    this.ms = ms;
+    this.wait = 2500;
+    if (ms > 24) this.scale = Math.max(LOW, Math.floor(this.scale * Math.sqrt(20 / ms) * 10) / 10);
+    return this.scale;
   }
   /** Start over at full resolution, for example after the player picked a preset. */
   reset() {

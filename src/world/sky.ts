@@ -171,6 +171,12 @@ export class Sky {
   private right = new THREE.Vector3();
   private up = new THREE.Vector3();
   private envTarget: THREE.WebGLRenderTarget | null = null;
+  private env: {
+    maker: THREE.PMREMGenerator;
+    scene: THREE.Scene;
+    dome: THREE.Mesh;
+    ground: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  } | null = null;
   private envHour = -99;
   constructor(noise: THREE.Texture, shadowSize: number) {
     this.u.uNoise.value = noise;
@@ -267,26 +273,24 @@ export class Sky {
     scene.environmentIntensity = this.envIntensity;
     if (!force && Math.abs(this.hour - this.envHour) < 0.7) return;
     this.envHour = this.hour;
-    const s = new THREE.Scene(),
-      d = this.dome.clone();
-    d.material = this.dome.material;
-    s.add(d);
-    const g = new THREE.Mesh(
-      new THREE.CircleGeometry(800, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: this.hemi.groundColor }),
-    );
-    g.position.y = -60;
-    s.add(g);
-    const pm = new THREE.PMREMGenerator(r),
+    // kept for the next time: its shaders take long to make
+    const e = (this.env ??= {
+        maker: new THREE.PMREMGenerator(r),
+        scene: new THREE.Scene(),
+        dome: this.dome.clone(),
+        ground: new THREE.Mesh(new THREE.CircleGeometry(800, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial()),
+      }),
       tm = r.toneMapping;
+    e.scene.add(e.dome, e.ground);
+    e.dome.material = this.dome.material;
+    e.dome.position.copy(this.dome.position);
+    e.ground.position.y = -60;
+    e.ground.material.color.copy(this.hemi.groundColor);
     r.toneMapping = THREE.NoToneMapping;
-    const t = pm.fromScene(s, 0.02, 1, 2000);
+    const t = e.maker.fromScene(e.scene, 0.02, 1, 2000);
     r.toneMapping = tm;
     scene.environment = t.texture;
     this.envTarget?.dispose();
     this.envTarget = t;
-    pm.dispose();
-    g.geometry.dispose();
-    g.material.dispose();
   }
 }

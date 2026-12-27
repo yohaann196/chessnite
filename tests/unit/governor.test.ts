@@ -44,6 +44,19 @@ describe('automatic quality', () => {
       expect(r.fps, `preset cost ${top} ms`).toBeGreaterThan(40);
     }
   });
+  it('does something about a far too slow picture within three seconds', () => {
+    for (const cost of [
+      [150, 260, 400, 700],
+      [10, 20, 60, 90],
+    ])
+      expect(play(cost, 60, 20).log[0].t).toBeLessThan(3.5);
+  });
+  it('starts at a resolution that fits what one picture took', () => {
+    const scale = (ms: number) => new Governor().fit(ms);
+    expect(scale(12)).toBe(1);
+    expect(scale(30)).toBeCloseTo(0.8);
+    expect(scale(300)).toBeCloseTo(0.6);
+  });
   it('gives up gracefully when even the cheapest preset is too much', () => {
     const r = play([90, 120, 160, 220], 60, 120);
     expect(r.preset).toBe(0);
