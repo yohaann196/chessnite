@@ -225,6 +225,10 @@ export class ActorView {
   bone(name: string, out: THREE.Vector3) {
     return this.model.getObjectByName(name)!.getWorldPosition(out);
   }
+  /** On the screen right now. */
+  get seen() {
+    return this.root.visible;
+  }
   /** A shot: the weapon jumps. */
   shoot(power: number) {
     this.anim.carry.kick(power);

@@ -299,7 +299,7 @@ export class Abilities {
   }
 
   // ---------------------------------------------------------------- moving
-  private dash(a: Actor, speed: number, dur: number, ghost: number) {
+  dash(a: Actor, speed: number, dur: number, ghost: number) {
     const d = this.dir(a);
     a.motion = {
       kind: 'dash',
@@ -316,7 +316,7 @@ export class Abilities {
     this.sim.fx.dust(a.pos, this.sim.world.island.surface(a.pos.x, a.pos.z), 4, 1.3);
     if (this.sim.heard(a, 40)) this.sim.sfx('rush', a.pos, 0.6);
   }
-  private ram(a: Actor) {
+  ram(a: Actor) {
     const sim = this.sim,
       seen = new Set<number>(),
       d = this.dir(a);
@@ -473,7 +473,7 @@ export class Abilities {
     return c;
   }
   /** Low enough to shoot over. */
-  private cover(a: Actor, what: 'barricade' | 'sandbags'): string | void {
+  cover(a: Actor, what: 'barricade' | 'sandbags'): string | void {
     const at = this.spotAhead(a, what === 'barricade' ? 1.35 : 1.6);
     if (!at) return 'No room for it here';
     const bags = what === 'sandbags',
@@ -495,7 +495,7 @@ export class Abilities {
     a.view?.left('push', 1.8);
   }
   /** A gun that looks for targets by itself. */
-  private post(a: Actor): string | void {
+  post(a: Actor): string | void {
     const at = this.spotAhead(a, 1.5),
       sim = this.sim;
     if (!at) return 'No room for it here';
@@ -563,7 +563,7 @@ export class Abilities {
     sim.fx.dust(at, sim.world.island.surface(at.x, at.z), 5, 1.2);
     a.view?.left('push', 1.8);
   }
-  private claymore(a: Actor): string | void {
+  claymore(a: Actor): string | void {
     const at = this.spotAhead(a, 0.85),
       sim = this.sim;
     if (!at) return 'No room for it here';
