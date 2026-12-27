@@ -222,7 +222,7 @@ class Forge:
         self.parts = [o]
         return o
 
-    def bake(self, o, w, h, samples=3):
+    def bake(self, o, w, h, samples=3, gather=.65):
         """→ colour (alpha .7 cloth, wood, skin … 1 metal) and normal x, y + roughness, as two pictures"""
         sc = bpy.context.scene
         sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples; sc.cycles.use_denoising = False
@@ -246,7 +246,7 @@ class Forge:
             px = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(px)
             got[kind] = px.reshape(h, w, 4)[::-1, :, :3].copy()
             bpy.data.images.remove(img)
-        col = np.clip(got['col'], 0, 1) * (.35 + .65 * got['ao'][..., :1])
+        col = np.clip(got['col'], 0, 1) * (1 - gather + gather * got['ao'][..., :1])
         srgb = np.where(col <= .0031308, col * 12.92, 1.055 * np.power(np.maximum(col, 1e-6), 1 / 2.4) - .055)
         metal = np.clip(got['surf'][..., 1:2], 0, 1)
         c = np.concatenate([srgb, .7 + .3 * metal], -1)
@@ -332,6 +332,8 @@ def material(name):
     if tint:
         c = [int(tint[i:i + 2], 16) / 255 for i in (0, 2, 4)]
         s['col'] = tuple(v / 12.92 if v < .04045 else ((v + .055) / 1.055) ** 2.4 for v in c)
+    if s.get('fade'):  # worn cloth goes paler
+        s['bare'] = tuple(min(1, v * s['fade'] + .006) for v in s['col'])
     m, nt, new = _base(name); N = _N(nt, new)
     col = s['col']; rough = s['rough']; height = None
     base = None

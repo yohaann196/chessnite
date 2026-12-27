@@ -1,0 +1,359 @@
+"""Paint for finished people. Every dot of the picture knows where on the body it lies, so cloth, camouflage, mud and
+patches are laid on in metres instead of pixels, and patterns run on across seams.
+"""
+import os
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+REG = ['none', 'head', 'neck', 'torso', 'pelvis', 'upperarm', 'forearm', 'hand', 'thigh', 'calf', 'foot']
+FONT = os.environ.get('GEAR_FONT', '')
+
+
+def region(bone):
+    b = bone.lower()
+    for key, r in (('finger', 'hand'), ('hand', 'hand'), ('forearm', 'forearm'), ('foretwist', 'forearm'), ('upperarm', 'upperarm'), ('armtwist', 'upperarm'),
+                   ('clavicle', 'torso'), ('toe', 'foot'), ('foot', 'foot'), ('calf', 'calf'), ('thigh', 'thigh'), ('spine', 'torso'), ('neck', 'neck'), ('pelvis', 'pelvis')):
+        if key in b:
+            return REG.index(r)
+    return REG.index('head') if any(k in b for k in ('head', 'eye', 'jaw', 'mouth', 'lip', 'cheek', 'brow', 'nose', 'tongue')) else 0
+
+
+# ---------------------------------------------------------------- noise
+_r = np.random.default_rng(11)
+_PERM = np.concatenate([_p := _r.permutation(256), _p]).astype(np.int32)
+_G = _r.normal(size=(256, 3)).astype(np.float32)
+_G /= np.linalg.norm(_G, axis=1, keepdims=True)
+
+
+def noise(p, seed=0):
+    """smooth 3D noise, about -1…1, one bump per unit"""
+    p = np.asarray(p, np.float32) + np.float32(seed * 17.31)
+    i = np.floor(p).astype(np.int32)
+    f = p - i
+    i &= 255
+    u = f * f * f * (f * (f * 6 - 15) + 10)
+    out = np.zeros(p.shape[:-1], np.float32)
+    for c in range(8):
+        d = np.array([c & 1, c >> 1 & 1, c >> 2 & 1], np.int32)
+        h = _PERM[_PERM[_PERM[(i[..., 0] + d[0]) & 255] + ((i[..., 1] + d[1]) & 255) & 255] + ((i[..., 2] + d[2]) & 255) & 255]
+        w = np.prod(np.where(d == 1, u, 1 - u), -1)
+        out += w * np.einsum('...k,...k->...', _G[h], f - d)
+    return out * 1.7
+
+
+def fbm(p, octaves=3, gain=.5, seed=0):
+    p = np.asarray(p, np.float32)
+    a, s, t = 1., 0., 0.
+    for k in range(octaves):
+        s = s + a * noise(p * (2.03 ** k), seed + k * 3)
+        t += a
+        a *= gain
+    return s / t
+
+
+def step(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def rgb(c):
+    c = c.lstrip('#')
+    return np.array([int(c[i:i + 2], 16) / 255 for i in (0, 2, 4)], np.float32)
+
+
+# ---------------------------------------------------------------- camouflage: a ground colour and layers of (metres, stretch, threshold, softness, colour, strength)
+CAMO = {
+    'mtp': ('#8a8063', [(.26, (1, .8, 1), -.02, .30, '#74744f', .8), (.105, (.75, 1.7, .75), .16, .035, '#5f6543', 1), (.085, (.7, 1.9, .7), .24, .03, '#5a4631', 1), (.055, (.8, 1.5, .8), .30, .03, '#3f4130', 1),
+                        (.032, (.5, 2.4, .5), .36, .04, '#b3a684', 1)]),
+    'woodland': ('#7c7452', [(.17, (.8, 1.35, .8), .02, .02, '#4d5a34', 1), (.15, (.8, 1.4, .8), .15, .02, '#4a3826', 1), (.095, (.7, 1.9, .7), .27, .02, '#23241c', 1)]),
+    'ranger': ('#565a44', [(.2, (1, 1.2, 1), 0, .5, '#4b4f3a', .8), (.05, (1, 1, 1), .1, .5, '#646750', .4)]),
+    'forest': ('#4f5a3c', [(.14, (.8, 1.5, .8), .04, .03, '#39442c', 1), (.1, (.7, 1.8, .7), .2, .03, '#5d5236', 1), (.05, (.6, 2, .6), .3, .03, '#20251a', 1), (.028, (1, 1, 1), .38, .04, '#7d8259', .8)]),
+    'fleck': ('#77775a', [(.07, (1, 1, 1), .02, .05, '#53603d', 1), (.055, (1, 1, 1), .16, .04, '#5a4632', 1), (.045, (1, 1, 1), .24, .04, '#2f3728', 1), (.02, (1, 1, 1), .34, .05, '#53603d', 1), (.018, (1, 1, 1), .38, .05, '#23231d', 1)]),
+    'arid': ('#a08c69', [(.22, (1, .9, 1), 0, .3, '#8f7c5b', .8), (.1, (.75, 1.6, .75), .2, .03, '#7b684a', 1), (.07, (.6, 2, .6), .28, .03, '#67563f', 1), (.035, (.5, 2.2, .5), .36, .04, '#bfae8a', 1)]),
+    'snow': ('#c9cac5', [(.3, (1, 1, 1), 0, .4, '#b9bbb8', .8), (.06, (.7, 1.8, .7), .32, .03, '#8f948f', 1), (.03, (.7, 1.8, .7), .38, .03, '#6b7069', 1)]),
+    'night': ('#24272b', [(.2, (1, 1.2, 1), 0, .4, '#1c1e22', .9), (.1, (.7, 1.7, .7), .2, .04, '#15161a', 1), (.05, (.7, 1.8, .7), .3, .05, '#343a40', .7)]),
+    'black': ('#1f2022', [(.2, (1, 1, 1), 0, .5, '#191a1c', .8)]),
+    'urban': ('#6b6f70', [(.16, (.8, 1.3, .8), .03, .03, '#4f5456', 1), (.11, (.7, 1.8, .7), .18, .03, '#36393b', 1), (.045, (.7, 1.8, .7), .32, .03, '#8b8f8f', 1)]),
+    'wolf': ('#565a5d', [(.22, (1, 1, 1), 0, .5, '#4b4f53', .8)]),
+    'slate': ('#3f464b', [(.22, (1, 1, 1), 0, .5, '#363c41', .9), (.05, (1, 1, 1), .1, .5, '#4c5458', .4)]),
+    'navy': ('#262f3a', [(.2, (1, 1, 1), 0, .5, '#1e2630', .9), (.05, (1, 1, 1), .1, .5, '#313c48', .4)]),
+    'coyote': ('#86714f', [(.22, (1, 1, 1), 0, .5, '#7a6646', .8)]),
+    'tan': ('#9c8a69', [(.22, (1, 1, 1), 0, .5, '#8f7d5e', .8)]),
+    'white': ('#cfcfca', [(.25, (1, 1, 1), 0, .5, '#bfc0bc', .8)]),
+    'olive': ('#575a3c', [(.22, (1, 1, 1), 0, .5, '#4c4f34', .8)]),
+    'maroon': ('#5d211f', [(.2, (1, 1, 1), 0, .5, '#4c1a19', .9), (.05, (1, 1, 1), .1, .5, '#6b2b27', .4)]),
+}
+
+
+def camo(name, p, seed=0):
+    """colour of a cloth at the points p (metres); a plain '#rrggbb' works as well"""
+    if name.startswith('#'):
+        return np.broadcast_to(rgb(name), p.shape).copy()
+    ground, layers = CAMO[name]
+    c = np.broadcast_to(rgb(ground), p.shape).copy()
+    for k, (size, stretch, thr, soft, colour, strength) in enumerate(layers):
+        n = fbm(p * np.array(stretch, np.float32) / size, 3 if size > .06 else 2, .5, seed + 5 * k)
+        c += (rgb(colour) - c) * (step(thr - soft, thr + soft, n) * strength)[..., None]
+    return c
+
+
+# ---------------------------------------------------------------- where every dot lies
+class Maps:
+    """pos, normal, region, piece for each dot of a W x H picture"""
+    def __init__(self, mesh, W, H, turn):
+        me = mesh.data
+        me.calc_loop_triangles()
+        n = len(me.loop_triangles)
+        tl = np.empty(n * 3, np.int32); me.loop_triangles.foreach_get('loops', tl)
+        tv = np.empty(n * 3, np.int32); me.loop_triangles.foreach_get('vertices', tv)
+        tp = np.empty(n, np.int32); me.loop_triangles.foreach_get('polygon_index', tp)
+        uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers[0].data.foreach_get('uv', uv)
+        co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co)
+        no = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('normal', no)
+        T = np.array(turn, np.float32)
+        co, no = co.reshape(-1, 3) @ T.T, no.reshape(-1, 3) @ T.T
+        uv = uv.reshape(-1, 2)[tl].reshape(n, 3, 2) * (W, -H) + (0, H)
+        tv = tv.reshape(n, 3)
+        groups = [region(g.name) for g in mesh.vertex_groups]
+        w = np.zeros((len(me.vertices), len(REG)), np.float32)
+        for v in me.vertices:
+            for g in v.groups:
+                w[v.index, groups[g.group]] += g.weight
+        reg = w[tv].sum(1).argmax(1)
+        pa = me.attributes.get('piece')
+        piece = np.zeros(len(me.polygons), np.int32)
+        if pa:
+            pa.data.foreach_get('value', piece)
+        piece = piece[tp]
+        self.pos = np.zeros((H, W, 3), np.float32); self.nor = np.zeros((H, W, 3), np.float32)
+        self.reg = np.zeros((H, W), np.uint8); self.piece = np.zeros((H, W), np.int16); self.ok = np.zeros((H, W), bool)
+        P, N = co[tv], no[tv]
+        lo = np.floor(uv.min(1) - .5).astype(int); hi = np.ceil(uv.max(1) + .5).astype(int)
+        a, b, c = uv[:, 0], uv[:, 1], uv[:, 2]
+        det = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+        for i in np.flatnonzero(np.abs(det) > 1e-9):
+            x0, y0 = max(lo[i, 0], 0), max(lo[i, 1], 0)
+            x1, y1 = min(hi[i, 0], W), min(hi[i, 1], H)
+            if x1 <= x0 or y1 <= y0:
+                continue
+            X = np.arange(x0, x1, dtype=np.float32)[None] + .5 - a[i, 0]
+            Y = np.arange(y0, y1, dtype=np.float32)[:, None] + .5 - a[i, 1]
+            e1, e2 = b[i] - a[i], c[i] - a[i]
+            u = (X * e2[1] - e2[0] * Y) / det[i]
+            v = (e1[0] * Y - X * e1[1]) / det[i]
+            s = (u > -.03) & (v > -.03) & (u + v < 1.03)
+            if not s.any():
+                continue
+            u, v = u[s][:, None], v[s][:, None]
+            box = np.s_[y0:y1, x0:x1]
+            self.pos[box][s] = P[i, 0] * (1 - u - v) + P[i, 1] * u + P[i, 2] * v
+            self.nor[box][s] = N[i, 0] * (1 - u - v) + N[i, 1] * u + N[i, 2] * v
+            self.reg[box][s] = reg[i]
+            self.piece[box][s] = piece[i]
+            self.ok[box][s] = True
+
+
+def _box(a, r):
+    """mean over (2r+1)² dots"""
+    k = 2 * r + 1
+    for ax in (0, 1):
+        p = [(0, 0)] * a.ndim; p[ax] = (r + 1, r)
+        c = np.cumsum(np.pad(a, p, mode='edge'), ax, dtype=np.float64)
+        n = a.shape[ax]
+        a = ((np.take(c, range(k, n + k), ax) - np.take(c, range(0, n), ax)) / k).astype(np.float32)
+    return a
+
+
+class Canvas:
+    def __init__(self, col, nor, rough, maps, names=()):
+        self.a = np.asarray(col, np.float32) / 255  # sRGB, alpha: .4 hole, .7 solid, 1 metal
+        self.nor = np.asarray(nor, np.float32) / 255
+        self.rough = np.asarray(rough, np.float32) / 255
+        self.m = maps
+        self.names = list(names)  # what the piece numbers mean
+        self.src = self.a[..., :3].copy()
+        self.lum = self.src @ np.array([.3, .55, .15], np.float32)
+        self._ok = maps.ok.astype(np.float32)
+
+    # ------------------------------------------------------------ choosing
+    def on(self, *regions, y=None, x=None, z=None, side=None, piece=None):
+        m = self.m
+        s = m.ok.copy()
+        if regions:
+            s &= np.isin(m.reg, [REG.index(r) for r in regions])
+        if piece is not None:
+            want = [i for i, n in enumerate(self.names) if any(n == q or n.startswith(q + '.') for q in ([piece] if isinstance(piece, str) else piece))]
+            s &= np.isin(m.piece, want)
+        for v, k in ((x, 0), (y, 1), (z, 2)):
+            if v is not None:
+                s &= (m.pos[..., k] >= v[0]) & (m.pos[..., k] <= v[1])
+        if side:
+            s &= m.pos[..., 0] * (1 if side == 'l' else -1) > 0
+        return s
+
+    def like(self, colour, far=.12):
+        """dots whose original colour is near this one"""
+        return np.linalg.norm(self.src - rgb(colour), axis=-1) < far
+
+    def hue(self, colour, far=.1, dark=.03):
+        """dots of the same hue, however light or dark"""
+        t = rgb(colour); t = t / t.sum()
+        q = self.src / np.maximum(self.src.sum(-1, keepdims=True), 1e-3)
+        return self.m.ok & (np.linalg.norm(q - t, axis=-1) < far) & (self.lum > dark)
+
+    def body(self):
+        return self.on(piece='body')
+
+    def grow(self, sel, r=2):
+        return _box(sel.astype(np.float32), r) > 1e-3
+
+    def erase(self, sel, r=2, wide=14):
+        """print and badges out of the photograph: filled in from around them"""
+        s = self.grow(sel, r) & self.m.ok
+        k = (self.m.ok & ~s).astype(np.float32)
+        w = np.maximum(_box(k, wide), 1e-4)
+        f = np.stack([_box(self.src[..., i] * k, wide) / w for i in range(3)], -1)
+        self.src[s] = f[s]; self.a[s, :3] = f[s]
+        self.lum = self.src @ np.array([.3, .55, .15], np.float32)
+        return self
+
+    # ------------------------------------------------------------ laying on
+    def shade(self, sel, blur=0, wide=40):
+        """light and dark of the folds in the photograph, free of its own colour"""
+        s = sel.astype(np.float32)
+        L = self.lum * s
+        big = _box(L, wide) / np.maximum(_box(s, wide), 1e-3)
+        f = _box(L, blur) / np.maximum(_box(s, blur), 1e-3) if blur else self.lum
+        return np.clip((f + .03) / (big + .03), .42, 1.7)
+
+    def tones(self, sel, n, blur=0, wide=40):
+        """like shade, for cloth that was printed or striped in n colours: every colour is measured against itself"""
+        f = _box(self.src, 1)[sel]
+        rng = np.random.default_rng(4)
+        some = f[rng.choice(len(f), min(len(f), 24000), replace=False)]
+        order = np.argsort(some @ np.array([.3, .55, .15]))
+        mid = some[order[((np.arange(n) + .5) / n * len(some)).astype(int)]]
+        for _ in range(12):
+            who = ((some[:, None] - mid[None]) ** 2).sum(-1).argmin(1)
+            mid = np.stack([some[who == i].mean(0) if (who == i).any() else mid[i] for i in range(n)])
+        who = np.zeros(sel.shape, np.int8); who[sel] = ((f[:, None] - mid[None]) ** 2).sum(-1).argmin(1)
+        out = np.ones(sel.shape, np.float32); sure = np.zeros(sel.shape, np.float32)
+        for i in range(n):
+            m = sel & (who == i)
+            if m.any():
+                out[m] = self.shade(m, blur, wide)[m]
+                sure[m] = np.clip(_box(m.astype(np.float32), 1)[m] * 2 - 1, 0, 1)
+        w = _box(sure, 2)
+        soft = _box(out * sure, 2) / np.maximum(w, 1e-3)
+        soft[w < .02] = 1
+        return out * sure + soft * (1 - sure)
+
+    def cloth(self, sel, what, folds=1., blur=0, rough=.88, seed=0, grain=.05, keep=0., wide=40, tones=1):
+        """new cloth in the old folds; `keep` leaves some of the photograph's own colour; tones: how many colours the old one had"""
+        if not sel.any():
+            return self
+        p = self.m.pos[sel]
+        c = camo(what, p, seed)
+        k = (self.tones(sel, tones, blur, wide) if tones > 1 else self.shade(sel, blur, wide))[sel] ** folds
+        c *= k[:, None] * (1 + grain * np.random.default_rng(3).normal(size=len(k)).astype(np.float32))[:, None]
+        self.a[sel, :3] = np.clip(c * (1 - keep) + self.a[sel, :3] * keep, 0, 1)
+        self.a[sel, 3] = .7
+        if rough is not None:
+            self.rough[sel] = np.clip(rough + (self.rough[sel] - self.rough[sel].mean()) * .5, .2, .98)
+        return self
+
+    def tint(self, sel, colour, k=1.):
+        self.a[sel, :3] = np.clip(self.a[sel, :3] * (1 - k + k * rgb(colour) * 2), 0, 1)
+        return self
+
+    def grade(self, sel, gain=1., sat=1., gamma=1.):
+        c = self.a[sel, :3]
+        g = c.mean(-1, keepdims=True)
+        self.a[sel, :3] = np.clip(((g + (c - g) * sat) * gain) ** gamma, 0, 1)
+        return self
+
+    def mud(self, top=.5, strength=.7, colour='#7b6a50', seed=2):
+        """splashes from the ground up, a little on knees and elbows"""
+        sel = self.m.ok & (self.m.pos[..., 1] < top)
+        p = self.m.pos[sel]
+        n = fbm(p / .06, 4, .55, seed) * .5 + .5
+        h = 1 - p[:, 1] / top
+        k = step(.62, 1.05, h * .75 + n * .62) * strength
+        self.a[sel, :3] += (camo(colour, p) * (.75 + .5 * n)[:, None] - self.a[sel, :3]) * k[:, None]
+        self.rough[sel] = self.rough[sel] * (1 - k) + .95 * k
+        return self
+
+    def dust(self, sel, colour='#9a8f7a', strength=.25, seed=6):
+        """dust on whatever looks up"""
+        p, up = self.m.pos[sel], np.clip(self.m.nor[sel][:, 1], 0, 1)
+        k = strength * (.3 + .7 * up) * step(-.3, .6, fbm(p / .09, 3, .5, seed))
+        self.a[sel, :3] += (rgb(colour) - self.a[sel, :3]) * k[:, None]
+        return self
+
+    def paint(self, sel, colour, k=1., rough=None):
+        self.a[sel, :3] += (rgb(colour) - self.a[sel, :3]) * k
+        if rough is not None:
+            self.rough[sel] = rough
+        return self
+
+    def decal(self, img, at, look, w, h, up=(0, 1, 0), reach=.05, k=1., sel=None):
+        """a picture stuck on from outside: centre `at`, seen along -look"""
+        n = np.array(look, np.float32); n /= np.linalg.norm(n)
+        x = np.cross(np.array(up, np.float32), n); x /= np.linalg.norm(x)
+        y = np.cross(n, x)
+        d = self.m.pos - np.array(at, np.float32)
+        u, v = d @ x / w + .5, .5 - d @ y / h
+        s = self.m.ok & (np.abs(d @ n) < reach) & (u >= 0) & (u < 1) & (v >= 0) & (v < 1) & (self.m.nor @ n > .15)
+        if sel is not None:
+            s &= sel
+        im = np.asarray(img.convert('RGBA'), np.float32) / 255
+        px = im[np.minimum((v[s] * im.shape[0]).astype(int), im.shape[0] - 1), np.minimum((u[s] * im.shape[1]).astype(int), im.shape[1] - 1)]
+        al = px[:, 3:] * k
+        f = self.shade(self.m.ok)[s][:, None] * .5 + .5
+        self.a[s, :3] = self.a[s, :3] * (1 - al) + px[:, :3] * f * al
+        return self
+
+    # ------------------------------------------------------------ done
+    def pictures(self, ao=None, gather=.65):
+        a, r, ok = self.a.copy(), self.rough.copy(), self.m.ok.copy()
+        if ao is not None:
+            a[..., :3] *= (1 - gather + gather * ao)[..., None]
+        # colours run on a few dots past every seam
+        nr = self.nor.copy()
+        for _ in range(8):
+            grown = ok.copy()
+            for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                o2 = np.roll(ok, (dy, dx), (0, 1)) & ~grown
+                for t in (a, r, nr):
+                    t[o2] = np.roll(t, (dy, dx), (0, 1))[o2]
+                grown |= o2
+            ok = grown
+        to = lambda t: (np.clip(t, 0, 1) * 255 + .5).astype(np.uint8)
+        return Image.fromarray(to(a), 'RGBA'), Image.fromarray(to(nr), 'RGB'), Image.fromarray(to(r), 'L')
+
+
+# ---------------------------------------------------------------- patches
+def tape(text, back='#4a4b39', fore='#c9c3a5', w=256, h=52):
+    """name tape as it is sewn above a pocket"""
+    im = Image.new('RGBA', (w, h), back + 'ff')
+    d = ImageDraw.Draw(im)
+    d.rectangle((2, 2, w - 3, h - 3), outline=tuple(int(v * 255) for v in rgb(back) * .7) + (255,), width=2)
+    f = ImageFont.truetype(FONT, int(h * .74)) if FONT else ImageFont.load_default(int(h * .7))
+    d.text((w / 2, h / 2 - 1), text, font=f, fill=fore, anchor='mm')
+    return im
+
+
+def patch(kind='north', back='#3b3f33', fore='#c4bfa4', edge=None, s=160):
+    """the unit's sleeve patch: a compass needle over a ridge line"""
+    im = Image.new('RGBA', (s, int(s * 1.15)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    W, H = im.size
+    pts = [(.06, .05), (.94, .05), (.94, .62), (.5, .97), (.06, .62)]
+    q = [(x * W, y * H) for x, y in pts]
+    d.polygon(q, fill=back)
+    d.line(q + q[:1], fill=edge or fore, width=max(3, s // 30))
+    c = W / 2
+    d.polygon([(c, H * .14), (c + W * .1, H * .56), (c, H * .48), (c - W * .1, H * .56)], fill=fore)
+    d.line([(W * .2, H * .62), (W * .36, H * .5), (W * .44, H * .57)], fill=fore, width=max(3, s // 36))
+    d.line([(W * .56, H * .57), (W * .68, H * .47), (W * .8, H * .6)], fill=fore, width=max(3, s // 36))
+    return im
