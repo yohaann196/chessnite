@@ -1,0 +1,71 @@
+/** Mesh container read by src/world/meshpack.ts: a JSON head, then streams packed with meshoptimizer, then gzip. */
+import { gzipSync } from 'node:zlib';
+import { writeFileSync } from 'node:fs';
+import { MeshoptEncoder } from 'meshoptimizer';
+
+const POS = 1 / 500, // 2 mm steps, up to 65 m from the middle
+  UV = 1024;
+await MeshoptEncoder.ready;
+/** geoms: [{ name, lod, kind: 'mesh'|'leaf'|'col', pos, nor?, uv?, data?, color?, index }] */
+export function writePack(file, geoms, extra = {}) {
+  const list = [],
+    index = [];
+  let total = 0,
+    full = 0;
+  const made = geoms.map((g) => {
+    // corners in the order the graphics card likes them
+    const ix = Uint32Array.from(g.index),
+      [remap, used] = MeshoptEncoder.reorderMesh(ix, true, true),
+      n = g.pos.length / 3,
+      from = new Uint32Array(used);
+    for (let i = 0; i < n; i++) if (remap[i] !== 0xffffffff) from[remap[i]] = i;
+    const e = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(ix.buffer), ix.length, 4);
+    index.push(e);
+    list.push({ n: g.name, l: g.lod ?? 0, k: g.kind, v: used, i: ix.length, b: e.length });
+    total += used;
+    if (g.kind !== 'col') full += used;
+    return { g, from, used };
+  });
+  const pos = new Int16Array(total * 4),
+    nor = new Int8Array(full * 4),
+    uv = new Int16Array(full * 2),
+    data = new Uint8Array(full * 4),
+    col = new Uint8Array(full * 4),
+    clamp = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
+  let v = 0,
+    a = 0,
+    wrapped = 0;
+  for (const { g, from, used } of made) {
+    for (let i = 0; i < used; i++, v++)
+      for (let c = 0; c < 3; c++) {
+        const p = Math.round(g.pos[from[i] * 3 + c] / POS);
+        if (Math.abs(p) > 32767) throw new Error(`${g.name} is too large`);
+        pos[v * 4 + c] = p;
+      }
+    if (g.kind === 'col') continue;
+    for (let i = 0; i < used; i++, a++) {
+      const s = from[i];
+      for (let c = 0; c < 3; c++) {
+        nor[a * 4 + c] = clamp(g.nor[s * 3 + c] * 127, -127, 127);
+        col[a * 4 + c] = clamp(g.color[s * 3 + c] * 255, 0, 255);
+      }
+      col[a * 4 + 3] = 255;
+      for (let c = 0; c < 2; c++) {
+        const u = g.uv[s * 2 + c] * UV;
+        if (Math.abs(u) > 32767) wrapped++;
+        uv[a * 2 + c] = clamp(u, -32768, 32767);
+      }
+      for (let c = 0; c < 4; c++) data[a * 4 + c] = clamp(g.data[s * 4 + c], 0, 255);
+    }
+  }
+  if (wrapped) console.warn(`${wrapped} corners lie outside the range of the pattern`);
+  const enc = (t, n, size) => Buffer.from(MeshoptEncoder.encodeVertexBuffer(new Uint8Array(t.buffer), n, size)),
+    secs = [enc(pos, total, 8), enc(nor, full, 4), enc(uv, full, 4), enc(data, full, 4), enc(col, full, 4), Buffer.concat(index.map((e) => Buffer.from(e)))],
+    head = Buffer.from(JSON.stringify({ step: POS, uv: UV, total, full, list, secs: secs.map((s) => s.length), ...extra })),
+    len = Buffer.alloc(4);
+  len.writeUInt32LE(head.length);
+  const raw = Buffer.concat([len, head, ...secs]),
+    gz = gzipSync(raw, { level: 9 });
+  writeFileSync(file, gz);
+  console.log(file.split('/').pop(), geoms.length, 'meshes,', total, 'corners,', list.reduce((s, l) => s + l.i / 3, 0), 'triangles,', (gz.length / 1e6).toFixed(2), 'MB', secs.map((s) => (s.length / 1e6).toFixed(2)).join(' '));
+}

@@ -78,10 +78,12 @@ export class Kit {
   private count = 0;
   /** colliders are only made once */
   solid = true;
-  constructor(
-    readonly lod: 0 | 1 | 2,
-    private seed = 1,
-  ) {}
+  readonly lod: 0 | 1 | 2;
+  private seed: number;
+  constructor(lod: 0 | 1 | 2, seed = 1) {
+    this.lod = lod;
+    this.seed = seed;
+  }
   rnd() {
     return hash(this.seed * 13.7 + this.count++ * 1.37);
   }
@@ -695,11 +697,11 @@ export class Shade {
   private bvh: MeshBVH;
   private ray = new THREE.Ray();
   private dirs: THREE.Vector3[] = [];
-  constructor(
-    g: THREE.BufferGeometry,
-    private lamps: { at: THREE.Vector3; r: number }[],
-    private ground = true,
-  ) {
+  private lamps: { at: THREE.Vector3; r: number }[];
+  private ground: boolean;
+  constructor(g: THREE.BufferGeometry, lamps: { at: THREE.Vector3; r: number }[], ground = true) {
+    this.lamps = lamps;
+    this.ground = ground;
     this.bvh = new MeshBVH(g, { strategy: SAH, targetLeafSize: 6 } as never);
     // even spread over a hemisphere, more towards the middle
     const N = 256;

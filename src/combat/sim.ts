@@ -111,7 +111,7 @@ export class Sim {
           const near = this.heard(a);
           if (near) {
             this.sfx(
-              `step_${s === 'path' || s === 'soil' || s === 'litter' || s === 'ash' ? 'dirt' : s === 'rock' || s === 'cobble' ? 'stone' : s}`,
+              `step_${s === 'path' || s === 'soil' || s === 'litter' || s === 'needles' ? 'dirt' : s === 'rock' || s === 'cobble' ? 'stone' : s}`,
               a.pos,
               a.kind === 'player' ? 0.35 : 0.5,
               0.92 + Math.random() * 0.16,

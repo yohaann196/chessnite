@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 export interface PackEntry {
   name: string;
@@ -8,70 +9,70 @@ export interface PackEntry {
 }
 interface Head {
   step: number;
-  list: { n: string; l: number; k: 'mesh' | 'leaf' | 'col'; v: number; vn: number; a: number; i: number; in: number }[];
-  order: [string, number][];
-  info?: Record<string, { h: number; lods: number[] }>;
+  uv: number;
+  total: number;
+  full: number;
+  list: { n: string; l: number; k: 'mesh' | 'leaf' | 'col'; v: number; i: number; b: number }[];
+  secs: number[];
+  spots?: Record<string, number[][]>;
 }
-
 export interface Pack {
   entries: Map<string, PackEntry>;
-  info: Record<string, { h: number; lods: number[] }>;
+  /** chest places of each building: x, y, z and turn in degrees */ spots: Record<string, number[][]>;
 }
-/** Reader for tools/assets/meshpack.mjs. Also used by the offline tools. */
-export function parsePack(buf: ArrayBuffer): Pack {
-  const len = new DataView(buf).getUint32(0, true);
-  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as Head;
+
+/** Reader for tools/scenery/meshpack.mjs. Also used by the offline tools. */
+export async function parsePack(buf: ArrayBuffer): Promise<Pack> {
+  await MeshoptDecoder.ready;
+  const len = new DataView(buf).getUint32(0, true),
+    head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as Head;
   let off = 4 + len;
-  const S: Record<string, Int16Array | Uint16Array | Int8Array | Uint8Array> = {};
-  const types = { pos: Int16Array, uv: Int16Array, ind: Uint16Array, nor: Int8Array, data: Uint8Array, col: Uint8Array } as const;
-  for (const [k, n] of head.order) {
-    const T = types[k as keyof typeof types];
-    S[k] = new T(buf, off, n);
-    off += n * T.BYTES_PER_ELEMENT;
-    off += (4 - (off % 4)) % 4;
-  }
-  const out = new Map<string, PackEntry>();
+  const sec = head.secs.map((n) => {
+    const s = new Uint8Array(buf, off, n);
+    off += n;
+    return s;
+  });
+  const dec = (s: number, n: number, size: number) => {
+    const t = new Uint8Array(n * size);
+    if (n) MeshoptDecoder.decodeVertexBuffer(t, n, size, sec[s]);
+    return t;
+  };
+  const pos = new Int16Array(dec(0, head.total, 8).buffer),
+    nor = new Int8Array(dec(1, head.full, 4).buffer),
+    uv = new Int16Array(dec(2, head.full, 4).buffer),
+    data = dec(3, head.full, 4),
+    col = dec(4, head.full, 4),
+    out = new Map<string, PackEntry>();
+  let v = 0,
+    a = 0,
+    at = 0;
   for (const e of head.list) {
-    const g = new THREE.BufferGeometry();
-    const pos = new Float32Array(e.vn * 3);
-    for (let q = 0; q < pos.length; q++) pos[q] = S.pos[e.v * 3 + q] * head.step;
-    const ix = new Uint16Array(e.in);
-    let last = 0;
-    for (let q = 0; q < e.in; q++) {
-      last = (last + S.ind[e.i + q]) & 0xffff;
-      ix[q] = last;
-    }
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const g = new THREE.BufferGeometry(),
+      p = new Float32Array(e.v * 3);
+    for (let q = 0; q < e.v; q++) for (let c = 0; c < 3; c++) p[q * 3 + c] = pos[(v + q) * 4 + c] * head.step;
+    const wide = e.v > 65535,
+      ix = wide ? new Uint32Array(e.i) : new Uint16Array(e.i);
+    MeshoptDecoder.decodeIndexBuffer(new Uint8Array(ix.buffer), e.i, wide ? 4 : 2, sec[5].subarray(at, at + e.b));
+    at += e.b;
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     g.setIndex(new THREE.BufferAttribute(ix, 1));
-    if (e.a >= 0) {
-      const nor = new Int8Array(e.vn * 4),
-        col = new Uint8Array(e.vn * 4),
-        data = new Uint8Array(e.vn * 4),
-        uv = new Float32Array(e.vn * 2);
-      for (let q = 0; q < e.vn; q++) {
-        const a = e.a + q;
-        for (let c = 0; c < 3; c++) {
-          nor[q * 4 + c] = S.nor[a * 3 + c];
-          col[q * 4 + c] = S.col[a * 3 + c];
-        }
-        col[q * 4 + 3] = 255;
-        data[q * 4] = S.data[a * 2];
-        data[q * 4 + 1] = S.data[a * 2 + 1];
-        uv[q * 2] = S.uv[a * 2] / 2048;
-        uv[q * 2 + 1] = S.uv[a * 2 + 1] / 2048;
-      }
-      g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      g.setAttribute('color', new THREE.BufferAttribute(col, 4, true));
-      g.setAttribute('_data', new THREE.BufferAttribute(data, 4));
+    if (e.k !== 'col') {
+      const u = new Float32Array(e.v * 2);
+      for (let q = 0; q < e.v * 2; q++) u[q] = uv[a * 2 + q] / head.uv;
+      g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(a * 4, (a + e.v) * 4), 4, true));
+      g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
+      g.setAttribute('color', new THREE.BufferAttribute(col.slice(a * 4, (a + e.v) * 4), 4, true));
+      g.setAttribute('_data', new THREE.BufferAttribute(data.slice(a * 4, (a + e.v) * 4), 4));
+      a += e.v;
     }
+    v += e.v;
     g.computeBoundingSphere();
     g.computeBoundingBox();
-    let p = out.get(e.n);
-    if (!p) out.set(e.n, (p = { name: e.n, meshes: [], leaves: [], col: null }));
-    if (e.k === 'col') p.col = g;
-    else if (e.k === 'leaf') p.leaves[e.l] = g;
-    else p.meshes[e.l] = g;
+    let t = out.get(e.n);
+    if (!t) out.set(e.n, (t = { name: e.n, meshes: [], leaves: [], col: null }));
+    if (e.k === 'col') t.col = g;
+    else if (e.k === 'leaf') t.leaves[e.l] = g;
+    else t.meshes[e.l] = g;
   }
-  return { entries: out, info: head.info ?? {} };
+  return { entries: out, spots: head.spots ?? {} };
 }

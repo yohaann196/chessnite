@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BASE, loadModel } from '../core/assets';
+import { loadModel, picture } from '../core/assets';
 import type { SkinTextures } from './bodyMaterial';
 import { bakeClips, type Clip, worldRest } from './rig';
 
@@ -87,28 +87,3 @@ function skeletonKey(o: THREE.Object3D) {
   return k;
 }
 
-/** A picture as a texture, made smaller first when the graphics card is a small one. */
-export async function picture(path: string, srgb: boolean, scale = 1): Promise<THREE.Texture> {
-  const r = await fetch(BASE + path);
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
-  const blob = await r.blob(),
-    opts: ImageBitmapOptions = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
-  let bmp = await createImageBitmap(blob, opts);
-  if (scale < 1) {
-    const small = await createImageBitmap(bmp, {
-      ...opts,
-      resizeWidth: Math.round(bmp.width * scale),
-      resizeHeight: Math.round(bmp.height * scale),
-      resizeQuality: 'medium',
-    });
-    bmp.close();
-    bmp = small;
-  }
-  const t = new THREE.Texture(bmp);
-  t.flipY = false;
-  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.anisotropy = 4;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.needsUpdate = true;
-  return t;
-}

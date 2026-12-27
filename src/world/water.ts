@@ -1,13 +1,20 @@
 import * as THREE from 'three';
+import { FALLS, POI } from '../data/world';
 import { withFog } from './fog';
-import { worldU } from './materials';
+import type { Heightfield } from './heightfield';
+import { worldU } from './light';
+import type { Sky } from './sky';
 
-/** Sea, lake and rivers: one plane at y = 0 coloured by the depth below it. */
-export function makeWater(
-  height: THREE.DataTexture,
-  noise: THREE.Texture,
-  sky: { zenith: { value: THREE.Color }; horizon: { value: THREE.Color } },
-) {
+const HEAD = /* glsl */ `uniform highp sampler2D uH; uniform sampler2D uNoise, uSkyA, uSkyB; uniform float uTime, uMix; uniform vec3 uSunDir, uSunColor, uZenith, uHorizon, uMapA, uMapB, uTintA, uTintB;
+#include <common>
+#include <fog_pars_fragment>
+vec3 photo(sampler2D t, vec3 m, vec3 d) { return pow(max(textureLod(t, vec2(atan(d.z, d.x) * .15915494 + .5 + m.x, min(.99, (.5 - asin(clamp(d.y, -1., 1.)) * .31830989) / m.y)), 0.).rgb, 0.), vec3(2.4)) * 8. * m.z; }
+vec3 skyAt(vec3 d) { d.y = max(d.y, .02); vec3 c = photo(uSkyA, uMapA, d) * uTintA; if (uMix > .01) c = mix(c, photo(uSkyB, uMapB, d) * uTintB, uMix); return min(c, vec3(6.)); }
+`;
+const VERTEX = `varying vec3 vW; varying vec2 vU;\n#include <fog_pars_vertex>\nvoid main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vU = uv; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; vFogView = mvPosition.xyz; }`;
+
+/** Sea, lake and rivers: planes that know how deep the ground lies below them, and mirror the photographed sky. */
+export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: THREE.Texture, sky: Sky) {
   const src = height.image.data as unknown as Float32Array,
     half = new Uint16Array(src.length);
   for (let i = 0; i < src.length; i++) half[i] = THREE.DataUtils.toHalfFloat(src[i]);
@@ -15,52 +22,179 @@ export function makeWater(
   const h16 = new THREE.DataTexture(half as Uint16Array<ArrayBuffer>, n, n, THREE.RedFormat, THREE.HalfFloatType);
   h16.minFilter = h16.magFilter = THREE.LinearFilter;
   h16.needsUpdate = true;
-  const m = new THREE.ShaderMaterial({
-    transparent: true,
-    fog: true,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) },
-    vertexShader: /* glsl */ `varying vec3 vW;\n#include <fog_pars_vertex>\nvoid main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; vFogView = mvPosition.xyz; }`,
-    fragmentShader: /* glsl */ `varying vec3 vW; uniform sampler2D uH, uNoise; uniform float uTime; uniform vec3 uSunDir, uSunColor, uZenith, uHorizon;\n#include <common>\n#include <fog_pars_fragment>
-      vec3 ripple(vec2 p, float t) { vec2 a = texture(uNoise, p * .031 + vec2(t * .010, t * .006)).rg - .5, b = texture(uNoise, p.yx * .047 - vec2(t * .008, -t * .011)).gr - .5, c = texture(uNoise, p * .173 + vec2(-t * .03, t * .022)).rg - .5; return vec3(a * .9 + b * .7 + c * .35, 0.); }
+  const make = (fragment: string, more: THREE.ShaderMaterialParameters = {}) => {
+    const m = new THREE.ShaderMaterial({
+      transparent: true,
+      fog: true,
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) },
+      vertexShader: VERTEX,
+      fragmentShader: `varying vec3 vW; varying vec2 vU;\n${HEAD}${fragment}`,
+      ...more,
+    });
+    withFog(m);
+    const { uSkyA, uSkyB, uMapA, uMapB, uTintA, uTintB, uMix, uZenith, uHorizon } = sky.u;
+    Object.assign(m.uniforms, {
+      uH: { value: h16 },
+      uNoise: { value: noise },
+      uTime: worldU.uTime,
+      uSunDir: worldU.uSunDir,
+      uSunColor: worldU.uSunColor,
+      uSkyA,
+      uSkyB,
+      uMapA,
+      uMapB,
+      uTintA,
+      uTintB,
+      uMix,
+      uZenith,
+      uHorizon,
+    });
+    return m;
+  };
+  const still = make(/* glsl */ `
       void main() {
-        vec2 uv = (vW.xz + 512.5) / 1025.; float inside = step(max(abs(vW.x), abs(vW.z)), 511.); float depth = mix(15., max(0., -texture(uH, uv).r), inside); float dist = distance(vW, cameraPosition);
-        vec3 rp = ripple(vW.xz, uTime); float calm = exp(-dist / 260.); vec3 N = normalize(vec3(rp.x * .55 * calm + rp.x * .05, 1., rp.y * .55 * calm + rp.y * .05)); vec3 V = normalize(cameraPosition - vW); float fr = pow(1. - max(dot(N, V), 0.), 4.);
-        float dd = depth * (1. + rp.x * .5); vec3 shallow = vec3(.10, .62, .60), mid = vec3(.025, .33, .50), deep = vec3(.012, .125, .30); vec3 body = mix(shallow, mid, smoothstep(.2, 3.2, dd)); body = mix(body, deep, smoothstep(2.5, 11., dd)); body *= .35 + .75 * uSunColor * max(.15, uSunDir.y);
-        vec3 R = reflect(-V, N); vec3 sky = mix(uHorizon, uZenith, clamp(R.y * 1.6, 0., 1.)); vec3 col = mix(body, sky, clamp(.05 + fr * .82, 0., .9)); float sp = pow(max(dot(R, uSunDir), 0.), 380.) * 3.2 + pow(max(dot(R, uSunDir), 0.), 48.) * .16; col += uSunColor * sp;
-        float cells = texture(uNoise, vW.xz * .06 + rp.xy * .10 + vec2(uTime * .006, 0.)).b; float fine = texture(uNoise, vW.xz * .11 - vec2(0., uTime * .012)).g; float wave = sin(depth * 5.2 - uTime * 1.35 + fine * 5.) * .5 + .5; float edge = smoothstep(.42, .06, depth + (fine - .5) * .3); float band = smoothstep(1.7, .1, depth) * smoothstep(.62, .95, wave * (1.25 - cells)); float foam = clamp(edge + band * .7, 0., 1.) * inside; float crest = smoothstep(.72, .92, fine * (1.15 - cells)) * .22 * smoothstep(3., 9., depth) * calm; vec3 fc = vec3(.93, .98, 1.) * (.45 + .6 * uSunColor * max(.2, uSunDir.y)); col = mix(col, fc, foam * .85 + crest);
-        float alpha = clamp(smoothstep(.02, .9, depth) * .62 + .26 + fr * .3 + smoothstep(1., 4.5, depth) * .3, 0., 1.); alpha = max(alpha, foam); alpha *= smoothstep(0., .07, depth); gl_FragColor = vec4(applyFog(col, vFogView), alpha);
+        vec2 uv = (vW.xz + 512.5) / 1025.; float inside = step(max(abs(vW.x), abs(vW.z)), 511.), depth = mix(15., max(0., vW.y - texture(uH, uv).r), inside), dist = distance(vW, cameraPosition), t = uTime;
+        float inland = max(smoothstep(96., 74., distance(vW.xz, vec2(${POI.avalon.x.toFixed(1)}, ${POI.avalon.z.toFixed(1)}))), step(.5, vW.y));
+        vec2 p = vW.xz, w1 = vec2(.8, .6) * t, w2 = vec2(-.5, .86) * t;
+        vec2 s = (texture(uNoise, p * .011 + w1 * .008).rg - .5) * 1.1 + (texture(uNoise, p.yx * .029 - w2 * .013).gr - .5) * .9;
+        float f1 = exp(-dist / 190.), f2 = exp(-dist / 48.);
+        s += (texture(uNoise, p * .097 + w2 * .031).rg - .5) * (.18 + .72 * f1) + (texture(uNoise, p.yx * .27 - w1 * .07).gr - .5) * .62 * f2;
+        s *= mix(.2, .075, inland) * smoothstep(.0, 1.2, depth + .25);
+        vec3 N = normalize(vec3(s.x, 1., s.y)), V = normalize(cameraPosition - vW); float nv = max(dot(N, V), .015), F = .02 + .98 * pow(1. - nv, 5.) * mix(1., .72, 1. - f1);
+        vec3 light = uSunColor * max(.08, uSunDir.y) * .95 + uZenith * .55;
+        vec3 tr = exp(-depth * mix(vec3(1.35, .8, .82), vec3(1.9, 1.25, 1.45), inland)), body = mix(vec3(.016, .046, .046), mix(vec3(.022, .036, .02), vec3(.045, .075, .066), step(.5, vW.y)), inland) * light * (1. - tr.g);
+        vec3 R = reflect(-V, N); vec3 col = body * (1. - F) + skyAt(R) * F;
+        float a = 1. - (1. - F) * tr.g; col /= max(a, .02);
+        float g = max(dot(R, uSunDir), 0.); col += uSunColor * (pow(g, mix(260., 900., f2)) * 9. + pow(g, 60.) * .1) * F * 6.;
+        // where the sea runs up the beach
+        float cells = texture(uNoise, p * .085 + s * .5 + vec2(t * .008, 0.)).b, fine = texture(uNoise, p * .24 - vec2(0., t * .02)).g, far = texture(uNoise, p * .02).r;
+        float swash = depth + sin(t * .55 + far * 14.) * .16 * (1. - inland), lace = smoothstep(.32, .75, fine * .6 + (1. - cells) * .55);
+        float foam = (smoothstep(.34, .05, swash + (fine - .5) * .25) + smoothstep(1.5, .3, depth) * smoothstep(.72, .98, sin(depth * 4.6 - t * .8 + far * 9.) * .5 + .5) * .6) * lace * mix(1., .16, inland);
+        foam += smoothstep(.78, .93, far * .45 + fine * .6) * smoothstep(3., 8., depth) * .3 * f1 * (1. - inland); 
+        float churn = smoothstep(10., .5, distance(vW.xz, vec2(${(FALLS.x + FALLS.ux * 11.5).toFixed(1)}, ${(FALLS.z + FALLS.uz * 11.5).toFixed(1)}))) * step(.5, vW.y); foam += churn * smoothstep(.75 - churn * .6, .95 - churn * .4, texture(uNoise, p * .13 - vec2(t * .05, -t * .04)).g * .7 + texture(uNoise, p * .33 + vec2(t * .07, t * .03)).g * .5);
+        foam = clamp(foam * inside, 0., 1.);
+        col = mix(col, vec3(.72, .75, .74) * light * 1.05, foam); a = max(a, foam) * smoothstep(0., .1, depth);
+        gl_FragColor = vec4(applyFog(col, vFogView), a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`),
+    /** water on its way down: u across, v metres along, w how white and torn it is */
+    running = make(
+      /* glsl */ `
+      varying float vWild;
+      void main() {
+        float t = uTime, wild = vWild, v = vU.y, u = vU.x, side = 1. - abs(u * 2. - 1.);
+        float a = texture(uNoise, vec2(u * mix(1.1, .55, wild) + v * .004, v * mix(.09, .022, wild) - t * mix(.16, .3, wild))).g, b = texture(uNoise, vec2(u * mix(2.4, 1.6, wild) + .37, v * mix(.2, .05, wild) - t * mix(.3, .52, wild))).g, c = texture(uNoise, vec2(u * 5.1 + .7, v * mix(.4, .06, wild) - t * mix(.4, .8, wild))).r;
+        vec3 light = uSunColor * max(.1, uSunDir.y) * .8 + uZenith * .62, N = normalize(vec3((a - .5) * .7, 1., (b - .5) * .7)), V = normalize(cameraPosition - vW);
+        float F = .03 + .97 * pow(1. - max(dot(N, V), .02), 5.); vec3 col = mix(vec3(.03, .045, .038) * light, skyAt(reflect(-V, N)), F * .7);
+        float torn = a * .5 + b * .34 + c * .3, white = mix(smoothstep(.62, .82, torn) * .6, smoothstep(.3, .62, torn), wild);
+        col = mix(col, vec3(.66, .7, .71) * light * (.72 + .5 * c), white);
+        float edge = smoothstep(0., mix(.3, .55, wild), side + (b - .5) * mix(.3, .9, wild)), al = mix(.72, .1 + .9 * smoothstep(.24, .5, torn), wild) * edge;
+        gl_FragColor = vec4(applyFog(col, vFogView), al);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-  });
-  withFog(m);
-  Object.assign(m.uniforms, {
-    uH: { value: h16 },
-    uNoise: { value: noise },
-    uTime: worldU.uTime,
-    uSunDir: worldU.uSunDir,
-    uSunColor: worldU.uSunColor,
-    uZenith: sky.zenith,
-    uHorizon: sky.horizon,
-  });
-  const g = new THREE.PlaneGeometry(1024, 1024, 1, 1).rotateX(-Math.PI / 2);
-  const mesh = new THREE.Group();
-  const c = new THREE.Mesh(g, m);
-  mesh.add(c);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1, 2, 4, 1), m); // four big strips around the island square
-  void ring;
+      { side: THREE.DoubleSide, depthWrite: false },
+    );
+  running.vertexShader = VERTEX.replace('void main() {', 'attribute float aWild; varying float vWild;\nvoid main() { vWild = aWild;');
+  const group = new THREE.Group(),
+    put = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, order = 5) => {
+      const q = new THREE.Mesh(g, m);
+      q.position.set(x, y, z);
+      q.renderOrder = order;
+      group.add(q);
+      return q;
+    },
+    flat = (w: number, d: number) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+  put(flat(1024, 1024), still);
   for (const [x, z, w, d] of [
     [0, -1762, 4548, 2500],
     [0, 1762, 4548, 2500],
     [-1393, 0, 1762, 1024],
     [1393, 0, 1762, 1024],
-  ]) {
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m);
-    q.position.set(x, 0, z);
-    mesh.add(q);
+  ])
+    put(flat(w, d), still, x, 0, z);
+  // Reichenbach
+  put(new THREE.CircleGeometry(FALLS.r + 3, 40).rotateX(-Math.PI / 2), still, FALLS.x, FALLS.level, FALLS.z);
+  const curve = (p: [number, number, number][], wide: (t: number) => number, seg: number) => {
+      const c = new THREE.CatmullRomCurve3(p.map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'centripetal'),
+        wild: number[] = [],
+        pos: number[] = [],
+        uv: number[] = [],
+        ix: number[] = [],
+        a = new THREE.Vector3(),
+        d = new THREE.Vector3(),
+        l = c.getLength();
+      for (let i = 0; i <= seg; i++) {
+        const t = i / seg;
+        c.getPointAt(t, a);
+        c.getTangentAt(t, d);
+        const h = Math.hypot(d.x, d.z) || 1,
+          w = wide(t),
+          steep = Math.min(1, Math.max(0, (Math.abs(d.y) - 0.18) / 0.55));
+        for (let k = 0; k <= 4; k++) {
+          const s = k / 4 - 0.5;
+          pos.push(a.x - (d.z / h) * s * w, a.y, a.z + (d.x / h) * s * w);
+          uv.push(k / 4, t * l);
+          wild.push(steep);
+        }
+        if (i < seg) for (let k = 0; k < 4; k++) ix.push(i * 5 + k, i * 5 + k + 1, i * 5 + k + 5, i * 5 + k + 1, i * 5 + k + 6, i * 5 + k + 5);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute('aWild', new THREE.Float32BufferAttribute(wild, 1));
+      g.setIndex(ix);
+      return g;
+    },
+    /** a line of water (x, z, level) laid on the ground */
+    laid = (line: [number, number, number][]) => {
+      const c = new THREE.CatmullRomCurve3(line.map(([x, z, y]) => new THREE.Vector3(x, y, z)), false, 'centripetal'),
+        m = Math.ceil(c.getLength() / 3);
+      let y = 1e9;
+      return c.getSpacedPoints(m).map((p): [number, number, number] => {
+        y = Math.min(y, Math.max(field.at(p.x, p.z) + 0.42, -0.05));
+        return [p.x, y, p.z];
+      });
+    },
+    up = laid(FALLS.above),
+    lip = up.at(-1)!;
+  put(curve(up, () => 5.4, up.length * 2), running, 0, 0, 0, 6);
+  const down = laid(FALLS.below).filter(([x, , z]) => Math.hypot(x - FALLS.x, z - FALLS.z) > FALLS.r - 1);
+  put(curve([[down[0][0], FALLS.level + 0.03, down[0][2]], ...down.slice(1)], (t) => 4.2 + t * 1.6, down.length * 2), running, 0, 0, 0, 6);
+  // the plume, and two thinner strands beside it
+  const px = -FALLS.uz,
+    pz = FALLS.ux,
+    plume = (off: number, out: number, w0: number, w1: number, order: number) => {
+      const p = (r: number, y: number, k: number): [number, number, number] => [FALLS.x + FALLS.ux * r + px * off * k, y, FALLS.z + FALLS.uz * r + pz * off * k];
+      const ground = (r: number) => field.at(FALLS.x + FALLS.ux * r, FALLS.z + FALLS.uz * r);
+      put(curve([lip, p(17.6, Math.max(lip[1] - 1.6, ground(17.6) + 0.5), 0.4), p(16.2 - out * 0.4, lip[1] - 5.5, 0.7), p(14.4 - out, lip[1] - 13, 0.9), p(12.6 - out * 1.3, FALLS.level + 9, 1), p(11.2 - out * 1.5, FALLS.level - 0.5, 1.1)], (t) => w0 + t * w1, 34), running, 0, 0, 0, order);
+    };
+  plume(0, 0, 4.6, 2.6, 6);
+  plume(0.5, 0.9, 3.4, 3.4, 7);
+  plume(-2.4, 0.2, 2, 1.4, 6);
+  plume(2.9, 0.3, 1.6, 1.8, 6);
+  // spray over the pool
+  const mist = make(
+      /* glsl */ `
+      void main() {
+        float r = length(vU - .5) * 2.; float a = texture(uNoise, vU * .35 + vec2(vW.x * .01, -uTime * .035)).r * texture(uNoise, vU * .8 + vec2(uTime * .02, -uTime * .06)).g; vec3 light = uSunColor * max(.1, uSunDir.y) * .8 + uZenith * .7;
+        gl_FragColor = vec4(applyFog(vec3(.7, .74, .76) * light, vFogView), smoothstep(1., .15, r) * a * 2.1);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+      { depthWrite: false },
+    ),
+    spray: THREE.Mesh[] = [];
+  mist.vertexShader = VERTEX.replace(
+    'vec4 w = modelMatrix * vec4(position, 1.);',
+    'vec4 w = modelMatrix * vec4(0., 0., 0., 1.); vec3 rt = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); w.xyz += (rt * position.x + vec3(0., 1., 0.) * position.y) * length(modelMatrix[0].xyz);',
+  );
+  for (let i = 0; i < 6; i++) {
+    const a = i * 2.4,
+      q = put(new THREE.PlaneGeometry(1, 1), mist, FALLS.x + FALLS.ux * 8 + Math.cos(a) * (1.4 + i * 0.6), FALLS.level + 2.2 + (i % 3) * 1.4, FALLS.z + FALLS.uz * 8 + Math.sin(a) * (1.4 + i * 0.6), 9);
+    q.scale.setScalar(9 + (i % 3) * 3);
+    spray.push(q);
   }
-  mesh.children.forEach((q) => {
-    q.renderOrder = 5;
-  });
-  return { mesh, material: m, height16: h16 };
+  return { mesh: group, material: still, height16: h16 };
 }

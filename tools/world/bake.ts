@@ -1,14 +1,17 @@
 /**
- * Bakes the island: heights with roads and building pads, ground weights, tints, ambient occlusion, plants and the walk grid.
+ * Bakes the island: heights with weathering, roads and building pads, ground weights, tints, ambient occlusion,
+ * plants and the walk grid.
  *   node tools/world/bake.ts [--preview out.png]
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import path from 'node:path';
 import * as THREE from 'three';
 import * as W from '../../src/data/world.ts';
-import { LAYOUT, chestSpots } from '../../src/data/layout.ts';
+import { GROUND, LAYOUT, chestSpots, type Patch } from '../../src/data/layout.ts';
 import { NATURE, NATURE_IDS, PROPS } from '../../src/data/props.ts';
+import SIZES from '../../src/data/nature.json' with { type: 'json' };
 import { Heightfield } from '../../src/world/heightfield.ts';
 import { Physics, newBody } from '../../src/world/physics.ts';
 import { isAbsolute, placeMatrix } from '../../src/world/place.ts';
@@ -21,19 +24,121 @@ const ROOT = path.join(import.meta.dirname, '../..');
 const N = W.TERRAIN + 1,
   H2 = W.TERRAIN / 2;
 const { smooth, lerp, fbm, noise } = W;
-const open = (f: string) => {
-  const b = gunzipSync(readFileSync(path.join(ROOT, 'public/assets/world', f)));
+const pack = await (() => {
+  const b = gunzipSync(readFileSync(path.join(ROOT, 'public/assets/world/structures.bin')));
   return parsePack(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
-};
-const pack = open('structures.bin');
+})();
+const P = W.POI;
 
 // ---------------------------------------------------------------- 1. raw ground
 const H = new Float32Array(N * N);
-for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = W.rawHeight(i - H2, j - H2);
+{
+  // kept from the last run as long as the island's data has not changed
+  const id = createHash('sha1').update(readFileSync(path.join(ROOT, 'src/data/world.ts'))).digest('hex').slice(0, 12),
+    dir = path.join(ROOT, 'node_modules/.cache/scenery'),
+    file = path.join(dir, `raw.${id}`);
+  if (existsSync(file)) {
+    const b = readFileSync(file);
+    H.set(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
+  } else {
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = W.rawHeight(i - H2, j - H2);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, Buffer.from(H.buffer));
+  }
+}
 const field = new Heightfield(H, N, H2);
 log('raw heights');
 
-// ---------------------------------------------------------------- 2. roads
+// ---------------------------------------------------------------- 2. weather: rain cuts gullies and washes them out below
+{
+  const before = H.slice(),
+    free = new Float32Array(N * N);
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const x = i - H2,
+        z = j - H2,
+        q = j * N + i;
+      let m = smooth(1.2, 5, H[q]);
+      for (const p of W.POIS) m = Math.min(m, smooth(p.r + 1, p.r + p.fall + 6, Math.hypot(x - p.x, z - p.z)));
+      for (const c of W.CAMPS) m = Math.min(m, smooth(12, 26, Math.hypot(x - c.x, z - c.z)));
+      m = Math.min(m, smooth(20, 34, Math.hypot(x - W.FALLS.x, z - W.FALLS.z)), smooth(9, 24, Math.hypot(x - W.PEAK.x, z - W.PEAK.z)));
+      if (x > 296 && Math.abs(z + 134) < 24) m = 0; // the tunnel
+      free[q] = m;
+    }
+  const rnd = W.mulberry(4711),
+    R = 3,
+    brush: [number, number, number][] = [];
+  let sum = 0;
+  for (let b = -R; b <= R; b++)
+    for (let a = -R; a <= R; a++) {
+      const w = Math.max(0, R - Math.hypot(a, b));
+      if (w) brush.push([a, b, w]);
+      sum += w;
+    }
+  for (const b of brush) b[2] /= sum;
+  for (let n = 0; n < 170000; n++) {
+    let x = 90 + rnd() * (N - 181),
+      z = 90 + rnd() * (N - 181),
+      dx = 0,
+      dz = 0,
+      v = 1,
+      water = 1,
+      load = 0;
+    for (let it = 0; it < 46; it++) {
+      const i = Math.floor(x),
+        j = Math.floor(z),
+        u = x - i,
+        w = z - j,
+        q = j * N + i,
+        a = H[q],
+        b = H[q + 1],
+        c = H[q + N],
+        d = H[q + N + 1],
+        gx = (b - a) * (1 - w) + (d - c) * w,
+        gz = (c - a) * (1 - u) + (d - b) * u,
+        h = a * (1 - u) * (1 - w) + b * u * (1 - w) + c * (1 - u) * w + d * u * w;
+      if (h < 0.4) break;
+      dx = dx * 0.12 - gx * 0.88;
+      dz = dz * 0.12 - gz * 0.88;
+      const l = Math.hypot(dx, dz);
+      if (l < 1e-5) break;
+      dx /= l;
+      dz /= l;
+      x += dx;
+      z += dz;
+      if (x < R + 1 || z < R + 1 || x > N - R - 3 || z > N - R - 3) break;
+      const nh = field.at(x - H2, z - H2),
+        dh = nh - h,
+        cap = Math.max(-dh, 0.012) * v * water * 5;
+      if (load > cap || dh > 0) {
+        const s = dh > 0 ? Math.min(dh, load) : (load - cap) * 0.25;
+        load -= s;
+        H[q] += s * (1 - u) * (1 - w) * free[q];
+        H[q + 1] += s * u * (1 - w) * free[q + 1];
+        H[q + N] += s * (1 - u) * w * free[q + N];
+        H[q + N + 1] += s * u * w * free[q + N + 1];
+      } else {
+        const s = Math.min((cap - load) * 0.28, -dh);
+        for (const [ox, oz, k] of brush) {
+          const t = (j + oz) * N + i + ox;
+          H[t] -= s * k * free[t];
+        }
+        load += s;
+      }
+      v = Math.sqrt(Math.max(0, v * v - dh * 3));
+      water *= 0.97;
+    }
+  }
+  let most = 0;
+  for (let q = 0; q < H.length; q++) {
+    const d = Math.max(-4, Math.min(3, H[q] - before[q]));
+    H[q] = before[q] + d;
+    most = Math.max(most, Math.abs(d));
+  }
+  log(`weather, at most ${most.toFixed(1)} m`);
+}
+
+// ---------------------------------------------------------------- 3. roads
 interface RP {
   x: number;
   z: number;
@@ -62,21 +167,13 @@ const catmull = (p: [number, number][]) => {
   out.push(p[p.length - 1]);
   return out;
 };
-const br = pack.entries.get('bridge')!.col!;
-const deck = (() => {
-  const m = new THREE.Mesh(br, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  const r = new THREE.Raycaster(new THREE.Vector3(0, 9, 14.6), new THREE.Vector3(0, -1, 0));
-  return r.intersectObject(m)[0].point.y;
-})();
-const BANK = 2.5,
-  bridge = LAYOUT.find((l) => l.tag === 'bridge')!;
-bridge.y = BANK - deck;
-log(`bridge deck end ${deck.toFixed(2)} -> base ${bridge.y.toFixed(2)}`);
+/** the bridge this point belongs to, if any */
+const bridgeAt = (x: number, z: number, r: number) => W.BRIDGES.find((b) => Math.hypot(x - b.x, z - b.z) < r);
 const roads: RP[][] = [];
 const roadD = new Float32Array(N * N).fill(1e9),
   roadH = new Float32Array(N * N);
 for (const line of W.ROADS) {
-  const pts: RP[] = catmull(line).map(([x, z]) => ({ x, z, h: 0, skip: Math.hypot(x - W.BRIDGE.x, z - W.BRIDGE.z) < 14.2 }));
+  const pts: RP[] = catmull(line).map(([x, z]) => ({ x, z, h: 0, skip: !!bridgeAt(x, z, 16.2) }));
   const pin = (p: RP) => {
     let b = 3,
       h: number | null = null;
@@ -97,17 +194,16 @@ for (const line of W.ROADS) {
       nx = -(b.z - a.z) / l,
       nz = (b.x - a.x) / l;
     p.h = Math.max(1.9, (field.at(p.x, p.z) * 2 + field.at(p.x + nx * 5, p.z + nz * 5) + field.at(p.x - nx * 5, p.z - nz * 5)) / 4);
-    if (Math.hypot(p.x - W.BRIDGE.x, p.z - W.BRIDGE.z) < 17) p.h = BANK;
   });
   const s = pin(pts[0]),
-    e = pin(pts[pts.length - 1]);
-  const hold = () => {
-    if (s !== null) pts[0].h = s;
-    if (e !== null) pts[pts.length - 1].h = e;
-    pts.forEach((p) => {
-      if (Math.hypot(p.x - W.BRIDGE.x, p.z - W.BRIDGE.z) < 17) p.h = BANK;
+    e = pin(pts[pts.length - 1]),
+    fixed = pts.map((p) => {
+      const b = bridgeAt(p.x, p.z, 18.6);
+      return b ? b.y + W.DECK : null;
     });
-  };
+  if (s !== null) fixed[0] = s;
+  if (e !== null) fixed[pts.length - 1] = e;
+  const hold = () => fixed.forEach((h, i) => h !== null && (pts[i].h = h));
   for (let it = 0; it < 90; it++) {
     hold();
     const c = pts.map((p) => p.h);
@@ -124,6 +220,7 @@ for (const line of W.ROADS) {
       pts[i].h = Math.min(pts[i].h, pts[i + 1].h + d);
     }
   }
+  hold();
   roads.push(pts);
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i],
@@ -149,42 +246,18 @@ for (const line of W.ROADS) {
       }
   }
 }
-for (let q = 0; q < N * N; q++)
-  if (roadD[q] < 17) {
-    const w = smooth(2.9, 13, roadD[q]);
-    H[q] = lerp(roadH[q] - 0.06, H[q], w);
+for (let j = 0; j < N; j++)
+  for (let i = 0; i < N; i++) {
+    const q = j * N + i;
+    if (roadD[q] >= 17) continue;
+    // under a bridge the banks end where the arch begins
+    const b = bridgeAt(i - H2, j - H2, 17);
+    H[q] = lerp(roadH[q] - 0.06, H[q], b ? smooth(1.5, 5, roadD[q]) : smooth(2.9, 13, roadD[q]));
   }
 log('roads');
 
-// ---------------------------------------------------------------- 3. pads under buildings
-const BIG = new Set([
-  'cottage',
-  'house2',
-  'townhouse',
-  'shop',
-  'barn',
-  'inn',
-  'towerhouse',
-  'rooktower',
-  'lighthouse',
-  'windmill',
-  'basilica',
-  'palace',
-  'throne_court',
-  'wall_w',
-  'wall_b',
-  'gate_w',
-  'gate_b',
-  'bastion_w',
-  'bastion_b',
-  'steps_w',
-  'steps_b',
-  'shrine',
-  'fountain',
-  'watchtower',
-  'well',
-  'pedestal',
-]);
+// ---------------------------------------------------------------- 4. level ground under buildings
+const SMALL = /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat)$/;
 interface Rect {
   x: number;
   z: number;
@@ -196,6 +269,7 @@ interface Rect {
   z1: number;
   big: boolean;
   p: string;
+  h?: number;
 }
 const rects: Rect[] = LAYOUT.filter((l) => l.tag !== 'blades').map((l) => {
   const e = pack.entries.get(l.p);
@@ -212,11 +286,21 @@ const rects: Rect[] = LAYOUT.filter((l) => l.tag !== 'blades').map((l) => {
     x1: bb.max.x * s[0],
     z0: bb.min.z * s[2],
     z1: bb.max.z * s[2],
-    big: BIG.has(l.p) && !isAbsolute(l),
+    big: !!e.col && !SMALL.test(l.p) && !isAbsolute(l),
     p: l.p,
   };
 });
-const rectDist = (r: Rect, x: number, z: number) => {
+interface Box {
+  x: number;
+  z: number;
+  c: number;
+  s: number;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+}
+const rectDist = (r: Box, x: number, z: number) => {
   const dx = x - r.x,
     dz = z - r.z,
     lx = r.c * dx - r.s * dz,
@@ -225,7 +309,7 @@ const rectDist = (r: Rect, x: number, z: number) => {
     ez = Math.max(r.z0 - lz, 0, lz - r.z1);
   return ex || ez ? Math.hypot(ex, ez) : -Math.min(lx - r.x0, r.x1 - lx, lz - r.z0, r.z1 - lz);
 };
-const eachCell = (r: Rect, m: number, n: number, step: number, off: number, cb: (i: number, j: number, d: number) => void) => {
+const eachCell = (r: Box, m: number, n: number, step: number, off: number, cb: (i: number, j: number, d: number) => void) => {
   const R = Math.hypot(Math.max(-r.x0, r.x1), Math.max(-r.z0, r.z1)) + m;
   for (let j = Math.max(0, Math.floor((r.z - R + H2) / step)); j <= Math.min(n - 1, Math.ceil((r.z + R + H2) / step)); j++)
     for (let i = Math.max(0, Math.floor((r.x - R + H2) / step)); i <= Math.min(n - 1, Math.ceil((r.x + R + H2) / step)); i++) {
@@ -233,84 +317,57 @@ const eachCell = (r: Rect, m: number, n: number, step: number, off: number, cb: 
       if (d < m) cb(i, j, d);
     }
 };
-const padT = new Float32Array(N * N),
-  padW = new Float32Array(N * N);
-for (const r of rects)
-  if (r.big) {
-    const h = field.at(r.x, r.z);
-    eachCell(r, 5, N, 1, 0, (i, j, d) => {
-      const w = 1 - smooth(0.6, 5, d),
-        q = j * N + i;
-      if (w > padW[q]) {
-        padW[q] = w;
-        padT[q] = h;
-      }
-    });
-  }
-for (let q = 0; q < N * N; q++) if (padW[q] > 0) H[q] = lerp(H[q], padT[q], padW[q]);
+{
+  const padT = new Float32Array(N * N),
+    padW = new Float32Array(N * N);
+  for (const r of rects)
+    if (r.big) {
+      // rows of houses share one level
+      const h = field.at(r.x, r.z);
+      eachCell(r, 5, N, 1, 0, (i, j, d) => {
+        const w = 1 - smooth(0.7, 5, d),
+          q = j * N + i;
+        if (w > padW[q]) {
+          padW[q] = w;
+          padT[q] = h;
+        }
+      });
+    }
+  for (let q = 0; q < N * N; q++) if (padW[q] > 0) H[q] = lerp(H[q], padT[q], padW[q]);
+}
 log('pads');
 
-// ---------------------------------------------------------------- 4. ground weights and tints
+// ---------------------------------------------------------------- 5. what the ground is made of
 const M = 512,
   S = W.TERRAIN / M;
-const LAY = ['path', 'cobble', 'sand', 'rock', 'snow', 'soil', 'litter', 'ash'];
+const LAY = ['path', 'cobble', 'sand', 'rock', 'snow', 'soil', 'litter', 'needles'];
 const wt = LAY.map(() => new Float32Array(M * M));
-const [PATH, COB, SAND, ROCK, SNOW, SOIL, LIT, ASH] = [0, 1, 2, 3, 4, 5, 6, 7];
+const [PATH, COB, SAND, ROCK, SNOW, SOIL, LIT, NEED] = [0, 1, 2, 3, 4, 5, 6, 7];
 const bw = new Float32Array(7);
-const P = W.POI;
-const cobbled = (x: number, z: number) => {
-  // town streets and forecourts
-  const q = (id: string) => [x - P[id].x, z - P[id].z] as const;
-  let c = 0;
-  {
-    const [a, b] = q('landing');
-    c = Math.max(
-      c,
-      Math.min(smooth(-37, -33, a) * smooth(40, 36, a), smooth(-11.4, -10, b) * smooth(12, 10.4, b)),
-      smooth(3.4, 2.4, Math.abs(a)) * smooth(-26, -23, b) * smooth(-8, -10, b),
-    );
-  }
-  {
-    const [a, b] = q('tilted');
-    const r = Math.hypot(a, b);
-    c = Math.max(c, smooth(13.5, 12, r), Math.min(smooth(56, 50, r), Math.max(smooth(6.2, 5, Math.abs(a)), smooth(6.2, 5, Math.abs(b)))));
-  }
-  {
-    const [a, b] = q('basilica');
-    const u = (a + b) * Math.SQRT1_2,
-      v = (a - b) * Math.SQRT1_2;
-    c = Math.max(c, Math.min(smooth(5, 7, u) * smooth(44, 40, u), smooth(4.4, 3.4, Math.abs(v))));
-  }
-  {
-    const [a, b] = q('rampart');
-    c = Math.max(
-      c,
-      Math.min(
-        smooth(29, 27.6, Math.max(Math.abs(a), Math.abs(b))),
-        Math.max(smooth(6, 5, Math.abs(a)) * smooth(-14, -10, b), smooth(6, 5, Math.abs(b)) * smooth(16, 12, a)),
-      ),
-    );
-  }
-  {
-    const [a, b] = q('palace');
-    c = Math.max(c, smooth(15.6, 14.4, Math.hypot(a, b + 6)), smooth(4.8, 3.8, Math.abs(a)) * smooth(2, 5, b) * smooth(44, 40, b));
-  }
-  {
-    const [a, b] = q('citadel');
-    c = Math.max(c, smooth(38, 36.5, Math.abs(a)) * smooth(-36, -34.5, b) * smooth(42, 40.5, b));
-  }
-  return c;
-};
 const slopeAt = (x: number, z: number) =>
   Math.hypot(field.at(x + 1.5, z) - field.at(x - 1.5, z), field.at(x, z + 1.5) - field.at(x, z - 1.5)) / 3;
+const patchBox = (g: Patch): Box => {
+  const a = ((g.ry ?? 0) * Math.PI) / 180,
+    w = g.r ?? (g.w ?? 0) / 2,
+    d = g.r ?? (g.d ?? 0) / 2;
+  return { x: g.x, z: g.z, c: Math.cos(a), s: Math.sin(a), x0: -w, x1: w, z0: -d, z1: d };
+};
+/** how much of a patch lies here, 0..1 */
+const patchAt = (g: Patch, b: Box, x: number, z: number, n: number) => {
+  const soft = g.soft ?? 1,
+    d = (g.r !== undefined ? Math.hypot(x - g.x, z - g.z) - g.r : rectDist(b, x, z)) + n * soft * 1.1;
+  return smooth(soft * 0.6, -soft * 0.6, d);
+};
 const T = 256,
   hex = (h: string) => {
     const v = parseInt(h.slice(1), 16);
     return [v >> 16, (v >> 8) & 255, v & 255];
   };
-const GT = ['#8abb45', '#a9a64c', '#bfb04c', '#679f5c', '#74803c', '#c0ac68', '#665c84'].map(hex),
-  GH = [0.85, 0.6, 0.75, 0.7, 1, 0.22, 0.35],
-  RT = ['#aaa498', '#a89c90', '#b5a78c', '#98a4b4', '#83866f', '#cd8e64', '#685d80'].map(hex);
+/** grass colour and height, and rock colour, by region */
+const GT = ['#69743f', '#7a723f', '#93824e', '#596739', '#62663e', '#978155', '#716743'].map(hex),
+  G2 = ['#7d7b45', '#8c7742', '#a5925c', '#6a6e41', '#545e37', '#a48b5d', '#6d5750'].map(hex),
+  GH = [0.72, 0.5, 0.8, 0.55, 0.9, 0.3, 0.42],
+  RT = ['#a09a8c', '#9a9284', '#a89c86', '#92928e', '#85836f', '#bd9572', '#807a74'].map(hex);
 for (let j = 0; j < M; j++)
   for (let i = 0; i < M; i++) {
     const x = (i + 0.5) * S - H2,
@@ -327,47 +384,43 @@ for (let j = 0; j < M; j++)
     };
     const pa = fbm(noise.patch, x * 0.03, z * 0.03, 3) * 0.5 + 0.5,
       pb = fbm(noise.detail, x * 0.05 + 30, z * 0.05, 3) * 0.5 + 0.5,
+      pc = fbm(noise.patch, x * 0.11 + 9, z * 0.11 - 4, 2) * 0.5 + 0.5,
       d = Math.min(1e3, roadD[Math.min(N - 1, Math.round(z + H2)) * N + Math.min(N - 1, Math.round(x + H2))]);
-    over(LIT, b[1] * smooth(0.34, 0.6, pa) * 0.95 + b[2] * smooth(0.62, 0.8, pa) * 0.6);
-    over(ASH, b[6] * (0.35 + 0.65 * smooth(0.3, 0.62, pa)));
-    over(SAND, smooth(0.45, 0.75, b[5]) * (1 - 0.55 * smooth(0.66, 0.8, pb)));
-    over(SOIL, b[4] * smooth(1.2, 0.4, h) * 0.9);
-    {
-      const fx = x - P.fields.x,
-        fz = z - P.fields.z;
-      over(SOIL, smooth(-32, -31, fx) * smooth(36, 35, fx) * smooth(1, 2.4, fz) * smooth(37, 35.6, fz));
-    }
-    const beach = smooth(3.3 + pb * 1.2, 1.9 + pb * 0.6, h) * (1 - b[4] * 0.9);
-    over(SAND, beach);
-    const des = smooth(0.4, 0.7, b[5]);
-    over(ROCK, smooth(lerp(0.66, 0.5, des) + (pb - 0.5) * 0.35, lerp(0.98, 0.78, des) + (pb - 0.5) * 0.35, sl));
-    const pk = Math.hypot(x - P.peak.x, z - P.peak.z);
-    if (pk < 170) over(ROCK, smooth(34, 52, h + (pb - 0.5) * 22) * 0.9);
-    over(
-      SNOW,
-      smooth(47, 60, h + (pa - 0.5) * 16) * smooth(210, 150, pk) * smooth(1.35, 0.85, sl) +
-        b[3] * smooth(0.52, 0.7, pa) * smooth(20, 30, h) * smooth(0.8, 0.5, sl) * 0.95,
-    );
-    const c = cobbled(x, z);
-    over(PATH, smooth(3.3, 1.7, d + (pb - 0.5) * 1.8) * (1 - c));
-    over(COB, c);
-    for (const cm of W.CAMPS) {
-      const e = Math.hypot(x - cm.x, z - cm.z);
-      if (e < 14) over(PATH, smooth(10.5, 6, e + (pb - 0.5) * 5) * 0.9);
-    }
-    {
-      const e = Math.hypot(x - P.gorge.x, z - P.gorge.z),
-        e2 = Math.hypot(x - P.hollow.x, z - P.hollow.z);
-      over(PATH, Math.max(smooth(24, 15, e + (pb - 0.5) * 9) * 0.75, smooth(18, 9, e2 + (pb - 0.5) * 9) * 0.85));
-    }
+    over(LIT, b[1] * smooth(0.3, 0.52, pa) * 0.95);
+    over(NEED, b[3] * smooth(0.3, 0.55, pa) * 0.92);
+    over(SAND, smooth(0.5, 0.8, b[5]) * smooth(0.62, 0.42, pa));
+    over(SOIL, b[4] * smooth(1.3, 0.35, h) * 0.95);
+    over(SOIL, b[0] * smooth(0.8, 0.9, pc) * 0.35 + b[2] * smooth(0.72, 0.86, pc) * 0.5);
+    over(SAND, smooth(3.2 + pb * 1.1, 1.9 + pb * 0.5, h) * (1 - b[4] * 0.9) * smooth(70, 40, Math.max(0, W.coast(x, z))));
+    if (h < 1) over(SOIL, smooth(1.0, 0.2, h) * smooth(34, 70, W.coast(x, z)) * 0.8);
+    const steep = smooth(lerp(0.62, 0.5, b[5]) + (pb - 0.5) * 0.35, lerp(0.95, 0.78, b[5]) + (pb - 0.5) * 0.35, sl);
+    over(ROCK, steep);
+    const pk = Math.hypot(x - W.PEAK.x, z - W.PEAK.z);
+    if (pk < 190) over(ROCK, smooth(46, 66, h + (pb - 0.5) * 24) * 0.92);
+    over(SNOW, smooth(62, 80, h + (pa - 0.5) * 18) * smooth(210, 150, pk) * smooth(1.25, 0.8, sl));
+    over(PATH, smooth(3.1, 1.5, d + (pb - 0.5) * 1.6 + (pc - 0.5) * 1.2));
     for (let n = 0; n < 8; n++) wt[n][q] = a[n];
   }
+for (const g of GROUND) {
+  const b = patchBox(g),
+    k = { path: PATH, cobble: COB, soil: SOIL, sand: SAND, litter: LIT, grass: -1, wheat: SOIL }[g.g];
+  eachCell(b, (g.soft ?? 1) * 2 + 1, M, S, 0.5, (i, j) => {
+    const x = (i + 0.5) * S - H2,
+      z = (j + 0.5) * S - H2,
+      q = j * M + i,
+      w = patchAt(g, b, x, z, fbm(noise.detail, x * 0.16, z * 0.16, 2)) * (g.g === 'path' ? 0.92 : 1);
+    if (w <= 0) return;
+    for (let n = 0; n < 8; n++) wt[n][q] *= 1 - w;
+    if (k >= 0) wt[k][q] += w;
+  });
+}
+// trodden earth round the houses
 for (const r of rects)
-  if (r.big && !/wall|steps|throne|palace|fountain/.test(r.p))
-    eachCell(r, 1.9, M, S, 0.5, (i, j, d) => {
+  if (r.big && !/wall|steps|roundtable|fountain|pave|temple|clocktower|statue|well/.test(r.p))
+    eachCell(r, 1.5, M, S, 0.5, (i, j, d) => {
       const q = j * M + i,
-        k = (1 - smooth(-0.4, 1.7, d)) * 0.9;
-      if (wt[COB][q] > 0.5) return;
+        k = (1 - smooth(-0.6, 1.3, d)) * 0.75;
+      if (wt[COB][q] > 0.4) return;
       for (let n = 0; n < 8; n++) wt[n][q] *= 1 - k;
       wt[PATH][q] += k;
     });
@@ -383,38 +436,32 @@ for (let j = 0; j < T; j++)
     const g = [0, 0, 0],
       r = [0, 0, 0];
     let gh = 0;
+    const mix = smooth(-0.35, 0.45, v + v2 * 0.5);
     for (let k = 0; k < 7; k++) {
       for (let c = 0; c < 3; c++) {
-        g[c] += GT[k][c] * b[k];
+        g[c] += lerp(GT[k][c], G2[k][c], mix) * b[k];
         r[c] += RT[k][c] * b[k];
       }
       gh += GH[k] * b[k];
     }
-    const l = 1 + v * 0.16;
-    g[0] = g[0] * l + v2 * 20;
-    g[1] = g[1] * l + v2 * 5;
-    g[2] = g[2] * l - v2 * 8;
-    const pal = smooth(56, 40, Math.hypot(x - P.palace.x, z - P.palace.z));
-    const PL = [222, 212, 236];
-    for (let c = 0; c < 3; c++) r[c] = lerp(r[c] * (1 + v * 0.08), PL[c], pal);
-    if (pal > 0) {
-      const G2 = hex('#8f86b8');
-      for (let c = 0; c < 3; c++) g[c] = lerp(g[c], G2[c], pal * 0.6);
-    }
-    const des = smooth(0.25, 0.7, b[5]),
-      sw = b[4];
-    const sand = [lerp(240, 232, des) - 90 * sw, lerp(220, 184, des) - 74 * sw, lerp(172, 128, des) - 70 * sw];
+    // mown lawns round the big house
+    const lawn = Math.max(smooth(54, 44, Math.hypot(x - P.pemberley.x, z - P.pemberley.z)), smooth(18, 12, Math.hypot(x - P.avalon.x, z - P.avalon.z)));
+    g.forEach((_, c) => (g[c] = lerp(g[c], [112, 126, 66][c], lawn)));
+    gh = lerp(gh, 0.05, lawn);
+    const des = smooth(0.25, 0.7, b[5]);
+    const sand = [lerp(212, 198, des), lerp(194, 158, des), lerp(160, 116, des)];
     const put = (t: Uint8Array, c: number[], al: number) => {
-      for (let k = 0; k < 3; k++) t[q + k] = Math.max(0, Math.min(255, Math.round(c[k])));
+      for (let k = 0; k < 3; k++) t[q + k] = Math.max(0, Math.min(255, Math.round(c[k] * (1 + v * 0.05))));
       t[q + 3] = Math.round(Math.max(0, Math.min(1, al)) * 255);
     };
     put(tint[0], g, gh * (0.55 + 0.45 * smooth(-0.5, 0.5, v2 + v * 0.6)));
-    put(tint[1], sand, 1);
+    // how wet the soil lies
+    put(tint[1], sand, b[4]);
     put(tint[2], r, 1);
   }
-log('weights and tints');
+log('ground and tints');
 
-// ---------------------------------------------------------------- 5. plants
+// ---------------------------------------------------------------- 6. plants
 interface Plant {
   t: number;
   x: number;
@@ -427,12 +474,11 @@ const plants: Plant[] = [];
 const rnd = W.mulberry(20260);
 const grid = new Map<number, Plant[]>();
 const key = (x: number, z: number) => Math.floor((x + 512) / 8) * 1000 + Math.floor((z + 512) / 8);
+const size = SIZES as Record<string, { h: number; r: number; crown: number }>;
 const rad = (p: Plant) => {
   const n = NATURE_IDS[p.t],
     k = NATURE[n].kind;
-  return (
-    (k === 'tree' ? (n.startsWith('great') ? 5.4 : n.startsWith('pine') ? 2.7 : 3.1) : k === 'bush' ? 1.1 : k === 'rock' ? 1.6 : 0.35) * p.s
-  );
+  return (k === 'tree' ? Math.max(1.5, size[n].crown * 0.55) : k === 'bush' ? 1.0 : k === 'rock' ? size[n].crown * 0.9 : 0.3) * p.s;
 };
 const free = (p: Plant, pad = 1) => {
   const r = rad(p);
@@ -460,7 +506,9 @@ const wAt = (k: number, x: number, z: number) =>
 const roadAt = (x: number, z: number) =>
   roadD[Math.max(0, Math.min(N - 1, Math.round(z + H2))) * N + Math.max(0, Math.min(N - 1, Math.round(x + H2)))];
 const add = (name: string, x: number, z: number, s: number, pad = 1, near = 1.2) => {
-  const p: Plant = { t: NATURE_IDS.indexOf(name), x, z, ry: rnd(), s, v: rnd() };
+  const t = NATURE_IDS.indexOf(name);
+  if (t < 0) throw new Error(`no plant ${name}`);
+  const p: Plant = { t, x, z, ry: rnd(), s, v: rnd() };
   if (!clearOf(x, z, near) || !free(p, pad)) return false;
   plants.push(p);
   const k = key(x, z);
@@ -470,7 +518,9 @@ const add = (name: string, x: number, z: number, s: number, pad = 1, near = 1.2)
 const pick = <V>(a: V[]) => a[Math.floor(rnd() * a.length)];
 const openAir = (x: number, z: number, r: number) => {
   for (const c of W.CAMPS) if (Math.hypot(x - c.x, z - c.z) < 11 + r) return false;
-  for (const c of W.SHRINES) if (Math.hypot(x - c.x, z - c.z) < 8.5 + r) return false;
+  for (const c of W.BOARDS) if (Math.hypot(x - c.x, z - c.z) < 9 + r) return false;
+  const f = Math.hypot(x - W.FALLS.x, z - W.FALLS.z);
+  if (f < 15 + r || W.along(x, z, W.FALLS.above).d < 4 + r || W.along(x, z, W.FALLS.below).d < 3 + r) return false;
   return true;
 };
 const bio = (b: Float32Array) => {
@@ -478,147 +528,132 @@ const bio = (b: Float32Array) => {
   for (let k = 1; k < 7; k++) if (b[k] > b[m]) m = k;
   return W.BIOMES[m];
 };
+/** 1 in the open country, little inside places */
 const poiCore = (x: number, z: number) => {
   let v = 1;
-  for (const p of W.POIS) {
-    const d = Math.hypot(x - p.x, z - p.z);
-    if (p.r > 20) v = Math.min(v, 0.22 + 0.78 * smooth(p.r * 0.7, p.r + 14, d));
-  }
+  for (const p of W.POIS) if (p.r > 16) v = Math.min(v, 0.16 + 0.84 * smooth(p.r * 0.72, p.r + 12, Math.hypot(x - p.x, z - p.z)));
   return v;
 };
-for (let gz = -404; gz < 404; gz += 4.6)
-  for (let gx = -404; gx < 404; gx += 4.6) {
+const fields = GROUND.filter((g) => g.g === 'wheat' || g.g === 'soil').map((g) => [g, patchBox(g)] as const);
+const inField = (x: number, z: number) => fields.some(([, b]) => rectDist(b, x, z) < 1);
+// wheat, in rows
+for (const [g, b] of fields)
+  if (g.g === 'wheat')
+    for (let u = b.x0 + 1.5; u < b.x1 - 1; u += 2.7)
+      for (let v = b.z0 + 1.5; v < b.z1 - 1; v += 2.7) {
+        const x = g.x + b.c * u + b.s * v,
+          z = g.z - b.s * u + b.c * v;
+        if (roadAt(x, z) < 4 || !clearOf(x, z, 1)) continue;
+        plants.push({ t: NATURE_IDS.indexOf('wheat'), x, z, ry: ((g.ry ?? 0) / 360 + (rnd() < 0.5 ? 0 : 0.5) + 1) % 1, s: 0.96 + rnd() * 0.1, v: rnd() });
+      }
+const wheat = plants.length;
+const OAK = ['oak1', 'oak2', 'oak3', 'oak4', 'oak5'],
+  BEECH = ['beech1', 'beech2', 'beech3'],
+  PINE = ['pine1', 'pine2', 'pine4', 'pine1', 'pine3'];
+for (let gz = -404; gz < 404; gz += 4.8)
+  for (let gx = -404; gx < 404; gx += 4.8) {
     // trees
-    const x = gx + rnd() * 4.6,
-      z = gz + rnd() * 4.6,
+    const x = gx + rnd() * 4.8,
+      z = gz + rnd() * 4.8,
       h = field.at(x, z),
       r = rnd();
-    if (h < 1.4 || roadAt(x, z) < 4.6 || slopeAt(x, z) > 0.85 || !openAir(x, z, 0)) continue;
+    if (h < 1.5 || roadAt(x, z) < 4.4 || slopeAt(x, z) > (W.biomeWeights(x, z, bw)[3] > 0.5 ? 1.05 : 0.8) || !openAir(x, z, 0) || inField(x, z)) continue;
     const b = bio(W.biomeWeights(x, z, bw)),
-      clump = smooth(0.42, 0.72, fbm(noise.patch, x * 0.016 + 5, z * 0.016 - 3, 3) * 0.5 + 0.5),
+      clump = smooth(0.45, 0.72, fbm(noise.patch, x * 0.016 + 5, z * 0.016 - 3, 3) * 0.5 + 0.5),
       core = poiCore(x, z);
-    if (wAt(COB, x, z) > 0.2 || (wAt(SOIL, x, z) > 0.5 && b !== 'swamp')) continue;
-    const pk = Math.hypot(x - P.peak.x, z - P.peak.z),
-      hi = smooth(70, 40, h);
+    if (wAt(COB, x, z) > 0.2 || (wAt(SOIL, x, z) > 0.6 && b !== 'mire')) continue;
+    const hi = smooth(76, 44, h);
     if (b === 'meadow') {
-      if (r < (0.018 + 0.16 * clump) * core)
-        add(pick(['oak1', 'oak2', 'oak3', 'oak5', 'oak1', 'oak4']), x, z, 0.8 + rnd() * 0.55, 0.85, 3.4);
-    } else if (b === 'crimson') {
-      if (r < (0.1 + 0.3 * clump) * core)
-        add(
-          rnd() < 0.62 ? pick(['great1', 'great2', 'great3', 'great4']) : pick(['oak1', 'oak2', 'oak5']),
-          x,
-          z,
-          0.52 + rnd() * 0.32,
-          0.8,
-          4.4,
-        );
-    } else if (b === 'gold') {
-      if (r < (0.05 + 0.24 * clump) * core)
-        add(
-          rnd() < 0.2 ? pick(['great2', 'great4']) : pick(['oak1', 'oak2', 'oak3', 'oak4', 'oak5']),
-          x,
-          z,
-          rnd() < 0.2 ? 0.55 + rnd() * 0.2 : 0.8 + rnd() * 0.5,
-          0.85,
-          3.6,
-        );
+      if (r < (0.018 + 0.3 * clump) * core) add(rnd() < 0.08 ? 'beech3' : pick(OAK), x, z, 0.72 + rnd() * 0.42, 0.85, 4);
+    } else if (b === 'beech') {
+      if (r < (0.14 + 0.44 * clump) * core) add(rnd() < 0.14 ? pick(OAK) : rnd() < 0.24 ? 'beech4' : pick(BEECH), x, z, 0.72 + rnd() * 0.42, 0.72, 4.4);
+    } else if (b === 'dry') {
+      if (r < (0.022 + 0.24 * clump) * core) add(rnd() < 0.2 ? 'pine5' : pick(OAK), x, z, 0.62 + rnd() * 0.42, 0.9, 3.6);
     } else if (b === 'pine') {
-      if (r < (0.12 + 0.42 * clump) * core * hi)
-        add(pick(['pine1', 'pine2', 'pine3', 'pine4', 'pine5', 'pine4']), x, z, 0.85 + rnd() * 0.75, 0.85, 3);
-    } else if (b === 'swamp') {
-      if (r < 0.1 * core) add(pick(['dead1', 'dead2', 'dead3', 'dead4', 'great3']), x, z, 0.55 + rnd() * 0.35, 0.9, 3);
-    } else if (b === 'desert') {
-      if (r < 0.012) add(pick(['dead1', 'dead2']), x, z, 0.4 + rnd() * 0.25, 1, 3);
-    } else if (r < 0.055 * core * (pk < 100 ? 0 : 1)) add(pick(['dead1', 'dead2', 'dead3', 'dead4']), x, z, 0.6 + rnd() * 0.4, 0.9, 3.4);
+      if (r < (0.34 + 0.6 * clump) * core * hi) add(rnd() < 0.16 ? 'pine5' : pick(PINE), x, z, 0.7 + rnd() * 0.5, 0.74, 3.4);
+    } else if (b === 'mire') {
+      if (r < 0.085 * core) add(pick(['dead1', 'dead2', 'dead3', 'dead1', 'oak5']), x, z, 0.7 + rnd() * 0.5, 0.95, 3);
+    } else if (b === 'quarry') {
+      if (r < 0.03 * core) add(pick(['pine5', 'pine5', 'dead3']), x, z, 0.5 + rnd() * 0.45, 1, 3);
+    } else if (r < (0.012 + 0.06 * clump) * core * hi) add(pick(['pine5', 'dead1', 'pine5', 'dead3']), x, z, 0.55 + rnd() * 0.4, 1, 3.4);
   }
 const trees = plants.length;
 for (let gz = -404; gz < 404; gz += 6.5)
   for (let gx = -404; gx < 404; gx += 6.5) {
-    // rocks and bushes
+    // boulders and bushes
     const x = gx + rnd() * 6.5,
       z = gz + rnd() * 6.5,
       h = field.at(x, z),
       r = rnd(),
       sl = slopeAt(x, z);
-    if (h < -0.6 || roadAt(x, z) < 3.8 || !openAir(x, z, -2) || wAt(COB, x, z) > 0.2) continue;
+    if (h < -0.8 || roadAt(x, z) < 4 || !openAir(x, z, -2) || wAt(COB, x, z) > 0.2 || inField(x, z)) continue;
     const b = bio(W.biomeWeights(x, z, bw)),
       core = poiCore(x, z),
       rk = wAt(ROCK, x, z);
     const pr =
-      (b === 'desert' ? 0.055 : b === 'ebony' ? 0.05 : b === 'pine' ? 0.045 : b === 'swamp' ? 0.02 : 0.018) +
-      (h < 3 && h > -0.6 ? 0.03 : 0) +
-      rk * 0.05;
-    if (r < pr * core && sl < 1.1) {
-      add(pick(['rock1', 'rock2', 'rock3']), x, z, (0.45 + rnd() * rnd() * 1.9) * (b === 'desert' ? 1.25 : 1), 0.8, 2.2);
+      { quarry: 0.07, moor: 0.055, pine: 0.05, mire: 0.012, meadow: 0.012, beech: 0.022, dry: 0.018 }[b] + (h < 2.4 ? 0.05 : 0) + rk * 0.07;
+    if (r < pr * core && sl < 1.15) {
+      const big = rnd() < (b === 'quarry' || b === 'moor' || b === 'pine' ? 0.2 : 0.06);
+      add(big ? pick(['crag1', 'crag2']) : pick(['rock1', 'rock2', 'rock3']), x, z, big ? 0.7 + rnd() * 0.8 : 0.4 + rnd() * rnd() * 1.5, 0.8, big ? 3.4 : 2.2);
       continue;
     }
     if (h < 1.6 || sl > 0.75) continue;
-    const pb =
-      b === 'meadow'
-        ? 0.13
-        : b === 'crimson'
-          ? 0.12
-          : b === 'gold'
-            ? 0.16
-            : b === 'pine'
-              ? 0.05
-              : b === 'swamp'
-                ? 0.12
-                : b === 'desert'
-                  ? 0.025
-                  : 0.02;
-    if (rnd() < pb * (0.5 + core * 0.5)) {
-      const n = 1 + Math.floor(rnd() * 2.4);
-      for (let k = 0; k < n; k++)
-        add(
-          rnd() < 0.3 && b !== 'swamp' ? 'bushflower' : 'bush',
-          x + (rnd() - 0.5) * 3.4,
-          z + (rnd() - 0.5) * 3.4,
-          0.7 + rnd() * 0.75,
-          0.62,
-          1.5,
-        );
+    const pb = { meadow: 0.1, beech: 0.1, dry: 0.2, pine: 0.05, mire: 0.12, quarry: 0.09, moor: 0.24 }[b];
+    if (rnd() < pb * (0.35 + core * 0.65)) {
+      const n = 1 + Math.floor(rnd() * 2.6),
+        what = b === 'moor' || b === 'quarry' || b === 'dry' ? ['gorse', 'gorse', 'gorse', 'bush1'] : ['bush1', 'bush2'];
+      for (let k = 0; k < n; k++) add(pick(what), x + (rnd() - 0.5) * 3.6, z + (rnd() - 0.5) * 3.6, 0.6 + rnd() * 0.7, 0.62, 1.6);
     }
   }
 const mid = plants.length;
-for (let gz = -400; gz < 400; gz += 6.2)
-  for (let gx = -400; gx < 400; gx += 6.2) {
-    // small things
-    const x = gx + rnd() * 6.2,
-      z = gz + rnd() * 6.2,
+for (let gz = -400; gz < 400; gz += 5.2)
+  for (let gx = -400; gx < 400; gx += 5.2) {
+    // what grows below the knee
+    const x = gx + rnd() * 5.2,
+      z = gz + rnd() * 5.2,
       h = field.at(x, z),
       sl = slopeAt(x, z),
       rd = roadAt(x, z);
-    if (h < 0.4 || sl > 0.7 || wAt(COB, x, z) > 0.1 || wAt(SOIL, x, z) > 0.5) continue;
+    if (wAt(COB, x, z) > 0.1 || inField(x, z)) continue;
     const b = bio(W.biomeWeights(x, z, bw)),
-      r = rnd();
-    if (rd < 3.4) {
-      if (rd > 1.9 && r < 0.12) add(pick(['pebble1', 'pebble2', 'path3', 'path4']), x, z, 0.7 + rnd() * 0.6, 0.6, 1);
+      r = rnd(),
+      some = (names: string[], n: number, s0: number, s1: number, spread = 2.4, near = 0.6) => {
+        for (let k = 0; k < n; k++) add(pick(names), x + (rnd() - 0.5) * spread, z + (rnd() - 0.5) * spread, s0 + rnd() * (s1 - s0), 0.4, near);
+      },
+      few = (n: number) => 1 + Math.floor(rnd() * n);
+    // the edge of still water
+    if (h > -0.55 && h < 0.45 && W.coast(x, z) > 40 && r < 0.75 && openAir(x, z, -3)) {
+      some(['reeds', 'reeds', 'reeds', 'horsetail'], 2 + few(4), 0.7, 1.15, 2.8, 1);
       continue;
     }
-    const fl = smooth(0.5, 0.72, fbm(noise.warp, x * 0.02 + 80, z * 0.02, 2) * 0.5 + 0.5);
-    const some = (names: string[], n: number, s0: number, s1: number, spread = 2.4) => {
-      for (let k = 0; k < n; k++)
-        add(pick(names), x + (rnd() - 0.5) * spread, z + (rnd() - 0.5) * spread, s0 + rnd() * (s1 - s0), 0.5, 0.7);
-    };
+    if (h < 0.5 || sl > 0.8) continue;
+    if (rd < 3.2) {
+      if (rd > 1.6 && r < 0.14) some(['stone1', 'stone2'], 1, 0.4, 1);
+      else if (rd > 2.2 && r < 0.3) some(['weeds', 'tuft'], 1, 0.6, 1);
+      continue;
+    }
+    if (rd < 5 && r < 0.42 && b !== 'quarry' && b !== 'pine') {
+      some(b === 'moor' ? ['straw', 'horsetail'] : ['chervil', 'yarrow', 'tuft', 'horsetail'], few(3), 0.7, 1.15);
+      continue;
+    }
+    const fl = smooth(0.48, 0.7, fbm(noise.warp, x * 0.02 + 80, z * 0.02, 2) * 0.5 + 0.5);
     if (b === 'meadow') {
-      if (r < 0.1 + 0.4 * fl) some(['flower1', 'flower2', 'flower1', 'clover'], 1 + Math.floor(rnd() * 3), 0.32, 0.5);
-    } else if (b === 'crimson') {
-      if (r < 0.3) some(['fern', 'fern', 'shroom', 'clover'], 1 + Math.floor(rnd() * 2), 0.3, 0.55);
-    } else if (b === 'gold') {
-      if (r < 0.25) some(['flower2', 'clover', 'fern', 'plant'], 1 + Math.floor(rnd() * 2), 0.3, 0.5);
+      if (r < 0.1 + 0.5 * fl) some(fl > 0.3 ? [pick(['poppy', 'daisy', 'buttercup', 'cornflower']), 'daisy', 'weeds'] : ['tuft', 'weeds', 'yarrow'], few(4), 0.7, 1.15);
+    } else if (b === 'beech') {
+      if (r < 0.34) some(['fern', 'fern', 'fern', 'weeds', 'stone2'], few(3), 0.7, 1.3);
+    } else if (b === 'dry') {
+      if (r < 0.5) some(['straw', 'straw', 'yarrow', 'tuft', fl > 0.4 ? 'poppy' : 'straw'], few(3), 0.7, 1.2);
     } else if (b === 'pine') {
-      if (r < 0.2) some(['fern', 'shroom', 'pebble1'], 1, 0.3, 0.6);
-    } else if (b === 'swamp') {
-      if (r < 0.42) some(['fern', 'plant', 'shroom', 'clover'], 1 + Math.floor(rnd() * 2), 0.35, 0.7);
-    } else if (b === 'desert') {
-      if (r < 0.1) some(['plant', 'pebble1', 'pebble2'], 1, 0.35, 0.8);
-    } else if (r < 0.14) some(['shroom', 'pebble2', 'pebble1'], 1 + Math.floor(rnd() * 2), 0.6, 1.4);
+      if (r < 0.34) some(['fern', 'fern', 'stone1', 'horsetail'], few(3), 0.6, 1.2);
+    } else if (b === 'mire') {
+      if (r < 0.6) some(['horsetail', 'reeds', 'tuft', 'fern'], few(4), 0.7, 1.15);
+    } else if (b === 'quarry') {
+      if (r < 0.2) some(['straw', 'stone1', 'stone2', 'weeds'], few(3), 0.6, 1.2);
+    } else if (r < 0.42) some(['straw', 'tuft', 'fern', 'stone1'], few(3), 0.6, 1.1);
   }
-log(`plants: ${trees} trees, ${mid - trees} rocks and bushes, ${plants.length - mid} small`);
+log(`plants: ${wheat} wheat, ${trees - wheat} trees, ${mid - trees} rocks and bushes, ${plants.length - mid} small`);
 
-// ---------------------------------------------------------------- 6. ambient occlusion
+// ---------------------------------------------------------------- 7. ambient occlusion
 const A = new Float32Array(1024 * 1024).fill(1);
 const blob = (x: number, z: number, r: number, k: number) => {
   for (let j = Math.max(0, Math.floor(z - r + H2)); j <= Math.min(1023, Math.ceil(z + r + H2)); j++)
@@ -631,15 +666,18 @@ for (const p of plants) {
   const n = NATURE_IDS[p.t],
     k = NATURE[n].kind;
   if (k === 'tree') {
-    blob(p.x, p.z, (n.startsWith('dead') ? 1.6 : n.startsWith('great') ? 7.5 : 4.2) * p.s, n.startsWith('dead') ? 0.3 : 0.46);
-    blob(p.x, p.z, 1.5 * p.s, 0.35);
-  } else if (k === 'bush') blob(p.x, p.z, 1.9 * p.s, 0.5);
-  else if (k === 'rock') blob(p.x, p.z, 2.6 * p.s, 0.55);
+    blob(p.x, p.z, (n.startsWith('dead') ? 1.6 : size[n].crown * 1.15) * p.s, n.startsWith('dead') ? 0.25 : 0.42);
+    blob(p.x, p.z, 1.3 * p.s, 0.35);
+  } else if (k === 'bush') blob(p.x, p.z, 1.8 * p.s, 0.45);
+  else if (k === 'rock') blob(p.x, p.z, size[n].crown * 1.5 * p.s, 0.5);
 }
-for (const r of rects)
-  eachCell(r, r.big ? 2.8 : 1.3, 1024, 1, 0.5, (i, j, d) => {
-    A[j * 1024 + i] *= 1 - (r.big ? 0.55 : 0.4) * (1 - smooth(-0.6, r.big ? 2.8 : 1.3, d));
+for (const r of rects) {
+  if (/^(bridge|pave|chessboard|track|airship)$/.test(r.p)) continue;
+  const w = r.big ? 2.8 : 0.9;
+  eachCell(r, w, 1024, 1, 0.5, (i, j, d) => {
+    A[j * 1024 + i] *= 1 - (r.big ? 0.52 : 0.36) * (1 - smooth(-0.6, w, d));
   });
+}
 {
   const wide = new Float32Array(256 * 256);
   for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) wide[j * 256 + i] = field.at(i * 4 + 2 - H2, j * 4 + 2 - H2);
@@ -664,7 +702,7 @@ for (const r of rects)
 }
 log('ambient occlusion');
 
-// ---------------------------------------------------------------- 7. walk grid
+// ---------------------------------------------------------------- 8. walk grid
 const phys = new Physics(field);
 const statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [];
 LAYOUT.forEach((l, i) => {
@@ -687,7 +725,18 @@ for (let j = 0; j < G; j++)
     const x = (i + 0.5) * 2 - 400,
       z = (j + 0.5) * 2 - 400,
       h = field.at(x, z);
-    if (h < -0.85 || slopeAt(x, z) > 0.86) continue;
+    if (h < -0.85 || slopeAt(x, z) > 0.86) {
+      // decks above water: bridges, the quay, jetties
+      const y = phys.floor(x, 9, z, 0.5, 12);
+      if (y < 0.3 || y > 9) continue;
+      body.pos.set(x, y + 0.02, z);
+      body.vel.set(0, 0, 0);
+      body.grounded = true;
+      if (phys.resolve(body, false) && Math.hypot(body.pos.x - x, body.pos.z - z) > 0.4) continue;
+      nav[j * G + i] = 12;
+      open_++;
+      continue;
+    }
     const fl = phys.floor(x, h, z, 0.8, 0.5);
     if (Math.abs(fl - h) > 0.7) continue;
     body.pos.set(x, fl + 0.02, z);
@@ -708,7 +757,8 @@ log(`walkable ${((open_ / G / G) * 100).toFixed(0)}%`);
 {
   // everything important must be reachable from the start
   const seen = new Uint8Array(G * G),
-    st = [Math.floor((P.landing.z + 6 + 400) / 2) * G + Math.floor((P.landing.x + 16 + 400) / 2)];
+    st = [Math.floor((P.sherwood.z + 2 + 400) / 2) * G + Math.floor((P.sherwood.x + 6 + 400) / 2)];
+  if (!nav[st[0]]) throw new Error('the start is blocked');
   seen[st[0]] = 1;
   while (st.length) {
     const q = st.pop()!;
@@ -726,13 +776,14 @@ log(`walkable ${((open_ / G / G) * 100).toFixed(0)}%`);
   const bad = [
     ...W.POIS.map((p) => [p.name, p.x, p.z] as const),
     ...W.CAMPS.map((p) => [p.id, p.x, p.z] as const),
-    ...W.SHRINES.map((p) => [p.id, p.x, p.z] as const),
+    ...W.BOARDS.map((p) => [p.id, p.x, p.z] as const),
+    ['the summit', W.PEAK.x, W.PEAK.z] as const,
   ].filter(([, x, z]) => !reach(x, z));
   console.log('unreachable on foot:', bad.map((b) => b[0]).join(', ') || 'none');
   for (let q = 0; q < nav.length; q++) if (nav[q] && !seen[q]) nav[q] = 0;
 }
 
-// ---------------------------------------------------------------- 8. write
+// ---------------------------------------------------------------- 9. write
 const q16 = new Uint16Array(N * N);
 let mn = 1e9,
   mx = -1e9;
@@ -795,8 +846,7 @@ const head = Buffer.from(
     t: T,
     plants: np,
     g: G,
-    bridgeY: bridge.y,
-    chests: chestSpots().length,
+    chests: chestSpots(pack.spots).length,
     order: Object.entries(secs).map(([k, v]) => [k, v.length]),
   }),
 );
@@ -805,17 +855,15 @@ len.writeUInt32LE(head.length);
 const raw = Buffer.concat([len, head, ...Object.values(secs).map((s) => Buffer.from(s.buffer, s.byteOffset, s.byteLength))]);
 const gz = gzipSync(raw, { level: 9 });
 writeFileSync(path.join(ROOT, 'public/assets/world/island.bin'), gz);
-log(`height ${mn}..${mx.toFixed(1)}  island.bin ${(gz.length / 1024).toFixed(0)} KB`);
-for (const [k, v] of Object.entries(secs)) console.log('  ', k, (gzipSync(v).length / 1024).toFixed(0) + ' KB');
+log(`height ${mn}..${mx.toFixed(1)}  chests ${chestSpots(pack.spots).length}  island.bin ${(gz.length / 1024).toFixed(0)} KB`);
+console.log(' ', Object.entries(secs).map(([k, v]) => `${k} ${(gzipSync(v).length / 1024).toFixed(0)}`).join(', '), 'KB');
 
 const pi = process.argv.indexOf('--preview');
 if (pi > 0) {
   const sharp = (await import('sharp')).default,
     R = 1024,
     px = new Uint8Array(R * R * 3);
-  const LC = [[200, 160, 110], [190, 184, 178], null, null, [244, 248, 255], [120, 84, 56], [186, 96, 52], [94, 82, 116]] as (
-    number[] | null
-  )[];
+  const LC = [[166, 140, 106], [150, 144, 134], null, null, [236, 240, 244], [98, 78, 56], [134, 96, 54], [112, 90, 62]] as (number[] | null)[];
   for (let j = 0; j < R; j++)
     for (let i = 0; i < R; i++) {
       const x = i + 0.5 - H2,
@@ -836,29 +884,32 @@ if (pi > 0) {
         dz = field.at(x, z + 1) - field.at(x, z - 1);
       const nn = new THREE.Vector3(-dx, 2, -dz).normalize(),
         l = (0.45 + 0.75 * Math.max(0, nn.dot(new THREE.Vector3(-0.5, 0.75, -0.45).normalize()))) * A[j * 1024 + i];
-      const tile = W.isLightTile(x, z) ? 1.05 : 0.95,
-        big = W.isLightSquare(x, z) ? 1.03 : 0.97;
-      c = c.map((v) => v * l * tile * big);
+      c = c.map((v) => v * l);
       if (h < 0) {
         const d = smooth(0, -7, h);
-        c = [lerp(c[0], 30, 0.45 + d * 0.5), lerp(c[1], 120, 0.45 + d * 0.5), lerp(c[2], 180, 0.45 + d * 0.5)];
+        c = [lerp(c[0], 44, 0.45 + d * 0.5), lerp(c[1], 78, 0.45 + d * 0.5), lerp(c[2], 92, 0.45 + d * 0.5)];
       }
       for (let n = 0; n < 3; n++) px[(j * R + i) * 3 + n] = Math.min(255, c[n]);
     }
   for (const p of plants) {
-    const n = NATURE[NATURE_IDS[p.t]];
-    if (n.kind === 'plant') continue;
-    const r = Math.max(1, rad(p) * 0.7),
+    const id = NATURE_IDS[p.t],
+      n = NATURE[id];
+    if (n.kind === 'plant' && id !== 'wheat') continue;
+    const r = Math.max(1, id === 'wheat' ? 1.4 : n.kind === 'tree' ? size[id].crown * 0.75 * p.s : rad(p) * 0.7),
       cc =
         n.kind === 'rock'
-          ? [130, 130, 130]
-          : NATURE_IDS[p.t].startsWith('great')
-            ? [170, 50, 34]
-            : NATURE_IDS[p.t].startsWith('pine')
-              ? [40, 90, 60]
-              : NATURE_IDS[p.t].startsWith('dead')
-                ? [70, 60, 60]
-                : [70, 130, 50];
+          ? [128, 124, 116]
+          : id === 'wheat'
+            ? [196, 164, 92]
+            : id.startsWith('beech')
+              ? [150, 92, 38]
+              : id.startsWith('pine')
+                ? [42, 62, 38]
+                : id.startsWith('dead')
+                  ? [80, 72, 62]
+                  : id === 'gorse'
+                    ? [110, 104, 48]
+                    : [74, 92, 42];
     for (let j = Math.floor(p.z - r); j <= p.z + r; j++)
       for (let i = Math.floor(p.x - r); i <= p.x + r; i++)
         if (Math.hypot(i - p.x, j - p.z) < r) {
@@ -870,12 +921,13 @@ if (pi > 0) {
   }
   for (const r of rects)
     eachCell(r, 0.3, R, 1, 0.5, (i, j) => {
-      const q = (j * R + i) * 3;
-      px[q] = r.big ? 190 : 120;
-      px[q + 1] = r.big ? 80 : 90;
-      px[q + 2] = r.big ? 60 : 60;
+      const q = (j * R + i) * 3,
+        c = /pave|chessboard|track|dock|quay|boardwalk/.test(r.p) ? [178, 172, 162] : r.big ? [150, 74, 52] : [112, 88, 62];
+      c.forEach((v, n) => (px[q + n] = v));
     });
   await sharp(px, { raw: { width: R, height: R, channels: 3 } })
+    .extract({ left: 90, top: 90, width: 844, height: 844 })
+    .resize(1400)
     .png()
     .toFile(process.argv[pi + 1]);
 }

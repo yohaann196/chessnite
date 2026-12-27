@@ -206,7 +206,7 @@ export const post_sherwood = post(['BAKER STREET 1/4', 90], ['HOWARDS END', 0], 
   post_north = post(['PEMBERLEY', 150], ['CAMELOT', 60], ['GRIMPEN MIRE', 205]),
   post_mire = post(['REICHENBACH', 160], ['CARFAX', 220], ['KEEP TO THE PATH', 0]),
   post_hollow = post(['SLEEPY HOLLOW', 180], ['SHERWOOD', 0]),
-  post_bend = post(['CHÂTEAU D’IF', 90], ['AVALON', 270], ['BIG BEND', 10]);
+  post_bend = post(['CHATEAU D’IF', 90], ['AVALON', 270], ['BIG BEND', 10]);
 
 // ------------------------------------------------------------------ fences and walls, 4 m along x
 export const fence: Plan = (k) => {
@@ -363,7 +363,6 @@ const grave =
           k.at(0, 0.57, 0.068, 0, () => text(k, words, 0.052, P('flat', '#5d5951'), 'serif', 0.6));
         }
       }
-      k.box([0.62, 0.05, 1.7], [0, 0.01, 0.98], P('soil', '#9a8f7c'), { cut: false });
     }, -4 + hashOf(name) * 8, -4 + hashOf(words) * 8);
   };
 const hashOf = (s: string) => ([...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) / 997) as number;

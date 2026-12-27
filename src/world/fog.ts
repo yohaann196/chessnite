@@ -5,7 +5,7 @@ export const fogU = {
   uFogSun: { value: new THREE.Vector3(0, 1, 0) },
   uFogGlow: { value: new THREE.Color(0, 0, 0) },
   uStorm: { value: new THREE.Vector4(0, 0, 1e6, 0) },
-  uStormColor: { value: new THREE.Color('#8a45e8') },
+  uStormColor: { value: new THREE.Color('#5b6a72') },
 };
 export const withFog = (s: { uniforms: Record<string, THREE.IUniform> }) => {
   Object.assign(s.uniforms, fogU);
@@ -37,5 +37,9 @@ export function installFog() {
       return col;
     }
   #endif`;
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(
+    'getDirectionalLightInfo( directionalLight, directLight );',
+    'getDirectionalLightInfo( directionalLight, directLight );\n\t\t#ifdef FAR_SUN_AT\n\t\tdirectLight.color *= farSun( FAR_SUN_AT );\n\t\t#endif',
+  );
   C.fog_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogView);\n#endif';
 }

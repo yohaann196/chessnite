@@ -58,31 +58,53 @@ function arrayTexture(data: Uint8Array | Uint8ClampedArray, size: number, layers
   return t;
 }
 
-/** A vertical strip of square tiles, bottom row first so uv space matches glTF. */
-export async function loadLayers(path: string, srgb: boolean) {
-  const im = await pixels(path),
-    s = im.width;
-  return arrayTexture(im.data, s, im.height / s, srgb);
-}
-
-/** Strip whose right half is coverage. */
-export async function loadLeafLayers(path: string) {
-  const im = await pixels(path),
-    s = im.width / 2,
-    n = im.height / s,
-    out = new Uint8Array(s * s * 4 * n),
-    d = im.data;
-  for (let y = 0; y < im.height; y++)
-    for (let x = 0; x < s; x++) {
-      const a = (y * im.width + x) * 4,
-        b = (y * im.width + x + s) * 4,
-        o = (y * s + x) * 4;
-      out[o] = d[a];
-      out[o + 1] = d[a + 1];
-      out[o + 2] = d[a + 2];
-      out[o + 3] = d[b];
+/** The sheet of photographed twigs, blades and flowers: colours in one picture, holes in another. */
+export async function loadLeaves() {
+  const [c, a] = await Promise.all([pixels('world/leaves_c.webp'), pixels('world/leaves_a.webp')]),
+    size = 512,
+    cols = c.width / size,
+    n = cols * (c.height / size),
+    out = new Uint8Array(size * size * 4 * n);
+  for (let k = 0; k < n; k++)
+    for (let y = 0; y < size; y++) {
+      const from = (((Math.floor(k / cols) * size + y) * cols + (k % cols)) * size) * 4,
+        to = (k * size + y) * size * 4;
+      for (let x = 0; x < size * 4; x += 4) {
+        out[to + x] = c.data[from + x];
+        out[to + x + 1] = c.data[from + x + 1];
+        out[to + x + 2] = c.data[from + x + 2];
+        out[to + x + 3] = a.data[from + x];
+      }
     }
-  return arrayTexture(out, s, n, true);
+  const t = arrayTexture(out, size, n, true);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
 }
 
 export const loadPack = async (path: string) => parsePack(await fetchBin(path));
+
+/** A picture as a texture, made smaller first when the graphics card is a small one. */
+export async function picture(path: string, srgb: boolean, scale = 1): Promise<THREE.Texture> {
+  const r = await fetch(BASE + path);
+  if (!r.ok) throw new Error(`${path}: ${r.status}`);
+  const blob = await r.blob(),
+    opts: ImageBitmapOptions = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
+  let bmp = await createImageBitmap(blob, opts);
+  if (scale < 1) {
+    const small = await createImageBitmap(bmp, {
+      ...opts,
+      resizeWidth: Math.round(bmp.width * scale),
+      resizeHeight: Math.round(bmp.height * scale),
+      resizeQuality: 'medium',
+    });
+    bmp.close();
+    bmp = small;
+  }
+  const t = new THREE.Texture(bmp);
+  t.flipY = false;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = 4;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.needsUpdate = true;
+  return t;
+}

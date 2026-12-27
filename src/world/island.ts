@@ -7,7 +7,6 @@ interface Head {
   t: number;
   plants: number;
   g: number;
-  bridgeY: number;
   order: [string, number][];
 }
 export interface Plant {
@@ -50,8 +49,8 @@ export class Island {
     return name;
   }
 }
-export type Surface = 'grass' | 'path' | 'cobble' | 'sand' | 'rock' | 'snow' | 'soil' | 'litter' | 'ash' | 'wood' | 'stone' | 'water';
-const SURFACES: Surface[] = ['path', 'cobble', 'sand', 'rock', 'snow', 'soil', 'litter', 'ash'];
+export type Surface = 'grass' | 'path' | 'cobble' | 'sand' | 'rock' | 'snow' | 'soil' | 'litter' | 'needles' | 'wood' | 'stone' | 'water';
+const SURFACES: Surface[] = ['path', 'cobble', 'sand', 'rock', 'snow', 'soil', 'litter', 'needles'];
 export function decodeIsland(buf: ArrayBuffer): Island {
   const len = new DataView(buf).getUint32(0, true),
     head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as Head;

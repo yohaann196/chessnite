@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { LAYOUT } from '../data/layout';
 import { NATURE, NATURE_IDS, PROPS, type Mat } from '../data/props';
-import { biomeAt, biomeWeights, mulberry, POI, type Biome } from '../data/world';
+import LEAFMEAN from '../data/leafmeans.json';
+import { biomeAt, mulberry, PEAK, type Biome } from '../data/world';
 import type { Island } from './island';
 import type { PackEntry } from './meshpack';
 import { placeMatrix } from './place';
@@ -35,27 +36,34 @@ export interface Item {
   layout: number;
 }
 
+/** Colours of leaves by region, as they should look in daylight. Flowers keep the colours they were photographed in. */
 const LEAF: Record<string, Partial<Record<Biome, string[]>> & { any: string[] }> = {
   oak: {
-    any: ['#5e9a34', '#72ab3c', '#86b944', '#4f8c34'],
-    gold: ['#e3a42c', '#d98a26', '#c8a733', '#e8bd48'],
-    crimson: ['#d9762c', '#c95427', '#b5962f', '#dd9a35'],
+    any: ['#5f6e30', '#6c7a37', '#58682e', '#75803b'],
+    dry: ['#8a7c38', '#7d7a36', '#99823e', '#6f7434'],
+    beech: ['#94702f', '#7f7433', '#a0762f'],
+    mire: ['#5e6436', '#6a6a38'],
   },
-  great: { any: ['#c04a34', '#cf6236', '#a93d33', '#d98344'], gold: ['#e6b437', '#dd9430', '#cf7a2a'], swamp: ['#5f6a35', '#73743a'] },
-  pine: { any: ['#2f6b46', '#3a7a4b', '#4a8a52', '#2c5f4a'] },
-  bush: {
-    any: ['#5f9c36', '#74ad40', '#4e8a34'],
-    crimson: ['#a98f35', '#c06a30', '#7f8f38'],
-    gold: ['#cfa23a', '#a9a03c'],
-    pine: ['#4d8a55', '#3f7a4c'],
-    swamp: ['#66733a', '#585f30'],
-    desert: ['#a9a052', '#b39a50'],
-    ebony: ['#6a5a92', '#7a5aa6'],
-  },
-  plant: { any: ['#ffffff'], ebony: ['#c4a0ff'], swamp: ['#c9d2a0'], crimson: ['#ffe2b0'], gold: ['#fff0b8'] },
+  beech: { any: ['#a8682b', '#b67f33', '#9b592a', '#8f7531', '#ad7430'], meadow: ['#8a8338', '#7a7c36'] },
+  pine: { any: ['#44562f', '#4b5d33', '#3d4f2c', '#546338'], quarry: ['#5e6838'], moor: ['#566238', '#4f5c36'] },
+  bush: { any: ['#59662d', '#667233', '#505e2b'], beech: ['#7f7432', '#8f7031'], mire: ['#5d6436', '#666a38'] },
+  gorse: { any: ['#66692f', '#757232', '#5b6330'], moor: ['#6c5f3c', '#6a6936', '#735a44'] },
+  fern: { any: ['#66782f', '#728239'], beech: ['#94783a', '#7f7f38', '#a06f34'], mire: ['#6a7038'], moor: ['#8c7440', '#7a7038'] },
+  tuft: { any: ['#7d8746', '#8a8b4a'], dry: ['#a39558', '#94894c'], moor: ['#8a7f50', '#7b774a'], mire: ['#757a42'] },
+  reeds: { any: ['#8b8449', '#9c8c50', '#7b7d42'] },
+  straw: { any: ['#b79d62', '#a89059', '#c0a86c'] },
+  herb: { any: ['#6f7f38', '#7c8640'] },
+  hedge: { any: ['#4a5a2c', '#53632f', '#434f28'] },
+  ivy: { any: ['#48582c', '#516231', '#5a6433'] },
 };
 const family = (n: string) =>
-  n.startsWith('oak') ? 'oak' : n.startsWith('great') ? 'great' : n.startsWith('pine') ? 'pine' : n.startsWith('bush') ? 'bush' : 'plant';
+  /^(oak|beech|pine)/.exec(n)?.[0] ??
+  (n.startsWith('bush') ? 'bush' : /^(gorse|fern|tuft|reeds|straw|hedge|ivy)$/.test(n) ? n : /^(weeds|yarrow|horsetail|chervil)$/.test(n) ? 'herb' : null);
+const ROCK: Partial<Record<Biome, string>> = { quarry: '#efbf94', moor: '#d2ccc4', pine: '#dfe2e2', mire: '#c9ccb2' };
+/** middle of the windmill's wheel, seen from its foot */
+const HUB = new THREE.Vector3(0, 12.55, 3.5);
+/** things that are not part of the layout but come and go in a game */
+const LOOSE = ['chestbase', 'potion_mini', 'potion_big', 'potion_red', 'coin', 'coinpile', 'airship', 'airdrop', 'key', 'scroll'];
 
 export class Scenery {
   readonly items: Item[] = [];
@@ -75,21 +83,13 @@ export class Scenery {
     solidMat: THREE.Material,
     leafMat: THREE.Material,
     leafDepth: THREE.Material,
+    /** the same, for the picture from the sun */ private leafFar: THREE.Material,
     physics: Physics,
   ) {
     const used = new Set([
       ...LAYOUT.map((l) => l.p),
       ...NATURE_IDS,
-      'chestbase',
-      'potion_mini',
-      'potion_big',
-      'potion_red',
-      'coin',
-      'coinpile',
-      'airship',
-      'airdrop',
-      'key',
-      'scroll',
+      ...LOOSE,
     ]);
     let vs = 0,
       is = 0,
@@ -109,7 +109,7 @@ export class Scenery {
     const nP = isl.plants.length,
       nB = LAYOUT.length;
     this.solid = new THREE.BatchedMesh(nP + nB + 32, vs, is, solidMat);
-    this.leaf = new THREE.BatchedMesh(nP + 16, vl, il, leafMat);
+    this.leaf = new THREE.BatchedMesh(nP + 16 + LAYOUT.filter((l) => packs.get(l.p)?.leaves.length).length, vl, il, leafMat);
     this.leaf.customDepthMaterial = leafDepth;
     for (const b of [this.solid, this.leaf]) {
       b.castShadow = b.receiveShadow = true;
@@ -129,15 +129,15 @@ export class Scenery {
         );
     }
     const statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [];
-    const at = (x: number, z: number) => isl.field.at(x, z);
+    const at = (x: number, z: number) => isl.field.at(x, z),
+      rnd = mulberry(5);
     LAYOUT.forEach((l, i) => {
       const p = packs.get(l.p)!;
-      if (l.tag === 'bridge') l.y = isl.head.bridgeY;
       const m = placeMatrix(l, at);
       if (l.tag === 'blades') {
         const g = new THREE.Mesh(p.meshes[0], solidMat);
         g.castShadow = true;
-        const h = new THREE.Vector3(0, 8.3, 3.3).applyMatrix4(m);
+        const h = HUB.clone().applyMatrix4(m);
         g.position.copy(h);
         g.rotation.y = (l.ry * Math.PI) / 180;
         this.blades.add(g);
@@ -146,21 +146,20 @@ export class Scenery {
       const info = PROPS[l.p];
       const it = this.make(l.p, info ? 'prop' : 'building', m, l.x, l.z, 0, info?.hp ?? 0, info?.mat ?? 'stone', info?.gain ?? 0, i);
       this.c.set(l.tint ?? '#ffffff');
-      const near = Math.hypot(l.x - POI.peak.x, l.z - POI.peak.z) < 70 && it.y > 46 ? 0.85 : 0;
-      this.solid.setColorAt(it.solid, this.v4.set(...srgb(this.c), 1 - Math.max(l.snow ?? 0, near)) as unknown as THREE.Color);
+      const near = snowAt(l.x, it.y, l.z) * 0.8;
+      if (it.solid >= 0) this.solid.setColorAt(it.solid, this.v4.set(...srgb(this.c), 1 - Math.max(l.snow ?? 0, near)) as unknown as THREE.Color);
       it.tint.copy(this.c);
+      if (it.leaf >= 0) this.dye(it, l.p, biomeAt(l.x, l.z), rnd(), rnd());
       if (info) {
         it.shape = addPropShape(physics, l.p, p, m, it);
         if (info.hp < 1e6) this.breakable.push(it);
       } else if (p.col) statics.push({ geo: p.col, m, owner: it.id });
     });
     physics.setStatic(statics);
-    const w = new Float32Array(7),
-      q = new THREE.Quaternion(),
+    const q = new THREE.Quaternion(),
       pos = new THREE.Vector3(),
       scl = new THREE.Vector3(),
       up = new THREE.Vector3(0, 1, 0),
-      rnd = mulberry(5),
       nrm = new THREE.Vector3();
     for (const p of isl.plants) {
       const name = NATURE_IDS[p.type],
@@ -171,7 +170,7 @@ export class Scenery {
       if (n.kind !== 'tree')
         q.premultiply(new THREE.Quaternion().setFromUnitVectors(up, nrm.lerp(up, n.kind === 'plant' ? 0.1 : 0.45).normalize()));
       else q.premultiply(new THREE.Quaternion().setFromAxisAngle(pos.set(Math.cos(p.v * 40), 0, Math.sin(p.v * 40)), 0.05 * p.v));
-      pos.set(p.x, y - (n.kind === 'tree' ? 0.12 : n.kind === 'rock' ? 0.12 * p.s : 0.02), p.z);
+      pos.set(p.x, y - (n.kind === 'tree' ? 0.12 : n.kind === 'rock' ? 0.22 * p.s : 0.03), p.z);
       const sy = n.kind === 'rock' ? p.s * (0.7 + p.v * 0.6) : p.s * (0.92 + p.v * 0.16);
       scl.set(p.s, sy, p.s);
       const m = new THREE.Matrix4().compose(pos, q, scl);
@@ -189,26 +188,31 @@ export class Scenery {
       );
       const b = biomeAt(p.x, p.z);
       if (it.leaf >= 0) {
-        const f = LEAF[family(name)],
-          l = f[b] ?? f.any;
-        this.c.set(l[Math.floor(p.v * l.length * 0.999)]).multiplyScalar(0.92 + rnd() * 0.2);
-        it.tint.copy(this.c);
-        this.leaf.setColorAt(it.leaf, this.v4.set(this.c.r, this.c.g, this.c.b, 1) as unknown as THREE.Color);
+        this.dye(it, name, b, p.v, rnd());
       }
       if (it.solid >= 0) {
-        biomeWeights(p.x, p.z, w);
-        const snow = Math.min(1, Math.max(0, (y - 40) / 16)) * (w[3] > 0.2 ? 1 : 0);
-        let t = '#ffffff';
-        if (n.kind === 'rock')
-          t = b === 'desert' ? '#e8a06a' : b === 'ebony' ? '#8a7ca6' : b === 'swamp' ? '#a3a88c' : b === 'pine' ? '#c2cbd6' : '#d8d2c6';
-        else if (b === 'ebony' && n.kind === 'tree') t = '#9a88b8';
-        this.c.set(t);
+        const snow = snowAt(p.x, y, p.z);
+        this.c.set((n.kind === 'rock' && ROCK[b]) || '#ffffff');
         if (it.leaf < 0) it.tint.copy(this.c);
         this.solid.setColorAt(it.solid, this.v4.set(...srgb(this.c), 1 - snow * 0.9) as unknown as THREE.Color);
       }
       if (n.r && n.kind !== 'bush') it.shape = physics.addCylinder(p.x, y - 0.5, p.z, n.r * p.s, n.h * sy + 0.5, n.mat, it);
       if (n.kind !== 'plant') this.breakable.push(it);
     }
+  }
+  /** Colour the leaves of one plant: the photograph is brought to the colour wanted in this region. */
+  private dye(it: Item, name: string, b: Biome, pick: number, bright: number) {
+    const f = family(name);
+    if (f) {
+      const l = LEAF[f][b] ?? LEAF[f].any,
+        e = this.packs.get(name)!.leaves[0].attributes._data.getX(0),
+        [mr, mg, mb] = (LEAFMEAN.mean as Record<string, number[]>)[LEAFMEAN.list[e]],
+        k = 0.9 + bright * 0.22;
+      this.c.set(l[Math.floor(pick * l.length * 0.999)]);
+      this.c.setRGB((this.c.r / mr) * k, (this.c.g / mg) * k, (this.c.b / mb) * k);
+    } else this.c.setScalar(name === 'wheat' ? 0.92 + bright * 0.16 : 1);
+    it.tint.copy(this.c);
+    this.leaf.setColorAt(it.leaf, this.v4.set(this.c.r, this.c.g, this.c.b, 1) as unknown as THREE.Color);
   }
   private make(
     name: string,
@@ -294,6 +298,30 @@ export class Scenery {
       if (on) this.leaf.setGeometryIdAt(it.leaf, it.geoL[Math.min(l, it.geoL.length - 1)]);
     }
   }
+  /** Show the coarsest shape of everything large, draw it with these plain materials, and leave the rest to update(). */
+  fromAfar(plain: THREE.Material, draw: (o: THREE.Object3D) => void) {
+    for (const it of this.items) {
+      const on = !it.dead && it.kind !== 'plant' && it.kind !== 'bush' && it.size > 1.3;
+      if (it.solid >= 0) {
+        this.solid.setVisibleAt(it.solid, on);
+        if (on) this.solid.setGeometryIdAt(it.solid, it.geoS[it.geoS.length - 1]);
+      }
+      if (it.leaf >= 0) {
+        this.leaf.setVisibleAt(it.leaf, on);
+        if (on) this.leaf.setGeometryIdAt(it.leaf, it.geoL[it.geoL.length - 1]);
+      }
+      it.lod = -1;
+    }
+    for (const [o, m] of [
+      [this.solid, plain],
+      [this.leaf, this.leafFar],
+    ] as const) {
+      const worn = o.material;
+      o.material = m;
+      draw(o);
+      o.material = worn;
+    }
+  }
   /** Re-pick detail levels for part of the list each frame, or for everything at once. */
   update(eye: THREE.Vector3, all = false) {
     const n = this.items.length,
@@ -350,6 +378,9 @@ export class Scenery {
     return this.packs.get(name)!;
   }
 }
+/** how much snow lies here */
+const snowAt = (x: number, y: number, z: number) =>
+  Math.min(1, Math.max(0, (y - 62) / 16)) * (Math.hypot(x - PEAK.x, z - PEAK.z) < 190 ? 1 : 0);
 /** Stored colours are multiplied as sRGB in the shader, like the baked vertex tints. */
 function srgb(c: THREE.Color): [number, number, number] {
   const k = c.clone().convertLinearToSRGB();

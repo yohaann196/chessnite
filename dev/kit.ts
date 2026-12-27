@@ -2,14 +2,15 @@
 import * as THREE from 'three';
 import { build, type Mesh } from '../tools/scenery/kit';
 import { BUILDINGS } from '../tools/scenery/buildings';
-import { picture } from '../src/actors/people';
 import { installFog } from '../src/world/fog';
 import { noiseTexture } from '../src/world/noise';
 import { Sky, SKY_IDS } from '../src/world/sky';
 import { loadSurfaces, SURFACE, surfaceMaterial } from '../src/world/surfaces';
+import { loadLeaves, loadPack, picture } from '../src/core/assets';
+import { leafDepthMaterial, leafMaterial } from '../src/world/materials';
+import LEAFMEAN from '../src/data/leafmeans.json';
 import { Renderer } from '../src/core/renderer';
 import { QUALITY, type QualityId } from '../src/core/quality';
-import { worldU } from '../src/world/light';
 
 const q = new URLSearchParams(location.search),
   num = (k: string, d: number) => Number(q.get(k) ?? d);
@@ -29,7 +30,6 @@ scene.fog = sky.fog;
 sky.setHour(num('hour', 12));
 const mask = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 mask.needsUpdate = true;
-worldU.uSunMask.value = mask;
 const geo = (m: Mesh) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
@@ -42,11 +42,54 @@ const geo = (m: Mesh) => {
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   return g;
 };
-const names = q.get('name') === 'all' ? Object.keys(BUILDINGS) : (q.get('name') ?? 'cottage').split(','),
+const names = q.get('name') === 'all' ? (q.get('nature') ? Object.keys((await import('../src/data/nature.json')).default) : Object.keys(BUILDINGS)) : (q.get('name') ?? 'cottage').split(','),
   sheet = q.get('sheet'),
   info: string[] = [],
   shown: THREE.Mesh[] = [];
+const nature = q.get('nature') ? await loadPack('world/nature.bin') : null,
+  leaves = nature ? await loadLeaves() : null,
+  leafMat = leaves ? leafMaterial(leaves) : null,
+  leafDepth = leaves ? leafDepthMaterial(leaves) : null;
+/** trees, rocks and plants: ?nature=1&name=oak1&tint=6f8a3c&many=3 */
+const grow = (n: string, x: number) => {
+  const e = nature!.entries.get(n)!,
+    l = Math.min(num('lod', 0), 2),
+    top = new THREE.Group() as unknown as THREE.Mesh;
+  let box: THREE.BufferGeometry | null = null;
+  const white = (g: THREE.BufferGeometry) => g;
+  for (let i = 0; i < num('many', 1); i++) {
+    const a = i * 2.4,
+      d = i === 0 ? 0 : num('gap', 3) * Math.sqrt(i);
+    for (const [g, m] of [[e.meshes[l], mat], [e.leaves[l], leafMat!]] as const) {
+      if (!g) continue;
+      const o = new THREE.Mesh(white(g), m);
+      if (m === leafMat && q.get('tint')) {
+        const c = new THREE.Color(`#${q.get('tint')}`),
+          k = (LEAFMEAN.mean as Record<string, number[]>)[LEAFMEAN.list[g.attributes._data.getX(0)]],
+          mm = leafMat!.clone();
+        mm.onBeforeCompile = leafMat!.onBeforeCompile;
+        mm.customProgramCacheKey = leafMat!.customProgramCacheKey;
+        mm.color.setRGB(c.r / k[0], c.g / k[1], c.b / k[2]);
+        o.material = mm;
+      }
+      if (m === leafMat) o.customDepthMaterial = leafDepth!;
+      o.castShadow = o.receiveShadow = true;
+      o.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
+      o.rotation.y = a * 1.7;
+      top.add(o);
+      box ??= g;
+    }
+  }
+  info.push(`${n}: ${(e.meshes[l]?.index?.count ?? 0) / 3} + ${(e.leaves[l]?.index?.count ?? 0) / 3} triangles`);
+  const b = new THREE.Box3().setFromObject(top);
+  (top as unknown as { geometry: unknown }).geometry = { computeBoundingBox() {}, boundingBox: b, dispose() {} };
+  top.position.x = x;
+  scene.add(top);
+  shown.push(top);
+  return top;
+};
 const add = (n: string, x: number) => {
+  if (nature?.entries.has(n)) return grow(n, x);
   const t = performance.now(),
     d = BUILDINGS[n],
     b = build(n, d.plan, { seed: d.seed ?? 1, rays: num('rays', sheet ? 16 : 24), cell: d.cell, lods: num('lods', 3) }),

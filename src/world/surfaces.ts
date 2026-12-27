@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import SURF from '../data/surfaces.json';
 import { BASE } from '../core/assets';
 import { withFog } from './fog';
-import { worldU } from './light';
+import { farU, SUNLIT, worldU } from './light';
 
 /** Photo-scanned surfaces, all in one stack that walls, roofs, props and the ground share. */
 export const SURFACE = Object.fromEntries(SURF.map((s, i) => [s.id, i])) as Record<string, number>;
@@ -119,9 +119,9 @@ vec3 sfPerturb(vec3 N, vec3 p, vec2 uv, vec2 n) {
   return normalize(T * (n.x * k) + B * (n.y * k) + N * sqrt(max(0., 1. - dot(n, n))));
 }`;
 
-/** Fades direct light where a mountain stands between this point and the sun, and inside rooms beyond the reach of shadows. */
+/** No direct light inside rooms, beyond the reach of shadows. */
 const LIGHT = /* glsl */ `#include <lights_fragment_begin>
-{ float sm = texture(uSunMask, (vWPos.xz + 512.) / 1024.).r * smoothstep(.03, .2, vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm; }`;
+{ float sm = smoothstep(.03, .2, vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm; }`;
 
 /**
  * Buildings and props. Corner data: surface, glow, baked daylight, baked lamp light.
@@ -131,7 +131,7 @@ export function surfaceMaterial(noise: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   m.onBeforeCompile = (s) => {
     withFog(s);
-    Object.assign(s.uniforms, surfU, { uNoise: { value: noise }, uLamp: worldU.uLamp, uSunMask: worldU.uSunMask });
+    Object.assign(s.uniforms, surfU, farU, { uNoise: { value: noise }, uLamp: worldU.uLamp });
     s.vertexShader =
       `attribute vec4 _data;\nflat out int vLayer; out float vGlow, vSky, vWarm; out vec2 vSUv; out vec3 vWPos;\n${s.vertexShader}`
         .replace(
@@ -150,9 +150,9 @@ export function surfaceMaterial(noise: THREE.Texture) {
         #endif
         vWPos = (modelMatrix * w).xyz; }`,
         );
-    s.fragmentShader = `${SURF_GLSL}\nuniform sampler2D uSunMask, uNoise; uniform float uLamp;\nflat in int vLayer; in float vGlow, vSky, vWarm; in vec2 vSUv; in vec3 vWPos;
+    s.fragmentShader = `${SURF_GLSL}\nuniform sampler2D uNoise; uniform float uLamp;\nflat in int vLayer; in float vGlow, vSky, vWarm; in vec2 vSUv; in vec3 vWPos;
 const float SF_METAL[${N}] = ${list((q) => q.metal ?? 0)};
-vec3 sfN; float sfSnow, sfDirt;\n${s.fragmentShader}`
+vec3 sfN; float sfSnow, sfDirt;\n${SUNLIT}${s.fragmentShader}`
       .replace(
         '#include <color_fragment>',
         /* glsl */ `

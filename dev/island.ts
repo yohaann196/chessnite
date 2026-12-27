@@ -31,15 +31,15 @@ async function main() {
     // cam: x,y,z,tx,ty,tz[,hour]
     const [x, y, z, tx, ty, tz, hour] = views[i].split(',').map(Number);
     w.sky.setHour(hour || Number(q.get('hour') ?? 10.4));
-    w.sky.environment(r.gl, w.scene, true);
     cam.position.set(x, Math.max(0, f.at(x, z)) + y, z);
     cam.lookAt(tx, Math.max(0, f.at(tx, tz)) + ty, tz);
     cam.updateMatrixWorld();
     r.configure(Q, w.scene, cam, W, H);
-    r.exposure = w.sky.exposure;
+    r.exposure = w.sky.exposure * Number(q.get('exp') ?? 1);
     cam.getWorldDirection(dir);
     const focus = cam.position.clone().addScaledVector(dir, Q.shadowR * 0.6);
     w.update(3.3, cam, focus, true);
+    w.prepare(r.gl, cam.position);
     r.render(0.016);
     w.update(0.016, cam, focus, true);
     r.render(0.016);
@@ -49,6 +49,12 @@ async function main() {
   r.gl.domElement.remove();
   document.body.append(out);
   (window as any).world = w;
+  /** draw the last view once more, for trying things out from the console */
+  (window as any).again = () => {
+    r.render(0.016);
+    g.drawImage(r.gl.domElement, ((views.length - 1) % cols) * W, Math.floor((views.length - 1) / cols) * H, W, H);
+  };
+  (window as any).ready = true;
   (window as any).done = {
     load: Math.round(t1 - t0),
     build: Math.round(t2 - t1),
