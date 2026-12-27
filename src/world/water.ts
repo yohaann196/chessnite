@@ -104,8 +104,7 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
       q.renderOrder = order;
       group.add(q);
       return q;
-    },
-    flat = (w: number, d: number) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+    };
   {
     // only where the ground lies below the surface, and not behind the dam
     const cell = 8,

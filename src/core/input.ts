@@ -1,33 +1,37 @@
 /** Keyboard, mouse, gamepad and touch, merged into one set of actions. */
-export type Action =
-  | 'fire'
-  | 'aim'
-  | 'jump'
-  | 'sprint'
-  | 'crouch'
-  | 'reload'
-  | 'q'
-  | 'f'
-  | 'x'
-  | 'interact'
-  | 'build'
-  | 'pickaxe'
-  | 'emote'
-  | 'i1'
-  | 'i2'
-  | 'i3'
-  | 'i4'
-  | 'map'
-  | 'quests'
-  | 'pause'
-  | 'left'
-  | 'right'
-  | 'fwd'
-  | 'back'
-  | 'next'
-  | 'prev'
-  | 'rotate'
-  | 'help';
+export const ACTIONS = [
+  'fire',
+  'aim',
+  'jump',
+  'sprint',
+  'crouch',
+  'roll',
+  'reload',
+  'melee',
+  'q',
+  'f',
+  'x',
+  'interact',
+  // in building mode the first four pick what to build
+  'w1',
+  'w2',
+  'spade',
+  'armour',
+  'medkit',
+  'frag',
+  'swap',
+  'build',
+  'emote',
+  'map',
+  'quests',
+  'pause',
+  'help',
+  'left',
+  'right',
+  'fwd',
+  'back',
+] as const;
+export type Action = (typeof ACTIONS)[number];
 const KEYS: Record<string, Action> = {
   KeyW: 'fwd',
   KeyS: 'back',
@@ -41,31 +45,33 @@ const KEYS: Record<string, Action> = {
   ShiftLeft: 'sprint',
   ShiftRight: 'sprint',
   KeyC: 'crouch',
+  KeyZ: 'roll',
   KeyR: 'reload',
+  KeyV: 'melee',
   KeyQ: 'q',
   KeyF: 'f',
   KeyX: 'x',
   KeyE: 'interact',
+  Digit1: 'w1',
+  Digit2: 'w2',
+  Digit3: 'spade',
+  Digit4: 'armour',
+  Digit5: 'medkit',
+  KeyG: 'frag',
   KeyB: 'build',
-  KeyG: 'pickaxe',
   KeyT: 'emote',
-  Digit1: 'i1',
-  Digit2: 'i2',
-  Digit3: 'i3',
-  Digit4: 'i4',
   KeyM: 'map',
   Tab: 'quests',
   KeyJ: 'quests',
   Escape: 'pause',
   KeyP: 'pause',
   KeyH: 'help',
-  KeyZ: 'rotate',
 };
 const PAD: [number, Action][] = [
   [0, 'jump'],
   [1, 'crouch'],
   [2, 'reload'],
-  [3, 'interact'],
+  [3, 'swap'],
   [4, 'q'],
   [5, 'f'],
   [6, 'aim'],
@@ -73,15 +79,15 @@ const PAD: [number, Action][] = [
   [8, 'map'],
   [9, 'pause'],
   [10, 'sprint'],
-  [11, 'x'],
-  [12, 'i1'],
-  [13, 'i2'],
+  [11, 'melee'],
+  [12, 'armour'],
+  [13, 'frag'],
   [14, 'build'],
-  [15, 'pickaxe'],
+  [15, 'x'],
 ];
 /** Buttons that do a second thing when held. */
-const PAD_HOLD: Record<number, Action> = { 8: 'quests', 12: 'i3', 13: 'i4', 15: 'emote' };
-const HOLD = 0.32;
+const PAD_HOLD: Record<number, Action> = { 2: 'interact', 3: 'spade', 8: 'quests', 12: 'medkit', 15: 'emote' };
+const HOLD = 0.28;
 export type Device = 'kbm' | 'pad' | 'touch';
 
 /** Inside a page that forbids gamepads, asking for them throws. */
@@ -161,7 +167,7 @@ export class Input {
         if (this.refused < 4) this.capture();
         if (!this.loose) return;
       }
-      const a: Action | null = e.button === 0 ? 'fire' : e.button === 2 ? 'aim' : e.button === 1 ? 'pickaxe' : null;
+      const a: Action | null = e.button === 0 ? 'fire' : e.button === 2 ? 'aim' : e.button === 1 ? 'melee' : null;
       if (a) {
         this.keys.add(a);
         this.tapped.add(a);
@@ -169,7 +175,7 @@ export class Input {
       }
     });
     addEventListener('mouseup', (e) => {
-      this.keys.delete(e.button === 0 ? 'fire' : e.button === 2 ? 'aim' : 'pickaxe');
+      this.keys.delete(e.button === 0 ? 'fire' : e.button === 2 ? 'aim' : 'melee');
     });
     addEventListener('mousemove', (e) => {
       if (!this.enabled || !(this.locked || this.loose)) return;
@@ -309,7 +315,7 @@ export class Input {
         } else if (on) {
           // a short press does one thing when let go, a long one another as soon as it is long enough
           this.padT[i] = t + dt;
-          if (t < HOLD && t + dt >= HOLD) this.tapped.add(more);
+          if (t + dt >= HOLD) this.pad.add(more);
         } else {
           if (t > 0 && t < HOLD) this.tapped.add(a);
           this.padT[i] = 0;
@@ -367,36 +373,37 @@ export class Input {
   }
 }
 /** Label shown on prompts for an action. */
-export const KEY_LABEL: Record<Device, Record<Action, string>> = {
+const LABELS: Record<Device, Partial<Record<Action, string>>> = {
   kbm: {
     fire: 'LMB',
     aim: 'RMB',
     jump: 'Space',
     sprint: 'Shift',
     crouch: 'C',
+    roll: 'Z',
     reload: 'R',
+    melee: 'V',
     q: 'Q',
     f: 'F',
     x: 'X',
     interact: 'E',
+    w1: '1',
+    w2: '2',
+    spade: '3',
+    armour: '4',
+    medkit: '5',
+    frag: 'G',
+    swap: 'Wheel',
     build: 'B',
-    pickaxe: 'G',
     emote: 'T',
-    i1: '1',
-    i2: '2',
-    i3: '3',
-    i4: '4',
     map: 'M',
     quests: 'Tab',
     pause: 'Esc',
-    rotate: 'Z',
     help: 'H',
     left: 'A',
     right: 'D',
     fwd: 'W',
     back: 'S',
-    next: 'Wheel',
-    prev: 'Wheel',
   },
   pad: {
     fire: 'RT',
@@ -404,62 +411,24 @@ export const KEY_LABEL: Record<Device, Record<Action, string>> = {
     jump: 'A',
     sprint: 'L3',
     crouch: 'B',
+    roll: 'LT + A',
     reload: 'X',
+    melee: 'R3',
     q: 'LB',
     f: 'RB',
-    x: 'R3',
-    interact: 'Y',
+    x: '▶',
+    interact: 'Hold X',
+    spade: 'Hold Y',
+    armour: '▲',
+    medkit: 'Hold ▲',
+    frag: '▼',
+    swap: 'Y',
     build: '◀',
-    pickaxe: '▶',
-    i1: '▲',
-    i2: '▼',
-    map: 'View',
-    pause: 'Menu',
     emote: 'Hold ▶',
-    i3: 'Hold ▲',
-    i4: 'Hold ▼',
+    map: 'View',
     quests: 'Hold View',
-    rotate: 'X',
-    help: '',
-    left: '',
-    right: '',
-    fwd: '',
-    back: '',
-    next: '',
-    prev: '',
+    pause: 'Menu',
   },
-  touch: Object.fromEntries(
-    (
-      [
-        'fire',
-        'aim',
-        'jump',
-        'sprint',
-        'crouch',
-        'reload',
-        'q',
-        'f',
-        'x',
-        'interact',
-        'build',
-        'pickaxe',
-        'emote',
-        'i1',
-        'i2',
-        'i3',
-        'i4',
-        'map',
-        'quests',
-        'pause',
-        'left',
-        'right',
-        'fwd',
-        'back',
-        'next',
-        'prev',
-        'rotate',
-        'help',
-      ] as const
-    ).map((k) => [k, '']),
-  ) as Record<Action, string>,
+  touch: {},
 };
+export const keyLabel = (d: Device, a: Action) => LABELS[d][a] ?? '';

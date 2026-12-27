@@ -57,6 +57,7 @@ const LIST: Record<string, U> = {
   // base
   control: u({ name: 'Control', weapon: 'pistol' }),
   quartermaster: u({ name: 'Okafor', weapon: 'pistol' }),
+  trooper: u({ name: 'Rifleman', weapon: 'm4', hp: 90, armor: 0.1, skill: 0.5, range: [10, 38] }),
   crew: u({ name: 'Ground crew', weapon: 'pistol', hp: 80 }),
 };
 export const UNIT: Record<string, UnitInfo> = Object.fromEntries(Object.entries(LIST).map(([id, x]) => [id, { id, ...x }]));

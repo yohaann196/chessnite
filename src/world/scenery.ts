@@ -62,8 +62,6 @@ const family = (n: string) =>
 const ROCK: Partial<Record<Biome, string>> = { quarry: '#efbf94', moor: '#d2ccc4', pine: '#dfe2e2', mire: '#c9ccb2' };
 /** middle of the windmill's wheel, seen from its foot */
 const HUB = new THREE.Vector3(0, 12.55, 3.5);
-/** things that are not part of the layout but come and go in a game */
-const LOOSE = ['chestbase', 'potion_mini', 'potion_big', 'potion_red', 'coin', 'coinpile', 'airship', 'airdrop', 'key', 'scroll'];
 
 export class Scenery {
   readonly items: Item[] = [];
@@ -86,11 +84,7 @@ export class Scenery {
     /** the same, for the picture from the sun */ private leafFar: THREE.Material,
     physics: Physics,
   ) {
-    const used = new Set([
-      ...LAYOUT.map((l) => l.p),
-      ...NATURE_IDS,
-      ...LOOSE,
-    ]);
+    const used = new Set([...LAYOUT.map((l) => l.p), ...NATURE_IDS]);
     let vs = 0,
       is = 0,
       vl = 0,

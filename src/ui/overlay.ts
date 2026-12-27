@@ -1,33 +1,51 @@
 import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
+import type { Brain } from '../ai/brain';
 import type { DamageEvent, Sim } from '../combat/sim';
-import type { PieceId } from '../data/types';
+import type { WeaponClass } from '../data/weapons';
+import { TONE } from './state';
 
 interface Num {
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
+  p: THREE.Vector3;
   t: number;
-  text: string;
-  color: string;
-  size: number;
-  crit: boolean;
-  id: number;
   amount: number;
+  head: boolean;
+  plate: boolean;
+  id: number;
 }
+/** Something the player should find, drawn over the picture. */
 export interface Waypoint {
   x: number;
   y: number;
   z: number;
-  label: string;
-  color: string;
-  icon: string;
+  label?: string;
+  tone: keyof typeof TONE;
+  /** only this far away */ far?: number;
+  /** stays where it is instead of sticking to the edge of the screen */ loose?: boolean;
 }
-const p = new THREE.Vector3();
+export interface Label {
+  p: THREE.Vector3;
+  text: string;
+  color: string;
+}
+export interface View {
+  ads: boolean;
+  onFoe: boolean;
+  foe: Actor | null;
+  tool: string;
+  hideCross: boolean;
+  bossId: number;
+  /** degrees a round may stray */ spread: number;
+  /** looking through the sight, metres to what is in the middle, and the breath that is left */ through: boolean;
+  far: number;
+  breath: number;
+  /** nothing electronic works */ lost: boolean;
+}
+export const FONT = 'Archivo';
+const p = new THREE.Vector3(),
+  SHADE = 'rgba(8,9,8,.62)';
 
-/** Canvas layer over the 3D view: crosshair, damage numbers, health bars and waypoints. */
+/** Canvas layer over the 3D view: sights, hits, where fire comes from, who has noticed, and the way to go. */
 export class Overlay {
   readonly el = document.createElement('canvas');
   private g = this.el.getContext('2d')!;
@@ -35,16 +53,14 @@ export class Overlay {
   private h = 1;
   private dpr = 1;
   private nums: Num[] = [];
-  private hitT = 0;
-  private hitKill = false;
-  private hitCrit = false;
-  private spread = 0;
-  private hurts: { yaw: number; t: number; src: Actor | null; x: number; z: number }[] = [];
+  private hit0 = { t: 0, kill: false, head: false, plate: false };
+  private gap = 0;
+  private hurts: { t: number; src: Actor | null; x: number; z: number }[] = [];
   private seen = new Map<number, number>();
-  private vis = new WeakMap<Actor, { t: number; on: boolean }>();
   numbers = true;
   waypoints: Waypoint[] = [];
-  /** Where the HUD's panels are, so markers step aside for them and names don't show through. Measured now and then. */
+  labels: Label[] = [];
+  /** Where the HUD's panels are, so markers step aside for them. Measured now and then. */
   private panels: DOMRect[] = [];
   private panelT = 0;
   show = true;
@@ -59,69 +75,50 @@ export class Overlay {
     this.h = h;
     this.el.width = Math.round(w * this.dpr);
     this.el.height = Math.round(h * this.dpr);
-    this.scale = Math.max(0.7, Math.min(1.35, h / 900));
+    this.scale = Math.max(0.78, Math.min(1.4, h / 900));
     this.panelT = 0;
   }
   hit(e: DamageEvent, sim: Sim) {
     if (e.src === sim.player && e.target !== sim.player) {
-      if (e.kind !== 'dot') {
-        this.hitT = 1;
-        this.hitKill = e.dead;
-        this.hitCrit = e.crit;
-      }
-      this.seen.set(e.target.id, sim.time + 4);
+      if (e.kind !== 'dot') Object.assign(this.hit0, { t: 1, kill: e.dead, head: e.head, plate: e.shield >= e.amount });
+      this.seen.set(e.target.id, sim.time + 3.5);
       if (this.numbers) {
-        const o = this.nums.find((n) => n.id === e.target.id && n.t < 0.22 && n.crit === e.crit);
+        const o = this.nums.find((n) => n.id === e.target.id && n.t < 0.25 && n.head === e.head);
         if (o) {
           o.amount += e.amount;
-          o.text = `${o.amount}`;
           o.t = 0;
-          o.size = Math.min(44, o.size + 2);
-          return;
-        }
-        const hd = e.target.height;
-        this.nums.push({
-          x: e.at.x + (Math.random() - 0.5) * 0.4,
-          y: Math.max(e.at.y, e.target.pos.y + hd * 0.7) + 0.3,
-          z: e.at.z + (Math.random() - 0.5) * 0.4,
-          vx: (Math.random() - 0.5) * 1.2,
-          vy: 2.6,
-          t: 0,
-          text: `${e.amount}`,
-          amount: e.amount,
-          color: e.crit ? '#ffd83d' : e.shield >= e.amount ? '#6fd3ff' : e.kind === 'dot' ? '#ffb27a' : '#ffffff',
-          size: e.crit ? 36 : e.kind === 'dot' ? 20 : 27,
-          crit: e.crit,
-          id: e.target.id,
-        });
-        if (this.nums.length > 60) this.nums.shift();
+        } else
+          this.nums.push({
+            p: new THREE.Vector3(e.at.x, Math.max(e.at.y, e.target.pos.y + e.target.height * 0.8) + 0.25, e.at.z),
+            t: 0,
+            amount: e.amount,
+            head: e.head,
+            plate: e.shield >= e.amount,
+            id: e.target.id,
+          });
+        if (this.nums.length > 40) this.nums.shift();
       }
     }
     if (e.target === sim.player && e.src && e.src !== e.target) {
-      const h = this.hurts.find((x) => x.src === e.src);
-      if (h) {
-        h.t = 0;
-        h.x = e.src.pos.x;
-        h.z = e.src.pos.z;
-      } else this.hurts.push({ yaw: 0, t: 0, src: e.src, x: e.src.pos.x, z: e.src.pos.z });
+      const h = this.hurts.find((x) => x.src === e.src) ?? { t: 0, src: e.src, x: 0, z: 0 };
+      if (!this.hurts.includes(h)) this.hurts.push(h);
+      h.t = 0;
+      h.x = e.src.pos.x;
+      h.z = e.src.pos.z;
     }
   }
   private measure(dt: number) {
     this.panelT -= dt;
     if (this.panelT > 0) return;
     this.panelT = 0.4;
-    this.panels = [
-      ...document.querySelectorAll('.hud :is(.tl > *, .tr > *, .vitals, .abilities, .hands), .touch :is(.sys, .thumbs, .belt)'),
-    ]
-      .map((e) => e.getBoundingClientRect())
-      .filter((r) => r.width > 4 && r.height > 4);
+    this.panels = [...document.querySelectorAll('[data-hud]')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 4 && r.height > 4);
   }
   /** Move a marker off the HUD by the shortest way that keeps it on the screen. */
   private aside(x: number, y: number): [number, number] {
     const S = this.scale,
-      side = 22 * S,
-      up = 20 * S,
-      down = 38 * S;
+      side = 20 * S,
+      up = 16 * S,
+      down = 34 * S;
     for (const b of this.panels) {
       if (x < b.left - side || x > b.right + side || y < b.top - down || y > b.bottom + up) continue;
       let best = 1e9,
@@ -142,13 +139,14 @@ export class Overlay {
     }
     return [x, y];
   }
-  /** Whether a label this wide would end up under a panel of the HUD. */
   private covered(x: number, y: number, wide: number) {
     return this.panels.some((b) => x > b.left - wide / 2 && x < b.right + wide / 2 && y > b.top - 10 && y < b.bottom + 10);
   }
   clear() {
     this.nums.length = 0;
     this.hurts.length = 0;
+    this.labels = [];
+    this.waypoints = [];
     this.seen.clear();
     this.g.clearRect(0, 0, this.el.width, this.el.height);
   }
@@ -156,22 +154,35 @@ export class Overlay {
     p.set(x, y, z).project(cam);
     return p.z < 1 && p.z > -1 ? { x: (p.x * 0.5 + 0.5) * this.w, y: (-p.y * 0.5 + 0.5) * this.h } : null;
   }
-  private text(s: string, x: number, y: number, size: number, color: string, font = 'Lilita One', line = 0.2) {
+  private text(s: string, x: number, y: number, size: number, color: string, weight = 500) {
     const g = this.g;
-    g.font = `${size}px "${font}"`;
-    g.lineWidth = size * line;
-    g.strokeStyle = 'rgba(12,8,30,.88)';
-    g.lineJoin = 'round';
-    g.strokeText(s, x, y);
+    g.font = `${weight} ${size}px ${FONT}, sans-serif`;
+    g.fillStyle = SHADE;
+    g.fillText(s, x, y + Math.max(1, size * 0.07));
     g.fillStyle = color;
     g.fillText(s, x, y);
   }
-  draw(
-    dt: number,
-    sim: Sim,
-    cam: THREE.PerspectiveCamera,
-    o: { ads: boolean; onFoe: boolean; tool: string; hideCross: boolean; bossId: number },
-  ) {
+  private diamond(x: number, y: number, r: number, color: string, hollow = false) {
+    const g = this.g;
+    g.beginPath();
+    g.moveTo(x, y - r);
+    g.lineTo(x + r, y);
+    g.lineTo(x, y + r);
+    g.lineTo(x - r, y);
+    g.closePath();
+    g.lineWidth = 3 * this.scale;
+    g.strokeStyle = SHADE;
+    g.stroke();
+    if (hollow) {
+      g.lineWidth = 1.6 * this.scale;
+      g.strokeStyle = color;
+      g.stroke();
+    } else {
+      g.fillStyle = color;
+      g.fill();
+    }
+  }
+  draw(dt: number, sim: Sim, cam: THREE.PerspectiveCamera, o: View) {
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.w, this.h);
@@ -181,347 +192,387 @@ export class Overlay {
     const a = sim.player,
       S = this.scale;
     this.measure(dt);
-    // enemy bars and names
-    for (const t of sim.actors) {
-      if (t === a || !t.alive || !t.view?.root.visible || t.has('invis')) continue;
-      const d = cam.position.distanceTo(t.pos);
-      const foe = !!a && a.hostile(t);
-      if (t.kind === 'npc') {
-        if (d > 16) continue;
-        const q = this.project(cam, t.pos.x, t.pos.y + t.height + 0.42, t.pos.z);
-        if (q && !this.covered(q.x, q.y, 90 * S)) {
-          g.globalAlpha = Math.min(1, (16 - d) / 4);
-          this.text(t.name, q.x, q.y, 17 * S, '#fff6d8');
-          if (t.data.quest) this.text(t.data.quest as string, q.x, q.y - 26 * S, 30 * S, '#ffd23f');
-          g.globalAlpha = 1;
-        }
-        continue;
-      }
-      if (t.id === o.bossId) continue;
-      const recent = (this.seen.get(t.id) ?? 0) > sim.time;
-      if (foe && d > (recent || t.has('mark') ? 90 : 34)) continue;
-      if (!foe && d > 40) continue;
-      if (foe && !recent && t.kind === 'bot' && !o.onFoe) continue;
-      if (foe && !recent && !t.has('mark')) {
-        let q = this.vis.get(t);
-        if (!q || sim.time > q.t || q.t > sim.time + 1) {
-          q = { t: sim.time + 0.25 + (t.id % 7) * 0.03, on: sim.world.physics.clear(cam.position, t.centre(p)) };
-          this.vis.set(t, q);
-        }
-        if (!q.on) continue;
-      }
-      const q = this.project(cam, t.pos.x, t.pos.y + t.height + 0.34 + d * 0.006, t.pos.z);
-      if (!q) continue;
-      const k = Math.max(0.55, Math.min(1, 15 / d)) * S,
-        W = 74 * k * Math.min(1.6, t.scale),
-        H = 8 * k;
-      const x = q.x - W / 2,
-        y = q.y;
-      if (this.covered(q.x, y, W)) continue;
-      g.globalAlpha = foe && !recent ? 0.8 : 1;
-      g.fillStyle = 'rgba(12,8,30,.78)';
-      round(g, x - 2, y - 2, W + 4, H + 4 + (t.shield > 0 ? 5 * k : 0), 3);
-      g.fillStyle = foe ? '#ff4d5e' : '#59d97a';
-      const f = Math.max(0, t.hp / t.maxHp);
-      if (f > 0) round(g, x, y, W * f, H, 2);
-      if (t.shield > 0) {
-        g.fillStyle = '#4fb3ff';
-        round(g, x, y + H + 1, W * Math.min(1, t.shield / t.maxShield), 4 * k, 1.5);
-      }
-      if (d < 30 || recent) {
-        this.text(
-          `${(t.level > 1 || t.kind === 'enemy') && !t.data.dummy ? `${t.level} ` : ''}${t.name}`,
-          q.x,
-          y - 10 * k,
-          13 * k + 2,
-          foe ? '#ffe3e3' : '#dcffe6',
-          'Barlow Condensed',
-        );
-      }
-      g.globalAlpha = 1;
-    }
-    for (const w of this.waypoints) {
-      const d = a ? Math.hypot(w.x - a.pos.x, w.z - a.pos.z) : 0;
-      if (d < 5) continue;
-      p.set(w.x, w.y, w.z).applyMatrix4(cam.matrixWorldInverse);
-      const behind = p.z > 0;
-      p.applyMatrix4(cam.projectionMatrix);
-      let x = p.x,
-        y = p.y;
-      if (behind) {
-        x = -x;
-        y = -Math.abs(y) - 1;
-      }
-      const m = Math.max(Math.abs(x) / 0.88, Math.abs(y) / 0.8);
-      if (m > 1) {
-        x /= m;
-        y /= m;
-      }
-      const [sx, sy] = this.aside((x * 0.5 + 0.5) * this.w, (-y * 0.5 + 0.5) * this.h);
-      g.save();
-      g.translate(sx, sy);
-      g.rotate(Math.PI / 4);
-      g.fillStyle = 'rgba(12,8,30,.8)';
-      round(g, -13 * S, -13 * S, 26 * S, 26 * S, 4);
-      g.fillStyle = w.color;
-      round(g, -10 * S, -10 * S, 20 * S, 20 * S, 3);
-      g.restore();
-      this.text(w.icon, sx, sy + 1, 15 * S, '#20143a', 'Lilita One', 0);
-      this.text(`${Math.round(d)} m`, sx, sy + 26 * S, 14 * S, '#fff', 'Barlow Condensed');
+    if (o.through && a?.alive) this.sight(o);
+    if (!o.lost) {
+      this.people(sim, cam, a, o);
+      if (!o.through) for (const l of this.labels) this.lying(cam, l, a);
+      for (const w of this.waypoints) this.way(cam, w, a, o.through);
     }
     for (let i = this.nums.length - 1; i >= 0; i--) {
       const n = this.nums[i];
       n.t += dt;
-      if (n.t > 0.95) {
+      if (n.t > 0.8) {
         this.nums.splice(i, 1);
         continue;
       }
-      n.y += n.vy * dt;
-      n.vy -= 3.4 * dt;
-      n.x += n.vx * dt;
-      const q = this.project(cam, n.x, n.y, n.z);
+      n.p.y += dt * 0.7;
+      const q = this.project(cam, n.p.x, n.p.y, n.p.z);
       if (!q) continue;
-      const pop = n.t < 0.12 ? 0.6 + (n.t / 0.12) * 0.7 : Math.max(1, 1.3 - (n.t - 0.12) * 2.4);
-      g.globalAlpha = Math.min(1, (0.95 - n.t) * 3);
-      this.text(n.text + (n.crit ? '!' : ''), q.x, q.y, n.size * pop * S, n.color);
+      g.globalAlpha = Math.min(1, (0.8 - n.t) * 4);
+      this.text(`${n.amount}`, q.x + 16 * S, q.y, (n.head ? 19 : 16) * S, n.head ? TONE.task : n.plate ? TONE.own : TONE.plain, 600);
     }
     g.globalAlpha = 1;
+    if (a?.alive) {
+      const e = cam.matrixWorld.elements,
+        yaw = Math.atan2(-e[8], -e[10]);
+      this.around(dt, sim, a, yaw);
+      if (!o.hideCross) {
+        if (!o.through) this.cross(dt, a, o, cam);
+        this.marks(dt, a);
+      }
+    }
+  }
+  private people(sim: Sim, cam: THREE.PerspectiveCamera, a: Actor | null, o: View) {
+    const g = this.g,
+      S = this.scale;
+    for (const t of sim.actors) {
+      if (t === a || !t.alive || t.id === o.bossId) continue;
+      const d = cam.position.distanceTo(t.pos),
+        foe = !!a && a.hostile(t);
+      if (foe) {
+        if (t.has('ghost') || !t.view?.root.visible) continue;
+        const hurt = (this.seen.get(t.id) ?? 0) > sim.time,
+          aimed = o.foe === t && t.kind === 'bot';
+        if (!hurt && !aimed) continue;
+        const q = this.project(cam, t.pos.x, t.pos.y + t.height + 0.26 + d * 0.005, t.pos.z);
+        if (!q || this.covered(q.x, q.y, 60)) continue;
+        if (aimed) this.text(t.name, q.x, q.y - 10 * S, 13 * S, TONE.foe, 600);
+        if (hurt) {
+          const W = 46 * S * Math.max(0.6, Math.min(1, 24 / d)),
+            f = Math.max(0, t.hp / t.maxHp);
+          g.fillStyle = SHADE;
+          g.fillRect(q.x - W / 2 - 1, q.y - 1, W + 2, 5);
+          g.fillStyle = t.shield > 0 ? TONE.own : TONE.plain;
+          g.fillRect(q.x - W / 2, q.y, W * (t.shield > 0 ? Math.min(1, t.shield / t.maxShield) : f), 3);
+        }
+        continue;
+      }
+      if (t.kind === 'npc') {
+        if (d > 9 || !t.data.named) continue;
+        const q = this.project(cam, t.pos.x, t.pos.y + t.height + 0.3, t.pos.z);
+        if (!q || this.covered(q.x, q.y, 90)) continue;
+        g.globalAlpha = Math.min(1, (9 - d) / 2);
+        this.text(t.name, q.x, q.y, 15 * S, TONE.plain, 600);
+        g.globalAlpha = 1;
+        continue;
+      }
+      // one's own side: a small mark, the name when near
+      if (d > 220) continue;
+      const q = this.project(cam, t.pos.x, t.pos.y + t.height + 0.3 + d * 0.006, t.pos.z);
+      if (!q || this.covered(q.x, q.y, 60)) continue;
+      g.fillStyle = SHADE;
+      tri(g, q.x, q.y + 1, 6.5 * S);
+      g.fillStyle = TONE.own;
+      tri(g, q.x, q.y, 5 * S);
+      if (d < 45) this.text(t.name, q.x, q.y - 14 * S, 13 * S, TONE.own, 600);
+    }
+  }
+  private lying(cam: THREE.PerspectiveCamera, l: Label, a: Actor | null) {
+    const q = this.project(cam, l.p.x, l.p.y + 0.32, l.p.z);
+    if (!q || !a) return;
+    const d = Math.hypot(l.p.x - a.pos.x, l.p.z - a.pos.z),
+      g = this.g,
+      S = this.scale;
+    g.globalAlpha = Math.min(1, (13 - d) / 4);
+    g.fillStyle = SHADE;
+    g.fillRect(q.x - 3 * S, q.y - 3 * S, 6 * S, 6 * S);
+    g.fillStyle = l.color;
+    g.fillRect(q.x - 2 * S, q.y - 2 * S, 4 * S, 4 * S);
+    if (d < 5.5) this.text(l.text, q.x, q.y - 13 * S, 13 * S, l.color, 500);
+    g.globalAlpha = 1;
+  }
+  private way(cam: THREE.PerspectiveCamera, w: Waypoint, a: Actor | null, through: boolean) {
+    const d = a ? Math.hypot(w.x - a.pos.x, w.z - a.pos.z) : 0,
+      S = this.scale;
+    if (d < 4 || d > (w.far ?? 1e9)) return;
+    p.set(w.x, w.y, w.z).applyMatrix4(cam.matrixWorldInverse);
+    const behind = p.z > 0;
+    p.applyMatrix4(cam.projectionMatrix);
+    let x = p.x,
+      y = p.y;
+    if (behind) {
+      if (w.loose || through) return;
+      x = -x;
+      y = -Math.abs(y) - 1;
+    }
+    const m = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.84);
+    if (m > 1) {
+      if (w.loose || through) return;
+      x /= m;
+      y /= m;
+    }
+    const [sx, sy] = this.aside((x * 0.5 + 0.5) * this.w, (-y * 0.5 + 0.5) * this.h),
+      c = TONE[w.tone];
+    // out of the way of the sights
+    this.g.globalAlpha = Math.min(1, 0.35 + Math.hypot(sx - this.w / 2, sy - this.h / 2) / (160 * S));
+    this.diamond(sx, sy, 6.5 * S, c);
+    this.text(`${Math.round(d)} m`, sx, sy + 19 * S, 13 * S, TONE.plain, 600);
+    if (w.label) this.text(w.label, sx, sy - 19 * S, 13 * S, c, 600);
+    this.g.globalAlpha = 1;
+  }
+  /** What is going on around: fire from outside the picture, eyes that turn, things about to go off. */
+  private around(dt: number, sim: Sim, a: Actor, yaw: number) {
+    const g = this.g,
+      S = this.scale,
+      arc = (to: number, r: number, wide: number, thick: number, color: string, k: number) => {
+        g.globalAlpha = k;
+        g.strokeStyle = color;
+        g.lineWidth = thick;
+        g.lineCap = 'butt';
+        g.beginPath();
+        g.arc(this.w / 2, this.h / 2, r, to - wide - Math.PI / 2, to + wide - Math.PI / 2);
+        g.stroke();
+      },
+      dir = (x: number, z: number) => -(Math.atan2(x - a.pos.x, z - a.pos.z) - yaw);
     for (let i = this.hurts.length - 1; i >= 0; i--) {
       const h = this.hurts[i];
       h.t += dt;
-      if (h.t > 1.5 || !a) {
-        this.hurts.splice(i, 1);
-        continue;
+      if (h.t > 1.4) this.hurts.splice(i, 1);
+      else {
+        const k = Math.min(1, (1.4 - h.t) * 1.6);
+        arc(dir(h.x, h.z), 132 * S, 0.24, 9 * S, SHADE, k * 0.6);
+        arc(dir(h.x, h.z), 132 * S, 0.22, 6 * S, TONE.foe, k);
       }
-      const e = cam.matrixWorld.elements,
-        yaw = Math.atan2(-e[8], -e[10]),
-        to = Math.atan2(h.x - a.pos.x, h.z - a.pos.z),
-        r = -(to - yaw);
-      g.save();
-      g.translate(this.w / 2, this.h / 2);
-      g.rotate(r);
-      g.globalAlpha = Math.min(1, (1.5 - h.t) * 1.4) * 0.85;
-      g.fillStyle = '#ff3b4a';
-      g.beginPath();
-      g.arc(0, 0, 118 * S, -Math.PI / 2 - 0.3, -Math.PI / 2 + 0.3);
-      g.arc(0, 0, 104 * S, -Math.PI / 2 + 0.2, -Math.PI / 2 - 0.2, true);
-      g.closePath();
-      g.fill();
-      g.restore();
     }
-    if (a && a.alive && !o.hideCross) this.cross(dt, a, o);
+    for (const t of sim.actors) {
+      const b = t.brain as Brain | null;
+      if (!t.alive || !a.hostile(t) || !b || b.suspect !== a || b.known || !(b.notice > 0.06)) continue;
+      const n = Math.min(1, b.notice);
+      arc(dir(t.pos.x, t.pos.z), 156 * S, 0.17, 6 * S, SHADE, 0.7);
+      arc(dir(t.pos.x, t.pos.z), 156 * S, 0.16 * n, 3.4 * S, n > 0.7 ? TONE.task : TONE.plain, 1);
+    }
+    g.globalAlpha = 1;
+    for (const d of sim.dangers) {
+      const l = Math.hypot(d.x - a.pos.x, d.z - a.pos.z);
+      if (d.until < sim.time || l > d.r + 3 || (d.by && d.by !== a && !a.hostile(d.by) && !sim.friendly)) continue;
+      const to = dir(d.x, d.z) - Math.PI / 2,
+        x = this.w / 2 + Math.cos(to) * 92 * S,
+        y = this.h / 2 + Math.sin(to) * 92 * S;
+      g.save();
+      g.translate(x, y);
+      g.rotate(to + Math.PI / 2);
+      g.fillStyle = SHADE;
+      tri2(g, 0, -1, 13 * S);
+      g.fillStyle = l < d.r ? TONE.foe : TONE.task;
+      tri2(g, 0, 0, 10 * S);
+      g.restore();
+      this.text('!', x, y + 1 * S, 12 * S, '#121312', 700);
+    }
   }
-  private cross(dt: number, a: Actor, o: { ads: boolean; onFoe: boolean; tool: string }) {
+  private lines(l: [number, number, number, number][], color: string, w = 1.6) {
     const g = this.g,
-      S = this.scale,
       x = this.w / 2,
       y = this.h / 2;
-    const want = o.ads ? 0 : Math.min(1, Math.hypot(a.vel.x, a.vel.z) / 9 + Math.max(0, 0.3 - a.lastFire) * 2.2);
-    this.spread += (want - this.spread) * Math.min(1, dt * 12);
-    const s = (6 + this.spread * 9) * S,
-      c = o.onFoe ? '#ff5a5a' : '#ffffff';
-    const L = (pts: [number, number][][], w = 2.6) => {
-      for (const [st, ww] of [
-        ['rgba(10,6,24,.75)', w + 2.4],
-        [c, w],
-      ] as const) {
-        g.strokeStyle = st;
-        g.lineWidth = ww * S;
-        g.lineCap = 'round';
-        g.lineJoin = 'round';
-        g.beginPath();
-        for (const l of pts) {
-          l.forEach(([u, v], i) => g[i ? 'lineTo' : 'moveTo'](x + u, y + v));
-        }
-        g.stroke();
+    g.lineCap = 'butt';
+    for (const [c, t] of [
+      [SHADE, w + 1.8],
+      [color, w],
+    ] as const) {
+      g.strokeStyle = c;
+      g.lineWidth = t * this.scale;
+      g.beginPath();
+      for (const [a, b, c2, d] of l) {
+        g.moveTo(x + a, y + b);
+        g.lineTo(x + c2, y + d);
       }
-    };
-    const dot = (r = 2) => {
-      g.fillStyle = 'rgba(10,6,24,.75)';
-      g.beginPath();
-      g.arc(x, y, (r + 1.4) * S, 0, 7);
-      g.fill();
-      g.fillStyle = c;
-      g.beginPath();
-      g.arc(x, y, r * S, 0, 7);
-      g.fill();
-    };
-    if (o.tool !== 'weapon') {
-      dot(2.4);
-      if (o.tool === 'build') {
-        const q = 9 * S;
-        L(
-          [
-            [
-              [-q, -q + 5 * S],
-              [-q, -q],
-              [-q + 5 * S, -q],
-            ],
-            [
-              [q, q - 5 * S],
-              [q, q],
-              [q - 5 * S, q],
-            ],
-          ],
-          2,
-        );
-      }
-    } else {
-      const l = 9 * S;
-      GLYPH[a.piece](L, dot, s, l, S);
-    }
-    if (a.reloadT > 0) {
-      g.strokeStyle = 'rgba(10,6,24,.6)';
-      g.lineWidth = 6 * S;
-      g.beginPath();
-      g.arc(x, y, 26 * S, 0, 7);
       g.stroke();
-      g.strokeStyle = '#ffd23f';
-      g.lineWidth = 3.4 * S;
-      g.beginPath();
-      g.arc(x, y, 26 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - a.reloadT / a.info.reload));
-      g.stroke();
-    }
-    if (a.chargeT > 0) {
-      g.strokeStyle = a.skin.shot.color;
-      g.lineWidth = 4 * S;
-      g.beginPath();
-      g.arc(x, y, 30 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * a.chargeT);
-      g.stroke();
-    }
-    if (this.hitT > 0) {
-      this.hitT -= dt * 4.5;
-      const k = Math.max(0, this.hitT),
-        r0 = (9 + (1 - k) * 5) * S,
-        r1 = r0 + 9 * S;
-      g.globalAlpha = k;
-      const col = this.hitKill ? '#ff4a4a' : this.hitCrit ? '#ffd83d' : '#fff';
-      for (const [st, w] of [
-        ['rgba(10,6,24,.7)', 5],
-        [col, this.hitKill ? 3.6 : 2.8],
-      ] as const) {
-        g.strokeStyle = st;
-        g.lineWidth = w * S;
-        g.lineCap = 'round';
-        g.beginPath();
-        for (const [u, v] of [
-          [1, 1],
-          [1, -1],
-          [-1, 1],
-          [-1, -1],
-        ]) {
-          g.moveTo(x + u * r0 * 0.72, y + v * r0 * 0.72);
-          g.lineTo(x + u * r1 * 0.72, y + v * r1 * 0.72);
-        }
-        g.stroke();
-      }
-      g.globalAlpha = 1;
     }
   }
+  private dot(color: string, r = 1.5) {
+    const g = this.g;
+    g.fillStyle = SHADE;
+    g.beginPath();
+    g.arc(this.w / 2, this.h / 2, (r + 1.1) * this.scale, 0, 7);
+    g.fill();
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(this.w / 2, this.h / 2, r * this.scale, 0, 7);
+    g.fill();
+  }
+  /** Lines stand where the rounds can go. */
+  private cross(dt: number, a: Actor, o: View, cam: THREE.PerspectiveCamera) {
+    const S = this.scale,
+      px = (Math.tan((o.spread * Math.PI) / 180) / Math.tan((cam.fov * Math.PI) / 360)) * (this.h / 2);
+    this.gap += (Math.max(4 * S, Math.min(px, 120 * S)) - this.gap) * Math.min(1, dt * 16);
+    const c = o.onFoe ? TONE.foe : TONE.plain,
+      s = this.gap;
+    if (o.tool !== 'weapon') {
+      this.dot(c, 1.8);
+      return;
+    }
+    const w = a.gun.w,
+      k: WeaponClass = w.cls;
+    if (k === 'bow') {
+      const r = (20 - a.drawT * 14) * S;
+      this.lines(
+        [
+          [-r - 6 * S, 0, -r, 0],
+          [r, 0, r + 6 * S, 0],
+          [0, r, 0, r + 6 * S],
+        ],
+        c,
+      );
+      this.dot(a.drawT >= 1 ? TONE.task : c);
+    } else if (k === 'shotgun' || k === 'flame') {
+      const g = this.g,
+        r = Math.max(s, 14 * S);
+      for (const [col, t] of [
+        [SHADE, 3.4],
+        [c, 1.6],
+      ] as const) {
+        g.strokeStyle = col;
+        g.lineWidth = t * S;
+        for (let i = 0; i < 4; i++) {
+          g.beginPath();
+          g.arc(this.w / 2, this.h / 2, r, i * (Math.PI / 2) + 0.35, i * (Math.PI / 2) + Math.PI / 2 - 0.35);
+          g.stroke();
+        }
+      }
+      this.dot(c);
+    } else if (k === 'launcher') {
+      this.lines(
+        [
+          [-s - 9 * S, 0, -s, 0],
+          [s, 0, s + 9 * S, 0],
+          [-7 * S, 14 * S, 7 * S, 14 * S],
+          [-5 * S, 26 * S, 5 * S, 26 * S],
+          [-3 * S, 38 * S, 3 * S, 38 * S],
+        ],
+        c,
+      );
+      this.dot(c);
+    } else if (w.scope && !o.ads) this.dot(c, 1.8);
+    else {
+      const l = (k === 'lmg' ? 11 : 8) * S;
+      if (!o.ads || s > 7 * S)
+        this.lines(
+          [
+            [-s - l, 0, -s, 0],
+            [s, 0, s + l, 0],
+            [0, s, 0, s + l],
+            ...(o.ads ? [] : ([[0, -s - l, 0, -s]] as [number, number, number, number][])),
+          ],
+          c,
+        );
+      this.dot(c, o.ads ? 1.7 : 1.1);
+    }
+    if (a.intent.target && w.home) {
+      const q = this.project(cam, a.intent.target.pos.x, a.intent.target.pos.y + a.intent.target.tall * 0.6, a.intent.target.pos.z);
+      if (q) this.diamond(q.x, q.y, 15 * S, TONE.foe, true);
+    }
+  }
+  /** Hits, and how far along the magazine change is. */
+  private marks(dt: number, a: Actor) {
+    const g = this.g,
+      S = this.scale,
+      h = this.hit0;
+    if (a.reloadT > 0) {
+      const k = 1 - a.reloadT / (a.reloadDur || 1);
+      g.lineCap = 'butt';
+      for (const [c, w, to] of [
+        [SHADE, 4, 1],
+        [TONE.plain, 2, k],
+      ] as const) {
+        g.strokeStyle = c;
+        g.lineWidth = w * S;
+        g.beginPath();
+        g.arc(this.w / 2, this.h / 2, 24 * S, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * to);
+        g.stroke();
+      }
+    }
+    if (h.t <= 0) return;
+    h.t -= dt * 4.2;
+    const k = Math.max(0, h.t),
+      r0 = 6 * S,
+      r1 = (13 + (h.kill ? 4 : 0)) * S;
+    g.globalAlpha = Math.min(1, k * 1.6);
+    this.lines(
+      [
+        [r0, r0, r1, r1],
+        [-r0, r0, -r1, r1],
+        [r0, -r0, r1, -r1],
+        [-r0, -r0, -r1, -r1],
+      ],
+      h.kill ? TONE.foe : h.head ? TONE.task : h.plate ? TONE.own : '#ffffff',
+      h.kill ? 2.6 : 1.8,
+    );
+    g.globalAlpha = 1;
+  }
+  /** The view through a telescopic sight: black all around, fine lines with a mark for every milliradian or so. */
+  private sight(o: View) {
+    const g = this.g,
+      x = this.w / 2,
+      y = this.h / 2,
+      R = Math.min(this.w, this.h) * 0.455,
+      S = this.scale;
+    const edge = g.createRadialGradient(x, y, R * 0.9, x, y, R);
+    edge.addColorStop(0, 'rgba(0,0,0,0)');
+    edge.addColorStop(0.75, 'rgba(0,0,0,.72)');
+    edge.addColorStop(1, 'rgba(0,0,0,1)');
+    g.fillStyle = edge;
+    g.beginPath();
+    g.arc(x, y, R + 1, 0, 7);
+    g.fill();
+    g.fillStyle = '#000';
+    g.beginPath();
+    g.rect(0, 0, this.w, this.h);
+    g.arc(x, y, R, 0, 7, true);
+    g.fill('evenodd');
+    if (o.lost) return;
+    const c = 'rgba(10,11,10,.92)',
+      line = (a: number, b: number, d: number, e: number, w: number) => {
+        g.lineWidth = w * S;
+        g.beginPath();
+        g.moveTo(x + a, y + b);
+        g.lineTo(x + d, y + e);
+        g.stroke();
+      },
+      step = R * 0.082;
+    g.strokeStyle = c;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      line(dx * step * 0.28, dy * step * 0.28, dx * R * 0.62, dy * R * 0.62, 1.1);
+      line(dx * R * 0.62, dy * R * 0.62, dx * R, dy * R, 4.4);
+    }
+    for (let i = 1; i <= 7; i++) {
+      const l = (i % 5 === 0 ? 9 : 5) * S;
+      for (const s of [-1, 1]) line(s * i * step, -l / 2, s * i * step, l / 2, 1);
+      line(-l * (i < 6 ? 1 : 0.7), i * step, l * (i < 6 ? 1 : 0.7), i * step, 1);
+    }
+    g.fillStyle = o.onFoe ? TONE.foe : '#c3341f';
+    g.beginPath();
+    g.arc(x, y, 1.9 * S, 0, 7);
+    g.fill();
+    g.textAlign = 'left';
+    g.font = `500 ${13 * S}px ${FONT}, sans-serif`;
+    g.fillStyle = 'rgba(230,232,224,.86)';
+    const u = x + R * 0.7,
+      v = y + R * 0.78;
+    g.fillText(o.far > 690 ? '– – –' : `${Math.round(o.far)} m`, u + 14 * S, v);
+    g.fillStyle = 'rgba(230,232,224,.28)';
+    g.fillRect(u + 14 * S, v + 13 * S, 54 * S, 2 * S);
+    g.fillStyle = o.breath > 0.25 ? 'rgba(230,232,224,.86)' : TONE.foe;
+    g.fillRect(u + 14 * S, v + 13 * S, 54 * S * o.breath, 2 * S);
+    g.textAlign = 'center';
+  }
 }
-type Pen = (pts: [number, number][][], w?: number) => void;
-/** Each piece's crosshair is drawn the way the piece moves. */
-const GLYPH: Record<PieceId, (L: Pen, dot: (r?: number) => void, s: number, l: number, S: number) => void> = {
-  pawn: (L, dot, s, l) => {
-    dot(1.8);
-    L([
-      [
-        [0, -s],
-        [0, -s - l],
-      ],
-      [
-        [-s * 0.75, -s * 0.75],
-        [-s * 0.75 - l * 0.6, -s * 0.75 - l * 0.6],
-      ],
-      [
-        [s * 0.75, -s * 0.75],
-        [s * 0.75 + l * 0.6, -s * 0.75 - l * 0.6],
-      ],
-    ]);
-  },
-  knight: (L, dot, s, l) => {
-    dot(1.8);
-    L([
-      [
-        [-s - l * 0.5, s + l],
-        [-s - l * 0.5, -s * 0.4],
-        [-s + l * 0.4, -s * 0.4],
-      ],
-      [
-        [s + l * 0.5, -s - l],
-        [s + l * 0.5, s * 0.4],
-        [s - l * 0.4, s * 0.4],
-      ],
-    ]);
-  },
-  bishop: (L, dot, s, l) => {
-    dot(1.8);
-    L(
-      [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ].map(([u, v]) => [
-        [u * s * 0.8, v * s * 0.8],
-        [u * (s * 0.8 + l * 0.8), v * (s * 0.8 + l * 0.8)],
-      ]),
-    );
-  },
-  rook: (L, dot, s, l) => {
-    dot(1.8);
-    L(
-      [
-        [0, -1],
-        [1, 0],
-        [0, 1],
-        [-1, 0],
-      ].map(([u, v]) => [
-        [u * s, v * s],
-        [u * (s + l * 1.2), v * (s + l * 1.2)],
-      ]),
-      3.2,
-    );
-  },
-  queen: (L, dot, s, l) => {
-    dot(1.8);
-    L(
-      [
-        [0, -1],
-        [1, 0],
-        [0, 1],
-        [-1, 0],
-      ].map(([u, v]) => [
-        [u * s, v * s],
-        [u * (s + l), v * (s + l)],
-      ]),
-    );
-    L(
-      [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ].map(([u, v]) => [
-        [u * s * 0.85, v * s * 0.85],
-        [u * (s * 0.85 + l * 0.35), v * (s * 0.85 + l * 0.35)],
-      ]),
-      2,
-    );
-  },
-  king: (L, dot, s, _l, S) => {
-    dot(2.2);
-    const r = s + 7 * S;
-    const arc = (a: number, b: number): [number, number][] =>
-      Array.from({ length: 9 }, (_, i) => {
-        const q = a + ((b - a) * i) / 8;
-        return [Math.sin(q) * r, -Math.cos(q) * r];
-      });
-    L([arc(-0.75, 0.75), arc(1.3, 2.1), arc(-2.1, -1.3), arc(2.7, 3.58)]);
-  },
-};
-function round(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+function tri(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
   g.beginPath();
-  g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
+  g.moveTo(x - r, y - r * 0.7);
+  g.lineTo(x + r, y - r * 0.7);
+  g.lineTo(x, y + r * 0.7);
+  g.closePath();
+  g.fill();
+}
+function tri2(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  g.beginPath();
+  g.moveTo(x, y - r * 1.25);
+  g.lineTo(x + r, y + r * 0.6);
+  g.lineTo(x - r, y + r * 0.6);
+  g.closePath();
   g.fill();
 }

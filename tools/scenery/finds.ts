@@ -33,8 +33,8 @@ const onePlate = (k: Kit, c: string, label: boolean) => {
 };
 /** Two armour plates, one leaning on the other. */
 export const plates: Plan = (k) => {
-  k.at(-0.02, 0.03, 0.17, -8, () => onePlate(k, TAN, false), -90);
-  k.at(0.035, 0.062, 0.15, 17, () => onePlate(k, '#8b7d62', true), -84);
+  k.at(-0.02, 0.0, 0.17, -8, () => onePlate(k, TAN, false), -90);
+  k.at(0.035, 0.031, 0.15, 17, () => onePlate(k, '#8b7d62', true), -90);
 };
 /** A plate carrier that stands by itself. */
 export const vest: Plan = (k) => {
@@ -71,9 +71,8 @@ export const aidkit: Plan = (k) => {
     k.box([0.078, 0.024, 0.006], [0, 0, 0], white, { cut: false });
     k.box([0.024, 0.078, 0.006], [0, 0, 0], white, { cut: false });
   });
-  k.rod([-0.06, 0.2, 0], [-0.035, 0.232, 0], 0.009, web, 6);
-  k.rod([-0.035, 0.232, 0], [0.035, 0.232, 0], 0.009, web, 6);
-  k.rod([0.035, 0.232, 0], [0.06, 0.2, 0], 0.009, web, 6);
+  const h: [number, number][] = [[-0.062, 0.192], [-0.055, 0.214], [-0.036, 0.228], [0, 0.232], [0.036, 0.228], [0.055, 0.214], [0.062, 0.192]];
+  for (let i = 0; i < h.length - 1; i++) k.rod([...h[i], 0], [...h[i + 1], 0], 0.009, web, 6);
 };
 /** Banknotes with a paper band. */
 export const cash: Plan = (k) => {
@@ -106,7 +105,7 @@ export const folder: Plan = (k) => {
 export const timber: Plan = (k) => {
   const c = ['#c9a877', '#b9986a', '#d3b384', '#c2a06f'];
   for (const [i, [x, y, ry]] of ([[-0.09, 0.02, 2], [0.08, 0.02, -3], [-0.01, 0.055, 9], [0.03, 0.09, -14]] as const).entries())
-    k.box([0.145, 0.034, 1.05], [x, y, 0], P('timber', c[i], { u: 0.6 }), { cut: false, ry });
+    k.box([0.145, 0.034, 1.05], [x, y, 0], P('planks', c[i], { u: 1.6, t: true }), { cut: false, ry });
 };
 export const cement: Plan = (k) => {
   const n = k.lod ? 1 : 3,

@@ -19,10 +19,7 @@ export class Flying {
     }
     let m = this.free.get(id)?.pop();
     if (!m) {
-      const g = this.gear.get(id);
-      let mat = this.mats.get(id);
-      if (!mat) this.mats.set(id, (mat = new BodyMaterial(g.tex, 'gear')));
-      m = new THREE.Mesh(g.lods[Math.min(1, g.lods.length - 1)], mat);
+      m = new THREE.Mesh(this.gear.get(id).lods[1], this.material(id));
       m.castShadow = true;
       m.name = id;
     }
@@ -30,6 +27,12 @@ export class Flying {
     m.visible = true;
     this.group.add(m);
     return m;
+  }
+  /** One material for every copy of a thing. */
+  material(id: string) {
+    let mat = this.mats.get(id);
+    if (!mat) this.mats.set(id, (mat = new BodyMaterial(this.gear.get(id).tex, 'gear')));
+    return mat;
   }
   give(m: THREE.Mesh | null) {
     if (!m) return;
@@ -49,7 +52,6 @@ const N = 56,
   q = new THREE.Quaternion(),
   e = new THREE.Euler(),
   s = new THREE.Vector3(),
-
   c = new THREE.Color();
 interface Case {
   p: THREE.Vector3;

@@ -566,6 +566,14 @@ def quarter_paint(c):
 look('quartermaster', scan('Security_Female_01', ['body', 'head', 'hat', 'opacity']), gear=quarter_gear, gear_size=(640, 420))(quarter_paint)
 
 
+def trooper_gear(g):
+    g.belt('webbing#4a4a38')
+
+
+look('trooper', scan('Military_Male_01', ['body', 'head', 'helmet', 'equipment']), gear=trooper_gear, gear_size=(320, 160))(
+    lambda c: (fatigues(c, 'ranger', '#585844', '#3b382c', '#4a3b2a'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#5a5c45', blur=1, tones=3), c.mud(.45, .5)))
+
+
 def crew_gear(g):
     k = 'cordura#4d4a35'
     g.headset('olive_polymer'); g.carrier(k, back=True)

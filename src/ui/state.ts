@@ -2,152 +2,157 @@ import { signal } from '@preact/signals';
 import type { Inventory, ItemId, MatId } from '../actors/actor';
 import type { BuildKind } from '../build/build';
 import type { Device } from '../core/input';
-import type { PieceId, Rarity } from '../data/types';
+import type { Grade, HeroId } from '../data/types';
 
-export type Overlay = null | 'pause' | 'map' | 'quests' | 'dialogue' | 'shrine' | 'dead' | 'results' | 'settings' | 'help' | 'shop';
-export type Tab = 'play' | 'locker' | 'shop' | 'career' | 'settings';
+export type ModeId = 'operation' | 'campaign' | 'squad';
+export type Overlay = null | 'pause' | 'map' | 'talk' | 'tuner' | 'dead' | 'results' | 'settings' | 'help' | 'store' | 'training';
+export type Tab = 'play' | 'operators' | 'record' | 'settings';
+/** Colours with a meaning, as on a staff map: ours, theirs, nobody's, and where to go. */
+export const TONE = { own: '#8fb7d3', foe: '#d2523f', neutral: '#93b48b', task: '#e3b94f', plain: '#e9e8e2', dim: '#9b9d96' };
 export interface Feed {
   id: number;
-  a: string;
+  /** who did it, empty for an accident */ a: string;
   b: string;
-  piece: PieceId | null;
-  you: boolean;
-  how: string;
+  /** weapon or ability */ by: string;
+  head: boolean;
+  /** 0 has nothing to do with you, 1 your doing, 2 your end */ you: 0 | 1 | 2;
 }
 export interface Toast {
   id: number;
   text: string;
   sub?: string;
-  color: string;
-  icon?: string;
+  tone: keyof typeof TONE;
 }
 export interface Line {
   who: string;
-  piece: PieceId;
+  role: string;
+  /** model, for the portrait */ look: string;
   text: string;
   more: boolean;
   options?: { label: string; go: () => void }[];
   next: () => void;
 }
-export interface QuestView {
-  title: string;
-  steps: { text: string; done: boolean; now: boolean; count?: string }[];
+export interface TaskStep {
   text: string;
+  done: boolean;
+  now: boolean;
+  count?: string;
 }
-export interface ShrineView {
-  fen: string;
-  turn: 'w' | 'b';
-  message: string;
-  state: 'play' | 'wrong' | 'solved';
-  n: number;
-  goal: string;
+export interface Task {
+  title: string;
+  steps: TaskStep[];
 }
 export interface Results {
+  mode: 'operation' | 'squad';
   win: boolean;
+  title: string;
+  text: string;
   place: number;
   of: number;
-  kills: number;
-  damage: number;
-  time: number;
-  coins: number;
-  unlocked: string | null;
-  by: string;
+  rows: [string, string][];
+  cash: number;
+  xp: number;
+  unlocked: string[];
+}
+export interface GunView {
+  id: string;
+  grade: Grade;
+  mag: number;
 }
 let id = 1;
 
 /** Everything the interface shows. The game writes, the components read. */
 export const ui = {
-  screen: signal<'loading' | 'lobby' | 'game'>('loading'),
-  progress: signal(0),
-  step: signal('Setting up the board'),
+  screen: signal<'lobby' | 'game'>('lobby'),
+  /** 0–1 while files arrive, 1 once one can start */ progress: signal(0),
+  step: signal('Loading'),
   error: signal<string | null>(null),
   tab: signal<Tab>('play'),
   overlay: signal<Overlay>(null),
-  mode: signal<'adventure' | 'royale'>('adventure'),
+  mode: signal<ModeId>('operation'),
   device: signal<Device>('kbm'),
   needClick: signal(false),
   save: signal(0),
-  hint: signal<string | null>(null),
-  fade: signal(0),
-  loadingMode: signal<string | null>(null),
+  hint: signal<{ text: string; keys?: string[] } | null>(null),
+  /** black in front of the picture */ fade: signal(0),
+  /** the mode that is being got ready, with how far it is */ starting: signal<{ mode: ModeId; k: number } | null>(null),
+
   hp: signal(100),
   maxHp: signal(100),
   shield: signal(0),
   maxShield: signal(100),
-  piece: signal<PieceId>('pawn'),
-  skin: signal('recruit'),
-  rarity: signal<Rarity>('common'),
-  mag: signal(0),
-  magMax: signal(1),
+  hero: signal<HeroId>('mulan'),
+  outfit: signal('mulan'),
+  guns: signal<GunView[]>([]),
+  slot: signal(0),
   reload: signal(0),
   q: signal(0),
   qCharges: signal(0),
   f: signal(0),
   x: signal(0),
   inv: signal<Inventory | null>(null),
-  tool: signal<'weapon' | 'pickaxe' | 'build' | 'item'>('weapon'),
-  kind: signal<BuildKind>('wall'),
+  tool: signal<'weapon' | 'spade' | 'build' | 'item'>('weapon'),
+  kind: signal<BuildKind>('low'),
   mat: signal<MatId>('wood'),
   using: signal<{ id: ItemId; k: number } | null>(null),
-  prompt: signal<{ label: string; k: number } | null>(null),
-  square: signal('a1'),
+  prompt: signal<{ label: string; sub?: string; k: number; hold: boolean } | null>(null),
   place: signal(''),
   heading: signal(0),
-  light: signal(true),
-  promoted: signal(0),
-  /** a pawn's rank on the way to promotion, 0 for other pieces */ rank: signal(0),
   alive: signal(0),
   kills: signal(0),
-  storm: signal<{ text: string; t: number; danger: boolean } | null>(null),
-  elo: signal(800),
+  /** the sight's picture instead of the crosshair */ scope: signal(0),
+  breath: signal(1),
+  /** white-out, and sights that are dead */ blind: signal(0),
+  dead_sights: signal(false),
+  ring: signal<{ text: string; t: number; danger: boolean } | null>(null),
+  clock: signal<number | null>(null),
+  xp: signal(0),
   level: signal(1),
   points: signal(0),
   boss: signal<{ name: string; title: string; k: number; phase: number; attack: string; open: boolean } | null>(null),
-  quest: signal<QuestView | null>(null),
+  team: signal<{ name: string; look: string; k: number; down: boolean }[]>([]),
+  task: signal<Task | null>(null),
+  jobs: signal<Task[]>([]),
   feed: signal<Feed[]>([]),
   toasts: signal<Toast[]>([]),
-  banner: signal<{ title: string; sub: string; id: number; color?: string } | null>(null),
-  hurt: signal(0),
-  inStorm: signal(false),
+  banner: signal<{ title: string; sub: string; id: number } | null>(null),
+  /** how badly one was just hit */ hurt: signal(0),
+  /** outside the safe ground */ shelled: signal(false),
   fps: signal(0),
-  dialogue: signal<Line | null>(null),
-  shrine: signal<ShrineView | null>(null),
+  talk: signal<Line | null>(null),
   results: signal<Results | null>(null),
-  dead: signal<{ by: string; t: number } | null>(null),
+  dead: signal<{ by: string; how: string; t: number; again: boolean } | null>(null),
   dropping: signal<string | null>(null),
-  /** A scripted shot is playing: only titles and speech stay on screen. */
-  film: signal(false),
+  /** a scripted shot is playing: only titles and speech stay on screen */ film: signal(false),
   spectate: signal<string | null>(null),
-  side: signal<{ title: string; text: string }[]>([]),
-  bark: signal<{ who: string; text: string; id: number } | null>(null),
-  zone: signal<{ x: number; z: number; r: number; nx: number; nz: number; nr: number } | null>(null),
-  combat: signal(false),
+  radio: signal<{ who: string; look: string; text: string; id: number } | null>(null),
+  circle: signal<{ x: number; z: number; r: number; nx: number; nz: number; nr: number } | null>(null),
+  waypoint: signal<{ x: number; z: number } | null>(null),
 };
-export function toast(text: string, color = '#ffffff', sub?: string, icon?: string, life = 3200) {
-  const t = { id: id++, text, sub, color, icon };
+export function toast(text: string, tone: Toast['tone'] = 'plain', sub?: string, life = 3400) {
+  const t = { id: id++, text, sub, tone };
   // the same message again replaces the old one instead of piling up
   ui.toasts.value = [...ui.toasts.value.filter((x) => x.text !== text || x.sub !== sub).slice(-2), t];
   setTimeout(() => {
     ui.toasts.value = ui.toasts.value.filter((x) => x.id !== t.id);
   }, life);
 }
-export function feed(a: string, b: string, piece: PieceId | null, you: boolean, how = 'captured') {
-  const t = { id: id++, a, b, piece, you, how };
-  ui.feed.value = [...ui.feed.value.slice(-5), t];
+export function feed(a: string, b: string, by: string, head: boolean, you: Feed['you']) {
+  const t = { id: id++, a, b, by, head, you };
+  ui.feed.value = [...ui.feed.value.slice(-4), t];
   setTimeout(() => {
     ui.feed.value = ui.feed.value.filter((x) => x.id !== t.id);
-  }, 6500);
+  }, 6000);
 }
 let bannerT: ReturnType<typeof setTimeout> | 0 = 0,
   since = 0;
-type Banner = [title: string, sub: string, color: string | undefined, life: number];
-const next: Banner[] = [];
-/** Big words in the middle of the screen. A second one waits until the first could be read. */
-export function banner(title: string, sub = '', color?: string, life = 3600) {
-  next.push([title, sub, color, life]);
+const next: [title: string, sub: string, life: number][] = [];
+/** A title in the middle of the screen. A second one waits until the first could be read. */
+export function banner(title: string, sub = '', life = 3800) {
+  next.push([title, sub, life]);
   if (next.length > 3) next.shift();
   if (bannerT) clearTimeout(bannerT);
-  const wait = ui.banner.value ? 1900 - (performance.now() - since) : 0;
+  const wait = ui.banner.value ? 2000 - (performance.now() - since) : 0;
   if (wait > 0) bannerT = setTimeout(turn, wait);
   else turn();
 }
@@ -159,43 +164,65 @@ function turn() {
     return;
   }
   since = performance.now();
-  ui.banner.value = { title: b[0], sub: b[1], id: id++, color: b[2] };
-  bannerT = setTimeout(turn, next.length ? 1900 : b[3]);
+  ui.banner.value = { title: b[0], sub: b[1], id: id++ };
+  bannerT = setTimeout(turn, next.length ? 2000 : b[2]);
 }
 export function clearBanners() {
   next.length = 0;
   if (bannerT) clearTimeout(bannerT);
   turn();
 }
+/** Speech over the radio, one after the other. */
+const lines: { who: string; look: string; text: string; life: number }[] = [];
+let radioT: ReturnType<typeof setTimeout> | 0 = 0;
+export function radio(who: string, look: string, text: string, now = false) {
+  if (now) lines.length = 0;
+  lines.push({ who, look, text, life: 1500 + text.length * 52 });
+  if (lines.length > 5) lines.shift();
+  if (now || !radioT) speak();
+}
+function speak() {
+  if (radioT) clearTimeout(radioT);
+  const l = lines.shift();
+  radioT = 0;
+  if (!l) {
+    ui.radio.value = null;
+    return;
+  }
+  ui.radio.value = { ...l, id: id++ };
+  onRadio?.();
+  radioT = setTimeout(speak, l.life);
+}
+/** the click of the radio */
+let onRadio: (() => void) | null = null;
+export const hearRadio = (f: () => void) => {
+  onRadio = f;
+};
 export const resetHud = () => {
   ui.feed.value = [];
   ui.toasts.value = [];
   clearBanners();
+  lines.length = 0;
+  speak();
   ui.boss.value = null;
-  ui.quest.value = null;
+  ui.team.value = [];
+  ui.task.value = null;
+  ui.jobs.value = [];
   ui.prompt.value = null;
-  ui.storm.value = null;
+  ui.ring.value = null;
+  ui.clock.value = null;
   ui.dead.value = null;
   ui.results.value = null;
-  ui.dialogue.value = null;
-  ui.shrine.value = null;
+  ui.talk.value = null;
   ui.hint.value = null;
   ui.dropping.value = null;
   ui.spectate.value = null;
   ui.using.value = null;
-  ui.inStorm.value = false;
-  ui.promoted.value = 0;
-  ui.side.value = [];
-  ui.bark.value = null;
-  ui.zone.value = null;
-  ui.combat.value = false;
+  ui.shelled.value = false;
+  ui.circle.value = null;
+  ui.waypoint.value = null;
   ui.film.value = false;
+  ui.scope.value = 0;
+  ui.blind.value = 0;
+  ui.dead_sights.value = false;
 };
-let barkT = 0;
-/** A line shouted across the battlefield. */ export function bark(who: string, text: string, life = 4200) {
-  ui.bark.value = { who, text, id: id++ };
-  clearTimeout(barkT);
-  barkT = window.setTimeout(() => {
-    ui.bark.value = null;
-  }, life);
-}
