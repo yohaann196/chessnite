@@ -746,6 +746,31 @@ export class Fx {
     tongue(Math.sin(a) * size * 0.34, Math.cos(a) * size * 0.34, size * 0.62);
     if (Math.random() < 0.6) tongue(-Math.sin(a) * size * 0.4, -Math.cos(a) * size * 0.4, size * 0.5);
     if (Math.random() < 0.18) this.smoke(v.copy(at).setY(at.y + size * 0.9), size * 0.7, '#3b3733', 0.34);
+    // glowing bits that the heat carries away
+    if (Math.random() < 0.5)
+      p.emit({
+        sprite: 'ember',
+        n: size > 1.3 ? 2 : 1,
+        at: v.copy(at).setY(at.y + size * 0.6),
+        box: size * 0.35,
+        vel: w
+          .copy(WIND)
+          .multiplyScalar(1.2)
+          .setY(1.5 + size * 0.6),
+        spray: 0.7,
+        life: 2.1,
+        // the bright part is a quarter of its picture
+        size: 0.13,
+        grow: 0.45,
+        glow: 6,
+        color: '#ff9a4d',
+        gravity: -0.3,
+        drag: 0.3,
+        vary: 0.6,
+        fadeIn: 0.05,
+        fadeOut: 0.5,
+        soft: 0.02,
+      });
   }
   smoke(at: THREE.Vector3, size: number, color = '#5b554d', alpha = 0.4) {
     this.particles.emit({

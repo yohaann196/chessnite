@@ -79,7 +79,6 @@ export class BuildSystem {
   private ghostMat: THREE.ShaderMaterial;
   private byEdge = new Map<string, Set<Piece>>();
   /** something was put up or came down here */ onChange: ((x: number, z: number) => void) | null = null;
-  onPlace: ((a: Actor) => void) | null = null;
   constructor(private sim: Sim) {
     const sc = sim.world.scenery,
       names = [...BUILD_KINDS.flatMap((k) => ['w', 's', 'm'].map((c) => `b${k}_${c}`)), 'blegs'];
@@ -323,7 +322,6 @@ export class BuildSystem {
       if (g > o.pos.y + 0.05 && g < o.pos.y + 1.9) o.pos.y = g;
     }
     this.onChange?.(s.x, s.z);
-    this.onPlace?.(a);
     return true;
   }
   private hurt(p: Piece, n: number, _by: Actor | null, at: THREE.Vector3) {

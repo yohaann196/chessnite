@@ -56,7 +56,6 @@ export const isStructure = (r: unknown): r is Structure => !!r && (r as Structur
 export type SimEvents = {
   damage: [DamageEvent];
   kill: [target: Actor, src: Actor | null, kind: DamageKind, head: boolean];
-  heal: [target: Actor, amount: number, shield: boolean];
   sound: [id: string, at: THREE.Vector3 | null, volume: number, rate: number];
   /** something that keeps sounding; sent every frame while it does */
   hum: [key: string, id: string, at: THREE.Vector3, volume: number, rate: number];
@@ -67,7 +66,6 @@ export type SimEvents = {
   fire: [a: Actor];
   /** a round went past the player, this many metres away */
   near: [a: Actor, off: number];
-  ability: [a: Actor, slot: 'q' | 'f' | 'x'];
   /** somebody calls people to their side */
   raise: [a: Actor, at: THREE.Vector3, n: number, seconds: number];
   blocked: [a: Actor, why: string];
@@ -232,7 +230,6 @@ export class Sim {
     a.motion = null;
     for (const g of a.slots) g.mag = g.w.mag;
     a.reloadT = a.drawT = a.burst = 0;
-    a.streak = 0;
     a.body.vel.set(0, 0, 0);
     a.moveMode = 'ground';
     // a fresh body: the fallen one lies in a different pose
@@ -319,7 +316,6 @@ export class Sim {
       }
     }
     if (src && src !== t) {
-      src.damageDone += dealt;
       src.ult = Math.min(SUPPORT_COST, src.ult + d * (kind === 'dot' ? 0.5 : o.ability === 'x' ? 0 : 1));
     }
     const dead = t.hp <= 0;
@@ -356,26 +352,23 @@ export class Sim {
     if (this.heard(t, 30)) this.sfx('down', t.pos, 0.6);
     if (src && src !== t) {
       src.kills++;
-      src.streak++;
       src.ult = Math.min(SUPPORT_COST, src.ult + 45);
-      if (src.hero?.id === 'drac' && this.heal(src, 25, true) > 0 && src === this.player) this.sfx('drain', null, 0.7);
+      if (src.hero?.id === 'drac' && this.heal(src, 25) > 0 && src === this.player) this.sfx('drain', null, 0.7);
       if (src.hero?.id === 'mulan') this.status(src, 'drill', 4);
     }
     this.on.emit('kill', t, src, kind, head);
   }
-  heal(t: Actor, n: number, quiet = false) {
+  heal(t: Actor, n: number) {
     if (!t.alive) return 0;
     const k = Math.min(n, t.maxHp - t.hp);
     if (k <= 0) return 0;
     t.hp += k;
-    if (!quiet) this.on.emit('heal', t, k, false);
     return k;
   }
   addShield(t: Actor, n: number, cap = t.maxShield) {
     const k = Math.min(n, Math.max(0, cap - t.shield));
     if (k <= 0) return 0;
     t.shield += k;
-    this.on.emit('heal', t, k, true);
     return k;
   }
   status(t: Actor, id: StatusId, dur: number, power = 0, src: Actor | null = null) {

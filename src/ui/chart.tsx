@@ -92,7 +92,6 @@ export class Chart {
   private panels: number[][] = [];
   drawing: Drawing = {};
   /** seconds, for things that blink */ clock = 0;
-  onView: ((v: View) => void) | null = null;
   dead = false;
   constructor(
     readonly el: HTMLCanvasElement,
@@ -257,7 +256,6 @@ export class Chart {
       this.raf = requestAnimationFrame((t) => this.frame(t));
     } else this.last = 0;
     this.paint();
-    this.onView?.(this.view);
   }
   private blit(g: CanvasRenderingContext2D, p: Print, alpha = 1) {
     const v = this.view,

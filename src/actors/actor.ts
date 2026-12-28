@@ -171,9 +171,7 @@ export class Actor {
   lastHurt = 99;
   lastHurtBy: Actor | null = null;
   /** seconds without moving */ still = 0;
-  streak = 0;
   kills = 0;
-  damageDone = 0;
   cool = { q: 0, f: 0 };
   charges = 1;
   ult = 0;

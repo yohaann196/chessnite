@@ -181,7 +181,6 @@ export class Abilities {
       if (a.charges === a.hero.q.charges) a.cool.q = a.hero.q.cd;
       a.charges--;
     } else a.cool[s] = info.cd;
-    sim.on.emit('ability', a, s);
     if (s === 'x') {
       a.view?.gesture('call', 1.5);
       if (sim.heard(a, 40)) sim.sfx('radio', a.pos, a === sim.player ? 0.8 : 0.5);
@@ -239,7 +238,7 @@ export class Abilities {
         this.run(3, (dt) => {
           acc += (40 / 3) * dt;
           if (acc >= 2) {
-            sim.heal(a, Math.floor(acc), true);
+            sim.heal(a, Math.floor(acc));
             acc -= Math.floor(acc);
           }
         });

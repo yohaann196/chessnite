@@ -140,7 +140,6 @@ export class Input {
   }
   /** The player pressed Escape or switched away, and the mouse is gone. */
   onLost: (() => void) | null = null;
-  onDevice: ((d: Device) => void) | null = null;
   constructor(private el: HTMLElement) {
     addEventListener('keydown', (e) => {
       const a = KEYS[e.code];
@@ -223,10 +222,7 @@ export class Input {
     this.touch();
   }
   private use(d: Device) {
-    if (this.device !== d) {
-      this.device = d;
-      this.onDevice?.(d);
-    }
+    this.device = d;
   }
   capture() {
     if (this.device === 'touch') return;

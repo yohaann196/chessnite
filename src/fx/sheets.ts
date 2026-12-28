@@ -16,7 +16,6 @@ export const BIT = {
   stone: [16, 4],
   splinter: [20, 4],
   leaf: [24, 2],
-  flake: [26, 1],
   ember: [27, 1],
   spray: [28, 4],
   wisp: [32, 4],

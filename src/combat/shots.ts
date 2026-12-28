@@ -476,7 +476,7 @@ export class Shots {
     if (sim.near(at, 45)) sim.sfx(t.shield > 0 ? 'hit_plate' : 'hit_body', at, 0.6, 0.94 + Math.random() * 0.12);
     const was = t.hp + t.shield;
     sim.damage(t, amount, { src: a, kind: 'shot', head, at, dir, ability: s.ability });
-    if (w.leech) sim.heal(a, Math.min(was, amount) * w.leech, true);
+    if (w.leech) sim.heal(a, Math.min(was, amount) * w.leech);
     if (w.slow) sim.status(t, 'slow', w.slow, w.slow > 2 ? 0.55 : 0.35, a);
     if (w.mark) sim.status(t, 'mark', w.mark, 0, a);
     if (s.burns && w.burn) sim.status(t, 'burn', w.burn, 7 * a.dmgMul, a);
