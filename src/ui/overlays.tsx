@@ -343,32 +343,32 @@ function Results() {
             ))}
           </ul>
         )}
-        <div class="ask">
-          {more ? (
-            <button type="button" class="go" data-first onClick={() => void play({ mode: 'operation', id: more.id })}>
-              <b>Next</b>
-              <span>{more.name}</span>
-            </button>
-          ) : (
-            <button type="button" class="go" data-first onClick={again}>
-              <b>{r.mode === 'squad' ? 'Another round' : 'Once more'}</b>
-            </button>
-          )}
-          {more && (
-            <button type="button" class="quiet" onClick={again}>
-              Once more
-            </button>
-          )}
-          {r.mode === 'squad' && !r.win && squad()?.undecided && (
-            <button type="button" class="quiet" onClick={() => squad()?.spectate()}>
-              Watch the rest
-            </button>
-          )}
-          <button type="button" class="quiet" data-back onClick={() => leave('play', r.mode)}>
-            Back to base
-          </button>
-        </div>
       </Scroll>
+      <div class="ask">
+        {more ? (
+          <button type="button" class="go" data-first onClick={() => void play({ mode: 'operation', id: more.id })}>
+            <b>Next</b>
+            <span>{more.name}</span>
+          </button>
+        ) : (
+          <button type="button" class="go" data-first onClick={again}>
+            <b>{r.mode === 'squad' ? 'Another round' : 'Once more'}</b>
+          </button>
+        )}
+        {more && (
+          <button type="button" class="quiet" onClick={again}>
+            Once more
+          </button>
+        )}
+        {r.mode === 'squad' && !r.win && squad()?.undecided && (
+          <button type="button" class="quiet" onClick={() => squad()?.spectate()}>
+            Watch the rest
+          </button>
+        )}
+        <button type="button" class="quiet" data-back onClick={() => leave('play', r.mode)}>
+          Back to base
+        </button>
+      </div>
     </section>
   );
 }

@@ -95,6 +95,8 @@ export class ActorView {
   private shape: THREE.SkinnedMesh | null = null;
   readonly mat: BodyMaterial;
   readonly anim: Animator;
+  private head: THREE.Object3D;
+  /** metres from the feet to just above the head, crouched or lying too: where a name goes */ top = 1.95;
   private held: Held[] = [];
   private tools = new Map<string, THREE.Mesh>();
   private asset: PersonAsset;
@@ -141,6 +143,7 @@ export class ActorView {
       if (bone && open) this.fingers[n.endsWith('_l') ? 1 : 0].push({ bone, open, shut });
     }
     this.anim = new Animator(as, this.model);
+    this.head = this.model.getObjectByName('Head')!;
     this.root.add(this.model);
     this.root.scale.setScalar(a.scale);
     this.yaw = a.yaw;
@@ -236,9 +239,6 @@ export class ActorView {
     dir.set(-1, 0.55, -0.15).transformDirection(h.mesh.matrix).transformDirection(this.model.matrixWorld);
     return true;
   }
-  bone(name: string, out: THREE.Vector3) {
-    return this.model.getObjectByName(name)!.getWorldPosition(out);
-  }
   /** On the screen right now. */
   get seen() {
     return this.root.visible;
@@ -293,6 +293,7 @@ export class ActorView {
       this.pose(this.acc);
       an.update(this.acc);
       this.grasp();
+      this.top += (this.head.getWorldPosition(gv).y - this.root.position.y + 0.27 * a.scale - this.top) * Math.min(1, this.acc * 6);
       this.acc = 0;
       this.fresh = 0.2;
       this.place(dt);

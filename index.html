@@ -7,7 +7,7 @@
       name="claude:search"
       content="Grid North is a free, open-source third-person military shooter that runs in the browser. Choose one of nine special operators, fly into a mountain glen by helicopter, and play nine operations, a twelve-mission open-world campaign, or Last Squad, a last-team-standing round with closing artillery. Outfits change how each weapon behaves."
     />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0e100f" />
     <meta name="color-scheme" content="dark" />
     <meta
@@ -73,7 +73,9 @@
       }
       #still {
         pointer-events: none;
-        transition: opacity 0.6s;
+        transition:
+          opacity 0.6s,
+          transform 0.35s;
       }
       #still img {
         position: absolute;

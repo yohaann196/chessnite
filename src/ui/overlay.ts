@@ -65,8 +65,11 @@ export class Overlay {
   private panelT = 0;
   show = true;
   scale = 1;
+  /** radius of what a telescopic sight shows; everything counts without one */ private lens = Infinity;
   constructor(parent: HTMLElement) {
     this.el.className = 'overlay';
+    // exactly over the picture on every page, and never in the way of the mouse
+    Object.assign(this.el.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none' });
     parent.append(this.el);
   }
   resize(w: number, h: number) {
@@ -156,6 +159,14 @@ export class Overlay {
     p.set(x, y, z).project(cam);
     return p.z < 1 && p.z > -1 ? { x: (p.x * 0.5 + 0.5) * this.w, y: (-p.y * 0.5 + 0.5) * this.h } : null;
   }
+  /** Right over somebody's head, a little higher the smaller they look. */
+  private above(cam: THREE.PerspectiveCamera, t: Actor, d: number) {
+    const q = this.project(cam, t.pos.x, t.pos.y + (t.view?.top ?? t.tall) + d * 0.006, t.pos.z);
+    return q && this.inside(q.x, q.y) ? q : null;
+  }
+  private inside(x: number, y: number) {
+    return Math.hypot(x - this.w / 2, y - this.h / 2) < this.lens;
+  }
   private text(s: string, x: number, y: number, size: number, color: string, weight = 500) {
     const g = this.g;
     g.font = `${weight} ${size}px ${FONT}, sans-serif`;
@@ -194,6 +205,7 @@ export class Overlay {
     const a = sim.player,
       S = this.scale;
     this.measure(dt);
+    this.lens = Infinity;
     if (o.through && a?.alive) this.sight(o);
     if (!o.lost) {
       this.people(sim, cam, a, o);
@@ -236,7 +248,7 @@ export class Overlay {
         const hurt = (this.seen.get(t.id) ?? 0) > sim.time,
           aimed = o.foe === t && t.kind === 'bot';
         if (!hurt && !aimed) continue;
-        const q = this.project(cam, t.pos.x, t.pos.y + t.height + 0.26 + d * 0.005, t.pos.z);
+        const q = this.above(cam, t, d);
         if (!q || this.covered(q.x, q.y, 60)) continue;
         if (aimed) this.text(t.name, q.x, q.y - 10 * S, 13 * S, TONE.foe, 600);
         if (hurt) {
@@ -251,7 +263,7 @@ export class Overlay {
       }
       if (t.kind === 'npc') {
         if (d > 9 || !t.data.named) continue;
-        const q = this.project(cam, t.pos.x, t.pos.y + t.height + 0.3, t.pos.z);
+        const q = this.above(cam, t, d);
         if (!q || this.covered(q.x, q.y, 90)) continue;
         g.globalAlpha = Math.min(1, (9 - d) / 2);
         this.text(t.name, q.x, q.y, 15 * S, TONE.plain, 600);
@@ -260,7 +272,7 @@ export class Overlay {
       }
       // one's own side: a small mark, the name when near
       if (d > 220) continue;
-      const q = this.project(cam, t.pos.x, t.pos.y + t.height + 0.3 + d * 0.006, t.pos.z);
+      const q = this.above(cam, t, d);
       if (!q || this.covered(q.x, q.y, 60)) continue;
       g.fillStyle = SHADE;
       tri(g, q.x, q.y + 1, 6.5 * S);
@@ -305,6 +317,7 @@ export class Overlay {
     }
     const [sx, sy] = this.aside((x * 0.5 + 0.5) * this.w, (-y * 0.5 + 0.5) * this.h),
       c = TONE[w.tone];
+    if (!this.inside(sx, sy)) return;
     // out of the way of the sights
     this.g.globalAlpha = Math.min(1, 0.35 + Math.hypot(sx - this.w / 2, sy - this.h / 2) / (160 * S));
     this.diamond(sx, sy, 6.5 * S, c);
@@ -316,6 +329,8 @@ export class Overlay {
   private around(dt: number, sim: Sim, a: Actor, yaw: number) {
     const g = this.g,
       S = this.scale,
+      // on a low screen everything moves in, clear of the panels at the bottom
+      ring = (r: number) => Math.min(r * S, r * this.h * 0.00136),
       arc = (to: number, r: number, wide: number, thick: number, color: string, k: number) => {
         g.globalAlpha = k;
         g.strokeStyle = color;
@@ -332,24 +347,24 @@ export class Overlay {
       if (h.t > 1.4) this.hurts.splice(i, 1);
       else {
         const k = Math.min(1, (1.4 - h.t) * 1.6);
-        arc(dir(h.x, h.z), 132 * S, 0.24, 9 * S, SHADE, k * 0.6);
-        arc(dir(h.x, h.z), 132 * S, 0.22, 6 * S, TONE.foe, k);
+        arc(dir(h.x, h.z), ring(132), 0.24, 9 * S, SHADE, k * 0.6);
+        arc(dir(h.x, h.z), ring(132), 0.22, 6 * S, TONE.foe, k);
       }
     }
     for (const t of sim.actors) {
       const b = t.brain as Brain | null;
       if (!t.alive || !a.hostile(t) || !b || b.suspect !== a || b.known || !(b.notice > 0.06)) continue;
       const n = Math.min(1, b.notice);
-      arc(dir(t.pos.x, t.pos.z), 156 * S, 0.17, 6 * S, SHADE, 0.7);
-      arc(dir(t.pos.x, t.pos.z), 156 * S, 0.16 * n, 3.4 * S, n > 0.7 ? TONE.task : TONE.plain, 1);
+      arc(dir(t.pos.x, t.pos.z), ring(156), 0.17, 6 * S, SHADE, 0.7);
+      arc(dir(t.pos.x, t.pos.z), ring(156), 0.16 * n, 3.4 * S, n > 0.7 ? TONE.task : TONE.plain, 1);
     }
     g.globalAlpha = 1;
     for (const d of sim.dangers) {
       const l = Math.hypot(d.x - a.pos.x, d.z - a.pos.z);
       if (d.until < sim.time || l > d.r + 3 || (d.by && d.by !== a && !a.hostile(d.by) && !sim.friendly)) continue;
       const to = dir(d.x, d.z) - Math.PI / 2,
-        x = this.w / 2 + Math.cos(to) * 92 * S,
-        y = this.h / 2 + Math.sin(to) * 92 * S;
+        x = this.w / 2 + Math.cos(to) * ring(92),
+        y = this.h / 2 + Math.sin(to) * ring(92);
       g.save();
       g.translate(x, y);
       g.rotate(to + Math.PI / 2);
@@ -518,7 +533,8 @@ export class Overlay {
     g.fillStyle = '#000';
     g.beginPath();
     g.rect(0, 0, this.w, this.h);
-    g.arc(x, y, R, 0, 7, true);
+    g.moveTo(x + R, y);
+    g.arc(x, y, R, 0, Math.PI * 2);
     g.fill('evenodd');
     if (o.lost) return;
     const c = 'rgba(10,11,10,.92)',
@@ -549,17 +565,18 @@ export class Overlay {
     g.beginPath();
     g.arc(x, y, 1.9 * S, 0, 7);
     g.fill();
+    // distance and breath stand in the lens, next to what is aimed at
+    const u = x + step * 2.4,
+      v = y + step * 2.6,
+      long = 46 * S;
+    this.lens = R * 0.94;
     g.textAlign = 'left';
-    g.font = `500 ${13 * S}px ${FONT}, sans-serif`;
-    g.fillStyle = 'rgba(230,232,224,.86)';
-    const u = x + R * 0.7,
-      v = y + R * 0.78;
-    g.fillText(o.far > 690 ? '– – –' : `${Math.round(o.far)} m`, u + 14 * S, v);
-    g.fillStyle = 'rgba(230,232,224,.28)';
-    g.fillRect(u + 14 * S, v + 13 * S, 54 * S, 2 * S);
-    g.fillStyle = o.breath > 0.25 ? 'rgba(230,232,224,.86)' : TONE.foe;
-    g.fillRect(u + 14 * S, v + 13 * S, 54 * S * o.breath, 2 * S);
+    this.text(o.far > 690 ? '– – –' : `${Math.round(o.far)} m`, u, v, 14 * S, TONE.plain, 600);
     g.textAlign = 'center';
+    g.fillStyle = SHADE;
+    g.fillRect(u - 1, v + 13 * S - 1, long + 2, 2.4 * S + 2);
+    g.fillStyle = o.breath > 0.25 ? TONE.plain : TONE.foe;
+    g.fillRect(u, v + 13 * S, long * o.breath, 2.4 * S);
   }
 }
 function tri(g: CanvasRenderingContext2D, x: number, y: number, r: number) {

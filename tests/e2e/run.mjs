@@ -222,7 +222,9 @@ class Player {
 /** Everything that can be pressed has a name, and nothing sticks out sideways. */
 const tidy = async (p, what) => {
   const bad = await p.eval(() => {
-    const W = innerWidth + 1,
+    // what the page was laid out for; a browser on a phone zooms out when something is wider
+    const { clientWidth: w, clientHeight: h } = document.documentElement,
+      W = w + 1,
       seen = (e) => e.getClientRects().length > 0,
       name = (e) => (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 24),
       // a row one pushes sideways with a finger may be longer than the screen
@@ -232,6 +234,11 @@ const tidy = async (p, what) => {
       };
     return [
       document.documentElement.scrollWidth > W ? 'the page is wider than the screen' : '',
+      Math.abs(visualViewport.scale - 1) > 0.01 ? `the browser has zoomed the page to ${visualViewport.scale}` : '',
+      ...[...document.querySelectorAll('#game canvas')]
+        .map((e) => e.getBoundingClientRect())
+        .filter((r) => Math.abs(r.x) + Math.abs(r.y) + Math.abs(r.width - w) + Math.abs(r.height - h) > 1)
+        .map((r) => `a layer of the picture does not fit the window: ${[r.x, r.y, r.width, r.height]}`),
       ...[...document.querySelectorAll('#ui button')].filter((b) => seen(b) && !name(b)).map((b) => `no name: ${b.className}`),
       ...[...document.querySelectorAll('#ui button, #ui h1, #ui h2, #ui h3, #ui p')]
         .filter((e) => {
@@ -242,6 +249,18 @@ const tidy = async (p, what) => {
     ].filter(Boolean);
   });
   p.check(`${what} is tidy`, !bad.length, bad.slice(0, 4));
+};
+/** Can the sights be seen on the screen? The middle of the picture has to look different without them. */
+const sights = async (p, what) => {
+  const { width, height } = p.page.viewportSize(),
+    look = async (on) => {
+      await p.eval((on) => void (document.querySelector('#game .overlay').style.visibility = on ? '' : 'hidden'), on);
+      return p.page.screenshot({ clip: { x: width / 2 - 20, y: height / 2 - 20, width: 40, height: 40 } });
+    },
+    without = await look(false),
+    again = await look(false),
+    all = await look(true);
+  p.check(`the sights are in the middle of ${what}`, without.equals(again) && !all.equals(without));
 };
 
 const cases = {
@@ -407,6 +426,8 @@ const cases = {
     p.check('two others are there', await p.eval(() => game.ui.team.value.length === 2));
     p.check('the orders are on screen', (await p.page.locator('.hud .task').count()) === 1);
     await p.shot('landed');
+    await sights(p, 'the picture');
+    await tidy(p, 'the field');
     // the keys, one after another
     const from = await p.state();
     await p.page.keyboard.down('w');
@@ -653,7 +674,10 @@ const cases = {
   /** Held upright and sideways: nothing sticks out, and the thumbs can play. */
   async phone(p) {
     await p.open();
+    // the picture has to follow when somebody turns the phone, so it should be there
+    await p.engine();
     for (const [w, h] of [
+      [844, 390],
       [390, 844],
       [360, 640],
       [844, 390],
@@ -689,6 +713,7 @@ const cases = {
     await p.page.waitForTimeout(300);
     p.check('touch controls appear', (await p.page.locator('.touch .stick').count()) === 1);
     await tidy(p, 'the field on a phone');
+    await sights(p, 'the picture on a phone');
     // drag the left thumb up, through real touch points
     const cdp = await p.page.context().newCDPSession(p.page),
       touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
@@ -864,7 +889,12 @@ const cases = {
     p.problems = p.problems.filter((x) => !/webgl/i.test(x));
   },
 };
-const VIEW = { phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } };
+const VIEW = {
+  // screens with more pixels than the page has: the usual thing today
+  operation: { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 },
+  squad: { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.25 },
+  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
+};
 
 const pw = await playwright(),
   names = Object.keys(cases).filter((n) => !only.length || only.includes(n)),
