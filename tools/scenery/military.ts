@@ -22,10 +22,31 @@ const conc = P('concrete', '#cfcabf'),
 /** One filled bag lying along x. */
 export function bag(k: Kit, x: number, y: number, z: number, ry = 0, s = 1) {
   const c = P('cloth', k.pick(bagC), { u: 0.5 });
-  k.at(x, y, z, ry + k.rnd() * 6 - 3, () => {
-    if (k.lod === 2) return k.box([0.5 * s, 0.17, 0.3], [0, 0, 0], c, { cut: false });
-    k.lathe([[0.03, -0.29 * s], [0.13, -0.25 * s], [0.165, -0.1], [0.165, 0.1], [0.13, 0.25 * s], [0.03, 0.29 * s]], [0, 0, 0], c, k.lod ? 7 : 9, { rz: 90, rx: 0 });
-  }, 0, k.rnd() * 4 - 2);
+  k.at(
+    x,
+    y,
+    z,
+    ry + k.rnd() * 6 - 3,
+    () => {
+      if (k.lod === 2) return k.box([0.5 * s, 0.17, 0.3], [0, 0, 0], c, { cut: false });
+      k.lathe(
+        [
+          [0.03, -0.29 * s],
+          [0.13, -0.25 * s],
+          [0.165, -0.1],
+          [0.165, 0.1],
+          [0.13, 0.25 * s],
+          [0.03, 0.29 * s],
+        ],
+        [0, 0, 0],
+        c,
+        k.lod ? 7 : 9,
+        { rz: 90, rx: 0 },
+      );
+    },
+    0,
+    k.rnd() * 4 - 2,
+  );
 }
 /** Courses of bags along an arc or a line. */
 export function bags(k: Kit, pts: [number, number, number][], rows: number, y0 = 0.08) {
@@ -73,10 +94,32 @@ function cell(k: Kit, x: number, y: number, z: number, w: number, h: number, d: 
         k.mesh(v, t, felt);
       });
     }
-    k.poly([[-w / 2, h - 0.06, d / 2], [w / 2, h - 0.06, d / 2], [w / 2, h - 0.06, -d / 2], [-w / 2, h - 0.06, -d / 2]], soil, { cut: false });
-    if (k.lod < 2) k.lathe([[w * 0.44, 0], [w * 0.3, 0.09], [0, 0.13 + k.rnd() * 0.08]], [0, h - 0.07, 0], soil, 8, { ry: k.rnd() * 90 });
+    k.poly(
+      [
+        [-w / 2, h - 0.06, d / 2],
+        [w / 2, h - 0.06, d / 2],
+        [w / 2, h - 0.06, -d / 2],
+        [-w / 2, h - 0.06, -d / 2],
+      ],
+      soil,
+      { cut: false },
+    );
+    if (k.lod < 2)
+      k.lathe(
+        [
+          [w * 0.44, 0],
+          [w * 0.3, 0.09],
+          [0, 0.13 + k.rnd() * 0.08],
+        ],
+        [0, h - 0.07, 0],
+        soil,
+        8,
+        { ry: k.rnd() * 90 },
+      );
     // coils that join one cell to the next
-    if (k.lod === 0) for (const s of [-1, 1]) for (const e of [-1, 1]) k.rod([(s * w) / 2, 0, (e * d) / 2], [(s * w) / 2, h + 0.03, (e * d) / 2], 0.013, P('rust', '#c9c3b8'), 5);
+    if (k.lod === 0)
+      for (const s of [-1, 1])
+        for (const e of [-1, 1]) k.rod([(s * w) / 2, 0, (e * d) / 2], [(s * w) / 2, h + 0.03, (e * d) / 2], 0.013, P('rust', '#c9c3b8'), 5);
   });
 }
 export const hesco: Plan = (k) => {
@@ -95,7 +138,18 @@ export const hesco: Plan = (k) => {
     for (const s of [-1, 1])
       k.at(s, 0, 0, 0, () => {
         const c = P('concrete', shadeOf('#c6c1b5', 0.92 + k.rnd() * 0.14)),
-          o: [number, number][] = [[-0.72, -0.3], [0.72, -0.3], [0.72, 0.22], [0.2, 0.62], [0.11, 3.45], [0.06, 3.5], [-0.06, 3.5], [-0.11, 3.45], [-0.2, 0.62], [-0.72, 0.22]];
+          o: [number, number][] = [
+            [-0.72, -0.3],
+            [0.72, -0.3],
+            [0.72, 0.22],
+            [0.2, 0.62],
+            [0.11, 3.45],
+            [0.06, 3.5],
+            [-0.06, 3.5],
+            [-0.11, 3.45],
+            [-0.2, 0.62],
+            [-0.72, 0.22],
+          ];
         k.at(0.985, 0, 0, 90, () => k.slab(o, 1.97, c));
         k.at(0, 0, 0, 0, () => {
           if (k.lod) return;
@@ -156,12 +210,18 @@ export const chainlink: Plan = (k) => {
           for (const f of [1, -1]) {
             const a: V3 = [s * x0, y0, 0],
               b: V3 = [s * x1, y1, 0],
-              q: V3[] = [[a[0] - w, a[1] + s * w, 0], [a[0] + w, a[1] - s * w, 0], [b[0] + w, b[1] - s * w, 0], [b[0] - w, b[1] + s * w, 0]];
+              q: V3[] = [
+                [a[0] - w, a[1] + s * w, 0],
+                [a[0] + w, a[1] - s * w, 0],
+                [b[0] + w, b[1] - s * w, 0],
+                [b[0] - w, b[1] + s * w, 0],
+              ];
             k.poly(f > 0 ? q : q.reverse(), P('flat', '#8d908c'), { cut: false });
           }
         }
     }
-    if (k.lod === 0) for (let i = 0; i < 3; i++) k.rod([-2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], [2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], 0.006, g, 3);
+    if (k.lod === 0)
+      for (let i = 0; i < 3; i++) k.rod([-2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], [2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], 0.006, g, 3);
     k.cbox([4, H + 0.3, 0.06], [0, H / 2, 0]);
   },
   chaingate: Plan = (k) => {
@@ -173,7 +233,9 @@ export const chainlink: Plan = (k) => {
         k.rod([-s * 2.8, 0.18, 0], [-s * 2.8, 2.3, 0], 0.026, g, 6);
         if (k.lod === 0) for (let i = 1; i < 21; i++) k.box([0.006, 2.1, 0.006], [-s * i * 0.133, 1.24, 0], g, { cut: false });
         if (k.lod === 0) for (let i = 1; i < 16; i++) k.box([2.8, 0.006, 0.006], [-s * 1.4, 0.18 + i * 0.133, 0], g, { cut: false });
-        k.at(-s * 1.4, 1.5, 0.04, 0, () => sign(k, ['RESTRICTED AREA', 'KEEP OUT'], 0.9, 0.5, '#d9d6cc', '#8d231c', { f: 'sans', size: 0.085 }));
+        k.at(-s * 1.4, 1.5, 0.04, 0, () =>
+          sign(k, ['RESTRICTED AREA', 'KEEP OUT'], 0.9, 0.5, '#d9d6cc', '#8d231c', { f: 'sans', size: 0.085 }),
+        );
         k.cbox([2.8, 2.3, 0.06], [-s * 1.4, 1.2, 0]);
       });
       k.cbox([0.16, 3, 0.16], [s * 3, 1.4, 0]);
@@ -189,7 +251,9 @@ export const booth: Plan = (k) => {
       W = (x: number): Hole => ({ x, y: 1.0, w: 1.4, h: 1.0, fill: win(st) });
     k.wall([-X, X], [X, X], 0, H, 0.08, c, P('siding', '#c9c4b2', { u: 0.5 }), [W(1.1)]);
     k.wall([X, X], [X, -X], 0, H, 0.08, c, P('siding', '#c9c4b2', { u: 0.5 }), [W(1.1)]);
-    k.wall([X, -X], [-X, -X], 0, H, 0.08, c, P('siding', '#c9c4b2', { u: 0.5 }), [{ x: 1.1, y: 0.03, w: 1.0, h: 2.1, fill: door({ leaf: '#5a5f56', frame: '#3d4148', open: 105 }) }]);
+    k.wall([X, -X], [-X, -X], 0, H, 0.08, c, P('siding', '#c9c4b2', { u: 0.5 }), [
+      { x: 1.1, y: 0.03, w: 1.0, h: 2.1, fill: door({ leaf: '#5a5f56', frame: '#3d4148', open: 105 }) },
+    ]);
     k.wall([-X, -X], [-X, X], 0, H, 0.08, c, P('siding', '#c9c4b2', { u: 0.5 }), [W(1.1)]);
     k.box([X * 2 + 0.7, 0.12, X * 2 + 0.7], [0, H + 0.06, 0], P('profile', '#8f9184'), { col: true });
     k.box([X * 2 + 0.1, 0.16, X * 2 + 0.1], [0, -0.05, 0], conc, { col: true });
@@ -205,11 +269,20 @@ export const booth: Plan = (k) => {
   boom: Plan = (k) => {
     k.box([0.4, 1.05, 0.4], [-3.4, 0.5, 0], P('paint', '#c9a43a'), { col: true });
     k.box([0.7, 0.5, 0.3], [-4.0, 1.15, 0], conc2, { cut: false });
-    k.at(-3.4, 1.15, 0, 0, () => {
-      for (let i = 0; i < 10; i++) k.box([0.68, 0.11, 0.06], [i * 0.68, 0, 0.24], P('flat', i % 2 ? '#b8312a' : '#e6e3da'), { cut: false });
-      k.box([0.22, 0.5, 0.02], [3.4, -0.2, 0.29], P('flat', '#b8312a'), { cut: false });
-      k.at(3.4, -0.02, 0.28, 0, () => sign(k, ['STOP'], 0.62, 0.62, '#a92a22', '#f0ece2', { f: 'sans', size: 0.2, both: true }));
-    }, 0, 2);
+    k.at(
+      -3.4,
+      1.15,
+      0,
+      0,
+      () => {
+        for (let i = 0; i < 10; i++)
+          k.box([0.68, 0.11, 0.06], [i * 0.68, 0, 0.24], P('flat', i % 2 ? '#b8312a' : '#e6e3da'), { cut: false });
+        k.box([0.22, 0.5, 0.02], [3.4, -0.2, 0.29], P('flat', '#b8312a'), { cut: false });
+        k.at(3.4, -0.02, 0.28, 0, () => sign(k, ['STOP'], 0.62, 0.62, '#a92a22', '#f0ece2', { f: 'sans', size: 0.2, both: true }));
+      },
+      0,
+      2,
+    );
     k.box([0.14, 1.1, 0.14], [3.35, 0.55, 0.24], P('paint', '#c9a43a'), { cut: false });
     k.cbox([6.8, 0.3, 0.2], [0, 1.2, 0.24]);
   };
@@ -221,16 +294,36 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
     H = 1.95,
     R = 3.05,
     side = (s: number, z0: number, z1: number, p: Paint, f: number) => {
-      const w: V3[] = [[s * X6, 0, z1], [s * X6, 0, z0], [s * (X6 - 0.05), H, z0], [s * (X6 - 0.05), H, z1]],
-        r: V3[] = [[s * (X6 + 0.16), H - 0.06, z1], [s * (X6 + 0.16), H - 0.06, z0], [0, R, z0], [0, R, z1]],
+      const w: V3[] = [
+          [s * X6, 0, z1],
+          [s * X6, 0, z0],
+          [s * (X6 - 0.05), H, z0],
+          [s * (X6 - 0.05), H, z1],
+        ],
+        r: V3[] = [
+          [s * (X6 + 0.16), H - 0.06, z1],
+          [s * (X6 + 0.16), H - 0.06, z0],
+          [0, R, z0],
+          [0, R, z1],
+        ],
         d = f * s > 0;
-      for (const q of [w, r]) k.poly((d ? q : [...q].reverse()).map(([x, y, z]): V3 => [f > 0 ? x : x * 0.985, f > 0 ? y : y - 0.03, z]), p, { ux: [0, 0, 1], uy: q === w ? [0, 1, 0] : [-s * 0.9, 0.4, 0] });
+      for (const q of [w, r])
+        k.poly(
+          (d ? q : [...q].reverse()).map(([x, y, z]): V3 => [f > 0 ? x : x * 0.985, f > 0 ? y : y - 0.03, z]),
+          p,
+          { ux: [0, 0, 1], uy: q === w ? [0, 1, 0] : [-s * 0.9, 0.4, 0] },
+        );
     };
   for (const s of [-1, 1]) {
     side(s, -Z, Z, canvas, 1);
     side(s, -Z, Z, canvasIn, -1);
     k.cbox([0.1, H, L], [s * X6, H / 2, 0]);
-    k.cpoly([[s * (X6 + 0.16), H - 0.06, Z], [s * (X6 + 0.16), H - 0.06, -Z], [0, R, -Z], [0, R, Z]]);
+    k.cpoly([
+      [s * (X6 + 0.16), H - 0.06, Z],
+      [s * (X6 + 0.16), H - 0.06, -Z],
+      [0, R, -Z],
+      [0, R, Z],
+    ]);
     // windows with their blinds rolled up
     if (k.lod < 2)
       for (let z = -Z + 1.5; z < Z - 0.8; z += 2.4) {
@@ -248,14 +341,39 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
   for (const e of [-1, 1])
     k.at(0, 0, e * Z, e > 0 ? 0 : 180, () => {
       for (const s of [-1, 1]) {
-        const p: V3[] = [[s * X6, 0, 0], [s * X6, H, 0], [s * 0.75, R - 0.42, 0], [s * 0.75, 0, 0]],
-          top: V3[] = [[0, R, 0], [0, 2.05, 0], [s * 0.75, 2.05, 0], [s * 0.75, R - 0.42, 0]];
+        const p: V3[] = [
+            [s * X6, 0, 0],
+            [s * X6, H, 0],
+            [s * 0.75, R - 0.42, 0],
+            [s * 0.75, 0, 0],
+          ],
+          top: V3[] = [
+            [0, R, 0],
+            [0, 2.05, 0],
+            [s * 0.75, 2.05, 0],
+            [s * 0.75, R - 0.42, 0],
+          ];
         for (const q of [p, top]) {
           k.poly(s < 0 ? [...q].reverse() : q, canvas, { nor: [0, 0, 1] });
-          k.poly((s < 0 ? q : [...q].reverse()).map(([x, y]): V3 => [x, y, -0.03]), canvasIn, { nor: [0, 0, -1] });
+          k.poly(
+            (s < 0 ? q : [...q].reverse()).map(([x, y]): V3 => [x, y, -0.03]),
+            canvasIn,
+            { nor: [0, 0, -1] },
+          );
         }
         k.cbox([X6 - 0.75, 2.4, 0.08], [s * (X6 + 0.75) * 0.5, 1.2, 0]);
-        if (k.lod < 2) k.lathe([[0.07, 0], [0.12, 0.6], [0.07, 1.15], [0.16, 2.05]], [s * 0.86, 0, 0.06], canvas, 7);
+        if (k.lod < 2)
+          k.lathe(
+            [
+              [0.07, 0],
+              [0.12, 0.6],
+              [0.07, 1.15],
+              [0.16, 2.05],
+            ],
+            [s * 0.86, 0, 0.06],
+            canvas,
+            7,
+          );
       }
       k.cbox([1.5, 0.8, 0.08], [0, 2.5, 0]);
     });
@@ -270,9 +388,21 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
   if (o.cross)
     for (const s of [-1, 1])
       k.at(s * 1.75, 2.46, 0, 0, () => {
-        k.at(0, 0, 0, s * 90, () => {
-          for (const [w, h, c, d] of [[1.5, 1.5, '#e9e6dd', 0], [1.0, 0.32, '#a62a22', 0.012], [0.32, 1.0, '#a62a22', 0.012]] as const) k.box([w, h, 0.008], [0, 0, 0.03 + d], P('cloth', c), { cut: false, skip: 'z' });
-        }, -70.4);
+        k.at(
+          0,
+          0,
+          0,
+          s * 90,
+          () => {
+            for (const [w, h, c, d] of [
+              [1.5, 1.5, '#e9e6dd', 0],
+              [1.0, 0.32, '#a62a22', 0.012],
+              [0.32, 1.0, '#a62a22', 0.012],
+            ] as const)
+              k.box([w, h, 0.008], [0, 0, 0.03 + d], P('cloth', c), { cut: false, skip: 'z' });
+          },
+          -70.4,
+        );
       });
   for (let z = -Z + 2; z < Z; z += 4) {
     if (k.lod === 0) k.box([0.12, 0.06, 0.9], [0, R - 0.26, z], P('flat', '#f6f0dc', { g: 0.85 }), { cut: false });
@@ -311,7 +441,12 @@ export const ops_tent: Plan = (k) =>
     screens(k, -2.55, 2.6, 0.04, 90, 2);
     radioAt(k, 2.5, -1.2, 0.04, -90);
     board(k, 2.95, 1.9, 0.04, -90);
-    for (const [x, z, r] of [[-1.7, -1.4, 100], [-1.7, 2.4, 80], [1.7, -1.1, -95]]) chair(k, x, z, r, '#4f5348', 0.04);
+    for (const [x, z, r] of [
+      [-1.7, -1.4, 100],
+      [-1.7, 2.4, 80],
+      [1.7, -1.1, -95],
+    ])
+      chair(k, x, z, r, '#4f5348', 0.04);
     crateOf(k, 2.4, 0.04, 3.9, 80);
     k.spot(-2.3, 0.05, -3.9, 45);
   });
@@ -348,17 +483,60 @@ export function mapAt(k: Kit, x: number, z: number, y = 0, ry = 0) {
     if (k.lod) return;
     const ink = (c: string) => P('flat', c);
     // hills, river and roads of the glen, as a staff draughtsman would put them
-    for (const [cx, cz, r] of [[-0.75, -0.35, 0.2], [-0.75, -0.35, 0.13], [-0.75, -0.35, 0.06], [0.7, 0.36, 0.2], [0.7, 0.36, 0.12], [0.25, -0.4, 0.14]])
+    for (const [cx, cz, r] of [
+      [-0.75, -0.35, 0.2],
+      [-0.75, -0.35, 0.13],
+      [-0.75, -0.35, 0.06],
+      [0.7, 0.36, 0.2],
+      [0.7, 0.36, 0.12],
+      [0.25, -0.4, 0.14],
+    ])
       for (let i = 0; i < 18; i++) {
         const a = (i / 18) * 2 * Math.PI,
           b = ((i + 1) / 18) * 2 * Math.PI,
           w = (t: number) => r * (1 + 0.16 * Math.sin(t * 3 + cx * 9));
-        strip(k, [cx + Math.cos(a) * w(a), cz + Math.sin(a) * w(a)], [cx + Math.cos(b) * w(b), cz + Math.sin(b) * w(b)], 0.004, 0.799, ink('#a08a66'));
+        strip(
+          k,
+          [cx + Math.cos(a) * w(a), cz + Math.sin(a) * w(a)],
+          [cx + Math.cos(b) * w(b), cz + Math.sin(b) * w(b)],
+          0.004,
+          0.799,
+          ink('#a08a66'),
+        );
       }
     const way = (p: [number, number][], w: number, c: string) => p.slice(1).forEach((q, i) => strip(k, p[i], q, w, 0.8, ink(c)));
-    way([[-1.1, -0.1], [-0.7, 0.02], [-0.35, 0.05], [0.05, 0.16], [0.4, 0.1], [1.1, 0.2]], 0.02, '#6f93a3');
-    way([[-1.0, 0.5], [-0.4, 0.4], [0, 0.3], [0.1, -0.1], [0.5, -0.3], [1.1, -0.35]], 0.008, '#8d3a2c');
-    for (const [mx, mz, c] of [[-0.2, 0.3, '#2f5f8a'], [0.12, 0.42, '#2f5f8a'], [-0.5, -0.2, '#a62a22'], [0.35, -0.2, '#a62a22'], [0.62, 0.1, '#a62a22']] as const) k.box([0.07, 0.03, 0.05], [mx, 0.812, mz], P('paint', c), { cut: false });
+    way(
+      [
+        [-1.1, -0.1],
+        [-0.7, 0.02],
+        [-0.35, 0.05],
+        [0.05, 0.16],
+        [0.4, 0.1],
+        [1.1, 0.2],
+      ],
+      0.02,
+      '#6f93a3',
+    );
+    way(
+      [
+        [-1.0, 0.5],
+        [-0.4, 0.4],
+        [0, 0.3],
+        [0.1, -0.1],
+        [0.5, -0.3],
+        [1.1, -0.35],
+      ],
+      0.008,
+      '#8d3a2c',
+    );
+    for (const [mx, mz, c] of [
+      [-0.2, 0.3, '#2f5f8a'],
+      [0.12, 0.42, '#2f5f8a'],
+      [-0.5, -0.2, '#a62a22'],
+      [0.35, -0.2, '#a62a22'],
+      [0.62, 0.1, '#a62a22'],
+    ] as const)
+      k.box([0.07, 0.03, 0.05], [mx, 0.812, mz], P('paint', c), { cut: false });
     k.rod([-0.9, 0.81, 0.45], [-0.65, 0.81, 0.5], 0.006, P('paint', '#c9a43a'), 5);
     k.scan('classic_laptop', 0.95, 0.795, -0.42, -25, { s: 0.75 });
     k.cyl(0.04, 0.1, [0.75, 0.84, 0.48], P('paint', '#e6e2d8'), 9);
@@ -368,7 +546,16 @@ function strip(k: Kit, a: [number, number], b: [number, number], w: number, y: n
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
     nx = (-(b[1] - a[1]) / l) * w * 0.5,
     nz = ((b[0] - a[0]) / l) * w * 0.5;
-  k.poly([[a[0] + nx, y, a[1] + nz], [b[0] + nx, y, b[1] + nz], [b[0] - nx, y, b[1] - nz], [a[0] - nx, y, a[1] - nz]], p, { cut: false, nor: [0, 1, 0] });
+  k.poly(
+    [
+      [a[0] + nx, y, a[1] + nz],
+      [b[0] + nx, y, b[1] + nz],
+      [b[0] - nx, y, b[1] - nz],
+      [a[0] - nx, y, a[1] - nz],
+    ],
+    p,
+    { cut: false, nor: [0, 1, 0] },
+  );
 }
 /** Desks in a row with lit screens. */
 export function screens(k: Kit, x: number, z: number, y = 0, ry = 0, n = 2, tone = '#6f8f8d') {
@@ -386,8 +573,23 @@ export function screens(k: Kit, x: number, z: number, y = 0, ry = 0, n = 2, tone
         k.box([0.06, 0.16, 0.04], [0, 0.08, -0.03], P('paint', '#1d1f20'), { cut: false });
         k.box([0.24, 0.012, 0.18], [0, 0.006, 0], P('paint', '#1d1f20'), { cut: false });
         // what is on them: a trace, a list, a map
-        if (i % 2) for (let q = 0; q < 6; q++) k.box([0.1 + ((q * 7) % 5) * 0.06, 0.012, 0.002], [-0.1, 0.22 + q * 0.045, 0.027], P('flat', '#dfe9e4', { g: 0.8 }), { cut: false });
-        else for (let q = 0; q < 3; q++) k.lathe([[0.04 + q * 0.045, 0], [0.044 + q * 0.045, 0]], [0, 0.335, 0.027], P('flat', '#cfe2da', { g: 0.8 }), 20, { rx: 90 });
+        if (i % 2)
+          for (let q = 0; q < 6; q++)
+            k.box([0.1 + ((q * 7) % 5) * 0.06, 0.012, 0.002], [-0.1, 0.22 + q * 0.045, 0.027], P('flat', '#dfe9e4', { g: 0.8 }), {
+              cut: false,
+            });
+        else
+          for (let q = 0; q < 3; q++)
+            k.lathe(
+              [
+                [0.04 + q * 0.045, 0],
+                [0.044 + q * 0.045, 0],
+              ],
+              [0, 0.335, 0.027],
+              P('flat', '#cfe2da', { g: 0.8 }),
+              20,
+              { rx: 90 },
+            );
         k.box([0.42, 0.02, 0.14], [0, 0.012, 0.34], P('paint', '#26282a'), { cut: false });
       });
   });
@@ -403,7 +605,16 @@ export function radioAt(k: Kit, x: number, z: number, y = 0, ry = 0) {
     k.box([0.2, 0.09, 0.005], [-0.42, 1.07, 0.16], P('flat', amber, { g: 0.7 }), { cut: false });
     for (let i = 0; i < 4; i++) k.cyl(0.026, 0.03, [-0.5 + i * 0.13, 0.9, 0.17], P('paint', '#c9c6bc'), 9, { rx: 90 });
     for (let i = 0; i < 5; i++) k.box([0.36, 0.012, 0.004], [0.38, 0.84 + i * 0.035, 0.135], hole, { cut: false });
-    k.lathe([[0.05, -0.02], [0.05, 0.02], [0.03, 0.03]], [0.1, 0.83, 0.2], P('paint', '#1d1f20'), 10);
+    k.lathe(
+      [
+        [0.05, -0.02],
+        [0.05, 0.02],
+        [0.03, 0.03],
+      ],
+      [0.1, 0.83, 0.2],
+      P('paint', '#1d1f20'),
+      10,
+    );
     k.rod([-0.55, 1.19, -0.2], [-0.62, 2.2, -0.22], 0.006, dark, 4);
   });
 }
@@ -413,8 +624,31 @@ function board(k: Kit, x: number, z: number, y = 0, ry = 0) {
     k.box([1.9, 1.15, 0.04], [0, 1.45, 0], P('timber', '#8d7a5e'), { cut: false });
     k.box([1.8, 1.05, 0.01], [0, 1.45, 0.023], P('carpet', '#8a7356'), { cut: false });
     if (k.lod) return;
-    for (const [px, py, w, h, r] of [[-0.6, 1.62, 0.42, 0.55, 2], [-0.12, 1.7, 0.3, 0.22, -3], [-0.1, 1.35, 0.26, 0.34, 1], [0.32, 1.66, 0.22, 0.28, 4], [0.65, 1.55, 0.3, 0.4, -2], [0.3, 1.2, 0.34, 0.24, -1], [-0.62, 1.14, 0.3, 0.2, 2]]) k.box([w, h, 0.004], [px, py, 0.032], P('stucco', k.pick(['#e6dfcc', '#d9d6cc', '#cfc3a6'])), { cut: false, rz: r });
-    for (const [a, b] of [[[-0.6, 1.75], [-0.1, 1.4]], [[-0.1, 1.4], [0.65, 1.62]], [[-0.1, 1.4], [0.3, 1.22]]]) k.rod([a[0], a[1], 0.04], [b[0], b[1], 0.04], 0.0035, P('flat', '#a62a22'), 3);
+    for (const [px, py, w, h, r] of [
+      [-0.6, 1.62, 0.42, 0.55, 2],
+      [-0.12, 1.7, 0.3, 0.22, -3],
+      [-0.1, 1.35, 0.26, 0.34, 1],
+      [0.32, 1.66, 0.22, 0.28, 4],
+      [0.65, 1.55, 0.3, 0.4, -2],
+      [0.3, 1.2, 0.34, 0.24, -1],
+      [-0.62, 1.14, 0.3, 0.2, 2],
+    ])
+      k.box([w, h, 0.004], [px, py, 0.032], P('stucco', k.pick(['#e6dfcc', '#d9d6cc', '#cfc3a6'])), { cut: false, rz: r });
+    for (const [a, b] of [
+      [
+        [-0.6, 1.75],
+        [-0.1, 1.4],
+      ],
+      [
+        [-0.1, 1.4],
+        [0.65, 1.62],
+      ],
+      [
+        [-0.1, 1.4],
+        [0.3, 1.22],
+      ],
+    ])
+      k.rod([a[0], a[1], 0.04], [b[0], b[1], 0.04], 0.0035, P('flat', '#a62a22'), 3);
   });
 }
 export const maptable: Plan = (k) => mapAt(k, 0, 0),
@@ -433,7 +667,9 @@ export const maptable: Plan = (k) => mapAt(k, 0, 0),
     }
     // aerial: a mast on three stays with a small array
     k.rod([0.42, 0.2, -0.3], [0.42, 6.2, -0.3], 0.035, galv, 7);
-    for (let i = 0; i < 3; i++) if (k.lod < 2) k.rod([0.42, 4.6, -0.3], [0.42 + Math.sin(i * 2.094 + 0.5) * 2.1, 0, -0.3 + Math.cos(i * 2.094 + 0.5) * 2.1], 0.006, dark, 3);
+    for (let i = 0; i < 3; i++)
+      if (k.lod < 2)
+        k.rod([0.42, 4.6, -0.3], [0.42 + Math.sin(i * 2.094 + 0.5) * 2.1, 0, -0.3 + Math.cos(i * 2.094 + 0.5) * 2.1], 0.006, dark, 3);
     k.rod([-0.35, 5.7, -0.3], [1.2, 5.7, -0.3], 0.014, galv, 5);
     for (let i = 0; i < 7; i++) k.rod([-0.3 + i * 0.24, 5.7, -0.72 + i * 0.045], [-0.3 + i * 0.24, 5.7, 0.12 - i * 0.045], 0.008, galv, 4);
     k.cbox([0.1, 6, 0.1], [0.42, 3, -0.3]);
@@ -453,16 +689,38 @@ function isoBox(k: Kit, open: boolean) {
   k.wall([-X + 0.08, Z - 0.03], [X - 0.08, Z - 0.03], y, H - 0.06, 0.05, c, open ? P('profile', '#a8a8a2', { u: 0.62 }) : null);
   k.wall([X - 0.08, -Z + 0.03], [-X + 0.08, -Z + 0.03], y, H - 0.06, 0.05, c, open ? P('profile', '#a8a8a2', { u: 0.62 }) : null);
   k.wall([X - 0.03, Z - 0.08], [X - 0.03, -Z + 0.08], y, H - 0.06, 0.05, c, open ? P('profile', '#a8a8a2', { u: 0.62 }) : null);
-  k.poly([[-X, H - 0.03, Z], [X, H - 0.03, Z], [X, H - 0.03, -Z], [-X, H - 0.03, -Z]], P('profile', '#d9d9d4', { u: 0.62, t: true }));
-  if (open) k.poly([[-X, H - 0.08, -Z], [X, H - 0.08, -Z], [X, H - 0.08, Z], [-X, H - 0.08, Z]], P('paint', '#8f8f8a'));
+  k.poly(
+    [
+      [-X, H - 0.03, Z],
+      [X, H - 0.03, Z],
+      [X, H - 0.03, -Z],
+      [-X, H - 0.03, -Z],
+    ],
+    P('profile', '#d9d9d4', { u: 0.62, t: true }),
+  );
+  if (open)
+    k.poly(
+      [
+        [-X, H - 0.08, -Z],
+        [X, H - 0.08, -Z],
+        [X, H - 0.08, Z],
+        [-X, H - 0.08, Z],
+      ],
+      P('paint', '#8f8f8a'),
+    );
   // frame
   for (const a of [-1, 1]) {
     for (const b of [-1, 1]) k.box([0.16, H, 0.16], [a * (X - 0.08), H / 2, b * (Z - 0.08)], f, { fix: true });
     for (const v of [0.08, H - 0.06]) k.box([L, 0.14, 0.1], [0, v, a * (Z - 0.05)], f, { fix: true });
     for (const v of [0.08, H - 0.06]) k.box([0.1, 0.14, W], [a * (X - 0.05), v, 0], f, { fix: true });
-    if (k.lod === 0) for (const b of [-1, 1]) for (const v of [0.07, H - 0.06]) k.box([0.18, 0.125, 0.17], [a * (X - 0.085), v, b * (Z - 0.08)], P('paint', '#a9a9a4'), { cut: false });
+    if (k.lod === 0)
+      for (const b of [-1, 1])
+        for (const v of [0.07, H - 0.06])
+          k.box([0.18, 0.125, 0.17], [a * (X - 0.085), v, b * (Z - 0.08)], P('paint', '#a9a9a4'), { cut: false });
   }
-  if (k.lod === 0) for (const s of [-1, 1]) k.at(1.9, H - 0.62, s * (Z - 0.024), s > 0 ? 0 : 180, () => text(k, 'MERU 407 215 3', 0.16, P('flat', '#33352f'), 'sans'));
+  if (k.lod === 0)
+    for (const s of [-1, 1])
+      k.at(1.9, H - 0.62, s * (Z - 0.024), s > 0 ? 0 : 180, () => text(k, 'MERU 407 215 3', 0.16, P('flat', '#33352f'), 'sans'));
   // doors at the left-hand end
   const leaf = (s: number, turn: number) =>
     k.at(-X + 0.02, 0, s * (Z - 0.1), s * turn, () => {
@@ -491,8 +749,10 @@ export const iso: Plan = (k) => isoBox(k, false),
     k.spot(-0.6, 0.18, 0.4, -90);
   },
   pallet: Plan = (k) => {
-    for (let i = 0; i < 7; i++) k.box([0.1, 0.022, 0.8], [-0.52 + i * 0.173, 0.133, 0], P('planks', shadeOf('#b9a583', 0.85 + k.rnd() * 0.3)), { cut: false });
-    for (const z of [-0.35, 0, 0.35]) for (const x of [-0.5, 0, 0.5]) k.box([0.12, 0.09, 0.09], [x, 0.076, z], P('planks', '#a08c6d'), { cut: false });
+    for (let i = 0; i < 7; i++)
+      k.box([0.1, 0.022, 0.8], [-0.52 + i * 0.173, 0.133, 0], P('planks', shadeOf('#b9a583', 0.85 + k.rnd() * 0.3)), { cut: false });
+    for (const z of [-0.35, 0, 0.35])
+      for (const x of [-0.5, 0, 0.5]) k.box([0.12, 0.09, 0.09], [x, 0.076, z], P('planks', '#a08c6d'), { cut: false });
     for (const z of [-0.35, 0, 0.35]) k.box([1.14, 0.022, 0.1], [0, 0.02, z], P('planks', '#a08c6d'), { cut: false });
     k.cbox([1.2, 0.15, 0.8], [0, 0.07, 0]);
   },
@@ -500,7 +760,8 @@ export const iso: Plan = (k) => isoBox(k, false),
   stores: Plan = (k) => {
     k.at(-0.62, 0, 0, 0, () => pallet(k));
     k.at(0.62, 0, 0, 0, () => pallet(k));
-    for (const z of [-0.27, 0.25]) for (const i of [0, 1]) ammoCrate(k, -0.62 + k.rnd() * 0.03, 0.145 + i * 0.38, z, k.rnd() * 4 - 2, { col: false, tone: '#6d6c4c' });
+    for (const z of [-0.27, 0.25])
+      for (const i of [0, 1]) ammoCrate(k, -0.62 + k.rnd() * 0.03, 0.145 + i * 0.38, z, k.rnd() * 4 - 2, { col: false, tone: '#6d6c4c' });
     ammoCrate(k, -0.58, 0.905, -0.06, 5, { col: false });
     packingCase(k, 0.44, 0.145, -0.04, 91, { w: 0.86, h: 0.6, d: 0.56, col: false });
     packingCase(k, 0.99, 0.145, 0.14, 88, { w: 0.5, h: 0.42, d: 0.44, col: false });
@@ -520,9 +781,18 @@ export const hangar: Plan = (k) => {
     c = P('profile', '#aeb3ac'),
     inn = P('profile', '#93968f'),
     red = P('paint', '#6f7672');
-  k.wall([X, Z], [X, -Z], -1, H, 0.12, c, inn, [{ x: 5, y: 3.8, w: 5, h: 1.2, fill: win({ frame: '#5b615d', nx: 5, ny: 1, recess: 0.03 }) }, { x: 17, y: 3.8, w: 5, h: 1.2, fill: win({ frame: '#5b615d', nx: 5, ny: 1, recess: 0.03 }) }]);
-  k.wall([X, -Z], [-X, -Z], -1, H, 0.12, c, inn, [{ x: 25, y: 0.02, w: 1.4, h: 2.3, fill: door({ leaf: '#5f655f', frame: '#474c49' }) }, { x: 8, y: 0.02, w: 4.2, h: 3.6 }]);
-  k.wall([-X, -Z], [-X, Z], -1, H, 0.12, c, inn, [{ x: 7, y: 3.8, w: 5, h: 1.2, fill: win({ frame: '#5b615d', nx: 5, ny: 1, recess: 0.03 }) }, { x: 19, y: 3.8, w: 5, h: 1.2, fill: win({ frame: '#5b615d', nx: 5, ny: 1, recess: 0.03 }) }]);
+  k.wall([X, Z], [X, -Z], -1, H, 0.12, c, inn, [
+    { x: 5, y: 3.8, w: 5, h: 1.2, fill: win({ frame: '#5b615d', nx: 5, ny: 1, recess: 0.03 }) },
+    { x: 17, y: 3.8, w: 5, h: 1.2, fill: win({ frame: '#5b615d', nx: 5, ny: 1, recess: 0.03 }) },
+  ]);
+  k.wall([X, -Z], [-X, -Z], -1, H, 0.12, c, inn, [
+    { x: 25, y: 0.02, w: 1.4, h: 2.3, fill: door({ leaf: '#5f655f', frame: '#474c49' }) },
+    { x: 8, y: 0.02, w: 4.2, h: 3.6 },
+  ]);
+  k.wall([-X, -Z], [-X, Z], -1, H, 0.12, c, inn, [
+    { x: 7, y: 3.8, w: 5, h: 1.2, fill: win({ frame: '#5b615d', nx: 5, ny: 1, recess: 0.03 }) },
+    { x: 19, y: 3.8, w: 5, h: 1.2, fill: win({ frame: '#5b615d', nx: 5, ny: 1, recess: 0.03 }) },
+  ]);
   // front: an opening 24 m wide with the leaves pushed to the sides
   k.wall([-X, Z], [-X + 3, Z], -1, H, 0.12, c, inn);
   k.wall([X - 3, Z], [X, Z], -1, H, 0.12, c, inn);
@@ -531,10 +801,34 @@ export const hangar: Plan = (k) => {
     for (let i = 0; i < 2; i++)
       k.at(s * (X - 2.2 + (i ? -2.6 : 0)), 0, Z + 0.22 + i * 0.2, 0, () => {
         k.box([4.6, 5.9, 0.12], [0, 2.95, 0], P('profile', '#9aa39c'), { fix: true, col: true });
-        if (k.lod < 2) for (const [bx, by, w, h] of [[0, 0.1, 4.6, 0.2], [0, 5.8, 4.6, 0.2], [-2.2, 2.95, 0.2, 5.9], [2.2, 2.95, 0.2, 5.9], [0, 2.95, 4.6, 0.14]]) k.box([w, h, 0.17], [bx, by, 0], red, { cut: false });
+        if (k.lod < 2)
+          for (const [bx, by, w, h] of [
+            [0, 0.1, 4.6, 0.2],
+            [0, 5.8, 4.6, 0.2],
+            [-2.2, 2.95, 0.2, 5.9],
+            [2.2, 2.95, 0.2, 5.9],
+            [0, 2.95, 4.6, 0.14],
+          ])
+            k.box([w, h, 0.17], [bx, by, 0], red, { cut: false });
       });
   for (const e of [-1, 1]) k.at(0, 0, e * Z, e > 0 ? 0 : 180, () => k.gable(X * 2, H, R, 0.12, c, inn));
-  k.at(0, 0, 0, 90, () => roof(k, { l: Z * 2, w: X * 2, y: H, rise: R, over: 0.4, verge: 0.3, paint: P('profile', '#8f958f'), under: inn, trim: '#5b615d', gutter: '#5b615d', ridge: '#7d837e', rafters: false, t: 0.08 }));
+  k.at(0, 0, 0, 90, () =>
+    roof(k, {
+      l: Z * 2,
+      w: X * 2,
+      y: H,
+      rise: R,
+      over: 0.4,
+      verge: 0.3,
+      paint: P('profile', '#8f958f'),
+      under: inn,
+      trim: '#5b615d',
+      gutter: '#5b615d',
+      ridge: '#7d837e',
+      rafters: false,
+      t: 0.08,
+    }),
+  );
   // portal frames
   if (k.lod < 2)
     for (let z = -Z + 0.35; z <= Z; z += (Z * 2 - 0.7) / 5) {
@@ -546,7 +840,12 @@ export const hangar: Plan = (k) => {
       if (k.lod === 0) k.rod([-X + 0.4, H + 0.1, z], [X - 0.4, H + 0.1, z], 0.03, red, 5);
     }
   k.box([X * 2, 0.16, Z * 2], [0, -0.05, 0], slab, { col: true });
-  k.cpoly([[-12, 0.03, Z + 0.5], [12, 0.03, Z + 0.5], [12, -0.1, Z + 1.6], [-12, -0.1, Z + 1.6]]);
+  k.cpoly([
+    [-12, 0.03, Z + 0.5],
+    [12, 0.03, Z + 0.5],
+    [12, -0.1, Z + 1.6],
+    [-12, -0.1, Z + 1.6],
+  ]);
   for (const s of [-1, 1]) strip(k, [s * 0.1, -Z + 2], [s * 0.1, Z], 0.12, 0.036, P('flat', '#c9a43a'));
   for (const x of [-8, 0, 8])
     for (const z of [-6, 5]) {
@@ -579,20 +878,41 @@ export const quonset: Plan = (k) => {
       q = (t: number, r: number, z: number): V3 => [Math.cos(t) * r, Math.sin(t) * r * 0.98 + 0.12, z],
       uy: V3 = [-Math.sin((a + b) / 2), Math.cos((a + b) / 2), 0];
     k.poly([q(a, R, L / 2), q(a, R, -L / 2), q(b, R, -L / 2), q(b, R, L / 2)], c, { ux: [0, 0, 1], uy, o: [0, a * R] });
-    k.poly([q(a, R - 0.07, -L / 2), q(a, R - 0.07, L / 2), q(b, R - 0.07, L / 2), q(b, R - 0.07, -L / 2)], inn, { ux: [0, 0, 1], uy, o: [0, a * R] });
+    k.poly([q(a, R - 0.07, -L / 2), q(a, R - 0.07, L / 2), q(b, R - 0.07, L / 2), q(b, R - 0.07, -L / 2)], inn, {
+      ux: [0, 0, 1],
+      uy,
+      o: [0, a * R],
+    });
   }
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI,
       b = ((i + 1) / 6) * Math.PI;
-    k.cpoly([[Math.cos(a) * R, Math.sin(a) * R, L / 2], [Math.cos(a) * R, Math.sin(a) * R, -L / 2], [Math.cos(b) * R, Math.sin(b) * R, -L / 2], [Math.cos(b) * R, Math.sin(b) * R, L / 2]]);
+    k.cpoly([
+      [Math.cos(a) * R, Math.sin(a) * R, L / 2],
+      [Math.cos(a) * R, Math.sin(a) * R, -L / 2],
+      [Math.cos(b) * R, Math.sin(b) * R, -L / 2],
+      [Math.cos(b) * R, Math.sin(b) * R, L / 2],
+    ]);
   }
   for (const e of [-1, 1])
     k.at(0, 0, e * (L / 2 - 0.15), e > 0 ? 0 : 180, () => {
-      const arc: [number, number][] = Array.from({ length: 13 }, (_, i) => [Math.cos((i / 12) * Math.PI) * (R - 0.02), Math.sin((i / 12) * Math.PI) * (R - 0.02) * 0.98 + 0.12]);
+      const arc: [number, number][] = Array.from({ length: 13 }, (_, i) => [
+        Math.cos((i / 12) * Math.PI) * (R - 0.02),
+        Math.sin((i / 12) * Math.PI) * (R - 0.02) * 0.98 + 0.12,
+      ]);
       const wn = win({ frame: '#4b504b', nx: 2, ny: 2, recess: 0.03 }),
-        holes: Hole[] = [{ x: 0, y: 0.05, w: e > 0 ? 2.0 : 1.1, h: 2.2 }, { x: -1.9, y: 1.0, w: 0.9, h: 0.9 }, { x: 1.9, y: 1.0, w: 0.9, h: 0.9 }];
+        holes: Hole[] = [
+          { x: 0, y: 0.05, w: e > 0 ? 2.0 : 1.1, h: 2.2 },
+          { x: -1.9, y: 1.0, w: 0.9, h: 0.9 },
+          { x: 1.9, y: 1.0, w: 0.9, h: 0.9 },
+        ];
       k.slab([[-R + 0.02, -0.6], [R - 0.02, -0.6], ...arc], 0.1, P('siding', '#b4b5a6'), {
-        holes: holes.map((h) => [[h.x - h.w / 2, h.y], [h.x + h.w / 2, h.y], [h.x + h.w / 2, h.y + h.h], [h.x - h.w / 2, h.y + h.h]]),
+        holes: holes.map((h) => [
+          [h.x - h.w / 2, h.y],
+          [h.x + h.w / 2, h.y],
+          [h.x + h.w / 2, h.y + h.h],
+          [h.x - h.w / 2, h.y + h.h],
+        ]),
       });
       k.at(holes[0].x, holes[0].y, 0, 0, () => door({ leaf: '#5c6156', frame: '#4b504b', two: e > 0, open: 110 })(k, holes[0]));
       for (const h of holes.slice(1)) k.at(h.x, h.y, 0, 0, () => wn(k, h));
@@ -627,7 +947,8 @@ export const atc: Plan = (k) => {
       ceil: P('concrete', '#c4c0b4'),
       foot: { h: 0.7, p: conc2, by: 0.12 },
       doors: [{ side: 0, x: 4.8, w: 1.3, h: 2.25, style: { leaf: '#56605f', frame: '#3f4644' } }],
-      win: (s, f) => (f || s === 2 ? { n: 2, w: 1.5, h: 1.1, y: 1.1, style: { frame: '#3f4644', nx: 2, ny: 1, recess: 0.16, sill: conc2 } } : null),
+      win: (s, f) =>
+        f || s === 2 ? { n: 2, w: 1.5, h: 1.1, y: 1.1, style: { frame: '#3f4644', nx: 2, ny: 1, recess: 0.16, sill: conc2 } } : null,
       stair: { x: -2.35, z: 2.5, w: 1.15, run: 4.4, upto: 3, rail: '#59605d' },
     });
   if (k.lod < 2) {
@@ -642,12 +963,26 @@ export const atc: Plan = (k) => {
   // gallery
   const G = 4.5,
     y = top;
-  for (const [x0, x1, z0, z1] of [[-G, G, W / 2 - 0.3, G], [-G, G, -G, -W / 2 + 0.3], [-G, -W / 2 + 0.3, -W / 2 + 0.3, W / 2 - 0.3], [W / 2 - 0.3, G, -W / 2 + 0.3, W / 2 - 0.3]]) deck(k, x0, x1, z0, z1, y, 0.24, slab, conc);
+  for (const [x0, x1, z0, z1] of [
+    [-G, G, W / 2 - 0.3, G],
+    [-G, G, -G, -W / 2 + 0.3],
+    [-G, -W / 2 + 0.3, -W / 2 + 0.3, W / 2 - 0.3],
+    [W / 2 - 0.3, G, -W / 2 + 0.3, W / 2 - 0.3],
+  ])
+    deck(k, x0, x1, z0, z1, y, 0.24, slab, conc);
   for (let s = 0; s < 4; s++)
     k.at(0, 0, 0, s * 90, () => {
       k.box([G * 2, 0.34, 0.1], [0, y - 0.1, G], conc2, { cut: true });
       for (const hh of [0.55, 1.05]) k.rod([-G, y + hh, G - 0.06], [G, y + hh, G - 0.06], 0.024, P('paint', '#c9a43a'), 5);
-      if (k.lod < 2) for (let i = 0; i <= 6; i++) k.rod([-G + 0.06 + i * ((G * 2 - 0.12) / 6), y, G - 0.06], [-G + 0.06 + i * ((G * 2 - 0.12) / 6), y + 1.05, G - 0.06], 0.02, P('paint', '#c9a43a'), 5);
+      if (k.lod < 2)
+        for (let i = 0; i <= 6; i++)
+          k.rod(
+            [-G + 0.06 + i * ((G * 2 - 0.12) / 6), y, G - 0.06],
+            [-G + 0.06 + i * ((G * 2 - 0.12) / 6), y + 1.05, G - 0.06],
+            0.02,
+            P('paint', '#c9a43a'),
+            5,
+          );
       k.cbox([G * 2, 1.05, 0.06], [0, y + 0.52, G - 0.06]);
       for (const x of [-2.6, 2.6]) beam(k, [x, y - 1.1, W / 2], [x, y - 0.12, G - 0.2], 0.16, 0.2, conc2);
       // cab: glass that leans outwards
@@ -657,9 +992,29 @@ export const atc: Plan = (k) => {
         y2 = y + 2.9;
       k.box([a * 2, 0.95, 0.12], [0, y + 0.475, a - 0.06], P('profile', '#9aa09a'), { fix: true, col: s !== 2 });
       if (s === 2) k.cbox([a * 2 - 1.6, 0.95, 0.12], [0.8, y + 0.475, a - 0.06]);
-      k.poly([[-a, y1, a], [a, y1, a], [b, y2, b], [-b, y2, b]], P('glass', '#1c2624'), { cut: false });
-      k.poly([[a, y1, a - 0.03], [-a, y1, a - 0.03], [-b, y2, b - 0.03], [b, y2, b - 0.03]], P('glass', '#1c2624'), { cut: false });
-      if (k.lod < 2) for (let i = 0; i <= 4; i++) k.rod([-a + (i * a) / 2, y1, a], [-b + (i * b) / 2, y2, b], i % 4 ? 0.022 : 0.05, P('paint', '#4b514e'), 5);
+      k.poly(
+        [
+          [-a, y1, a],
+          [a, y1, a],
+          [b, y2, b],
+          [-b, y2, b],
+        ],
+        P('glass', '#1c2624'),
+        { cut: false },
+      );
+      k.poly(
+        [
+          [a, y1, a - 0.03],
+          [-a, y1, a - 0.03],
+          [-b, y2, b - 0.03],
+          [b, y2, b - 0.03],
+        ],
+        P('glass', '#1c2624'),
+        { cut: false },
+      );
+      if (k.lod < 2)
+        for (let i = 0; i <= 4; i++)
+          k.rod([-a + (i * a) / 2, y1, a], [-b + (i * b) / 2, y2, b], i % 4 ? 0.022 : 0.05, P('paint', '#4b514e'), 5);
       k.cbox([b * 2, 1.95, 0.1], [0, y + 1.9, a + 0.2]);
       k.box([b * 2 + 0.7, 0.4, 0.12], [0, y2 + 0.2, b + 0.3], P('profile', '#9aa09a'), { fix: true });
     });
@@ -672,7 +1027,17 @@ export const atc: Plan = (k) => {
   // on the roof
   k.rod([1.8, y + 3.2, 1.8], [1.8, y + 7.2, 1.8], 0.05, P('paint', '#c25a3a'), 7);
   k.rod([-2, y + 3.2, -2], [-2, y + 5.4, -2], 0.03, galv, 6);
-  k.lathe([[0, 0], [0.55, 0.1], [0.7, 0.28]], [-0.6, y + 3.9, 0.6], P('paint', '#dcdcd6'), 14, { rx: 40 });
+  k.lathe(
+    [
+      [0, 0],
+      [0.55, 0.1],
+      [0.7, 0.28],
+    ],
+    [-0.6, y + 3.9, 0.6],
+    P('paint', '#dcdcd6'),
+    14,
+    { rx: 40 },
+  );
   k.rod([-0.6, y + 3.2, 0.6], [-0.6, y + 3.95, 0.6], 0.05, galv, 6);
   k.box([0.14, 0.14, 0.14], [1.8, y + 7.25, 1.8], P('flat', '#ff5a3a', { g: 1 }), { cut: false });
 };
@@ -684,11 +1049,29 @@ export const radome: Plan = (k) => {
     y = 10.2,
     n = [3, 2, 2][k.lod],
     phi = (1 + Math.sqrt(5)) / 2;
-  let v: V3[] = ([[-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]] as V3[]).map((q) => {
+  let v: V3[] = (
+      [
+        [-1, phi, 0],
+        [1, phi, 0],
+        [-1, -phi, 0],
+        [1, -phi, 0],
+        [0, -1, phi],
+        [0, 1, phi],
+        [0, -1, -phi],
+        [0, 1, -phi],
+        [phi, 0, -1],
+        [phi, 0, 1],
+        [-phi, 0, -1],
+        [-phi, 0, 1],
+      ] as V3[]
+    ).map((q) => {
       const l = Math.hypot(...q);
       return [q[0] / l, q[1] / l, q[2] / l];
     }),
-    t = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
+    t = [
+      0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8,
+      3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
+    ];
   for (let q = 0; q < n; q++) {
     const m = new Map<string, number>(),
       out: number[] = [],
@@ -714,16 +1097,29 @@ export const radome: Plan = (k) => {
   for (let i = 0; i < t.length; i += 3) {
     const q = [v[t[i]], v[t[i + 1]], v[t[i + 2]]].map(([a, b, c]): V3 => [a * R, y + b * R, c * R]);
     if (Math.max(q[0][1], q[1][1], q[2][1]) < 4.7) continue;
-    k.mesh(q.map((p, e) => ({ p, n: v[t[i + e]], u: p[0] * 0.3, v: p[1] * 0.3 })), [0, 1, 2], P('stucco', shadeOf('#f3f3ee', 0.97 + k.rnd() * 0.03), { u: 2 }));
-    if (k.lod === 0) for (let e = 0; e < 3; e++) if (q[e][1] > q[(e + 1) % 3][1] || (q[e][1] === q[(e + 1) % 3][1] && q[e][0] > q[(e + 1) % 3][0])) k.rod(q[e], q[(e + 1) % 3], 0.055, P('flat', '#d2d2ca'), 4);
+    k.mesh(
+      q.map((p, e) => ({ p, n: v[t[i + e]], u: p[0] * 0.3, v: p[1] * 0.3 })),
+      [0, 1, 2],
+      P('stucco', shadeOf('#f3f3ee', 0.97 + k.rnd() * 0.03), { u: 2 }),
+    );
+    if (k.lod === 0)
+      for (let e = 0; e < 3; e++)
+        if (q[e][1] > q[(e + 1) % 3][1] || (q[e][1] === q[(e + 1) % 3][1] && q[e][0] > q[(e + 1) % 3][0]))
+          k.rod(q[e], q[(e + 1) % 3], 0.055, P('flat', '#d2d2ca'), 4);
   }
   // drum with a door, a walkway around it
   const seg = 16;
   for (let i = 0; i < seg; i++)
     k.at(0, 0, 0, (i * 360) / seg, () => {
       const w = 2 * 6.9 * Math.tan(Math.PI / seg);
-      if (i === 0) k.wall([-w / 2, 6.9], [w / 2, 6.9], -1.5, 5, 0.35, conc, conc2, [{ x: w / 2, y: 0.03, w: 1.5, h: 2.4, fill: door({ leaf: '#59605c', frame: '#454b48', open: 112 }) }]);
-      else if (i % 4 === 2) k.wall([-w / 2, 6.9], [w / 2, 6.9], -1.5, 5, 0.35, conc, conc2, [{ x: w / 2, y: 2.2, w: 1.5, h: 0.8, fill: win({ frame: '#454b48', nx: 2, ny: 1, recess: 0.18 }) }]);
+      if (i === 0)
+        k.wall([-w / 2, 6.9], [w / 2, 6.9], -1.5, 5, 0.35, conc, conc2, [
+          { x: w / 2, y: 0.03, w: 1.5, h: 2.4, fill: door({ leaf: '#59605c', frame: '#454b48', open: 112 }) },
+        ]);
+      else if (i % 4 === 2)
+        k.wall([-w / 2, 6.9], [w / 2, 6.9], -1.5, 5, 0.35, conc, conc2, [
+          { x: w / 2, y: 2.2, w: 1.5, h: 0.8, fill: win({ frame: '#454b48', nx: 2, ny: 1, recess: 0.18 }) },
+        ]);
       else k.wall([-w / 2, 6.9], [w / 2, 6.9], -1.5, 5, 0.35, conc, conc2);
       const o = 8.3;
       k.box([2 * o * Math.tan(Math.PI / seg), 0.2, 1.7], [0, 5.0, o - 0.85], slab, { col: true });
@@ -731,13 +1127,41 @@ export const radome: Plan = (k) => {
       if (k.lod < 2) k.rod([1.62, 5.1, o - 0.1], [1.62, 6.05, o - 0.1], 0.025, P('paint', '#c9a43a'), 5);
       k.cbox([3.3, 1.0, 0.06], [0, 5.6, o - 0.1]);
     });
-  k.lathe([[0, 0.02], [6.7, 0.02]], [0, 0, 0], P('floortile', '#b7b3a6'), 24, { cut: true });
+  k.lathe(
+    [
+      [0, 0.02],
+      [6.7, 0.02],
+    ],
+    [0, 0, 0],
+    P('floortile', '#b7b3a6'),
+    24,
+    { cut: true },
+  );
   k.ccyl(6.8, 0.4, [0, -0.18, 0], 16);
-  k.lathe([[6.7, 4.88], [0, 4.88]], [0, 0, 0], P('concrete', '#a9a69b'), 24);
+  k.lathe(
+    [
+      [6.7, 4.88],
+      [0, 4.88],
+    ],
+    [0, 0, 0],
+    P('concrete', '#a9a69b'),
+    24,
+  );
   k.ccyl(6.8, 0.16, [0, 4.96, 0], 16);
   k.ccyl(7.4, 11, [0, 10.5, 0], 12);
   // what is inside: consoles in a half ring, the pedestal of the antenna in the middle
-  k.lathe([[1.5, 0], [1.4, 0.3], [1.15, 0.5], [1.1, 4.9]], [0, 0, 0], P('paint', '#8f9791'), 18, { col: true });
+  k.lathe(
+    [
+      [1.5, 0],
+      [1.4, 0.3],
+      [1.15, 0.5],
+      [1.1, 4.9],
+    ],
+    [0, 0, 0],
+    P('paint', '#8f9791'),
+    18,
+    { col: true },
+  );
   for (const a of [130, 180, 230]) k.at(0, 0, 0, a, () => screens(k, 0, 4.9, 0.02, 180, 3, '#86a78b'));
   for (const a of [150, 210]) k.at(0, 0, 0, a, () => chair(k, 0, 3.8, 0, '#4d5250', 0.02));
   for (let i = 0; i < 4; i++)
@@ -747,7 +1171,15 @@ export const radome: Plan = (k) => {
     });
   k.at(0, 0, 0, 90, () => {
     k.box([2.6, 2.1, 0.7], [0, 1.05, 5.9], P('paint', '#7c8583'), { col: true });
-    if (k.lod === 0) for (let i = 0; i < 4; i++) for (let j = 0; j < 6; j++) k.box([0.5, 0.03, 0.01], [-0.95 + i * 0.63, 0.5 + j * 0.25, 5.545], P('flat', (i * 3 + j) % 4 ? '#26282a' : '#8fd08a', { g: (i * 3 + j) % 4 ? 0 : 0.8 }), { cut: false, ry: 180 });
+    if (k.lod === 0)
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < 6; j++)
+          k.box(
+            [0.5, 0.03, 0.01],
+            [-0.95 + i * 0.63, 0.5 + j * 0.25, 5.545],
+            P('flat', (i * 3 + j) % 4 ? '#26282a' : '#8fd08a', { g: (i * 3 + j) % 4 ? 0 : 0.8 }),
+            { cut: false, ry: 180 },
+          );
   });
   k.spot(-3.9, 0.04, 3.2, 150);
   k.spot(4.4, 0.04, 2.0, 230);
@@ -755,16 +1187,57 @@ export const radome: Plan = (k) => {
 /** Dish on a pedestal. */
 export const dish: Plan = (k) => {
   k.box([3, 0.5, 3], [0, 0, 0], conc, { col: true });
-  k.lathe([[0.9, 0.2], [0.75, 2.2], [0.5, 2.5], [0.5, 3.1]], [0, 0, 0], P('paint', '#d3d4cd'), 14, { col: true });
-  k.at(0, 3.4, 0, 0, () => {
-    k.box([0.9, 0.9, 1.0], [0, 0, -0.2], P('paint', '#b9bbb4'), { cut: false });
-    const pr: [number, number][] = Array.from({ length: 8 }, (_, i) => [(i / 7) * 3.1, 0.5 + (i / 7) ** 2 * 1.05]);
-    k.lathe([...pr].reverse().map(([r, y]): [number, number] => [r, y]), [0, 0, 0], P('paint', '#e4e4de'), 28, { rx: 90 });
-    k.lathe(pr.map(([r, y]): [number, number] => [r, y - 0.05]), [0, 0, 0], P('paint', '#c4c6bf'), 28, { rx: 90 });
-    for (let i = 0; i < 3; i++) k.rod([Math.sin(i * 2.094) * 2.2, Math.cos(i * 2.094) * 2.2, 1.0], [0, 0, 2.7], 0.03, P('paint', '#b9bbb4'), 5);
-    k.lathe([[0.16, -0.2], [0.22, 0.15], [0, 0.25]], [0, 0, 2.7], P('paint', '#6d716d'), 10, { rx: 90 });
-    k.cbox([4.6, 4.6, 0.9], [0, 0, 1.0]);
-  }, -38);
+  k.lathe(
+    [
+      [0.9, 0.2],
+      [0.75, 2.2],
+      [0.5, 2.5],
+      [0.5, 3.1],
+    ],
+    [0, 0, 0],
+    P('paint', '#d3d4cd'),
+    14,
+    { col: true },
+  );
+  k.at(
+    0,
+    3.4,
+    0,
+    0,
+    () => {
+      k.box([0.9, 0.9, 1.0], [0, 0, -0.2], P('paint', '#b9bbb4'), { cut: false });
+      const pr: [number, number][] = Array.from({ length: 8 }, (_, i) => [(i / 7) * 3.1, 0.5 + (i / 7) ** 2 * 1.05]);
+      k.lathe(
+        [...pr].reverse().map(([r, y]): [number, number] => [r, y]),
+        [0, 0, 0],
+        P('paint', '#e4e4de'),
+        28,
+        { rx: 90 },
+      );
+      k.lathe(
+        pr.map(([r, y]): [number, number] => [r, y - 0.05]),
+        [0, 0, 0],
+        P('paint', '#c4c6bf'),
+        28,
+        { rx: 90 },
+      );
+      for (let i = 0; i < 3; i++)
+        k.rod([Math.sin(i * 2.094) * 2.2, Math.cos(i * 2.094) * 2.2, 1.0], [0, 0, 2.7], 0.03, P('paint', '#b9bbb4'), 5);
+      k.lathe(
+        [
+          [0.16, -0.2],
+          [0.22, 0.15],
+          [0, 0.25],
+        ],
+        [0, 0, 2.7],
+        P('paint', '#6d716d'),
+        10,
+        { rx: 90 },
+      );
+      k.cbox([4.6, 4.6, 0.9], [0, 0, 1.0]);
+    },
+    -38,
+  );
   k.box([0.8, 1.2, 0.5], [1.9, 0.6, -1.4], P('paint', '#9aa09a'), { col: true });
 };
 /** Lattice mast, 26 m, on stays. */
@@ -782,15 +1255,34 @@ export const mast: Plan = (k) => {
       if (k.lod === 0) k.rod(pt(i, y), pt((i + 1) % 3, y), 0.016, c(y), 3);
     }
     const a = (i * 2 * Math.PI) / 3 + 0.5;
-    for (const [y, d] of [[11, 8], [22, 12]]) k.rod([Math.sin(a) * r, y, Math.cos(a) * r], [Math.sin(a) * d, 0, Math.cos(a) * d], k.lod ? 0.02 : 0.012, dark, 3);
+    for (const [y, d] of [
+      [11, 8],
+      [22, 12],
+    ])
+      k.rod([Math.sin(a) * r, y, Math.cos(a) * r], [Math.sin(a) * d, 0, Math.cos(a) * d], k.lod ? 0.02 : 0.012, dark, 3);
     k.box([0.5, 0.5, 0.5], [Math.sin(a) * 12, 0.1, Math.cos(a) * 12], conc, { cut: false });
   }
   k.cbox([1.0, H, 1.0], [0, H / 2, 0]);
-  for (const [y, a] of [[18, 40], [20.4, 160], [15, 260]])
+  for (const [y, a] of [
+    [18, 40],
+    [20.4, 160],
+    [15, 260],
+  ])
     k.at(0, y, 0, a, () => {
-      k.lathe([[0.62, 0], [0.62, 0.26], [0, 0.34]], [0, 0, r], P('paint', '#dededa'), 14, { rx: 90 });
+      k.lathe(
+        [
+          [0.62, 0],
+          [0.62, 0.26],
+          [0, 0.34],
+        ],
+        [0, 0, r],
+        P('paint', '#dededa'),
+        14,
+        { rx: 90 },
+      );
     });
-  for (let i = 0; i < 3; i++) k.at(0, 24.5, 0, i * 120, () => k.box([0.24, 1.7, 0.1], [0, 0, r + 0.2], P('paint', '#d3d4cd'), { cut: false }));
+  for (let i = 0; i < 3; i++)
+    k.at(0, 24.5, 0, i * 120, () => k.box([0.24, 1.7, 0.1], [0, 0, r + 0.2], P('paint', '#d3d4cd'), { cut: false }));
   k.box([0.2, 0.2, 0.2], [0, H + 0.1, 0], P('flat', '#ff5a3a', { g: 1 }), { cut: false });
 };
 
@@ -807,11 +1299,49 @@ export const pillbox: Plan = (k) => {
       if (i !== 3 && k.lod < 2) k.box([2.1, 0.1, 0.2], [0, 1.68, R + 0.02], conc2, { cut: false });
       if (i % 2 === 0 && i) bags(k, line([-1.2, R + 0.34], [1.2, R + 0.34]), 4);
     });
-  k.lathe([[R * 1.24, H], [R * 1.24, H + 0.42], [R * 1.05, H + 0.62], [0, H + 0.86]], [0, 0, 0], conc, 6, { ry: 30, cut: true });
-  k.lathe([[R * 1.0, H + 0.66], [R * 0.6, H + 0.92], [0, H + 1.02]], [0, 0, 0], P('grass', '#a9a084'), 10);
-  k.lathe([[R * 1.2, H - 0.01], [0, H - 0.01]], [0, 0, 0], conc2, 6, { ry: 30 });
+  k.lathe(
+    [
+      [R * 1.24, H],
+      [R * 1.24, H + 0.42],
+      [R * 1.05, H + 0.62],
+      [0, H + 0.86],
+    ],
+    [0, 0, 0],
+    conc,
+    6,
+    { ry: 30, cut: true },
+  );
+  k.lathe(
+    [
+      [R * 1.0, H + 0.66],
+      [R * 0.6, H + 0.92],
+      [0, H + 1.02],
+    ],
+    [0, 0, 0],
+    P('grass', '#a9a084'),
+    10,
+  );
+  k.lathe(
+    [
+      [R * 1.2, H - 0.01],
+      [0, H - 0.01],
+    ],
+    [0, 0, 0],
+    conc2,
+    6,
+    { ry: 30 },
+  );
   k.ccyl(R * 1.24, 0.9, [0, H + 0.45, 0], 6);
-  k.lathe([[0, 0.03], [R, 0.03]], [0, 0, 0], conc, 6, { ry: 30 });
+  k.lathe(
+    [
+      [0, 0.03],
+      [R, 0.03],
+    ],
+    [0, 0, 0],
+    conc,
+    6,
+    { ry: 30 },
+  );
   k.ccyl(R, 0.5, [0, -0.22, 0], 6);
   k.lamp(0, 1.9, 0, 4);
   k.spot(1.3, 0.05, 0.6, 200);
@@ -843,13 +1373,31 @@ export const hq: Plan = (k) => {
   });
   // earth over it
   const g = P('meadow', '#a59c7c'),
-    top: V3[] = [[-X - 8, 0, Z1 - 8], [X + 8, 0, Z1 - 8], [X, 7.2, Z1], [-X, 7.2, Z1]];
-  k.poly([[X, 7.24, Z0], [X, 7.24, Z1], [-X, 7.24, Z1], [-X, 7.24, Z0]], g);
+    top: V3[] = [
+      [-X - 8, 0, Z1 - 8],
+      [X + 8, 0, Z1 - 8],
+      [X, 7.2, Z1],
+      [-X, 7.2, Z1],
+    ];
+  k.poly(
+    [
+      [X, 7.24, Z0],
+      [X, 7.24, Z1],
+      [-X, 7.24, Z1],
+      [-X, 7.24, Z0],
+    ],
+    g,
+  );
   k.cbox([X * 2, 0.4, 21], [0, 7.05, Z1 / 2]);
   k.poly([top[1], top[0], top[3], top[2]], g);
   k.cpoly(top);
   for (const s of [-1, 1]) {
-    const q: V3[] = [[s * X, 7.2, Z0], [s * (X + 9), -0.3, Z0 + 1], [s * (X + 9), -0.3, Z1 - 8], [s * X, 7.2, Z1]];
+    const q: V3[] = [
+      [s * X, 7.2, Z0],
+      [s * (X + 9), -0.3, Z0 + 1],
+      [s * (X + 9), -0.3, Z1 - 8],
+      [s * X, 7.2, Z1],
+    ];
     k.poly(s > 0 ? q : [...q].reverse(), g);
     k.cpoly(q);
   }
@@ -859,11 +1407,20 @@ export const hq: Plan = (k) => {
       k.box([2.5, 4.1, 0.34], [-s * 1.25, 2.08, 0], P('paint', '#6d746c'), { fix: true, col: true });
       if (k.lod === 2) return;
       for (const y of [0.7, 2.1, 3.5]) k.box([2.5, 0.16, 0.44], [-s * 1.25, y, 0], P('paint', '#555b54'), { cut: false });
-      for (const e of [-1, 1]) for (let i = 0; i < 5; i++) k.box([0.3, 0.16, 0.01], [-s * 1.25 + (i - 2) * 0.44, 0.24, e * 0.18], trim, { cut: false, rz: 45 });
+      for (const e of [-1, 1])
+        for (let i = 0; i < 5; i++) k.box([0.3, 0.16, 0.01], [-s * 1.25 + (i - 2) * 0.44, 0.24, e * 0.18], trim, { cut: false, rz: 45 });
     });
   // floor, ceiling, pillars
   deck(k, -X + 0.8, X - 0.8, Z1 + 0.8, Z0, 0.03, 0.4, P('slab', '#bdbab0'), conc);
-  k.poly([[-X, H, Z1], [X, H, Z1], [X, H, Z0], [-X, H, Z0]], conc2);
+  k.poly(
+    [
+      [-X, H, Z1],
+      [X, H, Z1],
+      [X, H, Z0],
+      [-X, H, Z0],
+    ],
+    conc2,
+  );
   k.cbox([X * 2, 0.4, 21], [0, H + 0.2, Z1 / 2]);
   for (const x of [-5.4, 5.4]) for (const z of [-5, -10.5, -16]) k.box([0.8, H, 0.8], [x, H / 2, z], conc, { fix: true, col: true });
   for (const x of [-5.4, 5.4]) k.box([0.6, 0.6, 20], [x, H - 0.3, -10.5], conc2, { cut: true });
@@ -871,21 +1428,43 @@ export const hq: Plan = (k) => {
   // staff floor: a step up, map table, screens on the back wall
   k.box([15, 0.36, 6.4], [0, 0.18, -17], P('floortile', '#8f8f86'), { fix: true });
   k.cbox([15, 0.36, 6.4], [0, 0.18, -17]);
-  k.cpoly([[-7.5, 0.03, -13], [7.5, 0.03, -13], [7.5, 0.37, -13.8], [-7.5, 0.37, -13.8]]);
+  k.cpoly([
+    [-7.5, 0.03, -13],
+    [7.5, 0.03, -13],
+    [7.5, 0.37, -13.8],
+    [-7.5, 0.37, -13.8],
+  ]);
   mapAt(k, 0, -16.6, 0.36, 0);
   for (const x of [-4.8, 4.8]) screens(k, x, -18.9, 0.36, 0, 4, '#8a9aa0');
   k.box([9.4, 2.9, 0.16], [0, 3.1, Z1 + 0.95], P('paint', '#1d1f20'), { cut: false });
   for (let i = 0; i < 3; i++) {
-    k.box([2.9, 2.5, 0.02], [-3.05 + i * 3.05, 3.1, Z1 + 1.04], P('flat', ['#4d6b70', '#66705c', '#4d6b70'][i], { g: 0.5 }), { cut: false, skip: 'z' });
+    k.box([2.9, 2.5, 0.02], [-3.05 + i * 3.05, 3.1, Z1 + 1.04], P('flat', ['#4d6b70', '#66705c', '#4d6b70'][i], { g: 0.5 }), {
+      cut: false,
+      skip: 'z',
+    });
     if (k.lod === 0)
-      for (let q = 0; q < 9; q++) k.box([0.3 + ((q * 5 + i * 3) % 7) * 0.22, 0.03, 0.004], [-3.05 + i * 3.05 - 0.5, 2.1 + q * 0.24, Z1 + 1.055], P('flat', q % 4 ? '#c9d6cf' : '#d98a5a', { g: 0.8 }), { cut: false });
+      for (let q = 0; q < 9; q++)
+        k.box(
+          [0.3 + ((q * 5 + i * 3) % 7) * 0.22, 0.03, 0.004],
+          [-3.05 + i * 3.05 - 0.5, 2.1 + q * 0.24, Z1 + 1.055],
+          P('flat', q % 4 ? '#c9d6cf' : '#d98a5a', { g: 0.8 }),
+          { cut: false },
+        );
   }
   radioAt(k, -10.6, -15, 0.03, 90);
   radioAt(k, -10.6, -17.2, 0.03, 90);
-  for (const [x, z, r] of [[9.8, -4, 90], [9.8, -5.3, 84], [11, -4.6, 95], [-10, -4.2, 2], [-10.2, -5.6, 88]]) crateOf(k, x, 0.03, z, r);
+  for (const [x, z, r] of [
+    [9.8, -4, 90],
+    [9.8, -5.3, 84],
+    [11, -4.6, 95],
+    [-10, -4.2, 2],
+    [-10.2, -5.6, 88],
+  ])
+    crateOf(k, x, 0.03, z, r);
   shelf(k, 11.6, -12, -90, 0.03, 2.4, 2.4, '#6d7270', 'books');
   shelf(k, 11.6, -15, -90, 0.03, 2.4, 2.4, '#6d7270', 'jars');
-  if (k.lod < 2) for (const z of [-3, -8, -13, -18]) k.rod([-X + 0.95, H - 0.5, z], [-X + 0.95, H - 0.5, z - 4.6], 0.12, P('paint', '#a5a89f'), 8);
+  if (k.lod < 2)
+    for (const z of [-3, -8, -13, -18]) k.rod([-X + 0.95, H - 0.5, z], [-X + 0.95, H - 0.5, z - 4.6], 0.12, P('paint', '#a5a89f'), 8);
   for (const x of [-9, 0, 9])
     for (const z of [-4, -10, -16.5]) {
       if (k.lod === 0) k.box([1.5, 0.07, 0.26], [x, H - 0.05, z], P('flat', '#f4f1e6', { g: 0.9 }), { cut: false });
@@ -902,10 +1481,40 @@ export const fueltank: Plan = (k) => {
   const c = P('paint', '#d3d2c8'),
     R = 3.6,
     H = 5.4;
-  k.lathe([[R, -0.6], [R, H], [R - 0.05, H + 0.06], [0, H + 0.75]], [0, 0, 0], c, 30, { cut: true });
+  k.lathe(
+    [
+      [R, -0.6],
+      [R, H],
+      [R - 0.05, H + 0.06],
+      [0, H + 0.75],
+    ],
+    [0, 0, 0],
+    c,
+    30,
+    { cut: true },
+  );
   k.ccyl(R, H + 1, [0, H / 2, 0], 14);
-  for (const y of [1.8, 3.6]) k.lathe([[R + 0.02, y], [R + 0.03, y + 0.02], [R + 0.02, y + 0.04]], [0, 0, 0], P('paint', '#a8a79d'), 30);
-  k.lathe([[R + 0.6, -0.5], [R + 0.6, 0.18], [R - 0.1, 0.18]], [0, 0, 0], conc, 24);
+  for (const y of [1.8, 3.6])
+    k.lathe(
+      [
+        [R + 0.02, y],
+        [R + 0.03, y + 0.02],
+        [R + 0.02, y + 0.04],
+      ],
+      [0, 0, 0],
+      P('paint', '#a8a79d'),
+      30,
+    );
+  k.lathe(
+    [
+      [R + 0.6, -0.5],
+      [R + 0.6, 0.18],
+      [R - 0.1, 0.18],
+    ],
+    [0, 0, 0],
+    conc,
+    24,
+  );
   // stair around the shell
   const n = [26, 13, 0][k.lod];
   for (let i = 0; i < n; i++) {
@@ -926,12 +1535,35 @@ export const fueltank: Plan = (k) => {
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * 2 * Math.PI,
       b = ((i + 1) / 12) * 2 * Math.PI;
-    if (k.lod < 2) k.rod([Math.sin(a) * (R - 0.1), H + 1.0, Math.cos(a) * (R - 0.1)], [Math.sin(b) * (R - 0.1), H + 1.0, Math.cos(b) * (R - 0.1)], 0.02, trimY, 4);
-    if (k.lod < 2) k.rod([Math.sin(a) * (R - 0.1), H, Math.cos(a) * (R - 0.1)], [Math.sin(a) * (R - 0.1), H + 1.0, Math.cos(a) * (R - 0.1)], 0.02, trimY, 4);
+    if (k.lod < 2)
+      k.rod(
+        [Math.sin(a) * (R - 0.1), H + 1.0, Math.cos(a) * (R - 0.1)],
+        [Math.sin(b) * (R - 0.1), H + 1.0, Math.cos(b) * (R - 0.1)],
+        0.02,
+        trimY,
+        4,
+      );
+    if (k.lod < 2)
+      k.rod(
+        [Math.sin(a) * (R - 0.1), H, Math.cos(a) * (R - 0.1)],
+        [Math.sin(a) * (R - 0.1), H + 1.0, Math.cos(a) * (R - 0.1)],
+        0.02,
+        trimY,
+        4,
+      );
   }
   k.rod([0, 0.6, R + 0.1], [0, 0.6, R + 1.6], 0.14, P('paint', '#a65a3a'), 9, true);
   k.rod([0, 0.6, R + 1.5], [0, -0.3, R + 1.5], 0.14, P('paint', '#a65a3a'), 9);
-  k.lathe([[0.3, -0.03], [0.3, 0.03], [0, 0.04]], [0, 0.95, R + 0.9], P('paint', '#a62a22'), 12);
+  k.lathe(
+    [
+      [0.3, -0.03],
+      [0.3, 0.03],
+      [0, 0.04],
+    ],
+    [0, 0.95, R + 0.9],
+    P('paint', '#a62a22'),
+    12,
+  );
   if (k.lod === 0)
     k.at(0, 0, 0, -28, () => {
       k.at(0, 3.0, R + 0.02, 0, () => text(k, 'JP-8', 0.9, P('flat', '#33352f'), 'sans'));
@@ -952,7 +1584,12 @@ export const bladder: Plan = (k) => {
       const u = (i / n) * 2 - 1,
         q = (j / n) * 2 - 1,
         f = (1 - Math.abs(u) ** 5) * (1 - Math.abs(q) ** 5);
-      v.push({ p: [u * (W / 2), 0.05 + 0.95 * Math.sqrt(Math.max(0, f)), -q * (D / 2)], n: [Math.sign(u) * Math.abs(u) ** 4, 0.6, -Math.sign(q) * Math.abs(q) ** 4], u: u * 3, v: q * 2.2 });
+      v.push({
+        p: [u * (W / 2), 0.05 + 0.95 * Math.sqrt(Math.max(0, f)), -q * (D / 2)],
+        n: [Math.sign(u) * Math.abs(u) ** 4, 0.6, -Math.sign(q) * Math.abs(q) ** 4],
+        u: u * 3,
+        v: q * 2.2,
+      });
       if (i < n && j < n) {
         const a = j * (n + 1) + i;
         t.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
@@ -976,8 +1613,18 @@ export const bladder: Plan = (k) => {
       [-0.95, 0.04],
     ],
     use = k.lod === 0 ? cut : k.lod === 1 ? [cut[0], cut[2], cut[3], cut[4], cut[6]] : [cut[0], cut[3], cut[4], cut[6]],
-    rough = (x: number, z: number) => 0.05 * Math.sin(x * 2.1 + z * 1.3) + 0.035 * Math.sin(x * 4.7 - z * 3.6 + 1) + 0.03 * Math.sin(x * 0.9 - z * 7.1);
-  k.poly([[-A, 0.045, B], [A, 0.045, B], [A, 0.045, -B], [-A, 0.045, -B]], P('cloth', '#2f322d'), { cut: false });
+    rough = (x: number, z: number) =>
+      0.05 * Math.sin(x * 2.1 + z * 1.3) + 0.035 * Math.sin(x * 4.7 - z * 3.6 + 1) + 0.03 * Math.sin(x * 0.9 - z * 7.1);
+  k.poly(
+    [
+      [-A, 0.045, B],
+      [A, 0.045, B],
+      [A, 0.045, -B],
+      [-A, 0.045, -B],
+    ],
+    P('cloth', '#2f322d'),
+    { cut: false },
+  );
   for (const [dx, dz, half, off] of [
     [0, 1, A, B],
     [1, 0, B, A],
@@ -1033,12 +1680,41 @@ function tarmac(k: Kit, w: number, d: number, p: Paint, soft = [true, true, true
   const x = w / 2,
     z = d / 2,
     e = 0.7;
-  k.poly([[-x, T, z], [x, T, z], [x, T, -z], [-x, T, -z]], p, { cut: false });
+  k.poly(
+    [
+      [-x, T, z],
+      [x, T, z],
+      [x, T, -z],
+      [-x, T, -z],
+    ],
+    p,
+    { cut: false },
+  );
   const edge: [V3, V3, V3, V3][] = [
-    [[-x, T, z], [-x, -0.12, z + e], [x, -0.12, z + e], [x, T, z]],
-    [[x, T, z], [x + e, -0.12, z], [x + e, -0.12, -z], [x, T, -z]],
-    [[x, T, -z], [x, -0.12, -z - e], [-x, -0.12, -z - e], [-x, T, -z]],
-    [[-x, T, -z], [-x - e, -0.12, -z], [-x - e, -0.12, z], [-x, T, z]],
+    [
+      [-x, T, z],
+      [-x, -0.12, z + e],
+      [x, -0.12, z + e],
+      [x, T, z],
+    ],
+    [
+      [x, T, z],
+      [x + e, -0.12, z],
+      [x + e, -0.12, -z],
+      [x, T, -z],
+    ],
+    [
+      [x, T, -z],
+      [x, -0.12, -z - e],
+      [-x, -0.12, -z - e],
+      [-x, T, -z],
+    ],
+    [
+      [-x, T, -z],
+      [-x - e, -0.12, -z],
+      [-x - e, -0.12, z],
+      [-x, T, z],
+    ],
   ];
   edge.forEach((q, i) => {
     if (soft[i]) {
@@ -1048,21 +1724,64 @@ function tarmac(k: Kit, w: number, d: number, p: Paint, soft = [true, true, true
   });
   k.cbox([w, 0.5, d], [0, T - 0.25, 0]);
 }
-const mark = (k: Kit, x: number, z: number, w: number, d: number, c = '#cfcdc4') => k.poly([[x - w / 2, T + 0.012, z + d / 2], [x + w / 2, T + 0.012, z + d / 2], [x + w / 2, T + 0.012, z - d / 2], [x - w / 2, T + 0.012, z - d / 2]], P('flat', c), { cut: false });
+const mark = (k: Kit, x: number, z: number, w: number, d: number, c = '#cfcdc4') =>
+  k.poly(
+    [
+      [x - w / 2, T + 0.012, z + d / 2],
+      [x + w / 2, T + 0.012, z + d / 2],
+      [x + w / 2, T + 0.012, z - d / 2],
+      [x - w / 2, T + 0.012, z - d / 2],
+    ],
+    P('flat', c),
+    { cut: false },
+  );
 export const runway: Plan = (k) => {
     tarmac(k, 23, 22, TAR, [true, false, true, false]);
     mark(k, 0, 0, 11, 0.5);
     for (const s of [-1, 1]) mark(k, 0, s * 10.2, 23, 0.4);
-    if (k.lod === 0) for (const s of [-1, 1]) k.lathe([[0.12, 0], [0.12, 0.16], [0.07, 0.24], [0, 0.26]], [0, T, s * 11.4], P('flat', '#ffe9b8', { g: 0.9 }), 8);
+    if (k.lod === 0)
+      for (const s of [-1, 1])
+        k.lathe(
+          [
+            [0.12, 0],
+            [0.12, 0.16],
+            [0.07, 0.24],
+            [0, 0.26],
+          ],
+          [0, T, s * 11.4],
+          P('flat', '#ffe9b8', { g: 0.9 }),
+          8,
+        );
     // tyres have left their rubber
-    for (const z of [-3.1, 2.9]) k.poly([[-11.5, T + 0.006, z + 0.5], [11.5, T + 0.006, z + 0.7], [11.5, T + 0.006, z - 0.5], [-11.5, T + 0.006, z - 0.6]], P('asphalt', '#7d7c79'), { cut: false });
+    for (const z of [-3.1, 2.9])
+      k.poly(
+        [
+          [-11.5, T + 0.006, z + 0.5],
+          [11.5, T + 0.006, z + 0.7],
+          [11.5, T + 0.006, z - 0.5],
+          [-11.5, T + 0.006, z - 0.6],
+        ],
+        P('asphalt', '#7d7c79'),
+        { cut: false },
+      );
   },
   runway_end: Plan = (k) => {
     tarmac(k, 23, 22, TAR, [true, false, true, true]);
     for (let i = 0; i < 8; i++) mark(k, -6, -9 + i * 2.57, 8, 1.3);
     for (const s of [-1, 1]) mark(k, 0, s * 10.2, 23, 0.4);
     k.at(4.6, T + 0.013, 0, 90, () => k.at(0, 0, 0, 0, () => text(k, '09', 5, P('flat', '#cfcdc4'), 'sans'), -90));
-    if (k.lod === 0) for (let i = 0; i < 8; i++) k.lathe([[0.12, 0], [0.12, 0.16], [0, 0.26]], [-11.8, T - 0.05, -9 + i * 2.57], P('flat', '#8fe08a', { g: 0.9 }), 8);
+    if (k.lod === 0)
+      for (let i = 0; i < 8; i++)
+        k.lathe(
+          [
+            [0.12, 0],
+            [0.12, 0.16],
+            [0, 0.26],
+          ],
+          [-11.8, T - 0.05, -9 + i * 2.57],
+          P('flat', '#8fe08a', { g: 0.9 }),
+          8,
+        );
   },
   taxiway: Plan = (k) => {
     tarmac(k, 12, 20, TAR, [false, true, false, true]);
@@ -1076,24 +1795,81 @@ export const runway: Plan = (k) => {
     }
   },
   helipad: Plan = (k) => {
-    k.lathe([[8.3, -0.12], [7.6, T], [0, T]], [0, 0, 0], PAD, 28);
+    k.lathe(
+      [
+        [8.3, -0.12],
+        [7.6, T],
+        [0, T],
+      ],
+      [0, 0, 0],
+      PAD,
+      28,
+    );
     k.ccyl(7.8, 0.5, [0, T - 0.25, 0], 18);
-    const ring = (r0: number, r1: number, c: string) => k.lathe([[r1, T + 0.012], [r0, T + 0.012]], [0, 0, 0], P('flat', c), 36);
+    const ring = (r0: number, r1: number, c: string) =>
+      k.lathe(
+        [
+          [r1, T + 0.012],
+          [r0, T + 0.012],
+        ],
+        [0, 0, 0],
+        P('flat', c),
+        36,
+      );
     ring(6.2, 6.6, '#d9d7cd');
     for (const x of [-1.5, 1.5]) mark(k, x, 0, 0.75, 5, '#d9d7cd');
     mark(k, 0, 0, 2.4, 0.75, '#d9d7cd');
-    if (k.lod < 2) for (let i = 0; i < 8; i++) {
-      const [x, z] = [Math.sin(i * 0.785) * 7.3, Math.cos(i * 0.785) * 7.3];
-      k.lathe([[0.1, 0], [0.1, 0.035], [0.06, 0.05]], [x, T, z], dark, 10);
-      k.lathe([[0.055, 0.045], [0.05, 0.085], [0, 0.1]], [x, T, z], P('flat', '#9fe0a4', { g: 0.95 }), 8);
-    }
+    if (k.lod < 2)
+      for (let i = 0; i < 8; i++) {
+        const [x, z] = [Math.sin(i * 0.785) * 7.3, Math.cos(i * 0.785) * 7.3];
+        k.lathe(
+          [
+            [0.1, 0],
+            [0.1, 0.035],
+            [0.06, 0.05],
+          ],
+          [x, T, z],
+          dark,
+          10,
+        );
+        k.lathe(
+          [
+            [0.055, 0.045],
+            [0.05, 0.085],
+            [0, 0.1],
+          ],
+          [x, T, z],
+          P('flat', '#9fe0a4', { g: 0.95 }),
+          8,
+        );
+      }
   };
 export const windsock: Plan = (k) => {
   k.rod([0, -0.4, 0], [0, 6.4, 0], 0.05, P('paint', '#dcdad0'), 8);
   k.cbox([0.12, 6.4, 0.12], [0, 3.2, 0]);
   k.at(0.05, 6.1, 0, 0, () => {
-    for (let i = 0; i < 5; i++) k.lathe([[0.34 - i * 0.045, 0], [0.34 - (i + 1) * 0.045, 0.62]], [0.1 + i * 0.6, -i * i * 0.035, 0], P('cloth', i % 2 ? '#e6e2d6' : '#cf5b2c', { u: 1 }), 12, { rz: -90 - i * 5 });
-    for (let i = 0; i < 5; i++) k.lathe([[0.33 - (i + 1) * 0.045, 0.62], [0.33 - i * 0.045, 0]], [0.1 + i * 0.6, -i * i * 0.035, 0], P('cloth', i % 2 ? '#a9a598' : '#94421f', { u: 1 }), 12, { rz: -90 - i * 5 });
+    for (let i = 0; i < 5; i++)
+      k.lathe(
+        [
+          [0.34 - i * 0.045, 0],
+          [0.34 - (i + 1) * 0.045, 0.62],
+        ],
+        [0.1 + i * 0.6, -i * i * 0.035, 0],
+        P('cloth', i % 2 ? '#e6e2d6' : '#cf5b2c', { u: 1 }),
+        12,
+        { rz: -90 - i * 5 },
+      );
+    for (let i = 0; i < 5; i++)
+      k.lathe(
+        [
+          [0.33 - (i + 1) * 0.045, 0.62],
+          [0.33 - i * 0.045, 0],
+        ],
+        [0.1 + i * 0.6, -i * i * 0.035, 0],
+        P('cloth', i % 2 ? '#a9a598' : '#94421f', { u: 1 }),
+        12,
+        { rz: -90 - i * 5 },
+      );
   });
 };
 
@@ -1111,8 +1887,28 @@ export const dam: Plan = (k) => {
       bay = Math.abs(mid) < 12.5,
       c = P('concrete', shadeOf('#c3beb1', 0.9 + k.rnd() * 0.16)),
       prof: [number, number][] = bay
-        ? [[-A - 1.5, -9], [-A, -4], [-A, 0.35], [-1.5, 1.1], [1.6, 0.6], [5.2, -2.4], [24, -37], [24, -39], [-A - 1.5, -39]]
-        : [[-A - 1.5, -9], [-A, -4], [-A, C - 0.5], [A, C - 0.5], [A, 1.6], [6.2, -2], [25.5, -37], [25.5, -39], [-A - 1.5, -39]];
+        ? [
+            [-A - 1.5, -9],
+            [-A, -4],
+            [-A, 0.35],
+            [-1.5, 1.1],
+            [1.6, 0.6],
+            [5.2, -2.4],
+            [24, -37],
+            [24, -39],
+            [-A - 1.5, -39],
+          ]
+        : [
+            [-A - 1.5, -9],
+            [-A, -4],
+            [-A, C - 0.5],
+            [A, C - 0.5],
+            [A, 1.6],
+            [6.2, -2],
+            [25.5, -37],
+            [25.5, -39],
+            [-A - 1.5, -39],
+          ];
     k.at(0, 0, z0 + w - 0.03, 0, () => k.slab([...prof].reverse(), w - 0.06, c));
     k.at(0, 0, z0 + w, 0, () => k.cslab(prof, w));
     // steps and stains down the back
@@ -1126,7 +1922,16 @@ export const dam: Plan = (k) => {
         const zz = z0 + 1 + k.rnd() * (w - 2),
           ww = 0.25 + k.rnd() * 0.5,
           y1 = -2.2 - l * 0.875;
-        k.poly([[6.28, -2, zz + ww], [6.28, -2, zz - ww], [6.24 + l * 0.483, y1, zz - ww * 0.3], [6.24 + l * 0.483, y1, zz + ww * 0.3]], P('concrete', '#6e6a5f'), { cut: false });
+        k.poly(
+          [
+            [6.28, -2, zz + ww],
+            [6.28, -2, zz - ww],
+            [6.24 + l * 0.483, y1, zz - ww * 0.3],
+            [6.24 + l * 0.483, y1, zz + ww * 0.3],
+          ],
+          P('concrete', '#6e6a5f'),
+          { cut: false },
+        );
       }
     }
   }
@@ -1134,7 +1939,16 @@ export const dam: Plan = (k) => {
   for (let i = 0; i < 4; i++) {
     const z = -12 + i * 8;
     k.box([9.6, 8, 1.4], [0.2, 0.2, z], conc, { fix: true, col: true });
-    k.lathe([[0.7, -4], [0.7, 4.2]], [-4.6, 0, z], conc, 12, { arc: [180, 360] });
+    k.lathe(
+      [
+        [0.7, -4],
+        [0.7, 4.2],
+      ],
+      [-4.6, 0, z],
+      conc,
+      12,
+      { arc: [180, 360] },
+    );
     if (i < 3)
       k.at(-1.4, 1.6, z + 4, 0, () => {
         // a gate of steel, bowed towards the water
@@ -1144,7 +1958,10 @@ export const dam: Plan = (k) => {
             R = 4;
           const f = (a: number, z2: number): V3 => [R - Math.cos(a) * R - 0.9, Math.sin(a) * R, z2];
           k.poly([f(a0, -3.3), f(a0, 3.3), f(a1, 3.3), f(a1, -3.3)], P('paint', '#6d7f86'));
-          k.poly([f(a0, 3.3), f(a0, -3.3), f(a1, -3.3), f(a1, 3.3)].map(([x, y, z2]): V3 => [x + 0.12, y, z2]), P('paint', '#5a6a70'));
+          k.poly(
+            [f(a0, 3.3), f(a0, -3.3), f(a1, -3.3), f(a1, 3.3)].map(([x, y, z2]): V3 => [x + 0.12, y, z2]),
+            P('paint', '#5a6a70'),
+          );
           if (k.lod < 2) k.box([0.3, 0.12, 6.5], [f(a0, 0)[0] + 0.25, f(a0, 0)[1], 0], P('paint', '#5a6a70'), { cut: false });
         }
         k.cbox([0.4, 3.4, 6.6], [-0.9, 0, 0]);
@@ -1155,7 +1972,16 @@ export const dam: Plan = (k) => {
     k.box([0.4, 0.95, HL * 2], [s * (A - 0.1), C - 0.4, 0], conc2, { fix: true });
     k.box([0.35, 1.0, HL * 2], [s * (A - 0.18), C + 0.5, 0], conc, { fix: true, col: true });
     k.box([0.5, 0.14, HL * 2], [s * (A - 0.18), C + 1.05, 0], conc2, { cut: true });
-    k.poly([[s * 3.5 - 0.09, C + 0.012, HL], [s * 3.5 + 0.09, C + 0.012, HL], [s * 3.5 + 0.09, C + 0.012, -HL], [s * 3.5 - 0.09, C + 0.012, -HL]], P('flat', '#cfcdc4'), { cut: false });
+    k.poly(
+      [
+        [s * 3.5 - 0.09, C + 0.012, HL],
+        [s * 3.5 + 0.09, C + 0.012, HL],
+        [s * 3.5 + 0.09, C + 0.012, -HL],
+        [s * 3.5 - 0.09, C + 0.012, -HL],
+      ],
+      P('flat', '#cfcdc4'),
+      { cut: false },
+    );
     if (k.lod < 2)
       for (let i = 0; i < 6; i++) {
         const z = -40 + i * 16;
@@ -1165,7 +1991,17 @@ export const dam: Plan = (k) => {
         k.box([0.5, 0.03, 0.18], [s * (A - 1.7), C + 6.24, z], P('flat', '#ffe2b0', { g: 1 }), { cut: false });
       }
   }
-  for (let i = 0; i < 16; i++) k.poly([[-0.07, C + 0.012, -46 + i * 6.1 + 1.5], [0.07, C + 0.012, -46 + i * 6.1 + 1.5], [0.07, C + 0.012, -46 + i * 6.1 - 1.5], [-0.07, C + 0.012, -46 + i * 6.1 - 1.5]], P('flat', '#cfcdc4'), { cut: false });
+  for (let i = 0; i < 16; i++)
+    k.poly(
+      [
+        [-0.07, C + 0.012, -46 + i * 6.1 + 1.5],
+        [0.07, C + 0.012, -46 + i * 6.1 + 1.5],
+        [0.07, C + 0.012, -46 + i * 6.1 - 1.5],
+        [-0.07, C + 0.012, -46 + i * 6.1 - 1.5],
+      ],
+      P('flat', '#cfcdc4'),
+      { cut: false },
+    );
   // two gatehouses on the water side
   for (const s of [-1, 1])
     k.at(-A - 2.7, C, s * 17.5, 90, () => {
@@ -1174,16 +2010,38 @@ export const dam: Plan = (k) => {
         H = 4.4;
       k.box([W + 0.5, 14, D + 0.3], [0, -7.02, 0], conc, { fix: true, col: true });
       const wn = { x: W / 2, y: 1.5, w: 1.6, h: 1.4, fill: win({ frame: '#454b48', nx: 3, ny: 2, recess: 0.18, sill: conc2 }) };
-      k.wall([-W / 2, D / 2], [W / 2, D / 2], 0, H, 0.35, P('blocks', '#c6c0b1'), P('plaster', '#cfd0c4'), [{ x: W / 2, y: 0.03, w: 1.4, h: 2.4, fill: door({ leaf: '#59605c', frame: '#454b48', open: 100 }) }]);
+      k.wall([-W / 2, D / 2], [W / 2, D / 2], 0, H, 0.35, P('blocks', '#c6c0b1'), P('plaster', '#cfd0c4'), [
+        { x: W / 2, y: 0.03, w: 1.4, h: 2.4, fill: door({ leaf: '#59605c', frame: '#454b48', open: 100 }) },
+      ]);
       k.wall([W / 2, D / 2], [W / 2, -D / 2], 0, H, 0.35, P('blocks', '#c6c0b1'), P('plaster', '#cfd0c4'), [wn]);
       k.wall([W / 2, -D / 2], [-W / 2, -D / 2], 0, H, 0.35, P('blocks', '#c6c0b1'), P('plaster', '#cfd0c4'), [wn]);
       k.wall([-W / 2, -D / 2], [-W / 2, D / 2], 0, H, 0.35, P('blocks', '#c6c0b1'), P('plaster', '#cfd0c4'), [wn]);
       k.box([W + 0.9, 0.35, D + 0.9], [0, H + 0.17, 0], conc2, { fix: true, col: true });
       k.box([W + 0.3, 0.5, D + 0.3], [0, H + 0.55, 0], P('blocks', '#c6c0b1'), { fix: true, col: true });
-      k.poly([[-W / 2, 0.03, D / 2], [W / 2, 0.03, D / 2], [W / 2, 0.03, -D / 2], [-W / 2, 0.03, -D / 2]], P('floortile', '#a9a599'));
+      k.poly(
+        [
+          [-W / 2, 0.03, D / 2],
+          [W / 2, 0.03, D / 2],
+          [W / 2, 0.03, -D / 2],
+          [-W / 2, 0.03, -D / 2],
+        ],
+        P('floortile', '#a9a599'),
+      );
       if (k.lod < 2) {
         k.box([1.6, 1.3, 0.7], [-1.3, 0.65, -1.6], P('paint', '#6d7f86'), { col: true });
-        k.lathe([[0.5, -0.04], [0.56, 0], [0.5, 0.04], [0.46, 0], [0.5, -0.04]], [-1.3, 1.1, -1.2], P('paint', '#a62a22'), 20, { rx: 90 });
+        k.lathe(
+          [
+            [0.5, -0.04],
+            [0.56, 0],
+            [0.5, 0.04],
+            [0.46, 0],
+            [0.5, -0.04],
+          ],
+          [-1.3, 1.1, -1.2],
+          P('paint', '#a62a22'),
+          20,
+          { rx: 90 },
+        );
         for (const a of [0, 60, 120]) k.box([1.0, 0.04, 0.04], [-1.3, 1.1, -1.2], P('paint', '#a62a22'), { rz: a, cut: false });
       }
       k.lamp(0, 3.4, 0, 5);
@@ -1210,27 +2068,102 @@ export const intake: Plan = (k) => {
     k.at(0, 0, 0, (i * 360) / seg, () => {
       const h: Hole[] = [];
       if (i === 0) h.push({ x: w / 2, y: 0.03, w: 1.5, h: 2.4, fill: door({ leaf: '#59605c', frame: '#454b48', open: 105 }) });
-      if (i % 3 === 0) h.push({ x: w / 2, y: 5.2, w: 1.1, h: 1.7, arch: 'round', fill: win({ frame: '#454b48', nx: 2, ny: 3, recess: 0.2, sill: conc2 }) });
-      else if (i % 3 === 1 && i !== 1) h.push({ x: w / 2, y: 1.6, w: 0.9, h: 1.1, fill: win({ frame: '#454b48', nx: 1, ny: 2, recess: 0.2 }) });
+      if (i % 3 === 0)
+        h.push({
+          x: w / 2,
+          y: 5.2,
+          w: 1.1,
+          h: 1.7,
+          arch: 'round',
+          fill: win({ frame: '#454b48', nx: 2, ny: 3, recess: 0.2, sill: conc2 }),
+        });
+      else if (i % 3 === 1 && i !== 1)
+        h.push({ x: w / 2, y: 1.6, w: 0.9, h: 1.1, fill: win({ frame: '#454b48', nx: 1, ny: 2, recess: 0.2 }) });
       k.wall([-w / 2, R], [w / 2, R], -4, H, 0.4, P('blocks', '#c3bdae'), P('concrete', '#c9c5b9'), h);
     });
-  for (const [y0, y1, by] of [[-4, 0.5, 0.35], [4.1, 4.4, 0.16], [H, H + 0.4, 0.5]]) k.lathe([[R - 0.2, y0], [R * 1.035 + by, y0], [R * 1.035 + by, y1], [R - 0.2, y1 + 0.06]], [0, 0, 0], conc2, seg, { ry: 15 });
-  k.lathe([[0, 0.03], [R, 0.03]], [0, 0, 0], P('floortile', '#a9a599'), seg);
+  for (const [y0, y1, by] of [
+    [-4, 0.5, 0.35],
+    [4.1, 4.4, 0.16],
+    [H, H + 0.4, 0.5],
+  ])
+    k.lathe(
+      [
+        [R - 0.2, y0],
+        [R * 1.035 + by, y0],
+        [R * 1.035 + by, y1],
+        [R - 0.2, y1 + 0.06],
+      ],
+      [0, 0, 0],
+      conc2,
+      seg,
+      { ry: 15 },
+    );
+  k.lathe(
+    [
+      [0, 0.03],
+      [R, 0.03],
+    ],
+    [0, 0, 0],
+    P('floortile', '#a9a599'),
+    seg,
+  );
   k.ccyl(R, 0.6, [0, -0.27, 0], 12);
   // floor above, with a stair along the wall
   const y = 4.3;
   deck(k, -3.4, 3.4, -4.7, 1.2, y, 0.25, P('plating', '#b9bbb4'), steel, [-3.3, -2.1, -3.9, 0.3]);
   deck(k, -3.0, 3.0, 1.2, 4.2, y, 0.25, P('plating', '#b9bbb4'), steel);
   for (const x of [-1.8, 1.8]) for (const z of [-3, 2.6]) k.rod([x, 0, z], [x, y - 0.2, z], 0.09, P('paint', '#6d7f86'), 8);
-  k.at(-2.7, 0.03, 0.9, 0, () => stairs(k, { w: 1.1, rise: y - 0.03, run: 4.7, paint: P('plating', '#b9bbb4'), rail: '#c9a43a', right: true, left: true }));
-  k.lathe([[0, H + 3.0], [0.16, H + 2.9], [0.1, H + 2.6]], [0, 0, 0], P('paint', '#59605d'), 8);
-  k.lathe([[R + 0.7, H + 0.44], [R * 0.6, H + 1.9], [0, H + 2.7]], [0, 0, 0], P('slate', '#a9b0ac'), seg, { ry: 15, cut: true, col: true });
-  k.lathe([[R * 0.6, H + 1.85], [R - 0.3, H + 0.4]].reverse() as [number, number][], [0, 0, 0], P('planks', '#8d7f6b'), seg, { ry: 15 });
+  k.at(-2.7, 0.03, 0.9, 0, () =>
+    stairs(k, { w: 1.1, rise: y - 0.03, run: 4.7, paint: P('plating', '#b9bbb4'), rail: '#c9a43a', right: true, left: true }),
+  );
+  k.lathe(
+    [
+      [0, H + 3.0],
+      [0.16, H + 2.9],
+      [0.1, H + 2.6],
+    ],
+    [0, 0, 0],
+    P('paint', '#59605d'),
+    8,
+  );
+  k.lathe(
+    [
+      [R + 0.7, H + 0.44],
+      [R * 0.6, H + 1.9],
+      [0, H + 2.7],
+    ],
+    [0, 0, 0],
+    P('slate', '#a9b0ac'),
+    seg,
+    { ry: 15, cut: true, col: true },
+  );
+  k.lathe(
+    [
+      [R * 0.6, H + 1.85],
+      [R - 0.3, H + 0.4],
+    ].reverse() as [number, number][],
+    [0, 0, 0],
+    P('planks', '#8d7f6b'),
+    seg,
+    { ry: 15 },
+  );
   // gate gear upstairs, racks of controls below
   for (const x of [0.4, 2.2]) {
     if (k.lod === 2) continue;
     k.box([0.9, 1.1, 0.9], [x, y + 0.55, -2.6], P('paint', '#6d7f86'), { col: true });
-    k.lathe([[0.45, -0.03], [0.5, 0], [0.45, 0.03], [0.41, 0], [0.45, -0.03]], [x, y + 1.2, -2.1], P('paint', '#a62a22'), 18, { rx: 90 });
+    k.lathe(
+      [
+        [0.45, -0.03],
+        [0.5, 0],
+        [0.45, 0.03],
+        [0.41, 0],
+        [0.45, -0.03],
+      ],
+      [x, y + 1.2, -2.1],
+      P('paint', '#a62a22'),
+      18,
+      { rx: 90 },
+    );
     k.rod([x, y + 1.1, -2.6], [x, H + 0.6, -2.6], 0.06, steel, 7);
   }
   screens(k, 2.4, -2.7, 0.03, -35, 2, '#86a78b');
@@ -1244,14 +2177,63 @@ export const silo: Plan = (k) => {
   const c = P('corrugated', '#c9cbc6'),
     R = 2.3,
     H = 9.4;
-  k.lathe([[R, 0], [R, H]], [0, 0, 0], c, 28, { cut: true });
-  k.lathe([[R + 0.12, H - 0.02], [0.45, H + 1.35], [0.4, H + 1.6], [0, H + 1.68]], [0, 0, 0], P('profile', '#b4b7b2'), 24);
+  k.lathe(
+    [
+      [R, 0],
+      [R, H],
+    ],
+    [0, 0, 0],
+    c,
+    28,
+    { cut: true },
+  );
+  k.lathe(
+    [
+      [R + 0.12, H - 0.02],
+      [0.45, H + 1.35],
+      [0.4, H + 1.6],
+      [0, H + 1.68],
+    ],
+    [0, 0, 0],
+    P('profile', '#b4b7b2'),
+    24,
+  );
   k.ccyl(R, H + 1, [0, H / 2, 0], 12);
-  k.lathe([[R + 0.35, -0.6], [R + 0.35, 0.22], [R - 0.1, 0.24]], [0, 0, 0], conc, 22);
-  for (let y = 1.2; y < H; y += 1.4) k.lathe([[R + 0.015, y], [R + 0.035, y + 0.03], [R + 0.015, y + 0.06]], [0, 0, 0], galv, 28);
+  k.lathe(
+    [
+      [R + 0.35, -0.6],
+      [R + 0.35, 0.22],
+      [R - 0.1, 0.24],
+    ],
+    [0, 0, 0],
+    conc,
+    22,
+  );
+  for (let y = 1.2; y < H; y += 1.4)
+    k.lathe(
+      [
+        [R + 0.015, y],
+        [R + 0.035, y + 0.03],
+        [R + 0.015, y + 0.06],
+      ],
+      [0, 0, 0],
+      galv,
+      28,
+    );
   for (const x of [-0.2, 0.2]) k.rod([x, 0.4, R + 0.16], [x, H + 0.3, R + 0.16], 0.016, galv, 4);
   if (k.lod === 0) for (let y = 0.6; y < H; y += 0.3) k.rod([-0.2, y, R + 0.16], [0.2, y, R + 0.16], 0.011, galv, 4);
-  if (k.lod < 2) for (let y = 2.6; y < H; y += 1.1) k.lathe([[0.42, 0], [0.42, 0.05]], [0, y, R + 0.3], galv, 12, { arc: [-100, 100] });
+  if (k.lod < 2)
+    for (let y = 2.6; y < H; y += 1.1)
+      k.lathe(
+        [
+          [0.42, 0],
+          [0.42, 0.05],
+        ],
+        [0, y, R + 0.3],
+        galv,
+        12,
+        { arc: [-100, 100] },
+      );
   k.rod([1.4, H + 0.9, 0], [3.6, 2.6, 0], 0.16, galv, 9);
 };
 
@@ -1270,7 +2252,12 @@ function heap(k: Kit, R: number, H: number, n: number, tone: string) {
       const a = (i / (g * 2)) * 2 * Math.PI,
         r = (1 - j / 4) * R * (0.86 + 0.2 * Math.sin(a * 3 + ph) + 0.08 * Math.sin(a * 7 + ph)),
         y = H * (j / 4) ** 0.8 * (0.86 + 0.2 * Math.sin(a * 2 + j + ph)) - (j ? 0 : 0.12);
-      v.push({ p: [Math.sin(a) * r, y, Math.cos(a) * r], n: [Math.sin(a) * 0.6, 0.75, Math.cos(a) * 0.6], u: Math.sin(a) * r, v: Math.cos(a) * r });
+      v.push({
+        p: [Math.sin(a) * r, y, Math.cos(a) * r],
+        n: [Math.sin(a) * 0.6, 0.75, Math.cos(a) * 0.6],
+        u: Math.sin(a) * r,
+        v: Math.cos(a) * r,
+      });
       if (i < g * 2 && j < 4) {
         const b = j * (g * 2 + 1) + i;
         t.push(b, b + 1, b + g * 2 + 2, b, b + g * 2 + 2, b + g * 2 + 1);
@@ -1283,23 +2270,41 @@ function heap(k: Kit, R: number, H: number, n: number, tone: string) {
     const a = k.rnd() * 2 * Math.PI,
       r = Math.sqrt(k.rnd()) * R * 1.12,
       y = yAt(r) + 0.03;
-    k.box([0.23, 0.075, 0.11], [Math.sin(a) * r, y, Math.cos(a) * r], P('brick', shadeOf(tone, 0.8 + k.rnd() * 0.5), { u: 0.5 }), { cut: false, ry: k.rnd() * 360, rx: k.rnd() * 60 - 30, rz: k.rnd() * 60 - 30 });
+    k.box([0.23, 0.075, 0.11], [Math.sin(a) * r, y, Math.cos(a) * r], P('brick', shadeOf(tone, 0.8 + k.rnd() * 0.5), { u: 0.5 }), {
+      cut: false,
+      ry: k.rnd() * 360,
+      rx: k.rnd() * 60 - 30,
+      rz: k.rnd() * 60 - 30,
+    });
   }
   for (let i = 0; i < 6; i++) {
     const a = k.rnd() * 2 * Math.PI,
       r = k.rnd() * R * 0.8,
       s = 0.5 + k.rnd() * 0.8;
-    k.box([s, 0.14 + k.rnd() * 0.1, s * (0.5 + k.rnd() * 0.5)], [Math.sin(a) * r, yAt(r) + 0.12, Math.cos(a) * r], P('concrete', shadeOf('#c3beb1', 0.85 + k.rnd() * 0.25)), { cut: false, ry: k.rnd() * 360, rx: k.rnd() * 50 - 25, rz: k.rnd() * 50 - 25 });
+    k.box(
+      [s, 0.14 + k.rnd() * 0.1, s * (0.5 + k.rnd() * 0.5)],
+      [Math.sin(a) * r, yAt(r) + 0.12, Math.cos(a) * r],
+      P('concrete', shadeOf('#c3beb1', 0.85 + k.rnd() * 0.25)),
+      { cut: false, ry: k.rnd() * 360, rx: k.rnd() * 50 - 25, rz: k.rnd() * 50 - 25 },
+    );
   }
   for (let i = 0; i < 4; i++) {
     const a = k.rnd() * 360;
-    k.at(0, H * 0.55, 0, a, () => k.box([0.12, 0.14, R * 1.5], [k.rnd() * 0.8 - 0.4, 0.1, R * 0.35], P('planks', '#6d5a48'), { cut: false, rx: 18 + k.rnd() * 14 }));
+    k.at(0, H * 0.55, 0, a, () =>
+      k.box([0.12, 0.14, R * 1.5], [k.rnd() * 0.8 - 0.4, 0.1, R * 0.35], P('planks', '#6d5a48'), { cut: false, rx: 18 + k.rnd() * 14 }),
+    );
   }
   if (k.lod === 0)
     for (let i = 0; i < 7; i++) {
       const a = k.rnd() * 6.28,
         r = k.rnd() * R * 0.7;
-      k.rod([Math.sin(a) * r, yAt(r) - 0.1, Math.cos(a) * r], [Math.sin(a) * r + k.rnd() * 0.8 - 0.4, yAt(r) + 0.35 + k.rnd() * 0.5, Math.cos(a) * r + k.rnd() * 0.8 - 0.4], 0.009, P('rust', '#a98a78'), 4);
+      k.rod(
+        [Math.sin(a) * r, yAt(r) - 0.1, Math.cos(a) * r],
+        [Math.sin(a) * r + k.rnd() * 0.8 - 0.4, yAt(r) + 0.35 + k.rnd() * 0.5, Math.cos(a) * r + k.rnd() * 0.8 - 0.4],
+        0.009,
+        P('rust', '#a98a78'),
+        4,
+      );
     }
   k.ccyl(R * 0.66, H * 0.75, [0, H * 0.32, 0], 8);
 }
@@ -1307,12 +2312,24 @@ export const crater: Plan = (k) => {
   const n = [22, 14, 9][k.lod],
     v: { p: V3; n: V3; u: number; v: number }[] = [],
     t: number[] = [],
-    ring: [number, number, number][] = [[3.4, -0.06, 0.3], [2.6, 0.18, 0.5], [2.1, 0.36, 0], [1.6, 0.16, -0.7], [1.0, 0.05, -0.4], [0, 0.03, 0]];
+    ring: [number, number, number][] = [
+      [3.4, -0.06, 0.3],
+      [2.6, 0.18, 0.5],
+      [2.1, 0.36, 0],
+      [1.6, 0.16, -0.7],
+      [1.0, 0.05, -0.4],
+      [0, 0.03, 0],
+    ];
   ring.forEach(([r, y, s], j) => {
     for (let i = 0; i <= n; i++) {
       const a = (i / n) * 2 * Math.PI,
         q = r * (1 + 0.12 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 5));
-      v.push({ p: [Math.sin(a) * q, y * (1 + 0.35 * Math.sin(a * 2 + 2)), Math.cos(a) * q], n: [Math.sin(a) * s, 0.85, Math.cos(a) * s], u: Math.sin(a) * q, v: Math.cos(a) * q });
+      v.push({
+        p: [Math.sin(a) * q, y * (1 + 0.35 * Math.sin(a * 2 + 2)), Math.cos(a) * q],
+        n: [Math.sin(a) * s, 0.85, Math.cos(a) * s],
+        u: Math.sin(a) * q,
+        v: Math.cos(a) * q,
+      });
       if (i < n && j < ring.length - 1) {
         const b = j * (n + 1) + i;
         t.push(b, b + 1, b + n + 2, b, b + n + 2, b + n + 1);
@@ -1325,39 +2342,74 @@ export const crater: Plan = (k) => {
     for (let i = 0; i < 26; i++) {
       const a = k.rnd() * 6.28,
         r = 1.7 + k.rnd() * 2.6;
-      k.box([0.12 + k.rnd() * 0.25, 0.1 + k.rnd() * 0.12, 0.12 + k.rnd() * 0.2], [Math.sin(a) * r, 0.1 + Math.max(0, 0.3 - Math.abs(r - 2.1) * 0.3), Math.cos(a) * r], P('gravel', shadeOf('#8a7c68', 0.8 + k.rnd() * 0.4)), { cut: false, ry: k.rnd() * 360, rx: k.rnd() * 60 });
+      k.box(
+        [0.12 + k.rnd() * 0.25, 0.1 + k.rnd() * 0.12, 0.12 + k.rnd() * 0.2],
+        [Math.sin(a) * r, 0.1 + Math.max(0, 0.3 - Math.abs(r - 2.1) * 0.3), Math.cos(a) * r],
+        P('gravel', shadeOf('#8a7c68', 0.8 + k.rnd() * 0.4)),
+        { cut: false, ry: k.rnd() * 360, rx: k.rnd() * 60 },
+      );
     }
 };
 /** What is left of a terraced house: party walls, a chimney stack, half a floor. */
-const wreck = (W: number, D: number, tops: number[][], face: Paint, seed: number): Plan => (k) => {
-  const X = W / 2,
-    Z = D / 2,
-    inn = P('plaster', '#cfc3ab'),
-    C: [number, number][] = [[-X, Z], [X, Z], [X, -Z], [-X, -Z]],
-    fr = (nx = 2, ny = 3) => win({ frame: '#8d877a', nx, ny, recess: 0.12, curtain: null });
-  void seed;
-  void fr;
-  for (let s = 0; s < 4; s++) {
-    const L = s % 2 ? D : W,
-      holes: Hole[] = [];
-    if (s === 0) holes.push({ x: 1.5, y: 0.02, w: 1.2, h: 2.4 }, { x: W - 2.2, y: 0.9, w: 1.7, h: 1.6 });
-    if (s === 2) holes.push({ x: W * 0.55, y: 0.02, w: 1.4, h: 2.3 });
-    if (Math.max(...tops[s]) > 5 && s % 2 === 0) for (const x of [L * 0.25, L * 0.72]) if (topAt(tops[s], x / L) > 5.9) holes.push({ x, y: 3.9, w: 1.1, h: 1.7 });
-    wreckWall(k, C[s], C[(s + 1) % 4], tops[s], 0.3, face, inn, holes);
-  }
-  k.poly([[-X, 0.04, Z], [X, 0.04, Z], [X, 0.04, -Z], [-X, 0.04, -Z]], P('timber', '#8d7a66'));
-  k.cbox([W, 0.4, D], [0, -0.16, 0]);
-  // half of the upper floor still hangs on
-  const y = 3.05;
-  deck(k, -X + 0.3, X * 0.1, -Z + 0.3, Z * 0.35, y, 0.2, P('timber', '#8d7a66'), P('plaster', '#cbbfa9'));
-  if (k.lod < 2) for (let i = 0; i < 6; i++) k.box([0.9 + k.rnd() * 0.9, 0.05, 0.16], [X * 0.1 + 0.4, y - 0.05 - k.rnd() * 0.1, -Z + 0.8 + i * 0.75], P('planks', '#7d6a56'), { cut: false, rz: -6 - k.rnd() * 14, ry: k.rnd() * 10 });
-  for (let i = 0; i < 4; i++) beam(k, [X * 0.1 + 0.3, y - 0.25, -Z + 0.9 + i * 1.3], [X * (0.55 + k.rnd() * 0.3), 0.35, -Z + 1.1 + i * 1.2], 0.12, 0.18, P('planks', '#5f4f41'));
-  k.at(X * 0.45, 0, -Z * 0.2, 30, () => heap(k, 1.9, 0.95, 70, '#a8705a'));
-  k.at(-X * 0.35, 0, Z + 1.2, 110, () => heap(k, 1.5, 0.5, 50, '#a8705a'));
-  k.box([1.3, 7.4, 0.7], [-X + 0.35 + 0.3, 3.4, -Z * 0.35], face, { fix: true, col: true, ry: 90 });
-  k.spot(-X + 1.3, 0.06, -Z + 1.4, 40);
-  k.spot(-X + 1.5, y + 0.01, -Z + 2.4, 90);
-};
+const wreck =
+  (W: number, D: number, tops: number[][], face: Paint, seed: number): Plan =>
+  (k) => {
+    const X = W / 2,
+      Z = D / 2,
+      inn = P('plaster', '#cfc3ab'),
+      C: [number, number][] = [
+        [-X, Z],
+        [X, Z],
+        [X, -Z],
+        [-X, -Z],
+      ],
+      fr = (nx = 2, ny = 3) => win({ frame: '#8d877a', nx, ny, recess: 0.12, curtain: null });
+    void seed;
+    void fr;
+    for (let s = 0; s < 4; s++) {
+      const L = s % 2 ? D : W,
+        holes: Hole[] = [];
+      if (s === 0) holes.push({ x: 1.5, y: 0.02, w: 1.2, h: 2.4 }, { x: W - 2.2, y: 0.9, w: 1.7, h: 1.6 });
+      if (s === 2) holes.push({ x: W * 0.55, y: 0.02, w: 1.4, h: 2.3 });
+      if (Math.max(...tops[s]) > 5 && s % 2 === 0)
+        for (const x of [L * 0.25, L * 0.72]) if (topAt(tops[s], x / L) > 5.9) holes.push({ x, y: 3.9, w: 1.1, h: 1.7 });
+      wreckWall(k, C[s], C[(s + 1) % 4], tops[s], 0.3, face, inn, holes);
+    }
+    k.poly(
+      [
+        [-X, 0.04, Z],
+        [X, 0.04, Z],
+        [X, 0.04, -Z],
+        [-X, 0.04, -Z],
+      ],
+      P('timber', '#8d7a66'),
+    );
+    k.cbox([W, 0.4, D], [0, -0.16, 0]);
+    // half of the upper floor still hangs on
+    const y = 3.05;
+    deck(k, -X + 0.3, X * 0.1, -Z + 0.3, Z * 0.35, y, 0.2, P('timber', '#8d7a66'), P('plaster', '#cbbfa9'));
+    if (k.lod < 2)
+      for (let i = 0; i < 6; i++)
+        k.box([0.9 + k.rnd() * 0.9, 0.05, 0.16], [X * 0.1 + 0.4, y - 0.05 - k.rnd() * 0.1, -Z + 0.8 + i * 0.75], P('planks', '#7d6a56'), {
+          cut: false,
+          rz: -6 - k.rnd() * 14,
+          ry: k.rnd() * 10,
+        });
+    for (let i = 0; i < 4; i++)
+      beam(
+        k,
+        [X * 0.1 + 0.3, y - 0.25, -Z + 0.9 + i * 1.3],
+        [X * (0.55 + k.rnd() * 0.3), 0.35, -Z + 1.1 + i * 1.2],
+        0.12,
+        0.18,
+        P('planks', '#5f4f41'),
+      );
+    k.at(X * 0.45, 0, -Z * 0.2, 30, () => heap(k, 1.9, 0.95, 70, '#a8705a'));
+    k.at(-X * 0.35, 0, Z + 1.2, 110, () => heap(k, 1.5, 0.5, 50, '#a8705a'));
+    k.box([1.3, 7.4, 0.7], [-X + 0.35 + 0.3, 3.4, -Z * 0.35], face, { fix: true, col: true, ry: 90 });
+    k.spot(-X + 1.3, 0.06, -Z + 1.4, 40);
+    k.spot(-X + 1.5, y + 0.01, -Z + 2.4, 90);
+  };
 const topAt = (t: number[], f: number) => {
   const q = f * (t.length - 1),
     i = Math.min(t.length - 2, Math.floor(q));
@@ -1368,19 +2420,27 @@ function wreckWall(k: Kit, a: [number, number], b: [number, number], top: number
     ry = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI,
     st = k.lod === 2 ? 1.4 : k.lod ? 0.7 : 0.42;
   k.at(a[0], 0, a[1], ry, () => {
-    const out: [number, number][] = [[0, -1], [L, -1]],
+    const out: [number, number][] = [
+        [0, -1],
+        [L, -1],
+      ],
       n = Math.round(L / st);
     let last = 0;
     for (let i = n; i >= 0; i--) {
       const x = (i / n) * L,
         y = Math.max(0.35, topAt(top, i / n) + (k.rnd() - 0.5) * 0.7);
       // broken along the courses: steps, not slopes
-      if (i < n) out.push([x + (st * 0.5 * (k.rnd() * 0.6 + 0.2)), last]);
+      if (i < n) out.push([x + st * 0.5 * (k.rnd() * 0.6 + 0.2), last]);
       out.push([i === n ? L : x + st * 0.2, y]);
       last = y;
     }
     out.push([0, Math.max(0.35, last)]);
-    const loops = holes.map((h): [number, number][] => [[h.x - h.w / 2, h.y], [h.x + h.w / 2, h.y], [h.x + h.w / 2, h.y + h.h], [h.x - h.w / 2, h.y + h.h]]);
+    const loops = holes.map((h): [number, number][] => [
+      [h.x - h.w / 2, h.y],
+      [h.x + h.w / 2, h.y],
+      [h.x + h.w / 2, h.y + h.h],
+      [h.x - h.w / 2, h.y + h.h],
+    ]);
     k.slab(out, 0.02, p, { holes: loops, back: false });
     k.at(0, 0, -t + 0.02, 0, () => k.slab(out, 0.02, inn, { holes: loops }));
     // the broken edge shows brick
@@ -1388,11 +2448,28 @@ function wreckWall(k: Kit, a: [number, number], b: [number, number], top: number
     for (let i = 1; i < out.length - 1; i++) {
       const [ax, ay] = out[i],
         [bx, by] = out[i + 1];
-      k.poly([[ax, ay, 0], [ax, ay, -t], [bx, by, -t], [bx, by, 0]], br, { cut: false });
+      k.poly(
+        [
+          [ax, ay, 0],
+          [ax, ay, -t],
+          [bx, by, -t],
+          [bx, by, 0],
+        ],
+        br,
+        { cut: false },
+      );
     }
     for (const h of holes)
-      for (const [x, s] of [[h.x - h.w / 2, 1], [h.x + h.w / 2, -1]]) {
-        const q: V3[] = [[x, h.y, -t], [x, h.y, 0], [x, h.y + h.h, 0], [x, h.y + h.h, -t]];
+      for (const [x, s] of [
+        [h.x - h.w / 2, 1],
+        [h.x + h.w / 2, -1],
+      ]) {
+        const q: V3[] = [
+          [x, h.y, -t],
+          [x, h.y, 0],
+          [x, h.y + h.h, 0],
+          [x, h.y + h.h, -t],
+        ];
         k.poly(s > 0 ? q.reverse() : q, br, { cut: false });
       }
     const xs = [...new Set([0, L, ...holes.flatMap((h) => [h.x - h.w / 2, h.x + h.w / 2]), L * 0.33, L * 0.66])].sort((q, r) => q - r);
@@ -1409,18 +2486,45 @@ function wreckWall(k: Kit, a: [number, number], b: [number, number], top: number
     }
   });
 }
-export const ruin1 = wreck(8.4, 8, [[6.6, 6.9, 5.2, 3.4, 2.6], [2.6, 1.2, 1.0, 3.6], [3.8, 5.6, 7.2, 7.4], [7.4, 8.2, 7.8, 6.6]], P('brick', '#d9c3b4'), 1),
-  ruin2 = wreck(9.6, 7.6, [[1.4, 2.8, 3.0, 6.4, 7.0], [7.0, 7.8, 7.6, 7.2], [7.2, 6.8, 4.0, 1.6, 1.2], [1.2, 0.9, 1.4]], P('stucco', '#cfc3ab'), 2);
+export const ruin1 = wreck(
+    8.4,
+    8,
+    [
+      [6.6, 6.9, 5.2, 3.4, 2.6],
+      [2.6, 1.2, 1.0, 3.6],
+      [3.8, 5.6, 7.2, 7.4],
+      [7.4, 8.2, 7.8, 6.6],
+    ],
+    P('brick', '#d9c3b4'),
+    1,
+  ),
+  ruin2 = wreck(
+    9.6,
+    7.6,
+    [
+      [1.4, 2.8, 3.0, 6.4, 7.0],
+      [7.0, 7.8, 7.6, 7.2],
+      [7.2, 6.8, 4.0, 1.6, 1.2],
+      [1.2, 0.9, 1.4],
+    ],
+    P('stucco', '#cfc3ab'),
+    2,
+  );
 /** Net on four poles: patches of cloth that let half of the sun through. */
 export const camonet: Plan = (k) => {
   const S = 4.4,
     n = [22, 14, 7][k.lod],
-    h = (x: number, z: number) => 3.1 - 0.55 * (1 - Math.abs(x / S) ** 2) * 0 - 0.7 * Math.sin((((x / S + 1) / 2) * Math.PI) % Math.PI) * Math.sin((((z / S + 1) / 2) * Math.PI) % Math.PI) * 0.55 - (Math.max(Math.abs(x), Math.abs(z)) > S - 0.01 ? 0.12 : 0);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) {
-    k.rod([a * S, 0, b * S], [a * S, 3.14, b * S], 0.035, P('paint', '#5a5a45'), 6);
-    k.rod([a * S, 3.1, b * S], [a * (S + 1.7), 0, b * (S + 1.7)], 0.007, P('flat', '#8f8a70'), 3);
-    k.cbox([0.08, 3.1, 0.08], [a * S, 1.55, b * S]);
-  }
+    h = (x: number, z: number) =>
+      3.1 -
+      0.55 * (1 - Math.abs(x / S) ** 2) * 0 -
+      0.7 * Math.sin((((x / S + 1) / 2) * Math.PI) % Math.PI) * Math.sin((((z / S + 1) / 2) * Math.PI) % Math.PI) * 0.55 -
+      (Math.max(Math.abs(x), Math.abs(z)) > S - 0.01 ? 0.12 : 0);
+  for (const a of [-1, 1])
+    for (const b of [-1, 1]) {
+      k.rod([a * S, 0, b * S], [a * S, 3.14, b * S], 0.035, P('paint', '#5a5a45'), 6);
+      k.rod([a * S, 3.1, b * S], [a * (S + 1.7), 0, b * (S + 1.7)], 0.007, P('flat', '#8f8a70'), 3);
+      k.cbox([0.08, 3.1, 0.08], [a * S, 1.55, b * S]);
+    }
   k.rod([0, 0, 0], [0, 3.2, 0], 0.04, P('paint', '#5a5a45'), 6);
   k.cbox([0.08, 3.1, 0.08], [0, 1.55, 0]);
   const lie = (x: number, z: number) => h(x, z) + 0.3 * Math.max(0, 1 - Math.hypot(x, z) / 1.6),
@@ -1470,7 +2574,9 @@ export const depot: Plan = (k) => {
     gate = (x: number): Hole => ({ x, y: 0.02, w: 3.2, h: 3.4 }),
     W = (x: number): Hole => ({ x, y: 1.7, w: 1.7, h: 1.9, fill: win(st) });
   k.wall([-X, Z], [X, Z], -1, H, 0.35, br, inn, [W(2), gate(6.2), W(11), gate(15.8), W(20)]);
-  k.wall([X, Z], [X, -Z], -1, H, 0.35, br, inn, [{ x: Z, y: 0.03, w: 1.3, h: 2.3, fill: door({ leaf: '#59605c', frame: '#454b48', open: 100 }) }]);
+  k.wall([X, Z], [X, -Z], -1, H, 0.35, br, inn, [
+    { x: Z, y: 0.03, w: 1.3, h: 2.3, fill: door({ leaf: '#59605c', frame: '#454b48', open: 100 }) },
+  ]);
   k.wall([X, -Z], [-X, -Z], -1, H, 0.35, br, inn, [W(2), gate(6.2), W(11), gate(15.8), W(20)]);
   k.wall([-X, -Z], [-X, Z], -1, H, 0.35, br, inn, [W(2.6), W(6.6)]);
   for (const s of [-1, 1])
@@ -1489,7 +2595,14 @@ export const depot: Plan = (k) => {
     if (k.lod === 0) k.scan('hanging_industrial_lamp', x, H - 0.1, 0, 0, { s: 0.9 });
     k.lamp(x, H - 1, 0, 6);
   }
-  for (const [x, z, r] of [[-9.4, -2.6, 90], [-9.4, -1.2, 86], [-8, -2.8, 4], [8.6, 2.6, 92], [0.2, 0.1, 40]]) crateOf(k, x, 0.03, z, r);
+  for (const [x, z, r] of [
+    [-9.4, -2.6, 90],
+    [-9.4, -1.2, 86],
+    [-8, -2.8, 4],
+    [8.6, 2.6, 92],
+    [0.2, 0.1, 40],
+  ])
+    crateOf(k, x, 0.03, z, r);
   k.scan('hand_truck', 1.8, 0.03, 0.6, 30, { far: 2 });
   packingCase(k, 8.9, 0.03, -2.8, 12);
   packingCase(k, 7.6, 0.03, -2.9, 40, { w: 0.7, h: 0.56, d: 0.6 });
@@ -1505,7 +2618,19 @@ export const lightpole: Plan = (k) => {
   const H = 7,
     n = k.lod ? 7 : 12;
   k.box([0.62, 0.5, 0.62], [0, 0.06, 0], conc2, { col: true });
-  k.lathe([[0.17, 0.31], [0.17, 0.335], [0.09, 0.34], [0.085, 1.0], [0.07, 3.6], [0.055, H]], [0, 0, 0], galv, n);
+  k.lathe(
+    [
+      [0.17, 0.31],
+      [0.17, 0.335],
+      [0.09, 0.34],
+      [0.085, 1.0],
+      [0.07, 3.6],
+      [0.055, H],
+    ],
+    [0, 0, 0],
+    galv,
+    n,
+  );
   k.ccyl(0.1, H, [0, H / 2, 0], 6);
   k.box([1.7, 0.07, 0.07], [0, H - 0.12, 0], galv, { cut: false });
   if (k.lod < 2) {
@@ -1514,17 +2639,31 @@ export const lightpole: Plan = (k) => {
     k.box([0.2, 0.3, 0.01], [0, 1.45, 0.203], P('paint', '#7d827c'), { cut: false });
     k.box([0.1, 0.1, 0.004], [0, 1.52, 0.21], P('flat', '#c9a53a'), { cut: false });
     k.rod([0.06, 0.4, 0.075], [0.06, 1.3, 0.085], 0.014, dark, 5);
-    if (k.lod === 0) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.rod([a * 0.13, 0.33, b * 0.13], [a * 0.13, 0.39, b * 0.13], 0.014, steel, 6, true);
+    if (k.lod === 0)
+      for (const [a, b] of [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ])
+        k.rod([a * 0.13, 0.33, b * 0.13], [a * 0.13, 0.39, b * 0.13], 0.014, steel, 6, true);
   }
   for (const s of [-1, 1])
-    k.at(s * 0.62, H - 0.06, 0.05, s * 24, () => {
-      k.box([0.5, 0.36, 0.06], [0, 0, 0], dark, { cut: false });
-      k.box([0.44, 0.3, 0.02], [0, 0, 0.031], P('flat', '#eef3ff', { g: 1 }), { cut: false });
-      if (k.lod === 0) {
-        for (let i = 0; i < 9; i++) k.box([0.012, 0.32, 0.07], [-0.2 + i * 0.05, 0, -0.055], dark, { cut: false });
-        for (const e of [-1, 1]) k.box([0.02, 0.2, 0.12], [e * 0.262, 0, -0.03], galv, { cut: false });
-      }
-    }, 46);
+    k.at(
+      s * 0.62,
+      H - 0.06,
+      0.05,
+      s * 24,
+      () => {
+        k.box([0.5, 0.36, 0.06], [0, 0, 0], dark, { cut: false });
+        k.box([0.44, 0.3, 0.02], [0, 0, 0.031], P('flat', '#eef3ff', { g: 1 }), { cut: false });
+        if (k.lod === 0) {
+          for (let i = 0; i < 9; i++) k.box([0.012, 0.32, 0.07], [-0.2 + i * 0.05, 0, -0.055], dark, { cut: false });
+          for (const e of [-1, 1]) k.box([0.02, 0.2, 0.12], [e * 0.262, 0, -0.03], galv, { cut: false });
+        }
+      },
+      46,
+    );
   k.glim(0, H - 0.1, 0.12, 520, 26, '#e6edff', [0, -0.75, 0.66]);
 };
 /** Steel ammunition can with its carrying handle. */
@@ -1599,7 +2738,8 @@ export const supply_point: Plan = (k) => {
     }
   k.rod([-X, top - 0.02, M], [X, top - 0.02, M], 0.024, pole, 6);
   // a duckboard floor
-  for (let i = 0; i < (k.lod === 2 ? 0 : 9); i++) k.box([5.5, 0.03, 0.2], [0, 0.03, -2.45 + i * 0.29], P('timber', k.pick(['#8c7f68', '#94876f', '#85785f'])), { cut: false });
+  for (let i = 0; i < (k.lod === 2 ? 0 : 9); i++)
+    k.box([5.5, 0.03, 0.2], [0, 0.03, -2.45 + i * 0.29], P('timber', k.pick(['#8c7f68', '#94876f', '#85785f'])), { cut: false });
   // the counter
   k.box([4.3, 0.05, 0.72], [0, 0.98, 0.72], ply, { cut: false });
   k.box([4.2, 0.92, 0.03], [0, 0.49, 1.02], P('timber', '#6a6d52', { u: 1.4 }), { cut: false });
@@ -1610,9 +2750,18 @@ export const supply_point: Plan = (k) => {
   }
   k.at(0, 0.52, 1.037, 0, () => text(k, 'SUPPLY', 0.3, P('flat', '#cfc9b2'), 'sans'));
   if (k.lod < 2) {
-    for (const [x, z, r] of [[-1.85, 0.72, 4], [-1.62, 0.7, -3], [-1.74, 0.73, 0]] as const) can(k, x, z === 0.73 ? 1.2 : 1.005, z, r);
+    for (const [x, z, r] of [
+      [-1.85, 0.72, 4],
+      [-1.62, 0.7, -3],
+      [-1.74, 0.73, 0],
+    ] as const)
+      can(k, x, z === 0.73 ? 1.2 : 1.005, z, r);
     // plates, a ledger, a lamp
-    for (let i = 0; i < 4; i++) k.box([0.26, 0.026, 0.32], [1.72 + i * 0.008, 1.02 + i * 0.028, 0.72], P('paint', i % 2 ? '#3c3f3a' : '#474a44'), { cut: false, ry: i * 4 - 5 });
+    for (let i = 0; i < 4; i++)
+      k.box([0.26, 0.026, 0.32], [1.72 + i * 0.008, 1.02 + i * 0.028, 0.72], P('paint', i % 2 ? '#3c3f3a' : '#474a44'), {
+        cut: false,
+        ry: i * 4 - 5,
+      });
     k.scan('classic_laptop', 1.12, 1.005, 0.66, 170, { s: 0.55, far: 1 });
     k.box([0.24, 0.012, 0.33], [0.2, 1.012, 0.78], P('timber', '#6d5338'), { cut: false, ry: 12 });
     k.box([0.21, 0.004, 0.29], [0.2, 1.02, 0.775], P('stucco', '#e2ddcd'), { cut: false, ry: 12 });
@@ -1622,7 +2771,8 @@ export const supply_point: Plan = (k) => {
   // racks
   for (const rx of [-1.45, 1.05]) {
     k.cbox([2.0, 1.9, 0.5], [rx, 0.95, -2.35]);
-    for (const a of [-1, 1]) for (const b of [-1, 1]) k.box([0.04, 1.9, 0.04], [rx + a * 0.98, 0.95, -2.35 + b * 0.22], galv, { cut: false });
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) k.box([0.04, 1.9, 0.04], [rx + a * 0.98, 0.95, -2.35 + b * 0.22], galv, { cut: false });
     for (let i = 0; i < 4; i++) {
       const y = 0.16 + i * 0.56;
       k.box([2.0, 0.03, 0.48], [rx, y, -2.35], galv, { cut: false });
@@ -1637,7 +2787,10 @@ export const supply_point: Plan = (k) => {
         } else if (what < 0.8) {
           const w = 0.26 + k.rnd() * 0.16,
             h = 0.18 + k.rnd() * 0.2;
-          k.box([w, h, 0.36], [x + w / 2 - 0.07, y + 0.015 + h / 2, -2.35], P('timber', k.pick(['#a58d68', '#9b8462', '#7d7a5e'])), { cut: false, ry: k.rnd() * 8 - 4 });
+          k.box([w, h, 0.36], [x + w / 2 - 0.07, y + 0.015 + h / 2, -2.35], P('timber', k.pick(['#a58d68', '#9b8462', '#7d7a5e'])), {
+            cut: false,
+            ry: k.rnd() * 8 - 4,
+          });
           x += w + 0.05;
         } else x += 0.18 + k.rnd() * 0.12;
       }

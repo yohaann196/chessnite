@@ -59,7 +59,13 @@ const LEAF: Record<string, Partial<Record<Biome, string[]>> & { any: string[] }>
 };
 const family = (n: string) =>
   /^(oak|beech|pine)/.exec(n)?.[0] ??
-  (n.startsWith('bush') ? 'bush' : /^(gorse|fern|tuft|reeds|straw|hedge|ivy)$/.test(n) ? n : /^(weeds|yarrow|horsetail|chervil)$/.test(n) ? 'herb' : null);
+  (n.startsWith('bush')
+    ? 'bush'
+    : /^(gorse|fern|tuft|reeds|straw|hedge|ivy)$/.test(n)
+      ? n
+      : /^(weeds|yarrow|horsetail|chervil)$/.test(n)
+        ? 'herb'
+        : null);
 const ROCK: Partial<Record<Biome, string>> = { quarry: '#efbf94', moor: '#d2ccc4', pine: '#dfe2e2', mire: '#c9ccb2' };
 /** middle of the windmill's wheel, seen from its foot */
 const HUB = new THREE.Vector3(0, 12.55, 3.5);
@@ -144,7 +150,8 @@ export class Scenery {
       const it = this.make(l.p, info ? 'prop' : 'building', m, l.x, l.z, 0, info?.hp ?? 0, info?.mat ?? 'stone', info?.gain ?? 0, i);
       this.c.set(l.tint ?? '#ffffff');
       const near = snowAt(l.x, it.y, l.z) * 0.8;
-      if (it.solid >= 0) this.solid.setColorAt(it.solid, this.v4.set(...srgb(this.c), 1 - Math.max(l.snow ?? 0, near)) as unknown as THREE.Color);
+      if (it.solid >= 0)
+        this.solid.setColorAt(it.solid, this.v4.set(...srgb(this.c), 1 - Math.max(l.snow ?? 0, near)) as unknown as THREE.Color);
       it.tint.copy(this.c);
       if (it.leaf >= 0) this.dye(it, l.p, biomeAt(l.x, l.z), rnd(), rnd());
       if (info) {

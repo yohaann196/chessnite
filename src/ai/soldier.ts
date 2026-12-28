@@ -64,7 +64,8 @@ export class Soldier extends Fighter {
     this.sight = this.role === 'scope' ? 115 : 62;
     this.sly = this.role === 'rush' ? 0.6 : 0.3;
     // some carry the weapon on the back and pass the time
-    if (this.role !== 'gun' && this.role !== 'scope' && R() < 0.4) this.ease = ['guard', 'foldarms', 'talk', 'phone', 'idle'][Math.floor(R() * 5)];
+    if (this.role !== 'gun' && this.role !== 'scope' && R() < 0.4)
+      this.ease = ['guard', 'foldarms', 'talk', 'phone', 'idle'][Math.floor(R() * 5)];
   }
   private wake() {
     const a = this.a;
@@ -142,7 +143,16 @@ export class Soldier extends Fighter {
     }
     const d = a.dist(this.known),
       sits = this.known.distanceTo(this.was) < 4 && this.wasT < 2.5;
-    if (a.unit?.frags && sim.time > s.nade && d > 9 && d < 27 && a.meleeT <= 0 && !a.motion && this.lost < 8 && ((!this.sees && this.lost > 1.2) || sits)) {
+    if (
+      a.unit?.frags &&
+      sim.time > s.nade &&
+      d > 9 &&
+      d < 27 &&
+      a.meleeT <= 0 &&
+      !a.motion &&
+      this.lost < 8 &&
+      ((!this.sees && this.lost > 1.2) || sits)
+    ) {
       s.nade = sim.time + 10 + R() * 9;
       a.intent.aim.copy(this.known).setY(this.known.y + 0.1);
       sim.thrown.throw(a, 'frag');
@@ -326,7 +336,8 @@ export class Ally extends Fighter {
       z = o.pos.z - f.x * this.slot[0] + f.z * this.slot[1],
       off = Math.hypot(x - a.pos.x, z - a.pos.z),
       still = Math.hypot(o.vel.x, o.vel.z) < 1;
-    if (off > (still ? 4.5 : 1.8)) this.go(x, z, dt, { near: still ? 2 : 1, sprint: d > 9 || (o.intent.sprint && d > 4), pace: i.crouch ? 1 : d < 5 ? 0.7 : 1 });
+    if (off > (still ? 4.5 : 1.8))
+      this.go(x, z, dt, { near: still ? 2 : 1, sprint: d > 9 || (o.intent.sprint && d > 4), pace: i.crouch ? 1 : d < 5 ? 0.7 : 1 });
     else {
       this.stop();
       this.face(o.yaw + (this.slot[0] > 0 ? 0.7 : -0.7), dt, 2.5);

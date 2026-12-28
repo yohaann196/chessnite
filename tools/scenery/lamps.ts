@@ -12,7 +12,9 @@ export function lampsOf(name: string): Glim[] {
     const k = new Kit(0, d.seed ?? 1);
     d.plan(k);
     // lamps in rooms also reach out through open doors
-    const inside = k.lamps.filter((q) => !k.glims.some((g) => g.at.distanceTo(q.at) < 0.8)).map((q): Glim => ({ at: q.at, p: q.r * 9, r: Math.min(14, q.r * 2.4), c: '#ffd0a0', d: null, in: true }));
+    const inside = k.lamps
+      .filter((q) => !k.glims.some((g) => g.at.distanceTo(q.at) < 0.8))
+      .map((q): Glim => ({ at: q.at, p: q.r * 9, r: Math.min(14, q.r * 2.4), c: '#ffd0a0', d: null, in: true }));
     known.set(name, (l = [...k.glims, ...inside]));
   }
   return l;

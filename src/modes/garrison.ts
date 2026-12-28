@@ -150,7 +150,10 @@ export class Garrisons {
       // a fire is for two
       if (kind === 'fire') out.push({ kind, x: q.x + c * side - s * front, z: q.z - s * side - c * front, ry: (q.ry ?? 0) + turn + 180 });
     }
-    return out.map((p) => [R(), p] as const).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
+    return out
+      .map((p) => [R(), p] as const)
+      .sort((a, b) => a[0] - b[0])
+      .map((p) => p[1]);
   }
   private spawn(d: Garrison) {
     const { g } = this,
@@ -167,11 +170,13 @@ export class Garrisons {
         if (lost?.has(i)) return null;
         const likes = LIKES[unit] ?? LIKES.rifleman;
         let p: Post | undefined;
-        for (const k of likes) if ((p = posts.find((x) => !x.taken && x.kind === k && (k === 'tower' || !!nav.nearest(x.x, x.z, 3))))) break;
+        for (const k of likes)
+          if ((p = posts.find((x) => !x.taken && x.kind === k && (k === 'tower' || !!nav.nearest(x.x, x.z, 3))))) break;
         if (p) p.taken = true;
         const q = R() * 6.283,
           r = Math.sqrt(R()) * d.r * 0.8,
-          at = p?.kind === 'tower' ? p : (nav.nearest(p?.x ?? d.x + Math.sin(q) * r, p?.z ?? d.z + Math.cos(q) * r, 9) ?? { x: d.x, z: d.z }),
+          at =
+            p?.kind === 'tower' ? p : (nav.nearest(p?.x ?? d.x + Math.sin(q) * r, p?.z ?? d.z + Math.cos(q) * r, 9) ?? { x: d.x, z: d.z }),
           // the exact spot where it is free, otherwise the middle of the nearest square
           x = p && nav.walkable(p.x, p.z) ? p.x : at.x,
           z = p && nav.walkable(p.x, p.z) ? p.z : at.z,
@@ -238,12 +243,23 @@ export function wave(g: Game, units: string[], at: { x: number; z: number }, o: 
   return out;
 }
 /** One of the names on the list, with whoever stands around them. */
-export function placeLeader(g: Game, unit: string, x: number, z: number, o: { yaw?: number; level: number; guards?: string[]; hp?: number; y?: number }) {
+export function placeLeader(
+  g: Game,
+  unit: string,
+  x: number,
+  z: number,
+  o: { yaw?: number; level: number; guards?: string[]; hp?: number; y?: number },
+) {
   const { sim, nav, mind } = g,
     p = nav.nearest(x, z, 6) ?? { x, z },
     at = nav.walkable(x, z) ? { x, z } : p,
     squad = newSquad(unit, at.x, at.z, 12, { max: 3, nade: sim.time + 12 }),
-    a = sim.spawn({ kind: 'boss', unit, team: 2, level: o.level, hp: (o.hp ?? 1) * (0.7 + o.level * 0.06), dmg: foeDmg(o.level) }, at.x, at.z, o.y),
+    a = sim.spawn(
+      { kind: 'boss', unit, team: 2, level: o.level, hp: (o.hp ?? 1) * (0.7 + o.level * 0.06), dmg: foeDmg(o.level) },
+      at.x,
+      at.z,
+      o.y,
+    ),
     b = new Leader(mind, a, squad);
   a.yaw = o.yaw ?? 0;
   a.data.yaw = a.yaw;

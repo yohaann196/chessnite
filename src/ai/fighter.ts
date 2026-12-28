@@ -427,7 +427,16 @@ export class Fighter extends Brain {
     const at = sim.muzzle(this.a, new THREE.Vector3());
     at.lerp(this.a.eye(e), 0.55);
     at.y += 0.06;
-    sim.fx.particles.emit({ sprite: 'glow', at, life: 0.09, size: 0.55 + this.glint * 0.9, glow: 2.6 + this.glint * 3, color: '#eaf3ff', vary: 0.2, rot: 0 });
+    sim.fx.particles.emit({
+      sprite: 'glow',
+      at,
+      life: 0.09,
+      size: 0.55 + this.glint * 0.9,
+      glow: 2.6 + this.glint * 3,
+      color: '#eaf3ff',
+      vary: 0.2,
+      rot: 0,
+    });
   }
 
   // ---------------------------------------------------------------- equipment
@@ -454,7 +463,17 @@ export class Fighter extends Brain {
         i.mz = -g.x * this.side;
       };
     if (ab.ready(a, 'x')) {
-      const far: Record<string, [number, number]> = { mulan: [0, 60], hood: [16, 95], red: [16, 95], nemo: [20, 120], drac: [4, 38], frost: [20, 110], henry: [12, 60], bunyan: [8, 36], icarus: [0, 60] },
+      const far: Record<string, [number, number]> = {
+          mulan: [0, 60],
+          hood: [16, 95],
+          red: [16, 95],
+          nemo: [20, 120],
+          drac: [4, 38],
+          frost: [20, 110],
+          henry: [12, 60],
+          bunyan: [8, 36],
+          icarus: [0, 60],
+        },
         [lo, hi] = far[a.hero!.id];
       if (d > lo && d < hi && (hidden || slow || !['hood', 'red', 'nemo'].includes(a.hero!.id))) {
         i.x = true;

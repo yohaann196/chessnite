@@ -39,7 +39,10 @@ Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 3, bottom: -2 });
 sun.shadow.normalBias = 0.02;
 sun.shadow.radius = 3;
 scene.add(sun);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.95 }));
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.95 }),
+);
 floor.receiveShadow = true;
 scene.add(floor);
 const who = (q.get('who') ?? 'bunyan').split(','),

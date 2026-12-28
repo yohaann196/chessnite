@@ -26,7 +26,11 @@ const R = Math.random,
   /** seconds the plane needs */ RIDE = 24,
   /** seconds somebody can be saved */ BLEED = 26,
   v = new THREE.Vector3(),
-  mix = <T>(l: readonly T[]) => [...l].map((x) => [R(), x] as const).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  mix = <T>(l: readonly T[]) =>
+    [...l]
+      .map((x) => [R(), x] as const)
+      .sort((a, b) => a[0] - b[0])
+      .map((x) => x[1]);
 interface Jumper {
   hero: HeroId;
   outfit: string;
@@ -155,7 +159,8 @@ export class LastSquad implements Mode, Match {
     };
     const names = surnames(SQUADS * SIZE),
       spots = mix(this.chests);
-    for (const h of this.mates) this.jumpers.push({ hero: h, outfit: g.save.data.outfits[h], name: HERO[h].sign, team: 1, skill: 0.62, to: { x: 0, z: 0 }, at: 1e9 });
+    for (const h of this.mates)
+      this.jumpers.push({ hero: h, outfit: g.save.data.outfits[h], name: HERO[h].sign, team: 1, skill: 0.62, to: { x: 0, z: 0 }, at: 1e9 });
     for (let t = 1; t < SQUADS; t++) {
       const to = this.target(spots[t]?.c.pos),
         at = this.when(to),
@@ -204,7 +209,10 @@ export class LastSquad implements Mode, Match {
   private reachable(c: Chest, r = 0) {
     const g = this.g,
       ph = g.world.physics,
-      top = v.copy(c.pos).setY(c.pos.y + 1.1).clone();
+      top = v
+        .copy(c.pos)
+        .setY(c.pos.y + 1.1)
+        .clone();
     for (const p of g.nav.around(c.pos.x, c.pos.z)) {
       if (Math.hypot(p.x - c.pos.x, p.z - c.pos.z) > 2.6 + r) break;
       const y = ph.floor(p.x, c.pos.y + 0.6, p.z, 0.6, 2.5);
@@ -233,7 +241,10 @@ export class LastSquad implements Mode, Match {
     return Math.max(3, Math.min(RIDE - 0.6, ((s - 45) / FAR) * RIDE + (R() - 0.5) * 1.6));
   }
   private planeAt(t: number, out = v) {
-    return out.copy(this.from).addScaledVector(this.dir, (FAR * t) / RIDE).setY(HIGH + Math.sin(t * 0.7) * 0.8);
+    return out
+      .copy(this.from)
+      .addScaledVector(this.dir, (FAR * t) / RIDE)
+      .setY(HIGH + Math.sin(t * 0.7) * 0.8);
   }
   private leave(j: Jumper) {
     const { sim, mind } = this.g,
@@ -327,15 +338,18 @@ export class LastSquad implements Mode, Match {
     if (t.team === 1) this.fell(t, owner && owner !== t ? owner : null, kind);
     else {
       this.leaveKit(t);
-      if (![...(this.teams.get(t.team) ?? [])].some((a) => a.alive && !a.removed) && !this.jumpers.some((j) => j.team === t.team)) this.wiped(t.team, owner);
+      if (![...(this.teams.get(t.team) ?? [])].some((a) => a.alive && !a.removed) && !this.jumpers.some((j) => j.team === t.team))
+        this.wiped(t.team, owner);
     }
     ui.alive.value = this.fighters();
   }
   private leaveKit(t: Actor) {
     const drops: Drop[] = [];
     if (t.slots[1]) drops.push({ kind: 'gun', id: t.slots[1].w.id, grade: t.slots[1].grade, mag: t.slots[1].mag });
-    for (const id of ['mini', 'big', 'med', 'bomb'] as ItemId[]) if (t.inv[id] > 0) drops.push({ kind: 'item', id, n: Math.min(ITEMS[id].max, t.inv[id]) });
-    for (const id of ['wood', 'stone', 'metal'] as MatId[]) if (t.inv[id] >= 10) drops.push({ kind: 'mat', id, n: Math.min(60, t.inv[id]) });
+    for (const id of ['mini', 'big', 'med', 'bomb'] as ItemId[])
+      if (t.inv[id] > 0) drops.push({ kind: 'item', id, n: Math.min(ITEMS[id].max, t.inv[id]) });
+    for (const id of ['wood', 'stone', 'metal'] as MatId[])
+      if (t.inv[id] >= 10) drops.push({ kind: 'mat', id, n: Math.min(60, t.inv[id]) });
     this.g.loot.burst(t.pos.clone(), drops);
   }
   /** One of yours, or you. */
@@ -565,17 +579,34 @@ export class LastSquad implements Mode, Match {
     if (!p.alive || this.riding) return [];
     return [...this.down.keys()]
       .filter((t) => t !== p)
-      .map((t) => ({ pos: t.pos, r: 2.2, label: `Patch up ${t.name}`, sub: `${Math.ceil(this.down.get(t)!)} s left`, hold: 3, rank: 2, clip: 'interact', use: () => this.helped(t, p) }));
+      .map((t) => ({
+        pos: t.pos,
+        r: 2.2,
+        label: `Patch up ${t.name}`,
+        sub: `${Math.ceil(this.down.get(t)!)} s left`,
+        hold: 3,
+        rank: 2,
+        clip: 'interact',
+        use: () => this.helped(t, p),
+      }));
   }
   markers(): Marker[] {
-    const out: Marker[] = this.g.loot.chests.filter((c) => c.kind === 'supply' && !c.opened).map((c) => ({ x: c.pos.x, z: c.pos.z, icon: 'drop', label: 'Supplies', near: true }));
-    for (const a of this.teams.get(1) ?? []) if (a !== this.me && !a.removed) out.push({ x: a.pos.x, z: a.pos.z, icon: 'friend', label: a.name, near: true, dim: !a.alive });
+    const out: Marker[] = this.g.loot.chests
+      .filter((c) => c.kind === 'supply' && !c.opened)
+      .map((c) => ({ x: c.pos.x, z: c.pos.z, icon: 'drop', label: 'Supplies', near: true }));
+    for (const a of this.teams.get(1) ?? [])
+      if (a !== this.me && !a.removed) out.push({ x: a.pos.x, z: a.pos.z, icon: 'friend', label: a.name, near: true, dim: !a.alive });
     return out;
   }
   private team() {
     const l = (this.teams.get(1) ?? []).filter((a) => a !== this.me);
     ui.team.value = [
-      ...l.map((a) => ({ name: a.name, look: a.look, k: a.alive ? Math.max(0.02, Math.round((a.hp / a.maxHp) * 20) / 20) : 0, down: this.down.has(a) })),
+      ...l.map((a) => ({
+        name: a.name,
+        look: a.look,
+        k: a.alive ? Math.max(0.02, Math.round((a.hp / a.maxHp) * 20) / 20) : 0,
+        down: this.down.has(a),
+      })),
       ...this.jumpers.filter((j) => j.team === 1).map((j) => ({ name: j.name, look: j.outfit, k: 1, down: false })),
     ];
   }
@@ -596,7 +627,11 @@ export class LastSquad implements Mode, Match {
         me.vel.set(0, 0, 0);
         me.moveMode = 'ground';
         const can = this.rideT > 2.4,
-          txt = can ? (input.device === 'touch' ? 'Tap jump to leave the plane' : `Leave the plane|${keyLabel(input.device, 'jump')}`) : 'The ramp is opening';
+          txt = can
+            ? input.device === 'touch'
+              ? 'Tap jump to leave the plane'
+              : `Leave the plane|${keyLabel(input.device, 'jump')}`
+            : 'The ramp is opening';
         if (ui.dropping.value !== txt) ui.dropping.value = txt;
         if ((can && (input.pressed('jump') || input.pressed('interact'))) || this.rideT > RIDE - 0.5) this.jump();
       }
@@ -621,7 +656,9 @@ export class LastSquad implements Mode, Match {
     if (!this.riding && !this.over) (this.border ??= new Border(g)).update(dt, me);
     for (const [t, s] of this.down) {
       // somebody at work on them stops the clock
-      const busy = this.standing().some((a) => (a.brain as Rival | null)?.help === t && (a.brain as Rival).helpT > 0) || (g.player.prompt?.pos === t.pos && g.player.hold > 0);
+      const busy =
+        this.standing().some((a) => (a.brain as Rival | null)?.help === t && (a.brain as Rival).helpT > 0) ||
+        (g.player.prompt?.pos === t.pos && g.player.hold > 0);
       this.down.set(t, busy ? s : s - dt);
       if (s <= 0 && !busy) this.lost(t);
       else if (t === me && ui.dead.value && Math.ceil(s) !== Math.ceil(ui.dead.value.t)) ui.dead.value = { ...ui.dead.value, t: s };
@@ -658,8 +695,10 @@ export class LastSquad implements Mode, Match {
       me = this.me,
       z = this.zone,
       l = (g.overlay.waypoints = [] as typeof g.overlay.waypoints);
-    for (const c of g.loot.chests) if (c.kind === 'supply' && !c.opened) l.push({ x: c.pos.x, y: c.pos.y + c.fall + 3, z: c.pos.z, tone: 'neutral', label: 'Supplies' });
-    for (const t of this.down.keys()) if (t !== me) l.push({ x: t.pos.x, y: t.pos.y + 1, z: t.pos.z, tone: 'foe', label: `${t.name} is down` });
+    for (const c of g.loot.chests)
+      if (c.kind === 'supply' && !c.opened) l.push({ x: c.pos.x, y: c.pos.y + c.fall + 3, z: c.pos.z, tone: 'neutral', label: 'Supplies' });
+    for (const t of this.down.keys())
+      if (t !== me) l.push({ x: t.pos.x, y: t.pos.y + 1, z: t.pos.z, tone: 'foe', label: `${t.name} is down` });
     const d = Math.hypot(me.pos.x - z.nx, me.pos.z - z.nz);
     if (me.alive && !this.riding && me.body.grounded && d > z.nr + 4 && (z.shrink || z.t < 25 || this.ring.outside(me.pos))) {
       const x = z.nx + ((me.pos.x - z.nx) / d) * Math.max(0, z.nr - 8),
@@ -677,7 +716,10 @@ export class LastSquad implements Mode, Match {
       g.rig.pitch = Math.max(-1.1, Math.min(0.25, g.rig.pitch));
       const f = g.rig.forward(new THREE.Vector3()),
         p = this.planeAt(this.rideT, new THREE.Vector3());
-      c.position.copy(p).addScaledVector(f, -46).add(v.set(0, 7, 0));
+      c.position
+        .copy(p)
+        .addScaledVector(f, -46)
+        .add(v.set(0, 7, 0));
       c.up.set(0, 1, 0);
       c.lookAt(p.x, p.y + 3, p.z);
       this.fov(58, dt);
@@ -735,4 +777,5 @@ export class LastSquad implements Mode, Match {
     c.updateProjectionMatrix();
   }
 }
-const article = (s: string) => (/^(the|a|an|their|your) /i.test(s) ? s[0].toLowerCase() + s.slice(1) : `${/^[aeiou]/i.test(s) ? 'an' : 'a'} ${s}`);
+const article = (s: string) =>
+  /^(the|a|an|their|your) /i.test(s) ? s[0].toLowerCase() + s.slice(1) : `${/^[aeiou]/i.test(s) ? 'an' : 'a'} ${s}`;

@@ -67,7 +67,7 @@ export async function loadLeaves() {
     out = new Uint8Array(size * size * 4 * n);
   for (let k = 0; k < n; k++)
     for (let y = 0; y < size; y++) {
-      const from = (((Math.floor(k / cols) * size + y) * cols + (k % cols)) * size) * 4,
+      const from = ((Math.floor(k / cols) * size + y) * cols + (k % cols)) * size * 4,
         to = (k * size + y) * size * 4;
       for (let x = 0; x < size * 4; x += 4) {
         out[to + x] = c.data[from + x];

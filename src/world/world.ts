@@ -95,10 +95,24 @@ export class World {
     this.range = new Range(assets.range, this.island.field, this.noise);
     const distant = leafDepthMaterial(assets.leaves);
     distant.colorWrite = false;
-    this.scenery = new Scenery(this.island, assets.packs, this.solidMat, this.leafMat, leafDepthMaterial(assets.leaves), distant, this.physics);
+    this.scenery = new Scenery(
+      this.island,
+      assets.packs,
+      this.solidMat,
+      this.leafMat,
+      leafDepthMaterial(assets.leaves),
+      distant,
+      this.physics,
+    );
     this.lamps = this.island.lamps ? new Lamps(this.island.lamps, this.island.head.lamps ?? 0) : null;
     this.scenery.onToggle = (it, on) => it.layout >= 0 && this.lamps?.set(it.layout, on);
-    this.water = makeWater(this.tx.height, this.island.field, this.noise, this.sky, new Mirror(this.island, this.scenery.items, this.physics, this.range));
+    this.water = makeWater(
+      this.tx.height,
+      this.island.field,
+      this.noise,
+      this.sky,
+      new Mirror(this.island, this.scenery.items, this.physics, this.range),
+    );
     this.grass = new Grass(this.tx, this.noise, assets.leaves, this.mown, 0, 0);
     this.scene.add(
       this.sky.dome,

@@ -207,7 +207,9 @@ function mirrored(c: Clip, rest: RestPose): Clip {
       m[i].set(q.x, -q.y, -q.z, q.w).multiply(rest.get(BONES[i])!.q);
     }
     for (let i = 0; i < NB; i++) {
-      q.copy(up[i] < 0 ? top : m[up[i]]).invert().multiply(m[i]);
+      q.copy(up[i] < 0 ? top : m[up[i]])
+        .invert()
+        .multiply(m[i]);
       q.toArray(rot, (f * NB + i) * 4);
     }
     pel[f * 3] = 2 * rest.get('pelvis')!.p.x - pel[f * 3];
@@ -221,4 +223,3 @@ function mirrored(c: Clip, rest: RestPose): Clip {
     }
   return { name: `${c.name}_l`, frames: n, duration: c.duration, loop: c.loop, rot, pel };
 }
-

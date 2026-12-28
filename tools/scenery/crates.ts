@@ -24,7 +24,8 @@ export function ammoCrate(k: Kit, x: number, y: number, z: number, ry = 0, o: { 
   k.at(x, y, z, ry, () => {
     if (o.col !== false) k.cbox([L * 2 * s, 0.38 * s, W * 2 * s], [0, 0.19 * s, 0]);
     if (k.lod === 2) return k.box([L * 2 * s, 0.37 * s, W * 2 * s], [0, 0.185 * s, 0], side);
-    const b = (a: [number, number, number], c: [number, number, number], p: typeof side, q = {}) => k.box([a[0] * s, a[1] * s, a[2] * s], [c[0] * s, c[1] * s, c[2] * s], p, { cut: false, ...q });
+    const b = (a: [number, number, number], c: [number, number, number], p: typeof side, q = {}) =>
+      k.box([a[0] * s, a[1] * s, a[2] * s], [c[0] * s, c[1] * s, c[2] * s], p, { cut: false, ...q });
     // two boards a side, a dark joint between them
     b([L * 2 - 0.03, H - 0.02, W * 2 - 0.03], [0, H / 2 + 0.01, 0], P('planks', shadeOf(tone, 0.4)));
     for (const f of [-1, 1]) {
@@ -38,7 +39,8 @@ export function ammoCrate(k: Kit, x: number, y: number, z: number, ry = 0, o: { 
       if (k.lod === 0) {
         // rope handle
         const r = P('cloth', '#b7a884');
-        for (const t of [-1, 1]) k.rod([f * (L + 0.034) * s, 0.235 * s, t * 0.085 * s], [f * (L + 0.05) * s, 0.15 * s, t * 0.05 * s], 0.009 * s, r, 5);
+        for (const t of [-1, 1])
+          k.rod([f * (L + 0.034) * s, 0.235 * s, t * 0.085 * s], [f * (L + 0.05) * s, 0.15 * s, t * 0.05 * s], 0.009 * s, r, 5);
         k.rod([f * (L + 0.05) * s, 0.15 * s, -0.05 * s], [f * (L + 0.05) * s, 0.15 * s, 0.05 * s], 0.009 * s, r, 5);
         // hasps
         b([0.035, 0.09, 0.006], [f * 0.33, H - 0.015, W + 0.002], steel);
@@ -58,7 +60,14 @@ export function ammoCrate(k: Kit, x: number, y: number, z: number, ry = 0, o: { 
   });
 }
 /** Rough case with a frame and a diagonal on every side. */
-export function packingCase(k: Kit, x: number, y: number, z: number, ry = 0, o: { w?: number; h?: number; d?: number; col?: boolean; tone?: string } = {}) {
+export function packingCase(
+  k: Kit,
+  x: number,
+  y: number,
+  z: number,
+  ry = 0,
+  o: { w?: number; h?: number; d?: number; col?: boolean; tone?: string } = {},
+) {
   const { w = 0.9, h = 0.72, d = 0.72 } = o,
     tone = o.tone ?? k.pick(['#b09a74', '#a38d68', '#bba680']),
     board = P('planks', tone, { u: 0.8 }),
@@ -68,7 +77,12 @@ export function packingCase(k: Kit, x: number, y: number, z: number, ry = 0, o: 
     if (o.col !== false) k.cbox([w, h, d], [0, h / 2, 0]);
     if (k.lod === 2) return k.box([w, h, d], [0, h / 2, 0], board);
     k.box([w - t * 2, h - t, d - t * 2], [0, h / 2, 0], P('planks', shadeOf(tone, 0.42)), { cut: false });
-    for (const [a, l, q] of [[0, w, d], [90, d, w], [180, w, d], [270, d, w]] as const)
+    for (const [a, l, q] of [
+      [0, w, d],
+      [90, d, w],
+      [180, w, d],
+      [270, d, w],
+    ] as const)
       k.at(0, 0, 0, a, () => {
         const n = 5,
           e = (h - 0.02) / n;
@@ -78,7 +92,11 @@ export function packingCase(k: Kit, x: number, y: number, z: number, ry = 0, o: 
           k.box([l - 0.15, 0.075, t], [0, h / 2 + s * (h / 2 - 0.037), q / 2 + t / 2], frame, { cut: false });
         }
         const g = Math.hypot(l - 0.15, h - 0.15);
-        if (k.lod === 0) k.box([g, 0.07, t * 0.8], [0, h / 2, q / 2 + t * 0.4], frame, { cut: false, rz: (Math.atan2(h - 0.15, l - 0.15) * 180) / Math.PI });
+        if (k.lod === 0)
+          k.box([g, 0.07, t * 0.8], [0, h / 2, q / 2 + t * 0.4], frame, {
+            cut: false,
+            rz: (Math.atan2(h - 0.15, l - 0.15) * 180) / Math.PI,
+          });
       });
     const n = 5;
     for (let i = 0; i < n; i++) k.box([w, t, d / n - 0.008], [0, h - t / 2 + 0.004, -d / 2 + (d / n) * (i + 0.5)], board, { cut: false });

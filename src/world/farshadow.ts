@@ -69,7 +69,11 @@ export class FarShadow {
         }
     this.range = hi.z - lo.z + 4;
     this.ext.set(hi.x - lo.x, hi.y - lo.y);
-    c.position.set(0, 0, 0).addScaledVector(R, (lo.x + hi.x) / 2).addScaledVector(U, (lo.y + hi.y) / 2).addScaledVector(sun, hi.z + 2);
+    c.position
+      .set(0, 0, 0)
+      .addScaledVector(R, (lo.x + hi.x) / 2)
+      .addScaledVector(U, (lo.y + hi.y) / 2)
+      .addScaledVector(sun, hi.z + 2);
     c.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(R, U, sun));
     c.left = -this.ext.x / 2;
     c.right = this.ext.x / 2;
@@ -79,7 +83,10 @@ export class FarShadow {
     c.far = this.range;
     c.updateProjectionMatrix();
     c.updateMatrixWorld(true);
-    farU.uFarMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(c.projectionMatrix).multiply(c.matrixWorldInverse);
+    farU.uFarMat.value
+      .set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+      .multiply(c.projectionMatrix)
+      .multiply(c.matrixWorldInverse);
     farU.uFarBias.value.set(9 / this.range, 1.1 / this.range, 1 / this.size);
     const old = gl.getRenderTarget(),
       auto = gl.autoClear,

@@ -9,9 +9,34 @@ const DEG = Math.PI / 180;
 export function column(k: Kit, x: number, z: number, y: number, h: number, r: number, p: Paint, seg = 18) {
   if (k.lod < 2) {
     k.box([r * 2.7, r * 0.6, r * 2.7], [x, y + r * 0.3, z], p, { cut: false });
-    k.lathe([[r * 1.28, r * 0.6], [r * 1.32, r * 0.8], [r * 1.1, r], [r, r * 1.2], [r * 0.99, h * 0.35], [r * 0.86, h - r * 1.2], [r * 0.9, h - r * 1.15], [r * 0.95, h - r * 0.9], [r * 1.25, h - r * 0.6]], [x, y, z], p, seg, { cut: true });
+    k.lathe(
+      [
+        [r * 1.28, r * 0.6],
+        [r * 1.32, r * 0.8],
+        [r * 1.1, r],
+        [r, r * 1.2],
+        [r * 0.99, h * 0.35],
+        [r * 0.86, h - r * 1.2],
+        [r * 0.9, h - r * 1.15],
+        [r * 0.95, h - r * 0.9],
+        [r * 1.25, h - r * 0.6],
+      ],
+      [x, y, z],
+      p,
+      seg,
+      { cut: true },
+    );
     k.box([r * 2.7, r * 0.6, r * 2.7], [x, y + h - r * 0.3, z], p, { cut: false });
-  } else k.lathe([[r, 0], [r * 0.88, h]], [x, y, z], p, 8);
+  } else
+    k.lathe(
+      [
+        [r, 0],
+        [r * 0.88, h],
+      ],
+      [x, y, z],
+      p,
+      8,
+    );
   if (k.solid) k.ccyl(r, h, [x, y + h / 2, z], 8);
 }
 /** Stone balusters between two points. */
@@ -25,7 +50,23 @@ export function balustrade(k: Kit, a: V3, b: V3, p: Paint, h = 0.95) {
     for (const x of L > 3 ? [0.17, L - 0.17] : [0.17]) k.box([0.36, h + 0.08, 0.36], [x, h / 2 + 0.04, 0], p, { cut: false });
     if (k.lod === 2) return k.box([L, h - 0.3, 0.05], [L / 2, h / 2, 0], p);
     const n = Math.round(L / (k.lod ? 0.6 : 0.3));
-    for (let i = 1; i < n; i++) k.lathe(k.lod ? [[0.06, 0.14], [0.06, h - 0.12]] : [[0.05, 0.14], [0.095, 0.34], [0.05, 0.62], [0.07, h - 0.12]], [(i * L) / n, 0, 0], p, 5);
+    for (let i = 1; i < n; i++)
+      k.lathe(
+        k.lod
+          ? [
+              [0.06, 0.14],
+              [0.06, h - 0.12],
+            ]
+          : [
+              [0.05, 0.14],
+              [0.095, 0.34],
+              [0.05, 0.62],
+              [0.07, h - 0.12],
+            ],
+        [(i * L) / n, 0, 0],
+        p,
+        5,
+      );
   });
 }
 /** A stair that winds around a post. Starts at angle a0 (0 towards +z) and turns by `turn` degrees. */
@@ -78,7 +119,12 @@ export const manor: Plan = (k) => {
     out: [ash, st],
     jamb: dress,
     floor: marble,
-    win: (s, f) => (s === 0 ? { xs: f ? [2.0, 4.75, 7.5, 10.25, 13.0] : [2.0, 13.0], w: 1.35, h: f ? 2.4 : 2.7, y: 0.9, style: sty(f) } : s === 2 ? { xs: [2.4, 5.8, 9.2, 12.6], w: 1.35, h: f ? 2.4 : 2.7, y: 0.9, style: sty(f) } : null),
+    win: (s, f) =>
+      s === 0
+        ? { xs: f ? [2.0, 4.75, 7.5, 10.25, 13.0] : [2.0, 13.0], w: 1.35, h: f ? 2.4 : 2.7, y: 0.9, style: sty(f) }
+        : s === 2
+          ? { xs: [2.4, 5.8, 9.2, 12.6], w: 1.35, h: f ? 2.4 : 2.7, y: 0.9, style: sty(f) }
+          : null,
     doors: [
       { side: 0, x: X, w: 2.3, h: 3.4, style: { leaf: '#3b2d22', frame: WHITE, two: true, light: 0.6 } },
       { side: 2, x: X, w: 1.9, h: 3.1, style: { leaf: '#e6e2d8', frame: WHITE, two: true, kind: 'glazed' } },
@@ -103,7 +149,12 @@ export const manor: Plan = (k) => {
         jamb: dress,
         floor: P('parquet', '#e2cdb0'),
         shut: [s > 0 ? 3 : 1],
-        win: (q, f) => (q === 0 || q === 2 ? { xs: [1.9, 5.25, 8.6], w: 1.35, h: f ? 2.4 : 2.7, y: 0.9, style: sty(f) } : q === (s > 0 ? 1 : 3) ? { xs: [3, 8.2], w: 1.35, h: f ? 2.4 : 2.7, y: 0.9, style: sty(f) } : null),
+        win: (q, f) =>
+          q === 0 || q === 2
+            ? { xs: [1.9, 5.25, 8.6], w: 1.35, h: f ? 2.4 : 2.7, y: 0.9, style: sty(f) }
+            : q === (s > 0 ? 1 : 3)
+              ? { xs: [3, 8.2], w: 1.35, h: f ? 2.4 : 2.7, y: 0.9, style: sty(f) }
+              : null,
         lights: false,
       });
       hip(k, { l: WX + 0.7, w: WZ * 2 + 0.2, y: y1 + 0.1, rise: 2.7, over: 0, paint: sl, gutter: null });
@@ -121,7 +172,18 @@ export const manor: Plan = (k) => {
             const x = -a + [1.9, 5.25, 8.6][i],
               y = f ? h[0] + 0.9 + 2.4 : 0.9 + 2.7;
             k.box([1.75, 0.18, 0.16], [x, y + 0.16, WZ + 0.06], dress, { cut: false });
-            if (!f) k.at(0, 0, WZ + 0.16, 0, () => k.slab([[x - 0.98, y + 0.26], [x + 0.98, y + 0.26], [x, y + 0.72]], 0.18, dress));
+            if (!f)
+              k.at(0, 0, WZ + 0.16, 0, () =>
+                k.slab(
+                  [
+                    [x - 0.98, y + 0.26],
+                    [x + 0.98, y + 0.26],
+                    [x, y + 0.72],
+                  ],
+                  0.18,
+                  dress,
+                ),
+              );
           }
       const mid = 0;
       if (s < 0) {
@@ -131,7 +193,14 @@ export const manor: Plan = (k) => {
         hearth(k, -a + 0.5, 0, 90, 0.02, P('marble', '#ede8dc'), true, h[0]);
         rug(k, mid, 0.4, 5.4, 4.4, '#6a2f2b');
         table(k, 0.4, 0.4, 0, 2.2, 1.1, '#5f452f', 0.02);
-        for (const [x, z, r] of [[-0.2, 1.4, 180], [1, 1.4, 180], [0.4, -0.7, 0], [-2.6, 1.3, 120], [-2.6, -1.2, 60]]) chair(k, x, z, r, '#4d3524', 0.02);
+        for (const [x, z, r] of [
+          [-0.2, 1.4, 180],
+          [1, 1.4, 180],
+          [0.4, -0.7, 0],
+          [-2.6, 1.3, 120],
+          [-2.6, -1.2, 60],
+        ])
+          chair(k, x, z, r, '#4d3524', 0.02);
         bed(k, -2.4, -3.6, 0, h[0], true, '#5a3040');
       } else {
         // dining room
@@ -148,7 +217,20 @@ export const manor: Plan = (k) => {
       k.spot(s * 3.6, 0.02, 4.3, 180);
       k.spot(s * -3.2, h[0], 4.2, 180);
     });
-  band(k, X, Z, -1.1, 0.7, 0.1, ash, [[0, X - 1.15, X + 1.15], [2, X - 0.95, X + 0.95]], [0, 2]);
+  band(
+    k,
+    X,
+    Z,
+    -1.1,
+    0.7,
+    0.1,
+    ash,
+    [
+      [0, X - 1.15, X + 1.15],
+      [2, X - 0.95, X + 0.95],
+    ],
+    [0, 2],
+  );
   cornice(k, X, Z, y1 - 0.3, CROWN, dress);
   for (const s of [-1, 1]) balustrade(k, [s * X, y1 + 0.12, -Z], [s * X, y1 + 0.12, Z], dress);
   balustrade(k, [-X, y1 + 0.12, -Z], [X, y1 + 0.12, -Z], dress);
@@ -159,9 +241,27 @@ export const manor: Plan = (k) => {
   for (const x of [-4.6, 4.6]) k.box([0.9, H - 0.6, 0.3], [x, (H + 0.6) / 2, Z + 0.12], dress, { skip: 'yYz' });
   k.box([10.6, 0.9, 1.0], [0, H + 0.45, C], dress, { col: true });
   for (const s of [-1, 1]) k.box([0.9, 0.9, C - Z], [s * 4.85, H + 0.45, (C + Z) / 2], dress);
-  k.poly([[-5.3, H + 0.02, Z], [5.3, H + 0.02, Z], [5.3, H + 0.02, C + 0.5], [-5.3, H + 0.02, C + 0.5]], LIME, { nor: [0, -1, 0] });
+  k.poly(
+    [
+      [-5.3, H + 0.02, Z],
+      [5.3, H + 0.02, Z],
+      [5.3, H + 0.02, C + 0.5],
+      [-5.3, H + 0.02, C + 0.5],
+    ],
+    LIME,
+    { nor: [0, -1, 0] },
+  );
   k.at(0, 0, C + 0.5, 0, () => {
-    k.slab([[-5.3, H + 0.9], [5.3, H + 0.9], [0, H + 3.0]], C - Z + 0.4, dress, { col: true });
+    k.slab(
+      [
+        [-5.3, H + 0.9],
+        [5.3, H + 0.9],
+        [0, H + 3.0],
+      ],
+      C - Z + 0.4,
+      dress,
+      { col: true },
+    );
     if (k.lod < 2)
       for (const s of [-1, 1]) {
         beam(k, [s * 5.6, H + 0.98, 0.02], [0, H + 3.16, 0.02], 0.5, 0.24, dress);
@@ -169,11 +269,33 @@ export const manor: Plan = (k) => {
     k.box([11.2, 0.2, 0.5], [0, H + 0.96, 0.02], dress);
   });
   // steps and terrace
-  for (let i = 0; i < 4; i++) k.box([12.4 + i * 0.7, 0.155, C - Z + 1.0 + i * 0.36], [0, 0.62 - 0.0775 - i * 0.155, Z + (C - Z + 1.0 + i * 0.36) / 2 - 0.05], dress, { fix: true, skip: 'yz' });
+  for (let i = 0; i < 4; i++)
+    k.box([12.4 + i * 0.7, 0.155, C - Z + 1.0 + i * 0.36], [0, 0.62 - 0.0775 - i * 0.155, Z + (C - Z + 1.0 + i * 0.36) / 2 - 0.05], dress, {
+      fix: true,
+      skip: 'yz',
+    });
   k.cbox([12.4, 0.6, C - Z + 1.0], [0, 0.3, Z + (C - Z + 1.0) / 2]);
-  k.cpoly([[-7.2, 0, C + 2.3], [7.2, 0, C + 2.3], [6.2, 0.62, C + 0.95], [-6.2, 0.62, C + 0.95]]);
-  k.poly([[-1.15, 0.63, Z - 0.5], [1.15, 0.63, Z - 0.5], [1.15, 0.63, Z + 0.1], [-1.15, 0.63, Z + 0.1]], dress);
-  k.cpoly([[-1.15, 0.62, Z], [1.15, 0.62, Z], [1.15, 0.02, Z - 1.3], [-1.15, 0.02, Z - 1.3]]);
+  k.cpoly([
+    [-7.2, 0, C + 2.3],
+    [7.2, 0, C + 2.3],
+    [6.2, 0.62, C + 0.95],
+    [-6.2, 0.62, C + 0.95],
+  ]);
+  k.poly(
+    [
+      [-1.15, 0.63, Z - 0.5],
+      [1.15, 0.63, Z - 0.5],
+      [1.15, 0.63, Z + 0.1],
+      [-1.15, 0.63, Z + 0.1],
+    ],
+    dress,
+  );
+  k.cpoly([
+    [-1.15, 0.62, Z],
+    [1.15, 0.62, Z],
+    [1.15, 0.02, Z - 1.3],
+    [-1.15, 0.02, Z - 1.3],
+  ]);
   if (k.lod < 2) for (let i = 0; i < 3; i++) k.box([2.6, 0.16, 0.4], [0, 0.5 - i * 0.16, Z - 0.65 - i * 0.32], dress, { cut: false });
   // hall
   for (const s of [-1, 1]) {
@@ -194,7 +316,20 @@ export const pier: Plan = (k) => {
   k.box([1.12, 0.4, 1.12], [0, 0.2, 0], p, { fix: true, skip: 'y' });
   k.box([1.3, 0.16, 1.3], [0, 3.06, 0], P('stucco', '#ece4d0'));
   k.box([1.15, 0.12, 1.15], [0, 3.2, 0], P('stucco', '#ece4d0'));
-  k.lathe([[0.2, 0], [0.14, 0.14], [0.36, 0.38], [0.42, 0.6], [0.36, 0.84], [0.18, 0.98], [0, 1.02]], [0, 3.26, 0], P('stucco', '#ece4d0'), 14);
+  k.lathe(
+    [
+      [0.2, 0],
+      [0.14, 0.14],
+      [0.36, 0.38],
+      [0.42, 0.6],
+      [0.36, 0.84],
+      [0.18, 0.98],
+      [0, 1.02],
+    ],
+    [0, 3.26, 0],
+    P('stucco', '#ece4d0'),
+    14,
+  );
 };
 /** Clipped box hedge, 4 m. */
 export const hedge: Plan = (k) => {
@@ -235,11 +370,27 @@ const cwall =
     const X = LONG / 2,
       T = THICK / 2;
     // battered foot, wall, walk
-    k.poly([[-X, -2, T + 0.75], [X, -2, T + 0.75], [X, 1.7, T], [-X, 1.7, T]], s.wall);
+    k.poly(
+      [
+        [-X, -2, T + 0.75],
+        [X, -2, T + 0.75],
+        [X, 1.7, T],
+        [-X, 1.7, T],
+      ],
+      s.wall,
+    );
     k.wall([-X, T], [X, T], 1.7, WALK, THICK, s.wall, null, [], { col: false });
     k.wall([X, -T], [-X, -T], -2, WALK, THICK, s.wall, null, [], { col: false });
     k.cbox([LONG, WALK + 2, THICK], [0, (WALK - 2) / 2, 0]);
-    k.poly([[-X, WALK, T], [X, WALK, T], [X, WALK, -T], [-X, WALK, -T]], P('slab', '#c9c2b2'));
+    k.poly(
+      [
+        [-X, WALK, T],
+        [X, WALK, T],
+        [X, WALK, -T],
+        [-X, WALK, -T],
+      ],
+      P('slab', '#c9c2b2'),
+    );
     k.wall([-X, T + 0.12], [X, T + 0.12], WALK - 0.35, WALK, 0.13, s.dress, null, [], { top: true, col: false });
     if (k.lod === 0) for (let i = 0; i < 12; i++) k.box([0.28, 0.32, 0.34], [-X + 0.5 + i, WALK - 0.5, T + 0.12], s.dress, { cut: false });
     teeth(k, [-X, WALK, T + 0.12], [X, WALK, T + 0.12], s);
@@ -251,7 +402,9 @@ const csteps =
   (s: Stone): Plan =>
   (k) => {
     // climbs towards -z along a wall that stands to the right
-    k.at(0, 0, 4.4, 0, () => stairs(k, { w: 1.7, rise: WALK, run: 8.8, paint: P('slab', '#c9c2b2'), side: s.wall, rail: null, closed: true }));
+    k.at(0, 0, 4.4, 0, () =>
+      stairs(k, { w: 1.7, rise: WALK, run: 8.8, paint: P('slab', '#c9c2b2'), side: s.wall, rail: null, closed: true }),
+    );
     if (k.lod < 2) beam(k, [-0.85, 0.3, 4.4], [-0.85, WALK + 0.35, -4.4], 0.24, 0.6, s.dress);
   };
 /** Drum tower with a room level with the wall walk, open on two sides, and a fighting top. */
@@ -277,7 +430,16 @@ const ctower =
         }
       },
       door0 = WALK + 2.4;
-    k.lathe([[R + 0.9, -2], [R, 2.2]], [0, 0, 0], s.wall, 40, { cut: true });
+    k.lathe(
+      [
+        [R + 0.9, -2],
+        [R, 2.2],
+      ],
+      [0, 0, 0],
+      s.wall,
+      40,
+      { cut: true },
+    );
     ring(R, 2.2, WALK, true, s.wall);
     ring(R, WALK, door0, true, s.wall, gap);
     ring(R, door0, top, true, s.wall);
@@ -288,7 +450,9 @@ const ctower =
       for (let i = 0; i < 24; i++) {
         const a = (i + 0.5) * 15,
           y0 = gap(a) ? door0 : WALK;
-        k.at(Math.sin(a * DEG) * (R - t / 2), (y0 + top) / 2, Math.cos(a * DEG) * (R - t / 2), a, () => k.cbox([1.2, top - y0, t], [0, 0, 0]));
+        k.at(Math.sin(a * DEG) * (R - t / 2), (y0 + top) / 2, Math.cos(a * DEG) * (R - t / 2), a, () =>
+          k.cbox([1.2, top - y0, t], [0, 0, 0]),
+        );
       }
     }
     // sides of the openings
@@ -299,11 +463,37 @@ const ctower =
           f = [q(R, WALK), q(R - t, WALK), q(R - t, door0), q(R, door0)];
         k.poly(e > 0 ? f : f.reverse(), s.dress);
       }
-    k.lathe([[0, WALK], [R, WALK]].reverse() as [number, number][], [0, 0, 0], P('slab', '#c9c2b2'), 30, { rx: 180 });
-    k.lathe([[R, WALK + 0.01], [0, WALK + 0.01]], [0, 0, 0], P('slab', '#c9c2b2'), 30);
+    k.lathe(
+      [
+        [0, WALK],
+        [R, WALK],
+      ].reverse() as [number, number][],
+      [0, 0, 0],
+      P('slab', '#c9c2b2'),
+      30,
+      { rx: 180 },
+    );
+    k.lathe(
+      [
+        [R, WALK + 0.01],
+        [0, WALK + 0.01],
+      ],
+      [0, 0, 0],
+      P('slab', '#c9c2b2'),
+      30,
+    );
     // way up
     spiral(k, 0.35, R - t - 0.05, WALK + 0.01, top, 20, 290, P('slab', '#c9c2b2'));
-    k.lathe([[0.35, WALK], [0.35, top + 0.9]], [0, 0, 0], s.dress, 12, { col: true });
+    k.lathe(
+      [
+        [0.35, WALK],
+        [0.35, top + 0.9],
+      ],
+      [0, 0, 0],
+      s.dress,
+      12,
+      { col: true },
+    );
     // top floor, open above the stair
     const F = k.lod === 0 ? 40 : 20;
     for (let i = 0; i < F; i++) {
@@ -312,12 +502,29 @@ const ctower =
         m = (a + b) / 2;
       if (m > 175 && m < 312) continue;
       const q = (g: number, r: number, y: number): V3 => [Math.sin(g * DEG) * r, y, Math.cos(g * DEG) * r];
-      k.poly([q(a, 0.35, top), q(a, R, top), q(b, R, top), q(b, 0.35, top)], P('slab', '#c9c2b2'), { nor: [0, 1, 0], ux: [1, 0, 0], uy: [0, 0, -1] });
-      k.poly([q(b, 0.35, top - 0.25), q(b, R, top - 0.25), q(a, R, top - 0.25), q(a, 0.35, top - 0.25)], P('planks', '#a48f7a'), { nor: [0, -1, 0], ux: [1, 0, 0], uy: [0, 0, 1] });
+      k.poly([q(a, 0.35, top), q(a, R, top), q(b, R, top), q(b, 0.35, top)], P('slab', '#c9c2b2'), {
+        nor: [0, 1, 0],
+        ux: [1, 0, 0],
+        uy: [0, 0, -1],
+      });
+      k.poly([q(b, 0.35, top - 0.25), q(b, R, top - 0.25), q(a, R, top - 0.25), q(a, 0.35, top - 0.25)], P('planks', '#a48f7a'), {
+        nor: [0, -1, 0],
+        ux: [1, 0, 0],
+        uy: [0, 0, 1],
+      });
       k.cpoly([q(a, 0.35, top), q(a, R, top), q(b, R, top), q(b, 0.35, top)]);
     }
     // fighting top
-    k.lathe([[R, top - 0.9], [R + 0.45, top - 0.35], [R + 0.45, top]], [0, 0, 0], s.dress, 40);
+    k.lathe(
+      [
+        [R, top - 0.9],
+        [R + 0.45, top - 0.35],
+        [R + 0.45, top],
+      ],
+      [0, 0, 0],
+      s.dress,
+      40,
+    );
     const M = 12;
     for (let i = 0; i < M; i++)
       k.at(0, top, 0, (i * 360) / M, () => {
@@ -327,7 +534,10 @@ const ctower =
         k.box([w * 0.56, 0.9, 0.5], [0, 1.4, z - 0.25], s.wall, { fix: true, skip: 'y', col: true });
         k.box([w * 0.56 + 0.12, 0.13, 0.62], [0, 1.9, z - 0.25], s.dress, { cut: false });
       });
-    for (const a of [30, 110]) k.at(Math.sin(a * DEG) * R, 3.4, Math.cos(a * DEG) * R, a, () => k.box([0.16, 1.4, 0.08], [0, 0, 0.0], P('flat', '#17140f'), { cut: false }));
+    for (const a of [30, 110])
+      k.at(Math.sin(a * DEG) * R, 3.4, Math.cos(a * DEG) * R, a, () =>
+        k.box([0.16, 1.4, 0.08], [0, 0, 0.0], P('flat', '#17140f'), { cut: false }),
+      );
     k.lamp(1.8, WALK + 2.4, 1.6, 4);
     k.spot(Math.sin(70 * DEG) * 3.4, top, Math.cos(70 * DEG) * 3.4, 250);
   };
@@ -342,8 +552,14 @@ const cgate =
       wa = P('castle', '#fff'),
       hole: Hole = { x: X, y: 0, w, h: 4.6, arch: 'low', jamb: s.dress };
     void wa;
-    k.wall([-X, D], [X, D], -2, H, 1.0, s.wall, s.wall, [{ ...hole, y: 0 }, { x: X, y: WALK + 0.9, w: 1.0, h: 1.5, arch: 'gothic', jamb: s.dress }]);
-    k.wall([X, -D], [-X, -D], -2, H, 1.0, s.wall, s.wall, [{ ...hole, y: 0 }, { x: X, y: WALK + 0.02, w: 1.4, h: 2.3, arch: 'low', jamb: s.dress }]);
+    k.wall([-X, D], [X, D], -2, H, 1.0, s.wall, s.wall, [
+      { ...hole, y: 0 },
+      { x: X, y: WALK + 0.9, w: 1.0, h: 1.5, arch: 'gothic', jamb: s.dress },
+    ]);
+    k.wall([X, -D], [-X, -D], -2, H, 1.0, s.wall, s.wall, [
+      { ...hole, y: 0 },
+      { x: X, y: WALK + 0.02, w: 1.4, h: 2.3, arch: 'low', jamb: s.dress },
+    ]);
     const T = THICK / 2;
     for (const e of [-1, 1]) {
       // ends, with a doorway to the wall walk
@@ -355,16 +571,43 @@ const cgate =
         p1: [number, number] = e > 0 ? [w / 2, D - 1] : [-w / 2, -D + 1];
       k.wall(p0, p1, -1, WALK - 0.3, 0.5, s.wall, null, []);
       k.at(e * 3.9, 0, D - 0.4, 0, () => {
-        k.lathe([[2.55, -2], [2.1, 1.6], [2.1, H + 0.4]], [0, 0, 0], s.wall, 28, { arc: [-100, 100], cut: true });
+        k.lathe(
+          [
+            [2.55, -2],
+            [2.1, 1.6],
+            [2.1, H + 0.4],
+          ],
+          [0, 0, 0],
+          s.wall,
+          28,
+          { arc: [-100, 100], cut: true },
+        );
         k.ccyl(2.1, H + 2, [0, H / 2 - 1, 0], 12);
-        k.lathe([[2.1, H - 0.4], [2.5, H + 0.1], [2.5, H + 0.4]], [0, 0, 0], s.dress, 28, { arc: [-110, 110] });
+        k.lathe(
+          [
+            [2.1, H - 0.4],
+            [2.5, H + 0.1],
+            [2.5, H + 0.4],
+          ],
+          [0, 0, 0],
+          s.dress,
+          28,
+          { arc: [-110, 110] },
+        );
         for (let i = 0; i < 5; i++)
           k.at(0, H + 0.4, 0, -84 + i * 42, () => {
             k.box([1.84, 0.95, 0.45], [0, 0.475, 2.25], s.wall, { fix: true, skip: 'yxX', col: true });
             k.box([1.04, 0.9, 0.45], [0, 1.4, 2.25], s.wall, { fix: true, skip: 'y', col: true });
             k.box([1.16, 0.13, 0.57], [0, 1.9, 2.25], s.dress, { cut: false });
           });
-        for (const [g, y] of [[0, 3.2], [45, 6.4], [-45, 6.4]]) k.at(Math.sin(g * DEG) * 2.1, y, Math.cos(g * DEG) * 2.1, g, () => k.box([0.16, 1.4, 0.06], [0, 0, 0], P('flat', '#17140f'), { cut: false }));
+        for (const [g, y] of [
+          [0, 3.2],
+          [45, 6.4],
+          [-45, 6.4],
+        ])
+          k.at(Math.sin(g * DEG) * 2.1, y, Math.cos(g * DEG) * 2.1, g, () =>
+            k.box([0.16, 1.4, 0.06], [0, 0, 0], P('flat', '#17140f'), { cut: false }),
+          );
         deck(k, -2, 2, -2, 2, H + 0.4, 0.3, P('slab', '#c9c2b2'), s.wall);
       });
     }
@@ -375,7 +618,8 @@ const cgate =
     teeth(k, [X, H, -D - 0.1], [-X, H, -D - 0.1], s);
     // portcullis, drawn up
     if (k.lod < 2) {
-      for (let i = 0; i < 9; i++) k.box([0.09, 1.5, 0.09], [-w / 2 + 0.25 + i * 0.46, 4.2, D - 1.3], P('planks', '#7d6a58'), { cut: false });
+      for (let i = 0; i < 9; i++)
+        k.box([0.09, 1.5, 0.09], [-w / 2 + 0.25 + i * 0.46, 4.2, D - 1.3], P('planks', '#7d6a58'), { cut: false });
       for (const y of [3.75, 4.35]) k.box([w, 0.09, 0.07], [0, y, D - 1.3], P('planks', '#7d6a58'), { cut: false });
     }
     void T;
@@ -410,14 +654,53 @@ export const keep: Plan = (k) => {
     floor: P('planks', '#b59d82'),
     ceil: P('planks', '#a48f7a'),
     win: (q, f) => (f ? { n: 2, w: 1.0, h: 2.2, y: 0.9, arch: 'gothic', style: sty } : null),
-    doors: [{ side: 0, x: X, w: 2.2, h: 3.1, arch: 'low', style: { kind: 'plank', leaf: '#6d5846', frame: '#8d8274', two: true, step: P('slab', '#c9c2b2') } }],
+    doors: [
+      {
+        side: 0,
+        x: X,
+        w: 2.2,
+        h: 3.1,
+        arch: 'low',
+        style: { kind: 'plank', leaf: '#6d5846', frame: '#8d8274', two: true, step: P('slab', '#c9c2b2') },
+      },
+    ],
     stair: { x: -X + 1.75, z: 3.6, run: 5.4, w: 1.3, upto: 3, rail: '#7d6650' },
     lights: false,
   });
   band(k, X, Z, -2, 1.6, 0.25, s.wall, [[0, X - 1.1, X + 1.1]]);
   cornice(k, X, Z, 4.3, STRING, s.dress);
-  cornice(k, X, Z, y - 0.35, [[0, 0], [0.42, 0.36], [0.42, 0.45], [0, 0.45]], s.dress);
-  for (const [a, b] of [[[-X - 0.4, Z + 0.4], [X + 0.4, Z + 0.4]], [[X + 0.4, Z + 0.4], [X + 0.4, -Z - 0.4]], [[X + 0.4, -Z - 0.4], [-X - 0.4, -Z - 0.4]], [[-X - 0.4, -Z - 0.4], [-X - 0.4, Z + 0.4]]]) teeth(k, [a[0], y, a[1]], [b[0], y, b[1]], s);
+  cornice(
+    k,
+    X,
+    Z,
+    y - 0.35,
+    [
+      [0, 0],
+      [0.42, 0.36],
+      [0.42, 0.45],
+      [0, 0.45],
+    ],
+    s.dress,
+  );
+  for (const [a, b] of [
+    [
+      [-X - 0.4, Z + 0.4],
+      [X + 0.4, Z + 0.4],
+    ],
+    [
+      [X + 0.4, Z + 0.4],
+      [X + 0.4, -Z - 0.4],
+    ],
+    [
+      [X + 0.4, -Z - 0.4],
+      [-X - 0.4, -Z - 0.4],
+    ],
+    [
+      [-X - 0.4, -Z - 0.4],
+      [-X - 0.4, Z + 0.4],
+    ],
+  ])
+    teeth(k, [a[0], y, a[1]], [b[0], y, b[1]], s);
   for (const a of [-1, 1]) for (const b of [-1, 1]) quoins(k, a * X, b * Z, 1.6, y - 0.4, a, b, s.dress);
   // hall, armoury, bedchamber
   table(k, 1.6, 0.6, 90, 5.2, 1.2, '#6d4d36', 0.02);
@@ -437,7 +720,16 @@ export const keep: Plan = (k) => {
 
 // ------------------------------------------------------------------ Carrow Abbey
 /** A wall that time has bitten into. `top`: heights along it. Front to the right-hand side. */
-export function ruined(k: Kit, a: [number, number], b: [number, number], top: number[], t: number, p: Paint, holes: Hole[] = [], jag = 0.35) {
+export function ruined(
+  k: Kit,
+  a: [number, number],
+  b: [number, number],
+  top: number[],
+  t: number,
+  p: Paint,
+  holes: Hole[] = [],
+  jag = 0.35,
+) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]),
     ry = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI,
     hs = (x: number) => {
@@ -446,7 +738,10 @@ export function ruined(k: Kit, a: [number, number], b: [number, number], top: nu
       return top[i] + (top[i + 1] - top[i]) * (f - i);
     };
   k.at(a[0], 0, a[1], ry, () => {
-    const out: [number, number][] = [[0, -1], [L, -1]],
+    const out: [number, number][] = [
+        [0, -1],
+        [L, -1],
+      ],
       n = Math.round(L / (k.lod === 2 ? 1.6 : 0.62));
     for (let i = n; i >= 0; i--) {
       const x = (i / n) * L,
@@ -455,13 +750,28 @@ export function ruined(k: Kit, a: [number, number], b: [number, number], top: nu
       if (i && k.lod < 2) out.push([((i - 0.12 - k.rnd() * 0.2) / n) * L, Math.max(0.4, hs(x) + (k.rnd() - 0.5) * jag * 2)]);
     }
     const loops = holes.map((h) => {
-      const q: [number, number][] = [[h.x - h.w / 2, h.y], [h.x + h.w / 2, h.y]];
-      return [...q, ...arch(h, k.lod ? 6 : 12).map(([x, y]): [number, number] => [h.x + x, h.y + y]).reverse()];
+      const q: [number, number][] = [
+        [h.x - h.w / 2, h.y],
+        [h.x + h.w / 2, h.y],
+      ];
+      return [
+        ...q,
+        ...arch(h, k.lod ? 6 : 12)
+          .map(([x, y]): [number, number] => [h.x + x, h.y + y])
+          .reverse(),
+      ];
     });
     k.slab(out, t, p, { holes: loops });
     // simple blocks to bump into
     if (k.solid) {
-      const xs = [...new Set([0, L, ...holes.flatMap((h) => [h.x - h.w / 2, h.x + h.w / 2]), ...Array.from({ length: Math.floor(L / 2) }, (_, i) => i * 2)])].sort((m, o) => m - o);
+      const xs = [
+        ...new Set([
+          0,
+          L,
+          ...holes.flatMap((h) => [h.x - h.w / 2, h.x + h.w / 2]),
+          ...Array.from({ length: Math.floor(L / 2) }, (_, i) => i * 2),
+        ]),
+      ].sort((m, o) => m - o);
       for (let i = 0; i < xs.length - 1; i++) {
         const m = (xs[i] + xs[i + 1]) / 2,
           w = xs[i + 1] - xs[i],
@@ -478,8 +788,10 @@ export function ruined(k: Kit, a: [number, number], b: [number, number], top: nu
       for (const h of holes) {
         // dressed stone around the opening
         const q = arch(h, 10);
-        for (let i = 0; i < q.length - 1; i++) k.rod([h.x + q[i][0], h.y + q[i][1], 0.02], [h.x + q[i + 1][0], h.y + q[i + 1][1], 0.02], 0.09, P('blocks', '#d9d2c0'), 5);
-        for (const e of [-1, 1]) k.rod([h.x + (e * h.w) / 2, h.y, 0.02], [h.x + (e * h.w) / 2, h.y + q[0][1], 0.02], 0.09, P('blocks', '#d9d2c0'), 5);
+        for (let i = 0; i < q.length - 1; i++)
+          k.rod([h.x + q[i][0], h.y + q[i][1], 0.02], [h.x + q[i + 1][0], h.y + q[i + 1][1], 0.02], 0.09, P('blocks', '#d9d2c0'), 5);
+        for (const e of [-1, 1])
+          k.rod([h.x + (e * h.w) / 2, h.y, 0.02], [h.x + (e * h.w) / 2, h.y + q[0][1], 0.02], 0.09, P('blocks', '#d9d2c0'), 5);
       }
   });
 }
@@ -491,12 +803,25 @@ function tracery(k: Kit, x: number, y: number, w: number, h: number, z = -0.4) {
   k.rod([x, y, z], [x, s + 0.15, z], 0.08, p, 6);
   for (const e of [-1, 1]) {
     const q = arch({ w: w / 2, h: w * 0.62, arch: 'gothic' }, 8);
-    for (let i = 0; i < q.length - 1; i++) k.rod([x + (e * w) / 4 + q[i][0], s - w * 0.2 + q[i][1], z], [x + (e * w) / 4 + q[i + 1][0], s - w * 0.2 + q[i + 1][1], z], 0.06, p, 5);
+    for (let i = 0; i < q.length - 1; i++)
+      k.rod(
+        [x + (e * w) / 4 + q[i][0], s - w * 0.2 + q[i][1], z],
+        [x + (e * w) / 4 + q[i + 1][0], s - w * 0.2 + q[i + 1][1], z],
+        0.06,
+        p,
+        5,
+      );
   }
   const r = w * 0.17,
     n = 10;
   for (let i = 0; i < n; i++)
-    k.rod([x + Math.sin((i / n) * 6.283) * r, s + w * 0.55 + Math.cos((i / n) * 6.283) * r, z], [x + Math.sin(((i + 1) / n) * 6.283) * r, s + w * 0.55 + Math.cos(((i + 1) / n) * 6.283) * r, z], 0.055, p, 5);
+    k.rod(
+      [x + Math.sin((i / n) * 6.283) * r, s + w * 0.55 + Math.cos((i / n) * 6.283) * r, z],
+      [x + Math.sin(((i + 1) / n) * 6.283) * r, s + w * 0.55 + Math.cos(((i + 1) / n) * 6.283) * r, z],
+      0.055,
+      p,
+      5,
+    );
 }
 export const abbey: Plan = (k) => {
   const X = 7.4,
@@ -507,13 +832,53 @@ export const abbey: Plan = (k) => {
     W = (x: number): Hole => ({ x, y: 2.6, w: 2.1, h: 5.0, arch: 'gothic' });
   // west front, nearly whole, with the great door and a wheel window
   const F: Hole = { x: X + 1.2, y: 0, w: 2.8, h: 4.4, arch: 'gothic' };
-  ruined(k, [-X - 1.2, Z], [X + 1.2, Z], [9.5, 12, 14.6, 15.4, 12.6, 11, 7.2], 1.1, p, [F, { x: X + 1.2, y: 6.2, w: 3.6, h: 3.6, arch: 'round' }], 0.4);
+  ruined(
+    k,
+    [-X - 1.2, Z],
+    [X + 1.2, Z],
+    [9.5, 12, 14.6, 15.4, 12.6, 11, 7.2],
+    1.1,
+    p,
+    [F, { x: X + 1.2, y: 6.2, w: 3.6, h: 3.6, arch: 'round' }],
+    0.4,
+  );
   if (k.lod < 2) {
     // spokes
     const c = 6.2 + 1.8;
-    for (let i = 0; i < 12; i++) k.rod([Math.sin(i * 30 * DEG) * 0.45, c + Math.cos(i * 30 * DEG) * 0.45, Z - 0.5], [Math.sin(i * 30 * DEG) * 1.78, c + Math.cos(i * 30 * DEG) * 1.78, Z - 0.5], 0.07, d, 5);
-    k.lathe([[0.42, -0.08], [0.55, -0.08], [0.55, 0.08], [0.42, 0.08], [0.42, -0.08]], [0, c, Z - 0.5], d, 16, { rx: 90 });
-    k.lathe([[0.55 + 0.6, -0.05], [0.66 + 0.6, -0.05], [0.66 + 0.6, 0.05], [0.55 + 0.6, 0.05], [0.55 + 0.6, -0.05]], [0, c, Z - 0.5], d, 20, { rx: 90 });
+    for (let i = 0; i < 12; i++)
+      k.rod(
+        [Math.sin(i * 30 * DEG) * 0.45, c + Math.cos(i * 30 * DEG) * 0.45, Z - 0.5],
+        [Math.sin(i * 30 * DEG) * 1.78, c + Math.cos(i * 30 * DEG) * 1.78, Z - 0.5],
+        0.07,
+        d,
+        5,
+      );
+    k.lathe(
+      [
+        [0.42, -0.08],
+        [0.55, -0.08],
+        [0.55, 0.08],
+        [0.42, 0.08],
+        [0.42, -0.08],
+      ],
+      [0, c, Z - 0.5],
+      d,
+      16,
+      { rx: 90 },
+    );
+    k.lathe(
+      [
+        [0.55 + 0.6, -0.05],
+        [0.66 + 0.6, -0.05],
+        [0.66 + 0.6, 0.05],
+        [0.55 + 0.6, 0.05],
+        [0.55 + 0.6, -0.05],
+      ],
+      [0, c, Z - 0.5],
+      d,
+      20,
+      { rx: 90 },
+    );
     for (let j = 0; j < 3; j++) {
       const q = arch({ w: 3.1 + j * 0.42, h: 4.5 + j * 0.3, arch: 'gothic' }, 12),
         z = Z + 0.08 + j * 0.13;
@@ -521,9 +886,33 @@ export const abbey: Plan = (k) => {
       for (const e of [-1, 1]) k.rod([(e * (3.1 + j * 0.42)) / 2, 0, z], [(e * (3.1 + j * 0.42)) / 2, q[0][1], z], 0.1, d, 6);
     }
   }
-  for (const s of [-1, 1]) k.lathe([[1.05, -1], [0.95, 0.5], [0.9, s < 0 ? 13.2 : 8.6], [0, s < 0 ? 16.6 : 8.6]], [s * (X + 1.1), 0, Z - 0.3], d, 8, { ry: 22.5, col: true });
+  for (const s of [-1, 1])
+    k.lathe(
+      [
+        [1.05, -1],
+        [0.95, 0.5],
+        [0.9, s < 0 ? 13.2 : 8.6],
+        [0, s < 0 ? 16.6 : 8.6],
+      ],
+      [s * (X + 1.1), 0, Z - 0.3],
+      d,
+      8,
+      { ry: 22.5, col: true },
+    );
   // north and south walls
-  ruined(k, [X, Z - 1], [X, -Z], [9.0, 9.4, 8.8, 9.6, 7.0, 4.0, 2.6, 3.4, 8.2, 9.6], 0.95, p, bays.slice(0, 3).concat(bays.slice(4)).filter((x) => x < 16 || x > 28).map(W));
+  ruined(
+    k,
+    [X, Z - 1],
+    [X, -Z],
+    [9.0, 9.4, 8.8, 9.6, 7.0, 4.0, 2.6, 3.4, 8.2, 9.6],
+    0.95,
+    p,
+    bays
+      .slice(0, 3)
+      .concat(bays.slice(4))
+      .filter((x) => x < 16 || x > 28)
+      .map(W),
+  );
   ruined(k, [-X, -Z], [-X, Z - 1], [10, 9.6, 9.8, 9.2, 5.6, 2.2, 1.4, 5.8, 9.0, 9.6], 0.95, p, bays.filter((x) => x < 13 || x > 25).map(W));
   for (const x of [3.4, 9.2]) k.at(X, 0, Z - 1, 90, () => tracery(k, x, 2.6, 2.1, 5.0));
   for (const x of [3.4]) k.at(-X, 0, -Z, 270, () => tracery(k, x, 2.6, 2.1, 5.0));
@@ -536,10 +925,15 @@ export const abbey: Plan = (k) => {
       if (k.lod < 2) k.box([1.5, 0.12, 1.1], [s * (X + 0.55), h + 0.1, z], d, { rz: s * -18, cut: false });
     }
   // chancel: end wall with a tall three-part window
-  ruined(k, [X, -Z], [-X, -Z], [9.6, 11, 13.6, 15.2, 13.8, 11.2, 10], 0.95, p, [{ x: X, y: 2.8, w: 4.2, h: 8.0, arch: 'gothic' }, { x: X - 4.6, y: 2.8, w: 1.5, h: 4.4, arch: 'gothic' }, { x: X + 4.6, y: 2.8, w: 1.5, h: 4.4, arch: 'gothic' }]);
+  ruined(k, [X, -Z], [-X, -Z], [9.6, 11, 13.6, 15.2, 13.8, 11.2, 10], 0.95, p, [
+    { x: X, y: 2.8, w: 4.2, h: 8.0, arch: 'gothic' },
+    { x: X - 4.6, y: 2.8, w: 1.5, h: 4.4, arch: 'gothic' },
+    { x: X + 4.6, y: 2.8, w: 1.5, h: 4.4, arch: 'gothic' },
+  ]);
   k.at(X, 0, -Z, 180, () => tracery(k, X, 2.8, 4.2, 8.0));
   k.at(0, 0, -Z, 0, () => {
-    for (let i = 0; i < 3; i++) k.box([X * 2 - 1.9, 0.2, 6 - i * 0.45], [0, 0.0 + i * 0.2, 3 + 0.0 - i * 0.22], d, { fix: true, skip: 'y', col: true });
+    for (let i = 0; i < 3; i++)
+      k.box([X * 2 - 1.9, 0.2, 6 - i * 0.45], [0, 0.0 + i * 0.2, 3 + 0.0 - i * 0.22], d, { fix: true, skip: 'y', col: true });
     k.box([2.8, 1.05, 1.1], [0, 1.02, 1.9], d, { col: true, fix: true });
     k.box([3.1, 0.16, 1.35], [0, 1.6, 1.9], P('slab', '#c4bdad'));
   });
@@ -553,7 +947,10 @@ export const abbey: Plan = (k) => {
       if (whole && ((s > 0 && i === 0) || (s < 0 && i === 0))) {
         k.at(s * 3.9 + 0.35, 0, z + 0.3, 90, () => {
           k.at(0, 5.1, 0, 0, () => {
-            const o: [number, number][] = [[-0.6, 0], [0.32, 0]],
+            const o: [number, number][] = [
+                [-0.6, 0],
+                [0.32, 0],
+              ],
               q = arch({ w: 3.7, h: 3.2, arch: 'gothic' }, 12).map(([x, y]): [number, number] => [x + 2.3, y]);
             k.slab([...o, ...q, [4.35, 0], [5.2, 0], [5.2, 3.9], [3.6, 4.2 - k.rnd()], [1.8, 3.9], [-0.6, 4.4]], 0.7, p, { col: false });
           });
@@ -566,7 +963,13 @@ export const abbey: Plan = (k) => {
     for (let i = 0; i < 26; i++) {
       const s = i % 2 ? 1 : -1,
         w = 0.35 + k.rnd() * 0.7;
-      k.box([w * 1.4, w * 0.8, w], [s * (X - 1.3 - k.rnd() * 2.4), w * 0.3, -10 + k.rnd() * 13], i % 3 ? p : d, { ry: k.rnd() * 180, rx: k.rnd() * 26 - 13, rz: k.rnd() * 26 - 13, col: w > 0.7, cut: false });
+      k.box([w * 1.4, w * 0.8, w], [s * (X - 1.3 - k.rnd() * 2.4), w * 0.3, -10 + k.rnd() * 13], i % 3 ? p : d, {
+        ry: k.rnd() * 180,
+        rx: k.rnd() * 26 - 13,
+        rz: k.rnd() * 26 - 13,
+        col: w > 0.7,
+        cut: false,
+      });
     }
   for (const z of [15, -14.6]) k.lamp(0, 2.4, z, 4);
   k.spot(-2.2, 0.42, -Z + 1.5, 15);
@@ -577,12 +980,25 @@ export const vault: Plan = (k) => {
   const p = P('blocks', '#ddd5c3'),
     X = 2.0,
     Z = 2.6;
-  k.wall([-X, Z], [X, Z], -1, 3.0, 0.4, p, p, [{ x: X, y: 0.02, w: 1.3, h: 2.25, jamb: p, fill: door({ kind: 'plank', leaf: '#4d5a50', frame: '#8d8a7c', open: 112 }) }]);
+  k.wall([-X, Z], [X, Z], -1, 3.0, 0.4, p, p, [
+    { x: X, y: 0.02, w: 1.3, h: 2.25, jamb: p, fill: door({ kind: 'plank', leaf: '#4d5a50', frame: '#8d8a7c', open: 112 }) },
+  ]);
   k.wall([X, Z], [X, -Z], -1, 3.0, 0.4, p, p);
   k.wall([X, -Z], [-X, -Z], -1, 3.0, 0.4, p, p);
   k.wall([-X, -Z], [-X, Z], -1, 3.0, 0.4, p, p);
   cornice(k, X, Z, 2.7, CROWN, p);
-  k.at(0, 0, Z + 0.35, 0, () => k.slab([[-X - 0.4, 3.1], [X + 0.4, 3.1], [0, 4.2]], Z * 2 + 0.7, p, { col: true }));
+  k.at(0, 0, Z + 0.35, 0, () =>
+    k.slab(
+      [
+        [-X - 0.4, 3.1],
+        [X + 0.4, 3.1],
+        [0, 4.2],
+      ],
+      Z * 2 + 0.7,
+      p,
+      { col: true },
+    ),
+  );
   for (const s of [-1, 1]) k.box([0.36, 2.7, 0.16], [s * (X - 0.24), 1.35, Z + 0.06], p);
   deck(k, -X + 0.4, X - 0.4, -Z + 0.4, Z - 0.4, 0.02, 0.3, P('slab', '#9a958a'), p);
   k.box([0.95, 0.8, 2.1], [0, 0.4, -0.7], P('slab', '#b9b4a8'), { col: true });

@@ -22,7 +22,10 @@ export function leafMaterial(leaves: THREE.DataArrayTexture) {
     Object.assign(s.uniforms, farU, { uLeaves: { value: leaves }, uTime: worldU.uTime, uWind: worldU.uWind });
     s.vertexShader =
       `attribute vec4 _data;\nuniform float uTime; uniform vec3 uWind;\nflat out int vLayer; out vec2 vLUv; out vec3 vWPos; out float vSky;\n${WIND}\n${s.vertexShader}`
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLayer = int(_data.x + .5); vLUv = uv; vSky = _data.z / 255.; float wmW = _data.y / 255.;')
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvLayer = int(_data.x + .5); vLUv = uv; vSky = _data.z / 255.; float wmW = _data.y / 255.;',
+        )
         .replace(
           '#include <project_vertex>',
           LEAF_PROJECT.replace('mvPosition = modelViewMatrix', 'vWPos = (modelMatrix * mvPosition).xyz; mvPosition = modelViewMatrix'),

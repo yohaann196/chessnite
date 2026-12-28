@@ -10,11 +10,13 @@ import { placeMatrix } from '../world/place';
 
 export type Drop =
   | { kind: 'gun'; id: string; grade: Grade; mag?: number }
-  /** an armourer's kit: one grade up for the weapon in hand */ | { kind: 'kit' }
+  /** an armourer's kit: one grade up for the weapon in hand */
+  | { kind: 'kit' }
   | { kind: 'item'; id: ItemId; n: number }
   | { kind: 'mat'; id: MatId; n: number }
   | { kind: 'cash'; n: number }
-  /** something a mission is about */ | { kind: 'thing'; id: string; name: string; model: string };
+  /** something a mission is about */
+  | { kind: 'thing'; id: string; name: string; model: string };
 export interface Pickup {
   drop: Drop;
   pos: THREE.Vector3;
@@ -90,7 +92,18 @@ export class Loot {
   }
   /** Not everything has been downloaded the first time it is dropped: then this gives nothing, and one asks again. */
   private model(d: Drop): THREE.Object3D | null {
-    const id = d.kind === 'gun' ? d.id : d.kind === 'kit' ? 'toolchest' : d.kind === 'item' ? ITEM_MODEL[d.id] : d.kind === 'mat' ? MAT_MODEL[d.id] : d.kind === 'cash' ? 'cash' : d.model,
+    const id =
+        d.kind === 'gun'
+          ? d.id
+          : d.kind === 'kit'
+            ? 'toolchest'
+            : d.kind === 'item'
+              ? ITEM_MODEL[d.id]
+              : d.kind === 'mat'
+                ? MAT_MODEL[d.id]
+                : d.kind === 'cash'
+                  ? 'cash'
+                  : d.model,
       g = new THREE.Group();
     if (d.kind === 'gun' || GEAR.has(id)) {
       const m = this.sim.fx.flying.take(id);
@@ -128,7 +141,9 @@ export class Loot {
   }
   /** Everything at once, spread around, or towards one side. */
   burst(at: THREE.Vector3, list: Drop[], yaw?: number) {
-    list.forEach((d, i) => this.drop(d, v.copy(at).setY(at.y + 0.6), 1, yaw === undefined ? undefined : yaw + (i - (list.length - 1) / 2) * 0.55));
+    list.forEach((d, i) =>
+      this.drop(d, v.copy(at).setY(at.y + 0.6), 1, yaw === undefined ? undefined : yaw + (i - (list.length - 1) / 2) * 0.55),
+    );
   }
 
   // ------------------------------------------------------------------ cases and supply drops
@@ -156,14 +171,30 @@ export class Loot {
     group.position.copy(at);
     group.rotation.y = (ry * Math.PI) / 180;
     this.group.add(group);
-    const c: Chest = { id, kind, pos: at.clone(), ry, opened: false, openT: 0, tier, group, lid: hinge, chute: null, fall: 0, shapes: [], smoke: 0 };
+    const c: Chest = {
+      id,
+      kind,
+      pos: at.clone(),
+      ry,
+      opened: false,
+      openT: 0,
+      tier,
+      group,
+      lid: hinge,
+      chute: null,
+      fall: 0,
+      shapes: [],
+      smoke: 0,
+    };
     this.chests.push(c);
     return c;
   }
   private solid(c: Chest) {
     const [w, h, d] = c.kind === 'case' ? [1.16, 0.37, 0.5] : [1.6, 1.08, 1.2];
     q.setFromAxisAngle(UP, (c.ry * Math.PI) / 180);
-    c.shapes.push(this.sim.world.physics.addBox(v.copy(c.pos).setY(c.pos.y + h / 2), new THREE.Vector3(w / 2, h / 2, d / 2), q, 'metal', null));
+    c.shapes.push(
+      this.sim.world.physics.addBox(v.copy(c.pos).setY(c.pos.y + h / 2), new THREE.Vector3(w / 2, h / 2, d / 2), q, 'metal', null),
+    );
   }
   /** A case in every place that `pick` gives a tier to. */
   addCases(pick: (s: Spot, i: number) => number | false) {
@@ -266,7 +297,12 @@ export class Loot {
     } else if (d.kind === 'item') a.inv[d.id] = Math.min(ITEMS[d.id].max, a.inv[d.id] + d.n);
     else if (d.kind === 'mat') a.inv[d.id] = Math.min(500, a.inv[d.id] + d.n);
     else if (d.kind === 'cash') a.inv.coins += d.n;
-    if (a === this.sim.player) this.sim.sfx(d.kind === 'gun' ? 'take_gun' : d.kind === 'cash' ? 'coins' : d.kind === 'thing' ? 'paper' : d.kind === 'kit' ? 'ui_equip' : 'take', a.pos, 0.6);
+    if (a === this.sim.player)
+      this.sim.sfx(
+        d.kind === 'gun' ? 'take_gun' : d.kind === 'cash' ? 'coins' : d.kind === 'thing' ? 'paper' : d.kind === 'kit' ? 'ui_equip' : 'take',
+        a.pos,
+        0.6,
+      );
     this.onPick?.(a, d);
   }
   take(a: Actor, p: Pickup) {
@@ -276,7 +312,9 @@ export class Loot {
   }
   /** What lies near somebody and is worth a line on the screen. */
   near(at: THREE.Vector3, r: number) {
-    return this.pickups.filter((p) => !p.dead && p.rest && Math.abs(p.pos.y - at.y) < 2.6 && Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r);
+    return this.pickups.filter(
+      (p) => !p.dead && p.rest && Math.abs(p.pos.y - at.y) < 2.6 && Math.hypot(p.pos.x - at.x, p.pos.z - at.z) < r,
+    );
   }
 
   update(dt: number, cam: THREE.Vector3) {
@@ -417,7 +455,10 @@ export function caseTable(tier: number, luck = 0, cash = true): Drop[] {
   const n = 1 + (R() < 0.55 ? 1 : 0);
   for (let i = 0; i < n; i++) {
     const k = R();
-    out.push({ kind: 'item', ...(k < 0.4 ? { id: 'mini', n: 2 } : k < 0.58 ? { id: 'big', n: 1 } : k < 0.8 ? { id: 'med', n: 1 } : { id: 'bomb', n: 2 }) } as Drop);
+    out.push({
+      kind: 'item',
+      ...(k < 0.4 ? { id: 'mini', n: 2 } : k < 0.58 ? { id: 'big', n: 1 } : k < 0.8 ? { id: 'med', n: 1 } : { id: 'bomb', n: 2 }),
+    } as Drop);
   }
   const m = R();
   out.push({ kind: 'mat', id: m < 0.45 ? 'wood' : m < 0.75 ? 'stone' : 'metal', n: 30 });
@@ -427,7 +468,11 @@ export function caseTable(tier: number, luck = 0, cash = true): Drop[] {
 /** What came down under a parachute. */
 export function supplyTable(tier: number): Drop[] {
   return [
-    { kind: 'gun', id: ['sniper', 'lmg', 'launcher', 'flamer', 'akm', 'm4'][Math.floor(R() * 6)], grade: (3 + (R() < 0.4 ? 1 : 0)) as Grade },
+    {
+      kind: 'gun',
+      id: ['sniper', 'lmg', 'launcher', 'flamer', 'akm', 'm4'][Math.floor(R() * 6)],
+      grade: (3 + (R() < 0.4 ? 1 : 0)) as Grade,
+    },
     { kind: 'kit' },
     { kind: 'item', id: 'big', n: 2 },
     { kind: 'item', id: 'med', n: 1 },

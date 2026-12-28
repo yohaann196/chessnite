@@ -36,7 +36,8 @@ await Promise.all(
       gain = 0.42 / all[all.length >> 1],
       avg = (a, z) => {
         const s = [0, 0, 0];
-        for (let y = a; y < z; y++) for (let x = 0; x < W; x++) for (let q = 0; q < 3; q++) s[q] += Math.min(8, data[(y * W + x) * C + q] * gain);
+        for (let y = a; y < z; y++)
+          for (let x = 0; x < W; x++) for (let q = 0; q < 3; q++) s[q] += Math.min(8, data[(y * W + x) * C + q] * gain);
         return s.map((v) => +(v / ((z - a) * W)).toFixed(4));
       },
       px = Buffer.alloc(W * rows * 3);

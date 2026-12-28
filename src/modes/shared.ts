@@ -52,7 +52,15 @@ export function raiseHandler(g: Game) {
     for (let i = 0; i < n; i++) {
       const q = look + Math.PI + (i - (n - 1) / 2) * 0.5,
         p = nav.nearest(at.x + Math.sin(q) * 9, at.z + Math.cos(q) * 9, 10) ?? { x: at.x, z: at.z },
-        e = sim.spawn({ kind: a.kind === 'enemy' || a.kind === 'boss' ? 'enemy' : 'ally', unit: a.kind === 'enemy' || a.kind === 'boss' ? 'rifleman' : 'trooper', team: a.team }, p.x, p.z);
+        e = sim.spawn(
+          {
+            kind: a.kind === 'enemy' || a.kind === 'boss' ? 'enemy' : 'ally',
+            unit: a.kind === 'enemy' || a.kind === 'boss' ? 'rifleman' : 'trooper',
+            team: a.team,
+          },
+          p.x,
+          p.z,
+        );
       e.yaw = look;
       e.data.owner = a.id;
       e.brain = new Ally(mind, e, a, seconds, i);

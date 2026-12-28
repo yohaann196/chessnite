@@ -176,7 +176,8 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         float k = clamp((distance(vec3(gp.x - 512., ha, gp.y - 512.), uEye) / aPatch.w - .82) / .17, 0., 1.); vec2 gg = mix(gp, gq, k);
         vec3 transformed = vec3(gg.x - 512., mix(ha, hb, k), gg.y - 512.); vWPos = transformed;`,
       );
-    s.fragmentShader = /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uSurfC, uSurfN; uniform sampler2D uNA, uWA, uWB, uT0, uT1, uT2, uNoise; uniform float uTime; varying vec3 vWPos;
+    s.fragmentShader =
+      /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uSurfC, uSurfN; uniform sampler2D uNA, uWA, uWB, uT0, uT1, uT2, uNoise; uniform float uTime; varying vec3 vWPos;
       ${SUNLIT}
       vec3 tN; float tAO, tRough, tGlint, tNear; vec3 tDx, tDy;
       /** one ground: colour relative to its own mean, roughness in a; bends n */
@@ -188,9 +189,9 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         b = tNear > .01 ? b : vec3(.5, .5, .9); n = (b.xy * 2. - 1.) * tNear; return vec4(min(c * inv, vec3(3.2)), b.z);
       }
       ${s.fragmentShader}`
-      .replace(
-        '#include <color_fragment>',
-        /* glsl */ `
+        .replace(
+          '#include <color_fragment>',
+          /* glsl */ `
         vec2 uvG = (vWPos.xz + 512.) / 1024.; vec3 na = texture(uNA, uvG).rgb; tN = vec3(na.r * 2. - 1., 0., na.g * 2. - 1.); tN.y = sqrt(max(.02, 1. - dot(tN.xz, tN.xz))); tAO = min(1.05, na.b * 1.02);
         vec4 a = texture(uWA, uvG), b = texture(uWB, uvG); float grass = max(0., 1. - dot(a, vec4(1.)) - dot(b, vec4(1.))); vec4 t0 = texture(uT0, uvG), t1 = texture(uT1, uvG); vec3 tR = texture(uT2, uvG).rgb;
         float camD = distance(vWPos, cameraPosition); tNear = smoothstep(130., 45., camD); tDx = dFdx(vWPos); tDy = dFdy(vWPos); vec2 P = vWPos.xz, X = tDx.xz, Y = tDy.xz;
@@ -230,17 +231,17 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         wet = max(wet, W[6] / sum * t1.a * .5); alb *= mix(vec3(1.), vec3(.56, .53, .49), wet) * (1. - .45 * pool); tRough = mix(mix(clamp(tRough * 1.05, .3, 1.), .42, wet * .8), .06, pool);
         tN = normalize(tN + vec3(dn.x, 0., -dn.y) * .75 * (1. - .4 * wet)); tN = normalize(mix(tN, vec3(0., 1., 0.), pool * .97));
         diffuseColor.rgb = alb * mix(1., tAO, .3);`,
-      )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;')
-      .replace(
-        '#include <normal_fragment_begin>',
-        'vec3 normal = normalize((viewMatrix * vec4(tN, 0.)).xyz); vec3 nonPerturbedNormal = normal;',
-      )
-      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directSpecular *= .6;')
-      .replace(
-        '#include <aomap_fragment>',
-        '{ float o = clamp(tAO, 0., 1.); reflectedLight.indirectDiffuse *= o; reflectedLight.indirectSpecular *= o * o * smoothstep(1., .35, tRough); }',
-      );
+        )
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;')
+        .replace(
+          '#include <normal_fragment_begin>',
+          'vec3 normal = normalize((viewMatrix * vec4(tN, 0.)).xyz); vec3 nonPerturbedNormal = normal;',
+        )
+        .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directSpecular *= .6;')
+        .replace(
+          '#include <aomap_fragment>',
+          '{ float o = clamp(tAO, 0., 1.); reflectedLight.indirectDiffuse *= o; reflectedLight.indirectSpecular *= o * o * smoothstep(1., .35, tRough); }',
+        );
   };
   m.customProgramCacheKey = () => 'terrain';
   return m;

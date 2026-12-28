@@ -53,14 +53,7 @@ export class Grass {
   readonly pushers = Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 0));
   private mats: THREE.Material[] = [];
   private shared: Record<string, THREE.IUniform>;
-  constructor(
-    tx: TerrainTextures,
-    noise: THREE.Texture,
-    leaves: THREE.Texture,
-    mown: Mown,
-    density: number,
-    reach: number,
-  ) {
+  constructor(tx: TerrainTextures, noise: THREE.Texture, leaves: THREE.Texture, mown: Mown, density: number, reach: number) {
     this.shared = {
       ...farU,
       uHeight: { value: tx.height },
@@ -142,7 +135,12 @@ export class Grass {
         cx = Math.cos(a) * 0.5 * wide,
         cz = Math.sin(a) * 0.5 * wide,
         o = pos.length / 3;
-      for (const [s, t] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) {
+      for (const [s, t] of [
+        [-1, 0],
+        [1, 0],
+        [-1, 1],
+        [1, 1],
+      ]) {
         pos.push(cx * s, t, cz * s);
         root.push(s * 0.5 + 0.5, t, 0);
       }
@@ -155,7 +153,12 @@ export class Grass {
         float dry = smoothstep(.45, .8, nf.r + (aInst.w - .5) * .5); vPick = dry > .5 ? 1 : 0; vCard = vec2(fract(aInst.w * 13.7) > .5 ? aRoot.x : 1. - aRoot.x, aRoot.y); vFlat = max(smoothstep(4., 30., R), .3 * smoothstep(.4, .0, t));
         vCol = (dry > .5 ? mix(t0.rgb, vec3(.42, .33, .17), .55) : t0.rgb * vec3(.95, 1.05, .85)) * mix(mix(.46, 1.14, t), .97, vFlat) * (.84 + .34 * nf.g);`,
       pars: 'flat VARY int vPick; VARY vec2 vCard; VARY float vFlat;',
-      color: `const int TL[2] = int[2](${TUFTS.map(layer).join(', ')}); const vec3 TM[2] = vec3[2](${TUFTS.map((n) => `vec3(${mean(n).map((v) => (1 / v).toFixed(2)).join(', ')})`).join(', ')});
+      color: `const int TL[2] = int[2](${TUFTS.map(layer).join(', ')}); const vec3 TM[2] = vec3[2](${TUFTS.map(
+        (n) =>
+          `vec3(${mean(n)
+            .map((v) => (1 / v).toFixed(2))
+            .join(', ')})`,
+      ).join(', ')});
         vec4 lf = texture(uLeaves, vec3(vCard, float(TL[vPick]))); vec2 dq = fwidth(vCard) * 512.; if (lf.a * (1. + log2(max(max(dq.x, dq.y), 1.)) * .22) < .42) discard; diffuseColor.rgb = vCol * mix(min(lf.rgb * TM[vPick], vec3(2.4)), vec3(1.), vFlat * .75);`,
     });
   }
@@ -173,7 +176,13 @@ export class Grass {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('aRoot', new THREE.Float32BufferAttribute(root, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.setAttribute(
+      'normal',
+      new THREE.Float32BufferAttribute(
+        pos.map((_, i) => (i % 3 === 1 ? 1 : 0)),
+        3,
+      ),
+    );
     g.setIndex(ix);
     const inst = new Float32Array(count * 4),
       side = Math.ceil(Math.sqrt(count));

@@ -128,7 +128,20 @@ export class PlayerController {
           if (!this.sim.hostileTo(a, t) || t.untouchable || t.has('ghost')) continue;
           const l = t.centre(w).distanceTo(o);
           if (l > 90 || l < 1.5) continue;
-          const off = Math.acos(Math.min(1, Math.max(-1, w.sub(o).multiplyScalar(1 / l).dot(d)))) - (t.body.r * 0.8) / l;
+          const off =
+            Math.acos(
+              Math.min(
+                1,
+                Math.max(
+                  -1,
+                  w
+                    .sub(o)
+                    .multiplyScalar(1 / l)
+                    .dot(d),
+                ),
+              ),
+            ) -
+            (t.body.r * 0.8) / l;
           if (off < best && ph.clear(o, t.centre(w))) {
             best = off;
             near = t;
@@ -151,7 +164,18 @@ export class PlayerController {
         if (!this.sim.hostileTo(a, t) || t.untouchable || t.has('ghost')) continue;
         const l = t.centre(w).distanceTo(o);
         if (l > 150) continue;
-        const off = Math.acos(Math.min(1, Math.max(-1, w.sub(o).multiplyScalar(1 / l).dot(d))));
+        const off = Math.acos(
+          Math.min(
+            1,
+            Math.max(
+              -1,
+              w
+                .sub(o)
+                .multiplyScalar(1 / l)
+                .dot(d),
+            ),
+          ),
+        );
         if (off < best && ph.clear(o, t.centre(w))) {
           best = off;
           mark = t;
@@ -258,7 +282,8 @@ export class PlayerController {
           this.build.place(a, this.spot, this.mat);
           this.buildT = 0.2;
           a.view?.gesture('interact', 2.2);
-        } else if (inp.pressed('fire')) this.sim.on.emit('blocked', a, a.inv[this.mat] < COST ? 'Not enough material. The spade gets more' : this.spot.why);
+        } else if (inp.pressed('fire'))
+          this.sim.on.emit('blocked', a, a.inv[this.mat] < COST ? 'Not enough material. The spade gets more' : this.spot.why);
       }
     } else if (a.tool === 'spade') {
       I.fire = false;
@@ -347,7 +372,12 @@ export class PlayerController {
         m = s ? ((s.ref as Item | undefined)?.mat ?? s.mat) : 'stone',
         ground = !s && h?.kind === 'ground';
       this.sim.fx.impact(p, n, ground ? 'ground' : m, this.sim.world.island.surface(p.x, p.z), 0.9);
-      this.sim.sfx(ground ? 'impact_dirt' : `chop_${m === 'wood' || m === 'plant' || m === 'cloth' ? 'wood' : m === 'metal' ? 'metal' : 'stone'}`, p, 0.7, 0.92 + Math.random() * 0.16);
+      this.sim.sfx(
+        ground ? 'impact_dirt' : `chop_${m === 'wood' || m === 'plant' || m === 'cloth' ? 'wood' : m === 'metal' ? 'metal' : 'stone'}`,
+        p,
+        0.7,
+        0.92 + Math.random() * 0.16,
+      );
       this.rig.shake(0.08);
       if (s) this.sim.hitShape(s, 50, a, p, true);
     });

@@ -104,7 +104,21 @@ export class CameraRig {
       this.pitch -= b;
     }
     this.jolt *= Math.exp(-dt * 13);
-    const td = air ? (a.moveMode === 'dive' ? 4.4 : 5.2) : ads ? (a.crouched ? 1.5 : 1.6) : sprint ? 3.55 : a.motion?.kind === 'lift' ? 4.4 : a.crouched ? 2.75 : 3.05,
+    const td = air
+        ? a.moveMode === 'dive'
+          ? 4.4
+          : 5.2
+        : ads
+          ? a.crouched
+            ? 1.5
+            : 1.6
+          : sprint
+            ? 3.55
+            : a.motion?.kind === 'lift'
+              ? 4.4
+              : a.crouched
+                ? 2.75
+                : 3.05,
       ts = air ? 0 : ads ? 0.54 : 0.66,
       tu = air ? 2 : ads ? 1.58 : 1.6;
     this.dist += (td * big - this.dist) * k(ads ? 11 : 6);
@@ -167,7 +181,11 @@ export class CameraRig {
     if (through) {
       a.eye(at);
       at.addScaledVector(f, 0.12);
-      const q = (this.steady && this.breath > 0 ? 0.12 : 1) * (a.low ? 0.6 : 1) * (1 + Math.min(1, Math.hypot(a.vel.x, a.vel.z) / 4) * 1.6) * 0.0042;
+      const q =
+        (this.steady && this.breath > 0 ? 0.12 : 1) *
+        (a.low ? 0.6 : 1) *
+        (1 + Math.min(1, Math.hypot(a.vel.x, a.vel.z) / 4) * 1.6) *
+        0.0042;
       swayX = (Math.sin(this.time * 0.83) + Math.sin(this.time * 1.9 + 1) * 0.35) * q;
       swayY = (Math.sin(this.time * 1.31 + 2) * 0.8 + Math.sin(this.time * 2.7) * 0.25) * q;
     }

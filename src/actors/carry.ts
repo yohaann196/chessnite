@@ -27,7 +27,9 @@ const PARENT: Partial<Record<(typeof BONES)[number], (typeof BONES)[number]>> = 
   lowerarm_r: 'upperarm_r',
   hand_r: 'lowerarm_r',
 };
-const CHAIN = (['pelvis', ...Object.keys(PARENT)] as (typeof BONES)[number][]).map((b) => [BI[b], PARENT[b] ? BI[PARENT[b]!] : -1] as const);
+const CHAIN = (['pelvis', ...Object.keys(PARENT)] as (typeof BONES)[number][]).map(
+  (b) => [BI[b], PARENT[b] ? BI[PARENT[b]!] : -1] as const,
+);
 
 /** Where a palm lies and how the hand is turned from its rest pose. */
 interface Palm {
@@ -278,7 +280,9 @@ export class Carry {
     this.aimed = this.w.aim * on;
     const bow = this.hold?.style === 'bow';
     this.ext += ((this.draw > 0.02 || this.since < this.cycle * 0.3 ? 1 : 0) - this.ext) * (this.draw > 0.9 ? 1 : damp(dt, 9));
-    this.turn = this.hold ? TURN[this.hold.style] * (this.w.aim * (bow ? 0.45 + 0.55 * this.ext : 1) + (bow ? 0.3 : 0.5) * this.w.ready) * on : 0;
+    this.turn = this.hold
+      ? TURN[this.hold.style] * (this.w.aim * (bow ? 0.45 + 0.55 * this.ext : 1) + (bow ? 0.3 : 0.5) * this.w.ready) * on
+      : 0;
     const f = damp(dt, 10 - (this.hold?.mass ?? 0) * 5);
     this.lagY += (this.aimYaw - this.lagY) * f;
     this.lagP += (this.aimPitch - this.lagP) * f;
@@ -390,7 +394,9 @@ export class Carry {
       // pulled in and tipped over, so that the free hand can reach
       const k = ease(Math.min(1, r / 0.1)) * ease(Math.min(1, (1 - r) / 0.12));
       const push = Math.sin(Math.min(1, Math.max(0, (r - 0.64) / 0.08)) * Math.PI) * k;
-      q1.setFromEuler(e1.set((-13 - push * 4) * rad * k, 14 * rad * k, (H.reload === 'belt' ? 8 : H.style === 'pistol' ? 14 : 24) * rad * k, 'YXZ'));
+      q1.setFromEuler(
+        e1.set((-13 - push * 4) * rad * k, 14 * rad * k, (H.reload === 'belt' ? 8 : H.style === 'pistol' ? 14 : 24) * rad * k, 'YXZ'),
+      );
       this.rot.multiply(q1);
       t1.set(0.02, H.style === 'pistol' ? -0.12 : -0.055, H.style === 'pistol' ? -0.16 : -0.03).multiplyScalar(k);
       t1.y += push * 0.012;
@@ -436,7 +442,13 @@ export class Carry {
       c = Math.cos(a),
       // the hand comes from behind and a little from the outside
       y = 16 * rad;
-    set(o, [-0.02, -0.04 * c - 0.012, -0.018 - 0.04 * s], -1, [Math.sin(y), -s * Math.cos(y), c * Math.cos(y)], [Math.cos(y), s * Math.sin(y), -c * Math.sin(y)]);
+    set(
+      o,
+      [-0.02, -0.04 * c - 0.012, -0.018 - 0.04 * s],
+      -1,
+      [Math.sin(y), -s * Math.cos(y), c * Math.cos(y)],
+      [Math.cos(y), s * Math.sin(y), -c * Math.sin(y)],
+    );
     o.p.add(t1.set(...H.hand));
     if (H.bolt && this.since < this.cycle && this.reload < 0) {
       // up, back, forward, down, and back to the grip
@@ -546,7 +558,11 @@ export class Carry {
       { up: a, low: b } = this.lens[L ? 0 : 1],
       { wq, wp, bones } = this;
     // wrist
-    const T = t1.copy(L ? PALM_L : PALM_R).applyQuaternion(o.q).negate().add(o.p);
+    const T = t1
+      .copy(L ? PALM_L : PALM_R)
+      .applyQuaternion(o.q)
+      .negate()
+      .add(o.p);
     // the shoulder reaches out when the arm alone is too short
     const S = t2.copy(wp[ub]);
     let D = X.subVectors(T, S),
@@ -555,7 +571,11 @@ export class Carry {
     if (d > reach) {
       const C = Y.copy(wp[cl]),
         from = Z.subVectors(S, C).normalize(),
-        to = t4.copy(S).addScaledVector(D, Math.min(0.09, d - reach) / d).sub(C).normalize();
+        to = t4
+          .copy(S)
+          .addScaledVector(D, Math.min(0.09, d - reach) / d)
+          .sub(C)
+          .normalize();
       q1.setFromUnitVectors(from, to);
       if (w < 1) q1.slerp(q2.identity(), 1 - w);
       const cp = wq[BI.spine_03];
@@ -571,11 +591,20 @@ export class Carry {
     const dir = t3.copy(D).divideScalar(d || 1);
     // where the elbow points
     const bow = H?.style === 'bow',
-      hint = L ? (bow ? Y.set(0.75, -0.5, -0.1) : Y.set(0.42, -0.9, 0.02)) : bow ? Y.set(-0.75, 0.32 * this.aimed - 0.6 * (1 - this.aimed), -0.6) : Y.set(-0.62, -0.78, -0.16);
+      hint = L
+        ? bow
+          ? Y.set(0.75, -0.5, -0.1)
+          : Y.set(0.42, -0.9, 0.02)
+        : bow
+          ? Y.set(-0.75, 0.32 * this.aimed - 0.6 * (1 - this.aimed), -0.6)
+          : Y.set(-0.62, -0.78, -0.16);
     hint.addScaledVector(dir, -hint.dot(dir)).normalize();
     const cosA = Math.min(1, Math.max(-1, (a * a + l * l - b * b) / (2 * a * l))),
       sinA = Math.sqrt(1 - cosA * cosA);
-    const E = t4.copy(S).addScaledVector(dir, a * cosA).addScaledVector(hint, a * sinA),
+    const E = t4
+        .copy(S)
+        .addScaledVector(dir, a * cosA)
+        .addScaledVector(hint, a * sinA),
       W = t5.copy(S).addScaledVector(dir, l);
     const u = X.subVectors(E, S).normalize(),
       f = Z.subVectors(W, E).normalize();

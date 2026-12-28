@@ -36,7 +36,10 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 4, bottom: -3 });
 sun.shadow.normalBias = 0.02;
 scene.add(sun);
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.95 }));
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 0.95 }),
+);
 floor.receiveShadow = true;
 scene.add(floor);
 const who = list('who', 'mulan'),
@@ -70,12 +73,13 @@ all.forEach((a, i) => {
   if (what === 'walk') go(1.6);
   if (what === 'jog') go(4.6);
   if (what === 'run') (go(7.4), (a.intent.sprint = true));
-  if (what === 'crouch') (a.intent.crouch = true), (a.intent.ads = true);
+  if (what === 'crouch') ((a.intent.crouch = true), (a.intent.ads = true));
   if (what === 'glide' || what === 'dive') ((a.moveMode = what), go(6), (a.body.grounded = false));
   if (what === 'swim') ((a.body.swim = true), (a.moveMode = 'swim'), go(2));
   if (what === 'spade') a.tool = 'spade';
   if (what === 'second') a.slot = 1;
-  if (what === 'roll' || what === 'slide') a.motion = { kind: what, t: 0, dur: 0.7, vel: new THREE.Vector3(Math.sin(y) * 7, 0, Math.cos(y) * 7), ghost: false };
+  if (what === 'roll' || what === 'slide')
+    a.motion = { kind: what, t: 0, dur: 0.7, vel: new THREE.Vector3(Math.sin(y) * 7, 0, Math.cos(y) * 7), ghost: false };
   if (what === 'reload') ((a.reloadDur = 1), (a.reloadT = 1 - v), (a.alert = true));
   if (what === 'draw') a.drawT = v;
   if (what === 'mark') a.status.set('mark', { t: 9, dur: 9, power: 0, src: null, tick: 0 });

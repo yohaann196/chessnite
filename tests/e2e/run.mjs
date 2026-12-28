@@ -207,7 +207,8 @@ class Player {
             const w = r.ways()[0];
             if (w && r.step.do !== 'out' && me.dist(w) > 6) put(w.x, w.z);
             for (const a of [...g.sim.actors])
-              if (a.alive && a.team === 2 && a.dist(me.pos) < 90) g.sim.damage(a, a.kind === 'boss' ? a.maxHp * 0.2 : 9999, { src: me, kind: 'shot' });
+              if (a.alive && a.team === 2 && a.dist(me.pos) < 90)
+                g.sim.damage(a, a.kind === 'boss' ? a.maxHp * 0.2 : 9999, { src: me, kind: 'shot' });
           }
         }
         return done;
@@ -316,8 +317,17 @@ const cases = {
     await p.press(p.page.locator('.brief button', { hasText: 'Veteran' }));
     await p.eval(() => game.save.write());
     await p.open();
-    const again = await p.eval(() => ({ hero: game.save.data.hero, o: game.save.data.outfits.hood, team: game.save.data.team, level: game.save.data.settings.level }));
-    p.check('everything is still there after a reload', again.hero === 'hood' && again.o === 'hood_2' && again.team[1] === 'frost' && again.level === 2, again);
+    const again = await p.eval(() => ({
+      hero: game.save.data.hero,
+      o: game.save.data.outfits.hood,
+      team: game.save.data.team,
+      level: game.save.data.settings.level,
+    }));
+    p.check(
+      'everything is still there after a reload',
+      again.hero === 'hood' && again.o === 'hood_2' && again.team[1] === 'frost' && again.level === 2,
+      again,
+    );
   },
 
   /** All 27 outfits on the range: every weapon fires, and what it fires hits. */
@@ -429,7 +439,12 @@ const cases = {
     p.check('the mouse is free when a menu wins the race', open.overlay === 'map' && !open.mouse, open);
     await p.tap('m');
     const done = await p.orders(300);
-    const r = await p.eval(() => ({ over: game.ui.overlay.value, win: game.ui.results.value?.win, cash: game.save.data.cash, op: Object.keys(game.save.data.ops) }));
+    const r = await p.eval(() => ({
+      over: game.ui.overlay.value,
+      win: game.ui.results.value?.win,
+      cash: game.save.data.cash,
+      op: Object.keys(game.save.data.ops),
+    }));
     p.check('the orders can be carried out, all of them', r.over === 'results' && r.win, { done, ...r });
     p.check('it pays, and it is on the record', r.cash > 1200 && r.op.length === 1, r);
     await tidy(p, 'the result page');

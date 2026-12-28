@@ -51,7 +51,23 @@ export class Zones {
       ground = s.world.island.field.at(o.x, o.z),
       y = s.world.physics.floor(o.x, (o.y ?? ground) + 0.3, o.z, 0.6, 20),
       flat = y > ground + 0.12,
-      z: Zone = { kind: o.kind, x: o.x, y, z: o.z, r: o.r, x2: o.x2 ?? o.x, z2: o.z2 ?? o.z, line: o.x2 !== undefined, life: o.life, age: 0, src: o.src, dps: o.dps ?? 0, tick: 0, puffT: 0, marks: [] },
+      z: Zone = {
+        kind: o.kind,
+        x: o.x,
+        y,
+        z: o.z,
+        r: o.r,
+        x2: o.x2 ?? o.x,
+        z2: o.z2 ?? o.z,
+        line: o.x2 !== undefined,
+        life: o.life,
+        age: 0,
+        src: o.src,
+        dps: o.dps ?? 0,
+        tick: 0,
+        puffT: 0,
+        marks: [],
+      },
       M = s.fx.marks,
       my = flat ? { y } : {};
     if (o.kind === 'cold') z.marks.push(M.add('frost', o.x, o.z, o.r * 1.1, '#fff', o.life, { ...my, rot: Math.random() * 6, fade: 1.6 }));
@@ -60,7 +76,11 @@ export class Zones {
       for (let i = 0; i <= n; i++) {
         const k = n ? i / n : 0;
         z.marks.push(
-          M.add('fire', z.x + (z.x2 - z.x) * k, z.z + (z.z2 - z.z) * k, o.r * 1.3, '#fff', o.life * (0.9 + Math.random() * 0.1) + 1.5, { ...(z.line ? {} : my), rot: Math.random() * 6, fade: 1.5 }),
+          M.add('fire', z.x + (z.x2 - z.x) * k, z.z + (z.z2 - z.z) * k, o.r * 1.3, '#fff', o.life * (0.9 + Math.random() * 0.1) + 1.5, {
+            ...(z.line ? {} : my),
+            rot: Math.random() * 6,
+            fade: 1.5,
+          }),
         );
       }
     }
@@ -129,22 +149,71 @@ export class Zones {
       q.set(z.x + (z.x2 - z.x) * t + Math.sin(a) * r, z.y, z.z + (z.z2 - z.z) * t + Math.cos(a) * r);
       if (z.line) q.y = s.world.physics.floor(q.x, s.world.island.field.at(q.x, q.z) + 1, q.z, 1, 3);
       if (z.kind === 'fire') {
-        z.puffT = Math.max(0.012, 0.17 / Math.max(1, (z.r * z.r + l * z.r) / 3)) / P.budget;
-        s.fx.burn(q, 0.75 + Math.random() * 0.7);
+        z.puffT = Math.max(0.016, 0.24 / Math.max(1, (z.r * z.r + l * z.r) / 3)) / P.budget;
+        // high in the middle, low at the edge
+        s.fx.burn(q, 0.6 + Math.random() * Math.random() * 2.1 * (1 - (r / z.r) ** 2 * 0.75));
       } else if (z.kind === 'smoke') {
         // thick at once, and kept that way
         const early = z.age < 1.6;
         z.puffT = early ? 0.05 : 0.17;
         q.y += 0.5 + Math.random() * (early ? 1.2 : 2);
-        P.emit({ sprite: 'puff', at: early ? p.set(z.x + (q.x - z.x) * 0.35, q.y, z.z + (q.z - z.z) * 0.35) : q, vel: d.set((q.x - z.x) * (early ? 0.7 : 0.1), 0.25, (q.z - z.z) * (early ? 0.7 : 0.1)), life: early ? 4.4 : 3.6, size: z.r * 0.6, grow: 1.9, color: '#c3c5c4', color2: '#d3d5d4', alpha: 0.85, drag: 0.9, spin: 0.15, fadeIn: 0.12, fadeOut: 0.55, from: 0.1, to: 0.85, vary: 0.25, soft: 1 });
+        P.emit({
+          sprite: 'puff',
+          at: early ? p.set(z.x + (q.x - z.x) * 0.35, q.y, z.z + (q.z - z.z) * 0.35) : q,
+          vel: d.set((q.x - z.x) * (early ? 0.7 : 0.1), 0.25, (q.z - z.z) * (early ? 0.7 : 0.1)),
+          life: early ? 4.4 : 3.6,
+          size: z.r * 0.6,
+          grow: 1.9,
+          color: '#c3c5c4',
+          color2: '#d3d5d4',
+          alpha: 0.85,
+          drag: 0.9,
+          spin: 0.15,
+          fadeIn: 0.12,
+          fadeOut: 0.55,
+          from: 0.1,
+          to: 0.85,
+          vary: 0.25,
+          soft: 1,
+        });
       } else if (z.kind === 'gas') {
         z.puffT = 0.13;
         q.y += 0.3 + Math.random() * 1.1;
-        P.emit({ sprite: 'puff', at: q, vel: d.set(0.2, 0.15, 0.1), life: 2.8, size: z.r * 0.45, grow: 1.9, color: '#a5a167', color2: '#8f8d64', alpha: 0.42, drag: 0.6, spin: 0.2, fadeIn: 0.25, fadeOut: 0.7, from: 0.15, soft: 0.7 });
+        P.emit({
+          sprite: 'puff',
+          at: q,
+          vel: d.set(0.2, 0.15, 0.1),
+          life: 2.8,
+          size: z.r * 0.45,
+          grow: 1.9,
+          color: '#a5a167',
+          color2: '#8f8d64',
+          alpha: 0.42,
+          drag: 0.6,
+          spin: 0.2,
+          fadeIn: 0.25,
+          fadeOut: 0.7,
+          from: 0.15,
+          soft: 0.7,
+        });
       } else {
         z.puffT = 0.1;
         q.y += 0.12 + Math.random() * 0.25;
-        P.emit({ sprite: 'puff', at: q, vel: d.set((q.x - z.x) * 0.14, 0.05, (q.z - z.z) * 0.14), life: 2.6, size: z.r * 0.4, grow: 1.7, color: '#e4ebef', alpha: 0.34, drag: 0.8, fadeIn: 0.2, fadeOut: 0.8, from: 0.2, soft: 0.5 });
+        P.emit({
+          sprite: 'puff',
+          at: q,
+          vel: d.set((q.x - z.x) * 0.14, 0.05, (q.z - z.z) * 0.14),
+          life: 2.6,
+          size: z.r * 0.4,
+          grow: 1.7,
+          color: '#e4ebef',
+          alpha: 0.34,
+          drag: 0.8,
+          fadeIn: 0.2,
+          fadeOut: 0.8,
+          from: 0.2,
+          soft: 0.5,
+        });
       }
     }
     for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].age >= this.list[i].life) this.list.splice(i, 1);

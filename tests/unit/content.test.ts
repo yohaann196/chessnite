@@ -53,7 +53,8 @@ const spots = (s: Step): At[] => (s.do === 'use' ? s.on.map((u) => u.at) : 'at' 
 describe('operators', () => {
   it('nine of them, each with an own weapon, role and kit', () => {
     expect(HEROES).toHaveLength(9);
-    for (const k of ['sign', 'name', 'role', 'weapon', 'line', 'bio'] as const) expect(new Set(HEROES.map((h) => HERO[h][k])).size, k).toBe(9);
+    for (const k of ['sign', 'name', 'role', 'weapon', 'line', 'bio'] as const)
+      expect(new Set(HEROES.map((h) => HERO[h][k])).size, k).toBe(9);
     const kit = HEROES.flatMap((h) => [HERO[h].q, HERO[h].f, HERO[h].x]);
     expect(new Set(kit.map((a) => a.id)).size).toBe(27);
     expect(new Set(kit.map((a) => a.name)).size).toBe(27);
@@ -99,7 +100,8 @@ describe('files', () => {
   it('everybody has a model and a portrait, every outfit a photograph', () => {
     for (const id of [...OUTFITS.map((o) => o.id), ...Object.keys(UNIT)])
       for (const f of [`people/${id}.glb`, `people/${id}_c.webp`, `people/${id}_n.webp`]) expect(existsSync(file(f)), f).toBe(true);
-    for (const id of [...OUTFITS.map((o) => o.id), ...new Set(Object.values(VOICE).map((v) => v.look))]) expect(existsSync(file(`ui/people/${id}.webp`)), id).toBe(true);
+    for (const id of [...OUTFITS.map((o) => o.id), ...new Set(Object.values(VOICE).map((v) => v.look))])
+      expect(existsSync(file(`ui/people/${id}.webp`)), id).toBe(true);
     for (const { id } of OUTFITS) expect(existsSync(file(`ui/stills/${id}.webp`)), id).toBe(true);
   });
   it('every weapon has a model and an icon', () => {
@@ -226,7 +228,9 @@ describe('the valley', () => {
   it('the helicopter has somewhere to set down at every place', () => {
     for (const [id, at] of Object.entries(LANDINGS)) {
       expect(POI[id], id).toBeDefined();
-      const h = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ground([at[0] + 5 * Math.cos((i * Math.PI) / 4), at[1] + 5 * Math.sin((i * Math.PI) / 4)]));
+      const h = [0, 1, 2, 3, 4, 5, 6, 7].map((i) =>
+        ground([at[0] + 5 * Math.cos((i * Math.PI) / 4), at[1] + 5 * Math.sin((i * Math.PI) / 4)]),
+      );
       expect(Math.max(...h) - Math.min(...h), `${id} is flat enough`).toBeLessThan(3.2);
       expect(Math.min(...h), id).toBeGreaterThan(0);
     }
@@ -237,7 +241,8 @@ describe('the valley', () => {
   });
   it('everybody at the camp has room to stand', () => {
     const all = [...Object.values(AT_CAMP), ...Object.values(STAFF), ...SOLDIERS];
-    for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]), `${a.at} and ${b.at}`).toBeGreaterThan(1);
+    for (const [i, a] of all.entries())
+      for (const b of all.slice(i + 1)) expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]), `${a.at} and ${b.at}`).toBeGreaterThan(1);
   });
 });
 

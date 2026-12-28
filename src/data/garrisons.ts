@@ -46,7 +46,15 @@ export const GARRISONS: Garrison[] = [
   at('station', [O, H, M, N, N, G, S, M], { r: 26 }),
   { id: 'airfield', name: 'Kestrel Airfield, hangars', x: 110, z: -312, r: 52, tier: 5, units: [O, H, H, M, N, N, G, S, N, N, S] },
   { id: 'bunker', name: 'Kestrel Airfield, bunker', x: 120, z: -360, r: 34, tier: 5, units: [O, H, H, G, N, N, M, S, N] },
-  ...CAMPS.map((c, i): Garrison => ({ id: c.id, name: `Outpost ${i + 1}`, x: c.x, z: c.z, r: 14, tier: c.tier, units: CAMP_UNITS[c.tier] })),
+  ...CAMPS.map((c, i): Garrison => ({
+    id: c.id,
+    name: `Outpost ${i + 1}`,
+    x: c.x,
+    z: c.z,
+    r: 14,
+    tier: c.tier,
+    units: CAMP_UNITS[c.tier],
+  })),
 ];
 export const GARRISON: Record<string, Garrison> = Object.fromEntries(GARRISONS.map((g) => [g.id, g]));
 

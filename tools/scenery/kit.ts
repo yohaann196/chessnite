@@ -181,9 +181,21 @@ export class Kit {
       const ax = Math.abs(nor[0]),
         ay = Math.abs(nor[1]),
         az = Math.abs(nor[2]);
-      if (ay > ax && ay > az) [ux, uy] = [[1, 0, 0], [0, 0, -1]];
-      else if (ax > az) [ux, uy] = [[0, 0, nor[0] > 0 ? -1 : 1], [0, 1, 0]];
-      else [ux, uy] = [[nor[2] > 0 ? 1 : -1, 0, 0], [0, 1, 0]];
+      if (ay > ax && ay > az)
+        [ux, uy] = [
+          [1, 0, 0],
+          [0, 0, -1],
+        ];
+      else if (ax > az)
+        [ux, uy] = [
+          [0, 0, nor[0] > 0 ? -1 : 1],
+          [0, 1, 0],
+        ];
+      else
+        [ux, uy] = [
+          [nor[2] > 0 ? 1 : -1, 0, 0],
+          [0, 1, 0],
+        ];
     }
     if (paint.t) [ux, uy] = [uy, ux];
     const s = 1 / (SIZE[l] * (paint.u ?? 1)),
@@ -221,26 +233,52 @@ export class Kit {
   }
 
   /** A photo-scanned prop, standing at a point. `far`: leave it out from this level of detail on. */
-  scan(id: string, x: number, y: number, z: number, ry = 0, o: { s?: number; c?: string; far?: number; col?: boolean; rx?: number; rz?: number } = {}) {
+  scan(
+    id: string,
+    x: number,
+    y: number,
+    z: number,
+    ry = 0,
+    o: { s?: number; c?: string; far?: number; col?: boolean; rx?: number; rz?: number } = {},
+  ) {
     const q = scans.get(id) ?? unpack(id);
     if (this.lod >= (o.far ?? 3)) return;
     const { p, n, t, m, i } = q.lods[this.lod],
       l = LAYER.get(`scan${q.page}`)!,
       rgb = new THREE.Color(o.c ?? '#ffffff').convertLinearToSRGB(),
       k = o.s ?? 1;
-    this.at(x, y, z, ry, () => {
-      const base = this.p.length / 3,
-        flip = this.m.determinant() < 0;
-      for (let v = 0; v < m.length; v++) {
-        this.vert([(p[v * 3] / 2000) * k, (p[v * 3 + 1] / 2000) * k, (p[v * 3 + 2] / 2000) * k], [n[v * 3], n[v * 3 + 1], n[v * 3 + 2]], t[v * 2] / 65535, t[v * 2 + 1] / 65535, { s: '', c: '', g: m[v] / 255 }, rgb, l);
-      }
-      for (let v = 0; v < i.length; v += 3) this.push(base + i[v], base + i[v + 1], base + i[v + 2], 0, flip);
-      if (o.col) {
-        const a = q.lo,
-          b = q.hi;
-        this.cbox([(b[0] - a[0]) * k, (b[1] - a[1]) * k, (b[2] - a[2]) * k], [((a[0] + b[0]) / 2) * k, ((a[1] + b[1]) / 2) * k, ((a[2] + b[2]) / 2) * k]);
-      }
-    }, o.rx, o.rz);
+    this.at(
+      x,
+      y,
+      z,
+      ry,
+      () => {
+        const base = this.p.length / 3,
+          flip = this.m.determinant() < 0;
+        for (let v = 0; v < m.length; v++) {
+          this.vert(
+            [(p[v * 3] / 2000) * k, (p[v * 3 + 1] / 2000) * k, (p[v * 3 + 2] / 2000) * k],
+            [n[v * 3], n[v * 3 + 1], n[v * 3 + 2]],
+            t[v * 2] / 65535,
+            t[v * 2 + 1] / 65535,
+            { s: '', c: '', g: m[v] / 255 },
+            rgb,
+            l,
+          );
+        }
+        for (let v = 0; v < i.length; v += 3) this.push(base + i[v], base + i[v + 1], base + i[v + 2], 0, flip);
+        if (o.col) {
+          const a = q.lo,
+            b = q.hi;
+          this.cbox(
+            [(b[0] - a[0]) * k, (b[1] - a[1]) * k, (b[2] - a[2]) * k],
+            [((a[0] + b[0]) / 2) * k, ((a[1] + b[1]) / 2) * k, ((a[2] + b[2]) / 2) * k],
+          );
+        }
+      },
+      o.rx,
+      o.rz,
+    );
   }
 
   /**
@@ -271,7 +309,15 @@ export class Kit {
             const [x, y, z] = [p[k * 3], p[k * 3 + 1], p[k * 3 + 2]],
               d = key & 1 ? 1 : -1,
               [u, o] = side === 1 ? [x, -z] : side === 0 ? [-z * d, y] : [x * d, y];
-            t = this.vert([x / 1000, y / 1000, z / 1000], [n[k * 3], n[k * 3 + 1], n[k * 3 + 2]], (w.t ? o : u) * s, (w.t ? u : o) * s, w, rgb, l);
+            t = this.vert(
+              [x / 1000, y / 1000, z / 1000],
+              [n[k * 3], n[k * 3 + 1], n[k * 3 + 2]],
+              (w.t ? o : u) * s,
+              (w.t ? u : o) * s,
+              w,
+              rgb,
+              l,
+            );
             made.set(k * 6 + key, t);
           }
           return t;
@@ -347,61 +393,138 @@ export class Kit {
           [u, v] = o.fix ? [a, b] : b === long ? [a, b] : a === long ? [b, a] : [a, b];
         this.poly(pts, paint, { ux: ax(u), uy: ax(v), o: off, cut });
       };
-      f('Z', [[-x, -y, z], [x, -y, z], [x, y, z], [-x, y, z]], 0, 1);
-      f('z', [[x, -y, -z], [-x, -y, -z], [-x, y, -z], [x, y, -z]], 0, 1);
-      f('X', [[x, -y, z], [x, -y, -z], [x, y, -z], [x, y, z]], 2, 1);
-      f('x', [[-x, -y, -z], [-x, -y, z], [-x, y, z], [-x, y, -z]], 2, 1);
-      f('Y', [[-x, y, z], [x, y, z], [x, y, -z], [-x, y, -z]], 0, 2);
-      f('y', [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z]], 0, 2);
+      f(
+        'Z',
+        [
+          [-x, -y, z],
+          [x, -y, z],
+          [x, y, z],
+          [-x, y, z],
+        ],
+        0,
+        1,
+      );
+      f(
+        'z',
+        [
+          [x, -y, -z],
+          [-x, -y, -z],
+          [-x, y, -z],
+          [x, y, -z],
+        ],
+        0,
+        1,
+      );
+      f(
+        'X',
+        [
+          [x, -y, z],
+          [x, -y, -z],
+          [x, y, -z],
+          [x, y, z],
+        ],
+        2,
+        1,
+      );
+      f(
+        'x',
+        [
+          [-x, -y, -z],
+          [-x, -y, z],
+          [-x, y, z],
+          [-x, y, -z],
+        ],
+        2,
+        1,
+      );
+      f(
+        'Y',
+        [
+          [-x, y, z],
+          [x, y, z],
+          [x, y, -z],
+          [-x, y, -z],
+        ],
+        0,
+        2,
+      );
+      f(
+        'y',
+        [
+          [-x, -y, -z],
+          [x, -y, -z],
+          [x, -y, z],
+          [-x, -y, z],
+        ],
+        0,
+        2,
+      );
       if (o.col) this.cbox([sx, sy, sz], [0, 0, 0]);
     };
     this.at(cx, cy, cz, o.ry ?? 0, go, o.rx, o.rz);
   }
   /** Round things: cylinders, cones, pots. `prof` is (radius, height) from the bottom up. */
-  lathe(prof: [number, number][], [x, y, z]: V3, paint: Paint, seg = 16, o: { col?: boolean; rx?: number; rz?: number; ry?: number; hard?: boolean; arc?: [number, number]; cut?: boolean } = {}) {
+  lathe(
+    prof: [number, number][],
+    [x, y, z]: V3,
+    paint: Paint,
+    seg = 16,
+    o: { col?: boolean; rx?: number; rz?: number; ry?: number; hard?: boolean; arc?: [number, number]; cut?: boolean } = {},
+  ) {
     if (this.lod) seg = Math.max(5, Math.round(seg * (this.lod === 1 ? 0.6 : 0.4)));
-    this.at(x, y, z, o.ry ?? 0, () => {
-      const [a0, a1] = (o.arc ?? [0, 360]).map((v) => v * RAD),
-        R = Math.max(...prof.map((q) => q[0]));
-      let v0 = 0;
-      for (let i = 0; i < prof.length - 1; i++) {
-        const [r0, h0] = prof[i],
-          [r1, h1] = prof[i + 1],
-          len = Math.hypot(r1 - r0, h1 - h0);
-        if (len < 1e-5) continue;
-        const nr = (h1 - h0) / len,
-          ny = -(r1 - r0) / len,
-          vs: { p: V3; n: V3; u: number; v: number }[] = [],
-          t: number[] = [];
-        for (let s = 0; s <= seg; s++) {
-          const a = a0 + ((a1 - a0) * s) / seg,
-            sn = Math.sin(a),
-            cs = Math.cos(a),
-            hx = o.hard ? Math.sin(a0 + ((a1 - a0) * (Math.min(s, seg - 1) + 0.5)) / seg) : sn;
-          void hx;
-          vs.push(
-            { p: [sn * r0, h0, cs * r0], n: [sn * nr, ny, cs * nr], u: a * R, v: v0 },
-            { p: [sn * r1, h1, cs * r1], n: [sn * nr, ny, cs * nr], u: a * R, v: v0 + len },
-          );
-          if (s) {
-            const b = (s - 1) * 2;
-            if (r0 > 1e-5) t.push(b, b + 2, b + 3);
-            if (r1 > 1e-5) t.push(b, b + 3, b + 1);
+    this.at(
+      x,
+      y,
+      z,
+      o.ry ?? 0,
+      () => {
+        const [a0, a1] = (o.arc ?? [0, 360]).map((v) => v * RAD),
+          R = Math.max(...prof.map((q) => q[0]));
+        let v0 = 0;
+        for (let i = 0; i < prof.length - 1; i++) {
+          const [r0, h0] = prof[i],
+            [r1, h1] = prof[i + 1],
+            len = Math.hypot(r1 - r0, h1 - h0);
+          if (len < 1e-5) continue;
+          const nr = (h1 - h0) / len,
+            ny = -(r1 - r0) / len,
+            vs: { p: V3; n: V3; u: number; v: number }[] = [],
+            t: number[] = [];
+          for (let s = 0; s <= seg; s++) {
+            const a = a0 + ((a1 - a0) * s) / seg,
+              sn = Math.sin(a),
+              cs = Math.cos(a),
+              hx = o.hard ? Math.sin(a0 + ((a1 - a0) * (Math.min(s, seg - 1) + 0.5)) / seg) : sn;
+            void hx;
+            vs.push(
+              { p: [sn * r0, h0, cs * r0], n: [sn * nr, ny, cs * nr], u: a * R, v: v0 },
+              { p: [sn * r1, h1, cs * r1], n: [sn * nr, ny, cs * nr], u: a * R, v: v0 + len },
+            );
+            if (s) {
+              const b = (s - 1) * 2;
+              if (r0 > 1e-5) t.push(b, b + 2, b + 3);
+              if (r1 > 1e-5) t.push(b, b + 3, b + 1);
+            }
           }
+          this.mesh(vs, t, paint, o.cut);
+          v0 += len;
         }
-        this.mesh(vs, t, paint, o.cut);
-        v0 += len;
-      }
-      if (o.col) {
-        const h0 = Math.min(...prof.map((q) => q[1])),
-          h1 = Math.max(...prof.map((q) => q[1]));
-        this.ccyl(R, h1 - h0, [0, (h0 + h1) / 2, 0]);
-      }
-    }, o.rx, o.rz);
+        if (o.col) {
+          const h0 = Math.min(...prof.map((q) => q[1])),
+            h1 = Math.max(...prof.map((q) => q[1]));
+          this.ccyl(R, h1 - h0, [0, (h0 + h1) / 2, 0]);
+        }
+      },
+      o.rx,
+      o.rz,
+    );
   }
   cyl(r: number, h: number, c: V3, paint: Paint, seg = 12, o: Parameters<Kit['lathe']>[4] & { r1?: number; caps?: boolean } = {}) {
     const r1 = o.r1 ?? r,
-      b: [number, number][] = [[r, -h / 2], [r1, h / 2]];
+      b: [number, number][] = [
+        [r, -h / 2],
+        [r1, h / 2],
+      ];
     this.lathe(o.caps === false ? b : [[0, -h / 2], ...b, [0, h / 2]], c, paint, seg, o);
   }
   /** A round bar from one point to another. */
@@ -410,37 +533,57 @@ export class Kit {
       d = new THREE.Vector3(...b).sub(va),
       l = d.length(),
       old = this.m;
-    this.m = old.clone().multiply(
-      new THREE.Matrix4().compose(
-        va.addScaledVector(d, 0.5),
-        new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()),
-        new THREE.Vector3(1, 1, 1),
-      ),
-    );
+    this.m = old
+      .clone()
+      .multiply(
+        new THREE.Matrix4().compose(
+          va.addScaledVector(d, 0.5),
+          new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()),
+          new THREE.Vector3(1, 1, 1),
+        ),
+      );
     this.nm.getNormalMatrix(this.m);
     this.cyl(r, l, [0, 0, 0], paint, seg, { caps });
     this.m = old;
     this.nm.getNormalMatrix(old);
   }
   /** Push an outline (x right, y up, counter-clockwise) backwards from z = 0 by `depth`. */
-  slab(out: [number, number][], depth: number, paint: Paint, o: { back?: boolean; edge?: Paint; holes?: [number, number][][]; col?: boolean } = {}) {
+  slab(
+    out: [number, number][],
+    depth: number,
+    paint: Paint,
+    o: { back?: boolean; edge?: Paint; holes?: [number, number][][]; col?: boolean } = {},
+  ) {
     const holes = o.holes ?? [],
       v2 = (q: [number, number][]) => q.map(([x, y]) => new THREE.Vector2(x, y)),
       faces = THREE.ShapeUtils.triangulateShape(v2(out), holes.map(v2)).flat(),
       all = [...out, ...holes.flat()];
     const area = THREE.ShapeUtils.area(v2(out)) > 0;
     const tri = area ? faces : faces;
-    this.poly(all.map(([x, y]): V3 => [x, y, 0]), paint, { tris: tri, nor: [0, 0, 1], ux: [1, 0, 0], uy: [0, 1, 0] });
+    this.poly(
+      all.map(([x, y]): V3 => [x, y, 0]),
+      paint,
+      { tris: tri, nor: [0, 0, 1], ux: [1, 0, 0], uy: [0, 1, 0] },
+    );
     if (o.back !== false) {
       const r = [...tri];
       for (let i = 0; i < r.length; i += 3) [r[i + 1], r[i + 2]] = [r[i + 2], r[i + 1]];
-      this.poly(all.map(([x, y]): V3 => [x, y, -depth]), paint, { tris: r, nor: [0, 0, -1], ux: [1, 0, 0], uy: [0, 1, 0] });
+      this.poly(
+        all.map(([x, y]): V3 => [x, y, -depth]),
+        paint,
+        { tris: r, nor: [0, 0, -1], ux: [1, 0, 0], uy: [0, 1, 0] },
+      );
     }
     const rim = (loop: [number, number][], inner: boolean) => {
       for (let i = 0; i < loop.length; i++) {
         const [ax, ay] = loop[i],
           [bx, by] = loop[(i + 1) % loop.length],
-          q: V3[] = [[ax, ay, 0], [ax, ay, -depth], [bx, by, -depth], [bx, by, 0]];
+          q: V3[] = [
+            [ax, ay, 0],
+            [ax, ay, -depth],
+            [bx, by, -depth],
+            [bx, by, 0],
+          ];
         this.poly(inner ? q.reverse() : q, o.edge ?? paint);
       }
     };
@@ -457,7 +600,14 @@ export class Kit {
       const q = this.point(cx + ((i & 1) - 0.5) * sx, cy + (((i >> 1) & 1) - 0.5) * sy, cz + (((i >> 2) & 1) - 0.5) * sz);
       this.cp.push(q.x, q.y, q.z);
     }
-    for (const [a, c, d, e] of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]])
+    for (const [a, c, d, e] of [
+      [0, 2, 3, 1],
+      [4, 5, 7, 6],
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ])
       this.ci.push(b + a, b + c, b + d, b + a, b + d, b + e);
   }
   ccyl(r: number, h: number, [x, y, z]: V3, n = 10) {
@@ -490,7 +640,12 @@ export class Kit {
     for (let i = 0; i < out.length; i++) {
       const [ax, ay] = out[i],
         [bx, by] = out[(i + 1) % out.length];
-      this.cpoly([[ax, ay, 0], [ax, ay, -depth], [bx, by, -depth], [bx, by, 0]]);
+      this.cpoly([
+        [ax, ay, 0],
+        [ax, ay, -depth],
+        [bx, by, -depth],
+        [bx, by, 0],
+      ]);
     }
   }
   /** Where a chest or a crate of supplies may stand. */
@@ -513,7 +668,17 @@ export class Kit {
    * A straight wall from a to b; its front looks to the right-hand side of the way from a to b seen from above
    * (walk around a house with the house on your left: front left, front right, back right, back left).
    */
-  wall(a: [number, number], b: [number, number], y0: number, y1: number, t: number, out: Paint, inn: Paint | null, holes: Hole[] = [], o: { col?: boolean; top?: boolean; ends?: boolean } = {}) {
+  wall(
+    a: [number, number],
+    b: [number, number],
+    y0: number,
+    y1: number,
+    t: number,
+    out: Paint,
+    inn: Paint | null,
+    holes: Hole[] = [],
+    o: { col?: boolean; top?: boolean; ends?: boolean } = {},
+  ) {
     const dx = b[0] - a[0],
       dz = b[1] - a[1],
       L = Math.hypot(dx, dz);
@@ -529,8 +694,25 @@ export class Kit {
           const full = !inside((x0 + x1) / 2, (ys[j] + ys[j + 1]) / 2);
           if (full) {
             if (from < 0) from = ys[j];
-            this.poly([[x0, ys[j], 0], [x1, ys[j], 0], [x1, ys[j + 1], 0], [x0, ys[j + 1], 0]], out);
-            if (inn) this.poly([[x1, ys[j], -t], [x0, ys[j], -t], [x0, ys[j + 1], -t], [x1, ys[j + 1], -t]], inn);
+            this.poly(
+              [
+                [x0, ys[j], 0],
+                [x1, ys[j], 0],
+                [x1, ys[j + 1], 0],
+                [x0, ys[j + 1], 0],
+              ],
+              out,
+            );
+            if (inn)
+              this.poly(
+                [
+                  [x1, ys[j], -t],
+                  [x0, ys[j], -t],
+                  [x0, ys[j + 1], -t],
+                  [x1, ys[j + 1], -t],
+                ],
+                inn,
+              );
           }
           if (from >= 0 && (!full || j === ys.length - 2)) {
             const to = full ? ys[j + 1] : ys[j];
@@ -539,10 +721,35 @@ export class Kit {
           }
         }
       }
-      if (o.top) this.poly([[0, y1, 0], [L, y1, 0], [L, y1, -t], [0, y1, -t]], out);
+      if (o.top)
+        this.poly(
+          [
+            [0, y1, 0],
+            [L, y1, 0],
+            [L, y1, -t],
+            [0, y1, -t],
+          ],
+          out,
+        );
       if (o.ends) {
-        this.poly([[0, y0, -t], [0, y0, 0], [0, y1, 0], [0, y1, -t]], out);
-        this.poly([[L, y0, 0], [L, y0, -t], [L, y1, -t], [L, y1, 0]], out);
+        this.poly(
+          [
+            [0, y0, -t],
+            [0, y0, 0],
+            [0, y1, 0],
+            [0, y1, -t],
+          ],
+          out,
+        );
+        this.poly(
+          [
+            [L, y0, 0],
+            [L, y0, -t],
+            [L, y1, -t],
+            [L, y1, 0],
+          ],
+          out,
+        );
       }
       for (const h of holes)
         this.at(h.x, h.y, 0, 0, () => {
@@ -558,9 +765,36 @@ export class Kit {
     const top = arch(h);
     // below the spring of the arch
     const s = top[0][1];
-    this.poly([[-w, 0, 0], [-w, 0, -t], [-w, s, -t], [-w, s, 0]].reverse() as V3[], jamb, { nor: [1, 0, 0] });
-    this.poly([[w, 0, 0], [w, 0, -t], [w, s, -t], [w, s, 0]] as V3[], jamb, { nor: [-1, 0, 0] });
-    if (h.y > 0.01) this.poly([[-w, 0, 0], [w, 0, 0], [w, 0, -t], [-w, 0, -t]], jamb);
+    this.poly(
+      [
+        [-w, 0, 0],
+        [-w, 0, -t],
+        [-w, s, -t],
+        [-w, s, 0],
+      ].reverse() as V3[],
+      jamb,
+      { nor: [1, 0, 0] },
+    );
+    this.poly(
+      [
+        [w, 0, 0],
+        [w, 0, -t],
+        [w, s, -t],
+        [w, s, 0],
+      ] as V3[],
+      jamb,
+      { nor: [-1, 0, 0] },
+    );
+    if (h.y > 0.01)
+      this.poly(
+        [
+          [-w, 0, 0],
+          [w, 0, 0],
+          [w, 0, -t],
+          [-w, 0, -t],
+        ],
+        jamb,
+      );
     for (let i = 0; i < top.length - 1; i++) {
       const [ax, ay] = top[i],
         [bx, by] = top[i + 1],
@@ -568,24 +802,71 @@ export class Kit {
       if (l < 1e-4) continue;
       const nx = (by - ay) / l,
         ny = -(bx - ax) / l;
-      this.poly([[ax, ay, -t], [bx, by, -t], [bx, by, 0], [ax, ay, 0]], jamb, { nor: [nx, ny, 0], ux: [bx > ax ? 1 : -1, 0, 0], uy: [0, 0, 1], cut: false });
+      this.poly(
+        [
+          [ax, ay, -t],
+          [bx, by, -t],
+          [bx, by, 0],
+          [ax, ay, 0],
+        ],
+        jamb,
+        { nor: [nx, ny, 0], ux: [bx > ax ? 1 : -1, 0, 0], uy: [0, 0, 1], cut: false },
+      );
       if (H - ay > 1e-3 || H - by > 1e-3) {
-        this.poly([[ax, ay, 0], [bx, by, 0], [bx, H, 0], [ax, H, 0]], out, { nor: [0, 0, 1], ux: [1, 0, 0], uy: [0, 1, 0] });
-        if (inn) this.poly([[bx, by, -t], [ax, ay, -t], [ax, H, -t], [bx, H, -t]], inn, { nor: [0, 0, -1], ux: [-1, 0, 0], uy: [0, 1, 0] });
+        this.poly(
+          [
+            [ax, ay, 0],
+            [bx, by, 0],
+            [bx, H, 0],
+            [ax, H, 0],
+          ],
+          out,
+          { nor: [0, 0, 1], ux: [1, 0, 0], uy: [0, 1, 0] },
+        );
+        if (inn)
+          this.poly(
+            [
+              [bx, by, -t],
+              [ax, ay, -t],
+              [ax, H, -t],
+              [bx, H, -t],
+            ],
+            inn,
+            { nor: [0, 0, -1], ux: [-1, 0, 0], uy: [0, 1, 0] },
+          );
       }
     }
   }
   /** The triangle of wall under a roof. `w` wide at y, rising to `h` above it. */
   gable(w: number, y: number, h: number, t: number, out: Paint, inn: Paint | null, holes: [number, number][][] = [], top = 0) {
-    const o: [number, number][] = top ? [[-w / 2, y], [w / 2, y], [top / 2, y + h], [-top / 2, y + h]] : [[-w / 2, y], [w / 2, y], [0, y + h]],
+    const o: [number, number][] = top
+        ? [
+            [-w / 2, y],
+            [w / 2, y],
+            [top / 2, y + h],
+            [-top / 2, y + h],
+          ]
+        : [
+            [-w / 2, y],
+            [w / 2, y],
+            [0, y + h],
+          ],
       v2 = (q: [number, number][]) => q.map(([x, yy]) => new THREE.Vector2(x, yy)),
       f = THREE.ShapeUtils.triangulateShape(v2(o), holes.map(v2)).flat(),
       all = [...o, ...holes.flat()];
-    this.poly(all.map(([x, yy]): V3 => [x, yy, 0]), out, { tris: f, nor: [0, 0, 1], ux: [1, 0, 0], uy: [0, 1, 0] });
+    this.poly(
+      all.map(([x, yy]): V3 => [x, yy, 0]),
+      out,
+      { tris: f, nor: [0, 0, 1], ux: [1, 0, 0], uy: [0, 1, 0] },
+    );
     if (inn) {
       const r = [...f];
       for (let i = 0; i < r.length; i += 3) [r[i + 1], r[i + 2]] = [r[i + 2], r[i + 1]];
-      this.poly(all.map(([x, yy]): V3 => [x, yy, -t]), inn, { tris: r, nor: [0, 0, -1], ux: [-1, 0, 0], uy: [0, 1, 0] });
+      this.poly(
+        all.map(([x, yy]): V3 => [x, yy, -t]),
+        inn,
+        { tris: r, nor: [0, 0, -1], ux: [-1, 0, 0], uy: [0, 1, 0] },
+      );
     }
     this.cslab(o, t);
     for (const hole of holes) {
@@ -593,7 +874,15 @@ export class Kit {
       for (let i = 0; i < loop.length; i++) {
         const [ax, ay] = loop[i],
           [bx, by] = loop[(i + 1) % loop.length];
-        this.poly([[bx, by, 0], [bx, by, -t], [ax, ay, -t], [ax, ay, 0]], out);
+        this.poly(
+          [
+            [bx, by, 0],
+            [bx, by, -t],
+            [ax, ay, -t],
+            [ax, ay, 0],
+          ],
+          out,
+        );
       }
     }
   }
@@ -607,7 +896,8 @@ export class Kit {
       const out: number[] = [],
         mid = new Map<number, number>();
       let any = false;
-      const len = (a: number, b: number) => (p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2;
+      const len = (a: number, b: number) =>
+        (p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2;
       const half = (a: number, b: number) => {
         const k = a < b ? a * 1e7 + b : b * 1e7 + a;
         let m = mid.get(k);
@@ -731,7 +1021,10 @@ export class Kit {
       // before a face is turned round, no spot on it may be in view from the front
       for (let u = 1; !front && u < 9; u++)
         for (let w = 1; !front && u + w < 10; w++) {
-          q.set(0, 0, 0).addScaledVector(t[0], u / 10).addScaledVector(t[1], w / 10).addScaledVector(t[2], 1 - (u + w) / 10);
+          q.set(0, 0, 0)
+            .addScaledVector(t[0], u / 10)
+            .addScaledVector(t[1], w / 10)
+            .addScaledVector(t[2], 1 - (u + w) / 10);
           front = eye.open(q, n);
         }
       const [a, b, c] = [tri[i], tri[i + 1], tri[i + 2]].map(other);
@@ -753,13 +1046,21 @@ export class Kit {
    */
   private uncross() {
     const { p, n, tri } = this,
-      mid = (i: number) => [0, 1, 2].map((c) => Math.round((p[tri[i] * 3 + c] + p[tri[i + 1] * 3 + c] + p[tri[i + 2] * 3 + c]) * 2000)).join(),
+      mid = (i: number) =>
+        [0, 1, 2].map((c) => Math.round((p[tri[i] * 3 + c] + p[tri[i + 1] * 3 + c] + p[tri[i + 2] * 3 + c]) * 2000)).join(),
       many = new Map<string, number>();
     for (let i = 0; i < tri.length; i += 4) many.set(mid(i), (many.get(mid(i)) ?? 0) + 1);
     let k = 0;
     for (let i = 0; i < tri.length; i += 4) {
       const [a, b, c] = [tri[i] * 3, tri[i + 1] * 3, tri[i + 2] * 3],
-        [ux, uy, uz, vx, vy, vz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2], p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]],
+        [ux, uy, uz, vx, vy, vz] = [
+          p[b] - p[a],
+          p[b + 1] - p[a + 1],
+          p[b + 2] - p[a + 2],
+          p[c] - p[a],
+          p[c + 1] - p[a + 1],
+          p[c + 2] - p[a + 2],
+        ],
         [gx, gy, gz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx],
         l = Math.hypot(gx, gy, gz);
       if (l < 4e-5) continue;
@@ -888,10 +1189,21 @@ function vehicle(id: string) {
   return made;
 }
 function unpack(id: string): Scan {
-  const s = (SCANS as unknown as Record<string, { page: number; lo: number[]; hi: number[]; lods: Record<'p' | 'n' | 't' | 'm' | 'i', string>[] }>)[id];
+  const s = (
+    SCANS as unknown as Record<string, { page: number; lo: number[]; hi: number[]; lods: Record<'p' | 'n' | 't' | 'm' | 'i', string>[] }>
+  )[id];
   if (!s) throw new Error(`no scan ${id}`);
   const b = bytes,
-    o: Scan = { ...s, lods: s.lods.map((l) => ({ p: new Int16Array(b(l.p)), n: new Int8Array(b(l.n)), t: new Uint16Array(b(l.t)), m: new Uint8Array(b(l.m)), i: new Uint16Array(b(l.i)) })) };
+    o: Scan = {
+      ...s,
+      lods: s.lods.map((l) => ({
+        p: new Int16Array(b(l.p)),
+        n: new Int8Array(b(l.n)),
+        t: new Uint16Array(b(l.t)),
+        m: new Uint8Array(b(l.m)),
+        i: new Uint16Array(b(l.i)),
+      })),
+    };
   scans.set(id, o);
   return o;
 }
@@ -899,9 +1211,14 @@ function unpack(id: string): Scan {
 /** The upper edge of an opening, left to right, relative to its bottom centre. */
 export function arch(h: { w: number; h: number; arch?: Hole['arch'] }, n = 10): [number, number][] {
   const w = h.w / 2;
-  if (!h.arch) return [[-w, h.h], [w, h.h]];
+  if (!h.arch)
+    return [
+      [-w, h.h],
+      [w, h.h],
+    ];
   const o: [number, number][] = [];
-  if (h.arch === 'round') for (let i = 0; i <= n; i++) o.push([-Math.cos((i / n) * Math.PI) * w, h.h - w + Math.sin((i / n) * Math.PI) * w]);
+  if (h.arch === 'round')
+    for (let i = 0; i <= n; i++) o.push([-Math.cos((i / n) * Math.PI) * w, h.h - w + Math.sin((i / n) * Math.PI) * w]);
   else if (h.arch === 'low') {
     const r = h.w * 0.72,
       a = Math.asin(w / r),
@@ -925,7 +1242,12 @@ export function arch(h: { w: number; h: number; arch?: Hole['arch'] }, n = 10): 
 }
 
 /** Where on a triangle to look from. */
-const CORNERS = [[1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7]];
+const CORNERS = [
+  [1 / 3, 1 / 3, 1 / 3],
+  [0.7, 0.15, 0.15],
+  [0.15, 0.7, 0.15],
+  [0.15, 0.15, 0.7],
+];
 /** Tells from which side the faces of one shape can be looked at. */
 class Backs {
   private bvh: MeshBVH;
@@ -1036,7 +1358,11 @@ const Z = new THREE.Vector3(0, 0, 1);
 
 export type Plan = (k: Kit) => void;
 /** Build one thing at three levels of detail. */
-export function build(name: string, plan: Plan, o: { seed?: number; cell?: number; rays?: number; ground?: boolean; lods?: number } = {}): Built {
+export function build(
+  name: string,
+  plan: Plan,
+  o: { seed?: number; cell?: number; rays?: number; ground?: boolean; lods?: number } = {},
+): Built {
   const kits = ([0, 1, 2] as const).slice(0, o.lods ?? 3).map((l) => {
     const k = new Kit(l, o.seed ?? 1);
     k.solid = l === 0;
@@ -1049,5 +1375,11 @@ export function build(name: string, plan: Plan, o: { seed?: number; cell?: numbe
     rays = o.rays ?? 32,
     lods = kits.map((k, i) => k.finish([cell, cell * 2.6, 1e4][i], shade, rays));
   const k = kits[0];
-  return { name, lods, healed: kits.map((q) => q.healed), col: k.ci.length ? { pos: Float32Array.from(k.cp), index: Uint32Array.from(k.ci) } : null, spots: k.spots };
+  return {
+    name,
+    lods,
+    healed: kits.map((q) => q.healed),
+    col: k.ci.length ? { pos: Float32Array.from(k.cp), index: Uint32Array.from(k.ci) } : null,
+    spots: k.spots,
+  };
 }

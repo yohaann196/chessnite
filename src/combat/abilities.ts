@@ -84,7 +84,8 @@ export class Abilities {
   }
   /** The butt of the weapon, or worse if they have not noticed. */
   melee(a: Actor) {
-    if (a.meleeT > 0 || (a.motion && a.motion.kind !== 'slide') || a.moveMode === 'swim' || a.moveMode === 'glide' || a.moveMode === 'dive') return false;
+    if (a.meleeT > 0 || (a.motion && a.motion.kind !== 'slide') || a.moveMode === 'swim' || a.moveMode === 'glide' || a.moveMode === 'dive')
+      return false;
     const sim = this.sim;
     a.meleeT = 0.62;
     a.reloadT = a.drawT = a.burst = 0;
@@ -108,7 +109,13 @@ export class Abilities {
           const back = t.facing(v).dot(w.subVectors(t.pos, a.pos).setY(0).normalize()) > 0.35,
             quiet = back && !t.alert && t.kind !== 'boss',
             at = t.centre(new THREE.Vector3());
-          sim.damage(t, quiet ? 400 : back ? 90 : 55, { src: a, kind: 'melee', at, knock: w.clone().multiplyScalar(3.4).setY(0.6), pierceShield: quiet });
+          sim.damage(t, quiet ? 400 : back ? 90 : 55, {
+            src: a,
+            kind: 'melee',
+            at,
+            knock: w.clone().multiplyScalar(3.4).setY(0.6),
+            pierceShield: quiet,
+          });
           sim.fx.hit(at, w, t.shield > 0);
           sim.sfx('melee', at, 0.8);
           return;
@@ -146,7 +153,17 @@ export class Abilities {
   // ---------------------------------------------------------------- casting
   cast(a: Actor, s: 'q' | 'f' | 'x'): boolean {
     const sim = this.sim;
-    if (!a.hero || !a.alive || a.helpless || (a.moveMode === 'glide' && (s === 'q' || a.hero.id !== 'icarus')) || a.moveMode === 'dive' || a.moveMode === 'swim' || a.motion || a.meleeT > 0) return false;
+    if (
+      !a.hero ||
+      !a.alive ||
+      a.helpless ||
+      (a.moveMode === 'glide' && (s === 'q' || a.hero.id !== 'icarus')) ||
+      a.moveMode === 'dive' ||
+      a.moveMode === 'swim' ||
+      a.motion ||
+      a.meleeT > 0
+    )
+      return false;
     const info = a.hero[s];
     if (!this.ready(a, s)) {
       if (a === sim.player) sim.on.emit('blocked', a, s === 'x' ? `${info.name}: not earned yet` : `${info.name}: not ready`);
@@ -336,7 +353,15 @@ export class Abilities {
           sim.sfx('ram', c, 0.9);
           if (a === sim.player) sim.fx.onShake?.(c, 0.35);
         }
-        sim.hitShapes(a, v.copy(a.pos).addScaledVector(d, 0.9).setY(a.pos.y + 0.9), 0.9, 12);
+        sim.hitShapes(
+          a,
+          v
+            .copy(a.pos)
+            .addScaledVector(d, 0.9)
+            .setY(a.pos.y + 0.9),
+          0.9,
+          12,
+        );
       },
     };
     a.busy = a.drawT = 0;
@@ -359,39 +384,49 @@ export class Abilities {
     a.view?.left('hook', 1.2);
     sim.sfx('linegun', a.pos, 0.8);
     // the hook flies first
-    this.run(wait, (_dt, t) => {
-      a.centre(hand);
-      sim.fx.ribbons.add(hand, w.lerpVectors(hand, at, Math.min(1, t / wait)), 0.012, 0.012, '#1b1d1c', 0.05, 1, 1, true);
-    }, () => {
-      if (!a.alive || a.motion || a.helpless) return;
-      sim.sfx('hookhit', at, 0.8);
-      sim.fx.impact(at, h.normal.y > 0.5 ? UP : w.copy(d).negate(), h.kind === 'ground' ? 'ground' : 'stone', sim.world.island.surface(at.x, at.z), 0.8);
-      const sp = 23;
-      a.body.grounded = false;
-      a.motion = {
-        kind: 'pull',
-        t: 0,
-        dur: len / sp + 0.5,
-        vel: new THREE.Vector3(),
-        ghost: false,
-        tick: () => {
-          const m = a.motion;
-          if (!m) return;
-          w.subVectors(goal, a.pos);
-          const l = w.length();
-          m.vel.copy(w).setLength(Math.min(sp, 6 + m.t * 90));
-          a.centre(hand);
-          sim.fx.ribbons.add(hand, at, 0.012, 0.012, '#1b1d1c', 0.05, 1, 1, true);
-          // there, or stuck on something
-          if (l < 1.1 || (m.t > 0.25 && Math.hypot(a.vel.x, a.vel.y, a.vel.z) < 1)) m.dur = 0;
-        },
-        end: () => {
-          a.vel.set(d.x * 3.4, 6.4, d.z * 3.4);
-          a.fallFrom = a.pos.y;
-          a.body.grounded = false;
-        },
-      };
-    });
+    this.run(
+      wait,
+      (_dt, t) => {
+        a.centre(hand);
+        sim.fx.ribbons.add(hand, w.lerpVectors(hand, at, Math.min(1, t / wait)), 0.012, 0.012, '#1b1d1c', 0.05, 1, 1, true);
+      },
+      () => {
+        if (!a.alive || a.motion || a.helpless) return;
+        sim.sfx('hookhit', at, 0.8);
+        sim.fx.impact(
+          at,
+          h.normal.y > 0.5 ? UP : w.copy(d).negate(),
+          h.kind === 'ground' ? 'ground' : 'stone',
+          sim.world.island.surface(at.x, at.z),
+          0.8,
+        );
+        const sp = 23;
+        a.body.grounded = false;
+        a.motion = {
+          kind: 'pull',
+          t: 0,
+          dur: len / sp + 0.5,
+          vel: new THREE.Vector3(),
+          ghost: false,
+          tick: () => {
+            const m = a.motion;
+            if (!m) return;
+            w.subVectors(goal, a.pos);
+            const l = w.length();
+            m.vel.copy(w).setLength(Math.min(sp, 6 + m.t * 90));
+            a.centre(hand);
+            sim.fx.ribbons.add(hand, at, 0.012, 0.012, '#1b1d1c', 0.05, 1, 1, true);
+            // there, or stuck on something
+            if (l < 1.1 || (m.t > 0.25 && Math.hypot(a.vel.x, a.vel.y, a.vel.z) < 1)) m.dur = 0;
+          },
+          end: () => {
+            a.vel.set(d.x * 3.4, 6.4, d.z * 3.4);
+            a.fallFrom = a.pos.y;
+            a.body.grounded = false;
+          },
+        };
+      },
+    );
   }
   private lift(a: Actor): string | void {
     const sim = this.sim,
@@ -436,7 +471,17 @@ export class Abilities {
     if (over && !(ph.clear(e, v.copy(p).setY(y + 1.25)) && ph.clear(v, w.copy(p).setY(y + 0.3)))) return null;
     return p.setY(y);
   }
-  private put(a: Actor, what: Placed['what'], names: string[], at: THREE.Vector3, yaw: number, hp: number, life: number, mat: Mat, rise: number): Placed {
+  private put(
+    a: Actor,
+    what: Placed['what'],
+    names: string[],
+    at: THREE.Vector3,
+    yaw: number,
+    hp: number,
+    life: number,
+    mat: Mat,
+    rise: number,
+  ): Placed {
     const W = this.sim.world,
       g = new THREE.Group();
     for (const n of names) {
@@ -479,7 +524,17 @@ export class Abilities {
     const at = this.spotAhead(a, what === 'barricade' ? 1.35 : 1.6);
     if (!at) return 'No room for it here';
     const bags = what === 'sandbags',
-      c = this.put(a, what, [bags ? 'blow_w' : 'barricade'], at, a.yaw, (bags ? 480 : 650) * (a.hero?.id === 'bunyan' ? 2 : 1), bags ? 45 : 20, bags ? 'cloth' : 'metal', bags ? 1.1 : 1.25),
+      c = this.put(
+        a,
+        what,
+        [bags ? 'blow_w' : 'barricade'],
+        at,
+        a.yaw,
+        (bags ? 480 : 650) * (a.hero?.id === 'bunyan' ? 2 : 1),
+        bags ? 45 : 20,
+        bags ? 'cloth' : 'metal',
+        bags ? 1.1 : 1.25,
+      ),
       ph = this.sim.world.physics;
     q.setFromAxisAngle(UP, a.yaw);
     if (bags) c.shapes.push(ph.addBox(v.set(at.x, at.y + 0.56, at.z), new THREE.Vector3(2, 0.6, 0.26), q, 'cloth', c));
@@ -489,7 +544,19 @@ export class Abilities {
       c.shapes.push(ph.addBox(v.set(at.x, at.y + 0.63, at.z), new THREE.Vector3(0.76, 0.64, 0.06), q, 'metal', c));
       for (const k of [-1, 1]) {
         q.setFromAxisAngle(UP, a.yaw + k * 0.489);
-        c.shapes.push(ph.addBox(v.copy(at).addScaledVector(s, k * 1.05).addScaledVector(f, -0.155).setY(at.y + 0.63), new THREE.Vector3(0.32, 0.64, 0.06), q, 'metal', c));
+        c.shapes.push(
+          ph.addBox(
+            v
+              .copy(at)
+              .addScaledVector(s, k * 1.05)
+              .addScaledVector(f, -0.155)
+              .setY(at.y + 0.63),
+            new THREE.Vector3(0.32, 0.64, 0.06),
+            q,
+            'metal',
+            c,
+          ),
+        );
       }
     }
     this.sim.fx.dust(at, this.sim.world.island.surface(at.x, at.z), 7, 1.5);
@@ -518,11 +585,16 @@ export class Abilities {
       wait -= dt;
       if (look <= 0) {
         look = 0.3;
-        if (aim && (!aim.alive || aim.has('ghost') || sim.zones.veiled(eye, aim.centre(v)) || !sim.world.physics.clear(eye, v, c.shapes[0]))) aim = null;
+        if (
+          aim &&
+          (!aim.alive || aim.has('ghost') || sim.zones.veiled(eye, aim.centre(v)) || !sim.world.physics.clear(eye, v, c.shapes[0]))
+        )
+          aim = null;
         if (!aim) {
           let best = 1e9;
           for (const t of sim.enemies(a, at, 55)) {
-            if (t.kind === 'npc' || t.has('ghost') || sim.zones.veiled(eye, t.centre(v)) || !sim.world.physics.clear(eye, v, c.shapes[0])) continue;
+            if (t.kind === 'npc' || t.has('ghost') || sim.zones.veiled(eye, t.centre(v)) || !sim.world.physics.clear(eye, v, c.shapes[0]))
+              continue;
             const k = t.dist(at);
             if (k < best) {
               best = k;
@@ -594,7 +666,14 @@ export class Abilities {
           for (const o of [...sim.enemies(a, at, 6.5)]) {
             const e = o.dist(at),
               g = ((o.pos.x - at.x) * f.x + (o.pos.z - at.z) * f.z) / (e || 1);
-            if (g > 0.4 && sim.world.physics.clear(p, o.centre(v))) sim.damage(o, 96 * a.dmgMul * (1 - e / 11), { src: a, kind: 'blast', ability: 'q', at: o.centre(new THREE.Vector3()), dir: f });
+            if (g > 0.4 && sim.world.physics.clear(p, o.centre(v)))
+              sim.damage(o, 96 * a.dmgMul * (1 - e / 11), {
+                src: a,
+                kind: 'blast',
+                ability: 'q',
+                at: o.centre(new THREE.Vector3()),
+                dir: f,
+              });
           }
         });
         return;

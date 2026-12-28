@@ -60,13 +60,29 @@ async function main() {
         if (id === 'splash') fx.splash(p, p1);
         if (id === 'wood' || id === 'stone' || id === 'metal' || id === 'plant' || id === 'cloth') fx.shatter(p.setY(p.y + 0.5), p1, id);
         if (id === 'hit') fx.hit(p.setY(p.y + 1.3), side, p3 > 0);
-        if (id.startsWith('i_')) fx.impact(p, new THREE.Vector3(0, 1, 0), (['wood', 'stone', 'metal', 'plant', 'cloth'].includes(id.slice(2)) ? id.slice(2) : 'ground') as 'ground', id.slice(2), p1);
-        if (id === 'scorch' || id === 'frost' || id === 'fire' || id === 'target' || id === 'cone' || id === 'lane' || id === 'ring') fx.marks.add(id, p.x, p.z, p1, '#ff5a30', 20, { fill: 0.4, wide: 0.3 });
+        if (id.startsWith('i_'))
+          fx.impact(
+            p,
+            new THREE.Vector3(0, 1, 0),
+            (['wood', 'stone', 'metal', 'plant', 'cloth'].includes(id.slice(2)) ? id.slice(2) : 'ground') as 'ground',
+            id.slice(2),
+            p1,
+          );
+        if (id === 'scorch' || id === 'frost' || id === 'fire' || id === 'target' || id === 'cone' || id === 'lane' || id === 'ring')
+          fx.marks.add(id, p.x, p.z, p1, '#ff5a30', 20, { fill: 0.4, wide: 0.3 });
       }
-      if (id === 'fire' && Math.random() < dt * 14 * p1) fx.burn(p.add(new THREE.Vector3((Math.random() - 0.5) * p1, 0, (Math.random() - 0.5) * p1)), 1.1);
+      if (id === 'fire' && Math.random() < dt * 14 * p1)
+        fx.burn(p.add(new THREE.Vector3((Math.random() - 0.5) * p1, 0, (Math.random() - 0.5) * p1)), 1.1);
       if (id === 'smoke' && Math.random() < dt * 9) fx.smoke(p, p1);
       if (id === 'rocket') fx.exhaust(p.addScaledVector(side, (run.t % 0.6) * 20 - 5).setY(p.y + 2), side.multiplyScalar(40));
-      if (id === 'tracer' && Math.random() < 0.3) fx.tracer(p.clone().setY(p.y + 1.4), p.clone().addScaledVector(side, 8).setY(p.y + 1.4));
+      if (id === 'tracer' && Math.random() < 0.3)
+        fx.tracer(
+          p.clone().setY(p.y + 1.4),
+          p
+            .clone()
+            .addScaledVector(side, 8)
+            .setY(p.y + 1.4),
+        );
     }
   };
   run.t = 0;
@@ -87,7 +103,12 @@ async function main() {
   }
   r.gl.domElement.remove();
   document.body.append(out);
-  Object.assign(window as any, { fx, w, ready: true, done: { n: fx.particles.count, err: r.gl.getContext().getError(), calls: r.gl.info.render.calls } });
+  Object.assign(window as any, {
+    fx,
+    w,
+    ready: true,
+    done: { n: fx.particles.count, err: r.gl.getContext().getError(), calls: r.gl.info.render.calls },
+  });
 }
 main().catch((e) => {
   console.error(e);

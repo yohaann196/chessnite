@@ -77,8 +77,16 @@ export class Particles {
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
       blendEquation: THREE.AddEquation,
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMap: { value: sheets }, uH: { value: height16 }, uNoise: { value: noise }, ...airU, ...farU },
-      vertexShader: /* glsl */ `attribute vec4 aPos, aCol, aMisc, aVel; uniform vec3 uSunDir, uSun; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain, vGlim; varying vec4 vEnd; varying float vZ;
+      uniforms: {
+        ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        uMap: { value: sheets },
+        uH: { value: height16 },
+        uNoise: { value: noise },
+        ...airU,
+        ...farU,
+      },
+      vertexShader:
+        /* glsl */ `attribute vec4 aPos, aCol, aMisc, aVel; uniform vec3 uSunDir, uSun; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain, vGlim; varying vec4 vEnd; varying float vZ;
         #ifndef SOFT
         varying vec3 vAt;
         #endif
@@ -141,8 +149,10 @@ export class Particles {
   emit(e: Emit) {
     let n = e.n ?? 1;
     if (n > 3) n = Math.max(2, Math.round(n * this.budget));
-    c1.set(e.color ?? '#fff');
-    c2.set(e.color2 ?? e.color ?? '#fff');
+    // what is dark in a flame is soot
+    const body = e.sprite === 'flame' ? '#3f3a34' : '#fff';
+    c1.set(e.color ?? body);
+    c2.set(e.color2 ?? e.color ?? body);
     const sp = e.spray ?? 0,
       bx = e.box ?? 0,
       vr = e.vary ?? 0.35,

@@ -16,7 +16,6 @@ const v = new THREE.Vector3(),
   w = new THREE.Vector3(),
   d = new THREE.Vector3(),
   q = new THREE.Quaternion(),
-
   UP = new THREE.Vector3(0, 1, 0);
 const WARN = '#e8d9a8',
   HOT = '#ff5b3d';
@@ -66,10 +65,16 @@ export class Support {
       y = this.floor(x, z),
       at = new THREE.Vector3(x, y + 0.1, z);
     sim.danger(at, r + 1.5, wait, a);
-    if (mark) sim.fx.marks.add('target', x, z, r * 0.8, a ? this.color(a) : HOT, wait, { alpha: 0.5, y: y > sim.world.island.field.at(x, z) + 0.3 ? y : undefined });
+    if (mark)
+      sim.fx.marks.add('target', x, z, r * 0.8, a ? this.color(a) : HOT, wait, {
+        alpha: 0.5,
+        y: y > sim.world.island.field.at(x, z) + 0.3 ? y : undefined,
+      });
     sim.shots.later(Math.max(0, wait - 0.9), () => sim.sfx('incoming', at, 0.8, 0.92 + Math.random() * 0.16));
     // what one sees of it: a dark streak in the last instant
-    sim.shots.later(Math.max(0, wait - 0.12), () => sim.fx.ribbons.add(v.set(x + 5, y + 46, z + 3), w.set(x + 0.6, y + 5, z + 0.4), 0.05, 0.09, '#2a2927', 0.12, 1, 0.8, true));
+    sim.shots.later(Math.max(0, wait - 0.12), () =>
+      sim.fx.ribbons.add(v.set(x + 5, y + 46, z + 3), w.set(x + 0.6, y + 5, z + 0.4), 0.05, 0.09, '#2a2927', 0.12, 1, 0.8, true),
+    );
     sim.shots.later(wait, () => sim.explode(a, at, r, dmg, { ability: 'x' }));
   }
   mortar(a: Actor, at: THREE.Vector3) {
@@ -108,7 +113,8 @@ export class Support {
       g = this.floor(at.x, at.z),
       rot = Math.atan2(dir.x, dir.z);
     sim.fx.marks.add('lane', at.x, at.z, L / 2, this.color(a), T + 0.9, { rot, wide: 0.12, alpha: 0.65 });
-    for (let i = 0; i < 5; i++) sim.danger(new THREE.Vector3(at.x + dir.x * (i / 4 - 0.5) * L, g, at.z + dir.z * (i / 4 - 0.5) * L), 5.5, T + 0.8, a);
+    for (let i = 0; i < 5; i++)
+      sim.danger(new THREE.Vector3(at.x + dir.x * (i / 4 - 0.5) * L, g, at.z + dir.z * (i / 4 - 0.5) * L), 5.5, T + 0.8, a);
     sim.sfx('jet', at, 1);
     const mesh = this.model('jet'),
       V = 118;
@@ -204,7 +210,18 @@ export class Support {
         if (sim.world.island.field.at(x, z) < 0.05) return;
         sim.zones.add({ kind: 'fire', x, z, x2, z2, r: 2.3, life: 9 - i * 0.05, src: a, dps: 24 * a.dmgMul });
         v.set(x, sim.world.island.field.at(x, z) + 0.6, z);
-        sim.fx.particles.emit({ sprite: 'flame', n: 4, at: v, box: 1.4, up: 1.5, life: 0.5, size: 2.4, grow: 1.4, glow: 1.4, fadeOut: 0.8 });
+        sim.fx.particles.emit({
+          sprite: 'flame',
+          n: 4,
+          at: v,
+          box: 1.4,
+          up: 1.5,
+          life: 0.5,
+          size: 2.4,
+          grow: 1.4,
+          glow: 1.4,
+          fadeOut: 0.8,
+        });
         sim.fx.flash(v, '#ff8a3a', 90, 0.5, 14);
         sim.splash(a, v.clone(), 3, 30 * a.dmgMul, { kind: 'ability', ability: 'x', status: ['burn', 2, 7] });
         sim.danger(v.clone(), 4.5, 8.5, a);
@@ -342,7 +359,10 @@ export class Support {
         vel.lerp(d.setLength(sp), Math.min(1, dt * 1.7));
         at.addScaledVector(vel, dt);
         // side on, so that the door gunner sees the middle
-        const face = leave || d.subVectors(mid, at).setY(0).length() > R * 1.9 ? Math.atan2(vel.x, vel.z) : Math.atan2(mid.x - at.x, mid.z - at.z) + Math.PI / 2;
+        const face =
+          leave || d.subVectors(mid, at).setY(0).length() > R * 1.9
+            ? Math.atan2(vel.x, vel.z)
+            : Math.atan2(mid.x - at.x, mid.z - at.z) + Math.PI / 2;
         yaw += Math.atan2(Math.sin(face - yaw), Math.cos(face - yaw)) * Math.min(1, dt * 1.8);
         mesh.position.copy(at);
         const f = vel.x * Math.sin(yaw) + vel.z * Math.cos(yaw),

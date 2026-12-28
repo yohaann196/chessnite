@@ -215,7 +215,22 @@ export class Throwing {
       sim.sfx('hiss', at, 0.9);
     } else if (o.kind === 'cold') {
       sim.zones.add({ kind: 'cold', x: at.x, y: at.y, z: at.z, r: 4.8, life: 7, src: a, dps: 5 * a.dmgMul });
-      sim.fx.particles.emit({ sprite: 'puff', n: 8, at, box: 0.4, spray: 4.2, up: 0.8, life: 1.6, size: 1.3, grow: 2, color: '#e6edf1', alpha: 0.6, drag: 3.4, fadeOut: 0.9, soft: 0.4 });
+      sim.fx.particles.emit({
+        sprite: 'puff',
+        n: 8,
+        at,
+        box: 0.4,
+        spray: 4.2,
+        up: 0.8,
+        life: 1.6,
+        size: 1.3,
+        grow: 2,
+        color: '#e6edf1',
+        alpha: 0.6,
+        drag: 3.4,
+        fadeOut: 0.9,
+        soft: 0.4,
+      });
       sim.sfx('frost', at, 0.9);
     } else if (o.kind === 'flash') this.flash(a, at);
   }
@@ -223,7 +238,20 @@ export class Throwing {
     const sim = this.sim;
     sim.fx.flash(v.copy(at).setY(at.y + 0.5), '#eef4ff', 900, 0.22, 40);
     sim.fx.particles.emit({ sprite: 'glow', at, life: 0.16, size: 7, glow: 6, color: '#eef4ff', vary: 0, soft: 0.6 });
-    sim.fx.particles.emit({ sprite: 'puff', n: 3, at, box: 0.2, spray: 1.4, life: 1.6, size: 0.6, grow: 2.8, color: '#d4d6d4', alpha: 0.45, drag: 3, fadeOut: 0.9 });
+    sim.fx.particles.emit({
+      sprite: 'puff',
+      n: 3,
+      at,
+      box: 0.2,
+      spray: 1.4,
+      life: 1.6,
+      size: 0.6,
+      grow: 2.8,
+      color: '#d4d6d4',
+      alpha: 0.45,
+      drag: 3,
+      fadeOut: 0.9,
+    });
     sim.sfx('flashbang', at, 1);
     sim.noise(at, 70, a);
     for (const t of sim.actors) {

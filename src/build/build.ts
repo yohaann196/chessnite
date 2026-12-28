@@ -130,7 +130,8 @@ export class BuildSystem {
     if (kind === 'wall' || kind === 'low') {
       const [dx, dz] = DIR[rot];
       for (const f of [e[0], edgesOf({ kind, i: i + dx, j: j + dz, k, rot: (rot + 2) % 4 })[0]])
-        for (const p of this.byEdge.get(f + '|' + base) ?? []) if ((p.spot.kind === 'wall' || p.spot.kind === 'low') && p.spot.k === k) return p;
+        for (const p of this.byEdge.get(f + '|' + base) ?? [])
+          if ((p.spot.kind === 'wall' || p.spot.kind === 'low') && p.spot.k === k) return p;
     }
     return null;
   }
@@ -230,7 +231,8 @@ export class BuildSystem {
   private buried(s: Spot) {
     let n = 0;
     const c = this.corners(s);
-    for (const [x, z] of c) if (this.sim.world.physics.field.at(x, z) > s.y + (s.kind === 'floor' ? 1.2 : s.kind === 'low' ? 0.7 : FLOOR * 0.75)) n++;
+    for (const [x, z] of c)
+      if (this.sim.world.physics.field.at(x, z) > s.y + (s.kind === 'floor' ? 1.2 : s.kind === 'low' ? 0.7 : FLOOR * 0.75)) n++;
     return n === c.length;
   }
   private matrix(s: Spot, up = 0, k = 1) {
@@ -297,7 +299,8 @@ export class BuildSystem {
     if (p.mown) this.sim.world.mown.add(s.i, s.j, 1);
     p.hurt = (n, by, at) => this.hurt(p, n, by, at);
     if (s.kind === 'wall') shape = ph.addBox(v.set(s.x, s.y + FLOOR / 2, s.z), s3.set(CELL / 2 + 0.05, FLOOR / 2, 0.16), q, p.mat, p);
-    else if (s.kind === 'low') shape = ph.addBox(v.set(s.x, s.y + LOW / 2 - 0.15, s.z), s3.set(CELL / 2 - 0.08, LOW / 2 + 0.15, 0.24), q, p.mat, p);
+    else if (s.kind === 'low')
+      shape = ph.addBox(v.set(s.x, s.y + LOW / 2 - 0.15, s.z), s3.set(CELL / 2 - 0.08, LOW / 2 + 0.15, 0.24), q, p.mat, p);
     else if (s.kind === 'floor') shape = ph.addBox(v.set(s.x, s.y, s.z), s3.set(CELL / 2, 0.12, CELL / 2), q, p.mat, p);
     else {
       qx.setFromAxisAngle(new THREE.Vector3(1, 0, 0), SLOPE);
@@ -367,7 +370,12 @@ export class BuildSystem {
       l?.delete(p);
       if (l && !l.size) this.byEdge.delete(e);
     }
-    if (burst) this.sim.fx.shatter(new THREE.Vector3(p.spot.x, p.spot.y + (p.spot.kind === 'floor' ? 0.1 : p.spot.kind === 'low' ? 0.5 : 1.4), p.spot.z), p.spot.kind === 'low' ? 1.5 : 2.2, p.mat);
+    if (burst)
+      this.sim.fx.shatter(
+        new THREE.Vector3(p.spot.x, p.spot.y + (p.spot.kind === 'floor' ? 0.1 : p.spot.kind === 'low' ? 0.5 : 1.4), p.spot.z),
+        p.spot.kind === 'low' ? 1.5 : 2.2,
+        p.mat,
+      );
     this.onChange?.(p.spot.x, p.spot.z);
   }
   update(dt: number) {
@@ -385,7 +393,8 @@ export class BuildSystem {
         p.age += dt;
         const t = Math.min(1, p.age / FALL);
         this.batch.setMatrixAt(p.id, this.matrix(p.spot, DROP * (1 - t * t)));
-        if (t >= 1 && p.grounded && this.sim.heard(p.owner as Actor)) this.sim.fx.dust(v.set(p.spot.x, p.spot.y + 0.1, p.spot.z), this.sim.world.island.surface(p.spot.x, p.spot.z), 6, 1.1);
+        if (t >= 1 && p.grounded && this.sim.heard(p.owner as Actor))
+          this.sim.fx.dust(v.set(p.spot.x, p.spot.y + 0.1, p.spot.z), this.sim.world.island.surface(p.spot.x, p.spot.z), 6, 1.1);
       }
     }
   }

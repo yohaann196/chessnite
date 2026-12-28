@@ -22,7 +22,11 @@ export const VOICE: Record<string, Voice> = {
 /** What each agent says in passing: somebody seen, a place taken, helping somebody up. `@` is a direction. */
 export const BARKS: Record<HeroId, { seen: string; clear: string; help: string }> = {
   mulan: { seen: 'Contact, @.', clear: 'Clear. Moving.', help: 'Up. We are not done.' },
-  hood: { seen: 'Company, @. They haven’t counted us yet.', clear: 'That’s all of them. Quietly now.', help: 'On your feet. I’ve seen worse.' },
+  hood: {
+    seen: 'Company, @. They haven’t counted us yet.',
+    clear: 'That’s all of them. Quietly now.',
+    help: 'On your feet. I’ve seen worse.',
+  },
   red: { seen: 'There they are. @.', clear: 'Nobody home any more.', help: 'Hold still. This is the bit that hurts.' },
   nemo: { seen: 'Movement, @.', clear: 'Quiet again.', help: 'Breathe. Slowly. Good.' },
   drac: { seen: 'Visitors, @. How dull.', clear: 'Finished? Finished.', help: 'You are bleeding on my coat.' },
@@ -33,4 +37,5 @@ export const BARKS: Record<HeroId, { seen: string; clear: string; help: string }
 };
 const COMPASS = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];
 /** Name of the direction from one spot to another. */
-export const direction = (from: { x: number; z: number }, to: { x: number; z: number }) => COMPASS[(Math.round(Math.atan2(to.x - from.x, to.z - from.z) / (Math.PI / 4)) + 8) % 8];
+export const direction = (from: { x: number; z: number }, to: { x: number; z: number }) =>
+  COMPASS[(Math.round(Math.atan2(to.x - from.x, to.z - from.z) / (Math.PI / 4)) + 8) % 8];

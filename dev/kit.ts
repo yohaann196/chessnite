@@ -42,7 +42,12 @@ const geo = (m: Mesh) => {
   g.setIndex(new THREE.BufferAttribute(m.index, 1));
   return g;
 };
-const names = q.get('name') === 'all' ? (q.get('nature') ? Object.keys((await import('../src/data/nature.json')).default) : Object.keys(BUILDINGS)) : (q.get('name') ?? 'cottage').split(','),
+const names =
+    q.get('name') === 'all'
+      ? q.get('nature')
+        ? Object.keys((await import('../src/data/nature.json')).default)
+        : Object.keys(BUILDINGS)
+      : (q.get('name') ?? 'cottage').split(','),
   sheet = q.get('sheet'),
   info: string[] = [],
   shown: THREE.Mesh[] = [];
@@ -60,7 +65,10 @@ const grow = (n: string, x: number) => {
   for (let i = 0; i < num('many', 1); i++) {
     const a = i * 2.4,
       d = i === 0 ? 0 : num('gap', 3) * Math.sqrt(i);
-    for (const [g, m] of [[e.meshes[l], mat], [e.leaves[l], leafMat!]] as const) {
+    for (const [g, m] of [
+      [e.meshes[l], mat],
+      [e.leaves[l], leafMat!],
+    ] as const) {
       if (!g) continue;
       const o = new THREE.Mesh(white(g), m);
       if (m === leafMat && q.get('tint')) {
@@ -95,9 +103,15 @@ const add = (n: string, x: number) => {
     b = build(n, d.plan, { seed: d.seed ?? 1, rays: num('rays', sheet ? 16 : 24), cell: d.cell, lods: num('lods', 3) }),
     ms = performance.now() - t,
     see = q.get('col') && b.col;
-  info.push(`${n}: ${b.lods.map((l) => l.index.length / 3).join(' / ')} triangles, ${b.lods[0].pos.length / 3} corners, ${(b.col?.index.length ?? 0) / 3} solid, ${b.spots.length} spots, ${ms.toFixed(0)} ms`);
+  info.push(
+    `${n}: ${b.lods.map((l) => l.index.length / 3).join(' / ')} triangles, ${b.lods[0].pos.length / 3} corners, ${(b.col?.index.length ?? 0) / 3} solid, ${b.spots.length} spots, ${ms.toFixed(0)} ms`,
+  );
   const m = new THREE.Mesh(
-    see ? new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(b.col!.pos, 3)).setIndex(new THREE.BufferAttribute(b.col!.index, 1)) : geo(b.lods[Math.min(num('lod', 0), b.lods.length - 1)]),
+    see
+      ? new THREE.BufferGeometry()
+          .setAttribute('position', new THREE.BufferAttribute(b.col!.pos, 3))
+          .setIndex(new THREE.BufferAttribute(b.col!.index, 1))
+      : geo(b.lods[Math.min(num('lod', 0), b.lods.length - 1)]),
     see ? new THREE.MeshNormalMaterial({ side: THREE.DoubleSide, flatShading: true }) : mat,
   );
   m.position.x = x;
@@ -112,7 +126,12 @@ const lawn = new THREE.BufferGeometry(),
   L = 90,
   px: number[] = [],
   uv: number[] = [];
-for (const [x, z] of [[-L, L], [L, L], [L, -L], [-L, -L]]) {
+for (const [x, z] of [
+  [-L, L],
+  [L, L],
+  [L, -L],
+  [-L, -L],
+]) {
   px.push(x, 0, z);
   uv.push(x / 3, z / 3);
 }
@@ -121,7 +140,13 @@ lawn.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 
 lawn.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
 lawn.setAttribute('color', new THREE.Float32BufferAttribute(new Array(16).fill(1), 4));
 const G = SURFACE[q.get('ground') ?? 'grass'];
-lawn.setAttribute('_data', new THREE.Float32BufferAttribute([0, 1, 2, 3].flatMap(() => [G, 0, 255, 0]), 4));
+lawn.setAttribute(
+  '_data',
+  new THREE.Float32BufferAttribute(
+    [0, 1, 2, 3].flatMap(() => [G, 0, 255, 0]),
+    4,
+  ),
+);
 lawn.setIndex([0, 1, 2, 0, 2, 3]);
 const lm = new THREE.Mesh(lawn, mat);
 lm.receiveShadow = true;
@@ -132,7 +157,11 @@ const yaw = (num('yaw', 28) * Math.PI) / 180,
 const aim = (d: number, w: number, h: number) => {
   cam.aspect = w / h;
   cam.updateProjectionMatrix();
-  cam.position.set(look.x + Math.sin(yaw) * Math.cos(pitch) * d, Math.max(0.3, look.y + Math.sin(pitch) * d), look.z + Math.cos(yaw) * Math.cos(pitch) * d);
+  cam.position.set(
+    look.x + Math.sin(yaw) * Math.cos(pitch) * d,
+    Math.max(0.3, look.y + Math.sin(pitch) * d),
+    look.z + Math.cos(yaw) * Math.cos(pitch) * d,
+  );
   cam.lookAt(look);
   cam.updateMatrixWorld();
   sky.follow(look);
@@ -164,7 +193,11 @@ if (sheet) {
     const size = b.getSize(new THREE.Vector3());
     b.getCenter(look);
     sky.shadowRadius = Math.max(6, size.length() * 0.7);
-    aim((num('d', 1.45) * Math.max(size.y * 1.5, Math.hypot(size.x, size.z))) / (2 * Math.tan((cam.fov * Math.PI) / 360)) + size.z * 0.2, w, h);
+    aim(
+      (num('d', 1.45) * Math.max(size.y * 1.5, Math.hypot(size.x, size.z))) / (2 * Math.tan((cam.fov * Math.PI) / 360)) + size.z * 0.2,
+      w,
+      h,
+    );
     g.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h, w, h);
     g.fillStyle = '#fff';
     g.font = '12px sans-serif';

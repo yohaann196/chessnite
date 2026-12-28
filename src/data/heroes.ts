@@ -132,7 +132,12 @@ export const HERO: Record<HeroId, HeroInfo> = {
     weapon: 'smg',
     q: { id: 'ghost', name: 'Ghost', text: 'Hard to see and quicker on your feet for four seconds.', cd: 13 },
     f: { id: 'blood', name: 'Blood bag', text: 'Forty health over three seconds, on the move.', cd: 16 },
-    x: { id: 'blackout', name: 'Blackout', text: 'Lights and sights go dead: enemies within 45 metres can’t find you for seven seconds.', cd: 0 },
+    x: {
+      id: 'blackout',
+      name: 'Blackout',
+      text: 'Lights and sights go dead: enemies within 45 metres can’t find you for seven seconds.',
+      cd: 0,
+    },
     passive: { name: 'Second wind', text: 'Every takedown gives back twenty-five health.' },
   },
   frost: {

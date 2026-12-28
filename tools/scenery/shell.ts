@@ -47,7 +47,12 @@ export function shell(k: Kit, o: Shell) {
   const { w, d, t = 0.3, open = true } = o,
     X = w / 2,
     Z = d / 2,
-    C: [number, number][] = [[-X, Z], [X, Z], [X, -Z], [-X, -Z]],
+    C: [number, number][] = [
+      [-X, Z],
+      [X, Z],
+      [X, -Z],
+      [-X, -Z],
+    ],
     top = o.h.reduce((a, b) => a + b, 0),
     rooms = open ? (o.upto ?? o.h.length) : 0;
   let y = 0;
@@ -57,20 +62,45 @@ export function shell(k: Kit, o: Shell) {
       const L = s % 2 ? d : w,
         holes: Hole[] = (o.doors ?? [])
           .filter((q) => q.side === s && (q.floor ?? 0) === i)
-          .map((q) => ({ x: q.x, y: y + 0.02, w: q.w ?? 1.3, h: q.h ?? 2.3, arch: q.arch, jamb: o.jamb, fill: door({ open: open ? 105 : null, ...q.style }) })),
+          .map((q) => ({
+            x: q.x,
+            y: y + 0.02,
+            w: q.w ?? 1.3,
+            h: q.h ?? 2.3,
+            arch: q.arch,
+            jamb: o.jamb,
+            fill: door({ open: open ? 105 : null, ...q.style }),
+          })),
         v = o.win?.(s, i);
       if (v)
         for (const x of v.xs ?? spread(L, v.n ?? 2)) {
           const ww = v.w ?? 1.1;
           if (holes.some((q) => Math.abs(q.x - x) < (q.w + ww) / 2 + 0.15)) continue;
-          holes.push({ x, y: y + (v.y ?? 0.9), w: ww, h: v.h ?? 1.5, arch: v.arch, jamb: o.jamb, fill: win({ glass: i >= rooms, ...v.style }) });
+          holes.push({
+            x,
+            y: y + (v.y ?? 0.9),
+            w: ww,
+            h: v.h ?? 1.5,
+            arch: v.arch,
+            jamb: o.jamb,
+            fill: win({ glass: i >= rooms, ...v.style }),
+          });
         }
       if (!o.shut?.includes(s)) k.wall(C[s], C[(s + 1) % 4], i ? y : -1, y + hh, t, out, i < rooms ? (o.inn ?? LIME) : null, holes);
     }
     y += hh;
   });
   if (o.foot)
-    band(k, X, Z, -1.1, o.foot.h, o.foot.by ?? 0.06, o.foot.p, (o.doors ?? []).filter((q) => !q.floor).map((q) => [q.side, q.x - (q.w ?? 1.3) / 2, q.x + (q.w ?? 1.3) / 2]));
+    band(
+      k,
+      X,
+      Z,
+      -1.1,
+      o.foot.h,
+      o.foot.by ?? 0.06,
+      o.foot.p,
+      (o.doors ?? []).filter((q) => !q.floor).map((q) => [q.side, q.x - (q.w ?? 1.3) / 2, q.x + (q.w ?? 1.3) / 2]),
+    );
   if (!open) return top;
   // floors
   const st = o.stair,
@@ -112,7 +142,17 @@ export function shell(k: Kit, o: Shell) {
     }
     if (st && i < flights)
       k.at(st.x, a, st.z, st.ry ?? 0, () =>
-        stairs(k, { w: st.w ?? 1.1, rise: o.h[i] - (i ? 0 : 0.02), run: st.run ?? 3.6, paint: P('timber', '#b99d7e'), side: LIME, rail: st.rail ?? WHITE, closed: true, right: true, left: true }),
+        stairs(k, {
+          w: st.w ?? 1.1,
+          rise: o.h[i] - (i ? 0 : 0.02),
+          run: st.run ?? 3.6,
+          paint: P('timber', '#b99d7e'),
+          side: LIME,
+          rail: st.rail ?? WHITE,
+          closed: true,
+          right: true,
+          left: true,
+        }),
       );
     if (o.lights !== false && i < n) {
       k.lamp(0, a + o.h[i] - 0.7, Z * 0.35, Math.min(6, Math.max(w, d) * 0.55));
@@ -123,8 +163,23 @@ export function shell(k: Kit, o: Shell) {
   return top;
 }
 /** A band around the walls: plinth, string course. `gaps`: [side, from, to] along the wall. */
-export function band(k: Kit, X: number, Z: number, y0: number, y1: number, by: number, p: Paint, gaps: number[][] = [], sides = [0, 1, 2, 3]) {
-  const C: [number, number][] = [[-X - by, Z + by], [X + by, Z + by], [X + by, -Z - by], [-X - by, -Z - by]];
+export function band(
+  k: Kit,
+  X: number,
+  Z: number,
+  y0: number,
+  y1: number,
+  by: number,
+  p: Paint,
+  gaps: number[][] = [],
+  sides = [0, 1, 2, 3],
+) {
+  const C: [number, number][] = [
+    [-X - by, Z + by],
+    [X + by, Z + by],
+    [X + by, -Z - by],
+    [-X - by, -Z - by],
+  ];
   for (const s of sides) {
     const a = C[s],
       b = C[(s + 1) % 4],
@@ -145,7 +200,12 @@ export function band(k: Kit, X: number, Z: number, y0: number, y1: number, by: n
 }
 /** A moulding right around a rectangular building. */
 export function cornice(k: Kit, X: number, Z: number, y: number, prof: [number, number][], p: Paint, sides = [0, 1, 2, 3]) {
-  const C: V3[] = [[-X, y, Z], [X, y, Z], [X, y, -Z], [-X, y, -Z]],
+  const C: V3[] = [
+      [-X, y, Z],
+      [X, y, Z],
+      [X, y, -Z],
+      [-X, y, -Z],
+    ],
     r = Math.max(...prof.map((q) => q[0]));
   for (const s of sides) {
     const a = C[s],
@@ -153,11 +213,34 @@ export function cornice(k: Kit, X: number, Z: number, y: number, prof: [number, 
       l = Math.hypot(b[0] - a[0], b[2] - a[2]),
       ux = ((b[0] - a[0]) / l) * r,
       uz = ((b[2] - a[2]) / l) * r;
-    mould(k, k.lod === 2 ? [prof[0], prof.reduce((m, q) => (q[0] > m[0] ? q : m)), prof.at(-1)!] : prof, [a[0] - ux, y, a[2] - uz], [b[0] + ux, y, b[2] + uz], p, { caps: true });
+    mould(
+      k,
+      k.lod === 2 ? [prof[0], prof.reduce((m, q) => (q[0] > m[0] ? q : m)), prof.at(-1)!] : prof,
+      [a[0] - ux, y, a[2] - uz],
+      [b[0] + ux, y, b[2] + uz],
+      p,
+      { caps: true },
+    );
   }
 }
-export const CROWN: [number, number][] = [[0, 0], [0.05, 0], [0.05, 0.08], [0.1, 0.12], [0.16, 0.2], [0.26, 0.24], [0.26, 0.3], [0.3, 0.34], [0.3, 0.38], [0, 0.42]];
-export const STRING: [number, number][] = [[0, 0], [0.07, 0.02], [0.07, 0.12], [0, 0.16]];
+export const CROWN: [number, number][] = [
+  [0, 0],
+  [0.05, 0],
+  [0.05, 0.08],
+  [0.1, 0.12],
+  [0.16, 0.2],
+  [0.26, 0.24],
+  [0.26, 0.3],
+  [0.3, 0.34],
+  [0.3, 0.38],
+  [0, 0.42],
+];
+export const STRING: [number, number][] = [
+  [0, 0],
+  [0.07, 0.02],
+  [0.07, 0.12],
+  [0, 0.16],
+];
 
 // ------------------------------------------------------------------ lettering
 const fonts = { serif: new Font(LETTERS.serif as never), sans: new Font(LETTERS.sans as never) };
@@ -175,14 +258,25 @@ export function text(k: Kit, s: string, size: number, paint: Paint, f: 'serif' |
   k.mesh(v, [...g.index!.array], paint);
 }
 /** A board with a name on it, both sides if it hangs free. */
-export function sign(k: Kit, s: string[], w: number, h: number, back: string, fore: string, o: { size?: number; both?: boolean; f?: 'serif' | 'sans' } = {}) {
+export function sign(
+  k: Kit,
+  s: string[],
+  w: number,
+  h: number,
+  back: string,
+  fore: string,
+  o: { size?: number; both?: boolean; f?: 'serif' | 'sans' } = {},
+) {
   const b = P('paint', back, { u: 0.7 });
   k.box([w, h, 0.05], [0, 0, 0], b, { cut: false });
-  if (k.lod === 0) for (const y of [-1, 1]) k.box([w + 0.05, 0.035, 0.075], [0, (y * h) / 2, 0], P('paint', shadeOf(back, 0.75)), { cut: false });
+  if (k.lod === 0)
+    for (const y of [-1, 1]) k.box([w + 0.05, 0.035, 0.075], [0, (y * h) / 2, 0], P('paint', shadeOf(back, 0.75)), { cut: false });
   const size = o.size ?? (h / s.length) * 0.5;
   for (const r of o.both ? [0, 180] : [0])
     k.at(0, 0, 0, r, () =>
-      s.forEach((line, i) => k.at(0, h / 2 - ((i + 0.5) * h) / s.length - size * 0.36, 0.027, 0, () => text(k, line, size, P('flat', fore), o.f, w * 0.88))),
+      s.forEach((line, i) =>
+        k.at(0, h / 2 - ((i + 0.5) * h) / s.length - size * 0.36, 0.027, 0, () => text(k, line, size, P('flat', fore), o.f, w * 0.88)),
+      ),
     );
 }
 
@@ -192,7 +286,8 @@ export function table(k: Kit, x: number, z: number, ry = 0, l = 1.6, w = 0.8, c 
   if (k.lod) return;
   k.at(x, y, z, ry, () => {
     k.box([l, 0.05, w], [0, 0.76, 0], F(c), { cut: false });
-    for (const a of [-1, 1]) for (const b of [-1, 1]) k.box([0.07, 0.74, 0.07], [a * (l / 2 - 0.07), 0.37, b * (w / 2 - 0.07)], F(c), { cut: false });
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) k.box([0.07, 0.74, 0.07], [a * (l / 2 - 0.07), 0.37, b * (w / 2 - 0.07)], F(c), { cut: false });
     k.box([l - 0.2, 0.09, 0.03], [0, 0.69, w / 2 - 0.07], F(c), { cut: false });
     k.box([l - 0.2, 0.09, 0.03], [0, 0.69, -w / 2 + 0.07], F(c), { cut: false });
     k.cbox([l, 0.78, w], [0, 0.39, 0]);
@@ -222,7 +317,17 @@ export function bed(k: Kit, x: number, z: number, ry = 0, y = 0, two = true, cov
     k.cbox([w, 0.65, 2], [0, 0.33, 0]);
   });
 }
-export function shelf(k: Kit, x: number, z: number, ry = 0, y = 0, w = 1.2, h = 2.1, c = '#7a5d43', fill: 'books' | 'jars' | 'none' = 'books') {
+export function shelf(
+  k: Kit,
+  x: number,
+  z: number,
+  ry = 0,
+  y = 0,
+  w = 1.2,
+  h = 2.1,
+  c = '#7a5d43',
+  fill: 'books' | 'jars' | 'none' = 'books',
+) {
   if (k.lod) return;
   k.at(x, y, z, ry, () => {
     k.box([w, h, 0.03], [0, h / 2, -0.15], F(c), { cut: false });
@@ -238,12 +343,29 @@ export function shelf(k: Kit, x: number, z: number, ry = 0, y = 0, w = 1.2, h = 
           const bw = (h > 2.6 ? 0.1 : 0.06) + k.rnd() * 0.1,
             bh = 0.2 + k.rnd() * 0.09;
           if (k.rnd() > 0.12)
-            k.box([bw, bh, 0.19], [xx + bw / 2, yy + 0.015 + bh / 2, 0.03], P('flat', k.pick(['#6b2a24', '#2f3f2f', '#28344a', '#8a6a3a', '#4a3326', '#5b5247', '#7c2f2a', '#c2b48f'])), { cut: false, skip: 'zy' });
+            k.box(
+              [bw, bh, 0.19],
+              [xx + bw / 2, yy + 0.015 + bh / 2, 0.03],
+              P('flat', k.pick(['#6b2a24', '#2f3f2f', '#28344a', '#8a6a3a', '#4a3326', '#5b5247', '#7c2f2a', '#c2b48f'])),
+              { cut: false, skip: 'zy' },
+            );
           xx += bw + 0.004;
         } else {
           const r = 0.045 + k.rnd() * 0.03,
             bh = 0.12 + k.rnd() * 0.14;
-          if (k.rnd() > 0.25) k.lathe([[r, 0], [r, bh * 0.7], [r * 0.4, bh * 0.85], [r * 0.4, bh], [0, bh]], [xx + r, yy + 0.015, 0], P('glass', k.pick(['#4c5b3a', '#6a4a2a', '#b9b29c', '#39444c'])), 7);
+          if (k.rnd() > 0.25)
+            k.lathe(
+              [
+                [r, 0],
+                [r, bh * 0.7],
+                [r * 0.4, bh * 0.85],
+                [r * 0.4, bh],
+                [0, bh],
+              ],
+              [xx + r, yy + 0.015, 0],
+              P('glass', k.pick(['#4c5b3a', '#6a4a2a', '#b9b29c', '#39444c'])),
+              7,
+            );
           xx += r * 2 + 0.03;
         }
       }
@@ -262,8 +384,25 @@ export function hearth(k: Kit, x: number, z: number, ry = 0, y = 0, stone = P('m
     k.box([1.4, 0.18, 0.16], [0, 1.12, 0.07], stone, { cut: false });
     k.box([1.62, 0.06, 0.27], [0, 1.24, 0.1], stone, { cut: false });
     k.box([1.5, 0.05, 0.5], [0, 0.025, 0.25], P('slab', '#6b6862'), { cut: false });
-    k.poly([[-0.5, 0.05, 0.006], [0.5, 0.05, 0.006], [0.5, 1.03, 0.006], [-0.5, 1.03, 0.006]], P('flat', '#0f0c0a'), { cut: false });
-    for (let i = 0; i < 4; i++) k.rod([-0.28 + i * 0.07, 0.12 + (i % 2) * 0.07, 0.06], [0.24 - i * 0.05, 0.14 + (i % 2) * 0.07, 0.09], 0.04, P('bark', '#4a3626'), 5, true);
+    k.poly(
+      [
+        [-0.5, 0.05, 0.006],
+        [0.5, 0.05, 0.006],
+        [0.5, 1.03, 0.006],
+        [-0.5, 1.03, 0.006],
+      ],
+      P('flat', '#0f0c0a'),
+      { cut: false },
+    );
+    for (let i = 0; i < 4; i++)
+      k.rod(
+        [-0.28 + i * 0.07, 0.12 + (i % 2) * 0.07, 0.06],
+        [0.24 - i * 0.05, 0.14 + (i % 2) * 0.07, 0.09],
+        0.04,
+        P('bark', '#4a3626'),
+        5,
+        true,
+      );
     k.box([0.5, 0.03, 0.1], [0, 0.1, 0.07], P('flat', '#ff7a2a', { g: 0.95 }), { cut: false });
     k.lamp(0, 0.6, 0.7, 4.5);
   });
@@ -281,7 +420,8 @@ export function counter(k: Kit, x: number, z: number, ry: number, l: number, y =
     k.box([l, 1.0, 0.5], [0, 0.5, 0], F(c), { cut: false });
     k.box([l + 0.12, 0.06, 0.66], [0, 1.03, 0.02], F(shadeOf(c, 0.8)), { cut: false });
     const n = Math.round(l / 0.7);
-    for (let i = 0; i < n; i++) k.box([l / n - 0.12, 0.7, 0.02], [-l / 2 + ((i + 0.5) * l) / n, 0.5, 0.255], F(shadeOf(c, 1.15)), { cut: false });
+    for (let i = 0; i < n; i++)
+      k.box([l / n - 0.12, 0.7, 0.02], [-l / 2 + ((i + 0.5) * l) / n, 0.5, 0.255], F(shadeOf(c, 1.15)), { cut: false });
     k.cbox([l, 1.06, 0.6], [0, 0.53, 0]);
   });
 }
@@ -297,8 +437,27 @@ export function stool(k: Kit, x: number, z: number, y = 0, h = 0.7, c = '#7a5a3e
 export function pendant(k: Kit, x: number, y: number, z: number, len = 0.8, r = 6) {
   if (k.lod === 0) {
     k.rod([x, y, z], [x, y - len, z], 0.012, P('paint', '#2a2927'), 5);
-    k.lathe([[0.02, 0.1], [0.19, 0], [0.2, -0.01]], [x, y - len, z], P('paint', '#34453a'), 12);
-    k.lathe([[0, -0.09], [0.05, -0.06], [0.06, 0], [0.03, 0.05]], [x, y - len, z], P('flat', '#ffe0ae', { g: 1 }), 8);
+    k.lathe(
+      [
+        [0.02, 0.1],
+        [0.19, 0],
+        [0.2, -0.01],
+      ],
+      [x, y - len, z],
+      P('paint', '#34453a'),
+      12,
+    );
+    k.lathe(
+      [
+        [0, -0.09],
+        [0.05, -0.06],
+        [0.06, 0],
+        [0.03, 0.05],
+      ],
+      [x, y - len, z],
+      P('flat', '#ffe0ae', { g: 1 }),
+      8,
+    );
   }
   k.lamp(x, y - len - 0.2, z, r);
 }
@@ -306,6 +465,7 @@ export function pendant(k: Kit, x: number, y: number, z: number, len = 0.8, r = 
 export function joists(k: Kit, x0: number, x1: number, z0: number, z1: number, y: number, c = '#8a7462', gap = 1.5) {
   if (k.lod === 2) return;
   const n = Math.max(1, Math.round((x1 - x0) / gap));
-  for (let i = 1; i < n; i++) k.box([0.18, 0.2, z1 - z0], [x0 + ((x1 - x0) * i) / n, y - 0.1, (z0 + z1) / 2], P('planks', c), { skip: 'YzZ' });
+  for (let i = 1; i < n; i++)
+    k.box([0.18, 0.2, z1 - z0], [x0 + ((x1 - x0) * i) / n, y - 0.1, (z0 + z1) / 2], P('planks', c), { skip: 'YzZ' });
 }
 void beam;

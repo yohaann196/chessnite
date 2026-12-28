@@ -79,7 +79,8 @@ export class Rival extends Fighter {
     const at = this.known.clone();
     for (const x of this.mates) {
       const b = x.brain;
-      if (x === this.a || !x.alive || !(b instanceof Rival) || b.state === 'drop' || (b.target && b.lost < 4) || x.dist(this.a.pos) > 60) continue;
+      if (x === this.a || !x.alive || !(b instanceof Rival) || b.state === 'drop' || (b.target && b.lost < 4) || x.dist(this.a.pos) > 60)
+        continue;
       this.sim.shots.later(0.4 + R() * 0.9, () => {
         if (x.alive && t.alive) b.tell(t, at);
       });
@@ -128,7 +129,8 @@ export class Rival extends Fighter {
       now = this.sim.time,
       z = this.g.zone,
       inside = (x: number, y: number) =>
-        (!z.on || Math.hypot(x - z.nx, y - z.nz) < z.nr || Math.hypot(x - z.x, y - z.z) < z.r - 30) && (!l || Math.hypot(x - l.pos.x, y - l.pos.z) < 38);
+        (!z.on || Math.hypot(x - z.nx, y - z.nz) < z.nr || Math.hypot(x - z.x, y - z.z) < z.r - 30) &&
+        (!l || Math.hypot(x - l.pos.x, y - l.pos.z) < 38);
     if (this.pick && (this.pick.dead || !this.g.loot.wants(a, this.pick.drop))) this.pick = null;
     if (this.chest?.c.opened) this.chest = null;
     let b = this.pick ? a.dist(this.pick.pos) : 1e9;
@@ -137,14 +139,23 @@ export class Rival extends Fighter {
       const d = a.dist(p.pos);
       // what lies at your feet is yours
       if (l?.kind === 'player' && l.dist(p.pos) < 6 && p.age < 25) continue;
-      if (d > 24 || d >= b || Math.abs(p.pos.y - a.pos.y) > 1.8 || (this.avoid.get(p) ?? 0) > now || !this.g.loot.wants(a, p.drop) || !inside(p.pos.x, p.pos.z)) continue;
+      if (
+        d > 24 ||
+        d >= b ||
+        Math.abs(p.pos.y - a.pos.y) > 1.8 ||
+        (this.avoid.get(p) ?? 0) > now ||
+        !this.g.loot.wants(a, p.drop) ||
+        !inside(p.pos.x, p.pos.z)
+      )
+        continue;
       b = d;
       this.pick = p;
     }
     if (this.pick || this.chest) return true;
     let bd = l ? 30 : 95;
     for (const e of this.g.chests) {
-      if (e.c.opened || (e.by && e.by !== a.id) || (this.avoid.get(e.c) ?? 0) > now || (l?.kind === 'player' && l.dist(e.c.pos) < 14)) continue;
+      if (e.c.opened || (e.by && e.by !== a.id) || (this.avoid.get(e.c) ?? 0) > now || (l?.kind === 'player' && l.dist(e.c.pos) < 14))
+        continue;
       const d = a.dist(e.c.pos);
       if (d < bd && inside(e.c.pos.x, e.c.pos.z)) {
         bd = d;
@@ -229,7 +240,16 @@ export class Rival extends Fighter {
         }
         const d = a.dist(t.pos);
         if (a.lastHurt < 0.5 && d > 9 && R() < dt * (0.4 + this.skill * 2)) this.dig(t);
-        if (a.inv.bomb > 0 && d < 26 && d > 9 && !a.motion && a.meleeT <= 0 && (this.lost > 1 || R() < 0.3) && this.lost < 6 && R() < dt * 0.3) {
+        if (
+          a.inv.bomb > 0 &&
+          d < 26 &&
+          d > 9 &&
+          !a.motion &&
+          a.meleeT <= 0 &&
+          (this.lost > 1 || R() < 0.3) &&
+          this.lost < 6 &&
+          R() < dt * 0.3
+        ) {
           i.aim.copy(this.known).setY(this.known.y + 0.1);
           this.g.items.use(a, 'bomb');
         }
@@ -304,7 +324,12 @@ export class Rival extends Fighter {
       off = Math.hypot(x - a.pos.x, z - a.pos.z),
       still = Math.hypot(l.vel.x, l.vel.z) < 1;
     i.crouch = l.low && off < 9;
-    if (off > (still ? 6 : 2.4)) this.go(x, z, dt, { near: still ? 2.4 : 1.2, sprint: off > 10 || (l.intent.sprint && off > 4), pace: i.crouch ? 1 : off < 5 ? 0.7 : 1 });
+    if (off > (still ? 6 : 2.4))
+      this.go(x, z, dt, {
+        near: still ? 2.4 : 1.2,
+        sprint: off > 10 || (l.intent.sprint && off > 4),
+        pace: i.crouch ? 1 : off < 5 ? 0.7 : 1,
+      });
     else {
       i.mx = i.mz = 0;
       i.sprint = false;

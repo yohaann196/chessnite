@@ -17,6 +17,8 @@ import { caseTable } from '../src/modes/loot';
 import { Operation } from '../src/modes/operation';
 import { COMMON, outfitGear, raiseHandler, spawnPlayer, unitGear } from '../src/modes/shared';
 import { LastSquad } from '../src/modes/squad';
+import { Leader } from '../src/ai/leader';
+import { LEADERS } from '../src/data/units';
 import { ui } from '../src/ui/state';
 
 const q = new URLSearchParams(location.search),
@@ -57,7 +59,7 @@ class Sandbox implements Mode {
           p = nav.nearest(s.x + Math.cos(yaw) * o, s.z - Math.sin(yaw) * o, 8) ?? s,
           e = sim.spawn({ kind: 'enemy', unit, team: 2, level: n('level', 3) }, p.x, p.z);
         e.yaw = yaw + Math.PI;
-        e.brain = new Soldier(mind, e, s);
+        e.brain = new ((LEADERS as readonly string[]).includes(unit) ? Leader : Soldier)(mind, e, s);
         s.members.push(e);
         k++;
       }

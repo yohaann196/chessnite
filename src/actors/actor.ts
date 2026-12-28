@@ -194,7 +194,11 @@ export class Actor {
   hidden = false;
   frozenInput = false;
   /** wanted to crouch a moment ago */ crouched = false;
-  /** sits in something that moves: in what, where in it, and which way they face */ seat: { on: THREE.Object3D; at: THREE.Vector3; yaw: number } | null = null;
+  /** sits in something that moves: in what, where in it, and which way they face */ seat: {
+    on: THREE.Object3D;
+    at: THREE.Vector3;
+    yaw: number;
+  } | null = null;
   busy = 0;
   alert = false;
   inv = newInventory();

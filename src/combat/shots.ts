@@ -36,7 +36,17 @@ const MODEL: Partial<Record<WeaponInfo['round'], string>> = { shell: 'shell', mi
 const SIZE = { bullet: 0.03, arrow: 0.07, shell: 0.12, missile: 0.16, flame: 0.5 } as const;
 const REACH = { bullet: 620, arrow: 260, shell: 260, missile: 170, flame: 15 } as const;
 /** muzzle flash, times that of a rifle */
-const FLASH: Partial<Record<WeaponInfo['cls'], number>> = { shotgun: 1.55, heavy: 2, sniper: 1.5, lmg: 1.15, launcher: 0.7, seeker: 0.8, pistol: 0.75, smg: 0.8, post: 1.2 };
+const FLASH: Partial<Record<WeaponInfo['cls'], number>> = {
+  shotgun: 1.55,
+  heavy: 2,
+  sniper: 1.5,
+  lmg: 1.15,
+  launcher: 0.7,
+  seeker: 0.8,
+  pistol: 0.75,
+  smg: 0.8,
+  post: 1.2,
+};
 /** empty case: length and thickness in metres */
 const CASE: Partial<Record<WeaponInfo['cls'], [number, number]>> = {
   rifle: [0.045, 0.0098],
@@ -122,7 +132,12 @@ export class Shots {
   /** Not everybody can shoot all the time. */
   private hands(a: Actor) {
     const m = a.motion?.kind;
-    return !(m && m !== 'slide' && m !== 'leap' && m !== 'lift') && !['swim', 'glide', 'dive'].includes(a.moveMode) && a.meleeT <= 0 && a.lastSwap > 0.28;
+    return (
+      !(m && m !== 'slide' && m !== 'leap' && m !== 'lift') &&
+      !['swim', 'glide', 'dive'].includes(a.moveMode) &&
+      a.meleeT <= 0 &&
+      a.lastSwap > 0.28
+    );
   }
   trigger(a: Actor, dt: number) {
     const i = a.intent,
@@ -213,7 +228,11 @@ export class Shots {
     const T = Math.min(near, w.near * 1.3) / (w.speed * power),
       rise = w.home ? 0 : 0.5 * w.drop * T;
     for (let n = 0; n < w.pellets; n++) {
-      const d = this.stray(dir, w.pellets > 1 ? sp * Math.sqrt((n + 0.3) / w.pellets) : sp * Math.sqrt(Math.random()), w.pellets > 1 ? n * 2.4 + a.shots : Math.random() * 6.283);
+      const d = this.stray(
+        dir,
+        w.pellets > 1 ? sp * Math.sqrt((n + 0.3) / w.pellets) : sp * Math.sqrt(Math.random()),
+        w.pellets > 1 ? n * 2.4 + a.shots : Math.random() * 6.283,
+      );
       const s = this.launch(a, w, from, d.multiplyScalar(w.speed * power), dmg, group);
       s.vel.y += rise;
       s.burns = !!w.burn && (!w.tracer || a.shots % w.tracer === 0);
@@ -249,7 +268,11 @@ export class Shots {
   private stray(d: THREE.Vector3, off: number, turn: number) {
     r0.set(d.z, 0, -d.x).normalize();
     u0.crossVectors(d, r0);
-    return new THREE.Vector3().copy(d).addScaledVector(r0, Math.cos(turn) * Math.tan(off)).addScaledVector(u0, Math.sin(turn) * Math.tan(off)).normalize();
+    return new THREE.Vector3()
+      .copy(d)
+      .addScaledVector(r0, Math.cos(turn) * Math.tan(off))
+      .addScaledVector(u0, Math.sin(turn) * Math.tan(off))
+      .normalize();
   }
   launch(owner: Actor, w: WeaponInfo, from: THREE.Vector3, vel: THREE.Vector3, dmg: number, group = { met: 0 }): Shot {
     const s: Shot = {
@@ -314,7 +337,7 @@ export class Shots {
           want = s.target.centre(t0).sub(s.pos).normalize(),
           d = r0.copy(vel).divideScalar(v),
           off = d.angleTo(want),
-          turn = Math.min(1, ((w.home * Math.PI) / 180) * dt / Math.max(1e-3, off));
+          turn = Math.min(1, (((w.home * Math.PI) / 180) * dt) / Math.max(1e-3, off));
         if (off < 2) vel.copy(d.lerp(want, turn).normalize().multiplyScalar(v));
       }
     }
@@ -396,7 +419,19 @@ export class Shots {
       if (s.smokeT <= 0) {
         s.smokeT = 0.03;
         const k = s.way / 15;
-        fx.particles.emit({ sprite: 'flame', at: s.pos, vel: r0.copy(s.vel).multiplyScalar(0.7), life: 0.42, size: 0.35 + k * 1.5, grow: 1.7, glow: 1.4, drag: 2.5, fadeIn: 0.1, fadeOut: 0.7, soft: 0.25 });
+        fx.particles.emit({
+          sprite: 'flame',
+          at: s.pos,
+          vel: r0.copy(s.vel).multiplyScalar(0.7),
+          life: 0.42,
+          size: 0.35 + k * 1.5,
+          grow: 1.7,
+          glow: 1.4,
+          drag: 2.5,
+          fadeIn: 0.1,
+          fadeOut: 0.7,
+          soft: 0.25,
+        });
         if (Math.random() < 0.25) fx.smoke(u0.copy(s.pos).setY(s.pos.y + 0.4), 0.5 + k, '#2e2a27', 0.35);
       }
     } else if (w.round === 'missile') {
@@ -475,7 +510,8 @@ export class Shots {
       mat: Mat | 'ground' = h.kind === 'ground' ? 'ground' : h.shape ? h.shape.mat : sim.matOf(h.owner, at),
       water = h.kind === 'ground' && at.y < 0.05 && !dry(at.x, at.z);
     if (w.round === 'flame') {
-      if (Math.random() < 0.2 && !water) sim.zones.add({ kind: 'fire', x: at.x, y: at.y, z: at.z, r: 1.3, life: 2.6, src: a, dps: 9 * a.dmgMul });
+      if (Math.random() < 0.2 && !water)
+        sim.zones.add({ kind: 'fire', x: at.x, y: at.y, z: at.z, r: 1.3, life: 2.6, src: a, dps: 9 * a.dmgMul });
       if (h.shape) sim.hitShape(h.shape, s.dmg * 1.6, a, at);
       return false;
     }
@@ -486,8 +522,10 @@ export class Shots {
     const power = w.cls === 'heavy' ? 2.2 : w.cls === 'sniper' ? 1.5 : w.pellets > 1 ? 0.7 : 1;
     sim.fx.impact(at, n, mat, water ? 'water' : surface, power);
     if (mat === 'metal') sim.fx.hole(at, n, 'metal', power);
-    if (sim.near(at, 40) && (w.pellets === 1 || Math.random() < 0.3)) sim.sfx(`impact_${water ? 'water' : mat === 'ground' ? 'dirt' : mat}`, at, 0.45, 0.9 + Math.random() * 0.2);
-    if (s.burns && w.burn && w.round === 'arrow' && !water) sim.zones.add({ kind: 'fire', x: at.x, y: at.y, z: at.z, r: 1.8, life: 4, src: a, dps: 10 * a.dmgMul });
+    if (sim.near(at, 40) && (w.pellets === 1 || Math.random() < 0.3))
+      sim.sfx(`impact_${water ? 'water' : mat === 'ground' ? 'dirt' : mat}`, at, 0.45, 0.9 + Math.random() * 0.2);
+    if (s.burns && w.burn && w.round === 'arrow' && !water)
+      sim.zones.add({ kind: 'fire', x: at.x, y: at.y, z: at.z, r: 1.8, life: 4, src: a, dps: 10 * a.dmgMul });
     let through = false;
     if (h.shape) {
       const dead = sim.hitShape(h.shape, s.dmg * falloff(w, s.way) * (w.cls === 'heavy' ? 2.4 : 1), a, at);
@@ -525,6 +563,7 @@ export class Shots {
   private burst(s: Shot, at: THREE.Vector3, air = false, ground?: string) {
     const b = s.w.blast!;
     this.sim.explode(s.owner, at, b.r, b.dmg * (s.dmg / s.w.dmg), { air: air || undefined, ground, ability: s.ability });
-    if (s.w.gas) this.sim.zones.add({ kind: 'gas', x: at.x, y: at.y, z: at.z, r: 3.4, life: s.w.gas, src: s.owner, dps: 13 * s.owner.dmgMul });
+    if (s.w.gas)
+      this.sim.zones.add({ kind: 'gas', x: at.x, y: at.y, z: at.z, r: 3.4, life: s.w.gas, src: s.owner, dps: 13 * s.owner.dmgMul });
   }
 }

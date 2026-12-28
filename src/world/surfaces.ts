@@ -46,8 +46,7 @@ async function sheet(path: string, srgb: boolean) {
     g.drawImage(b, 0, -r * s);
     const px = new Uint32Array(g.getImageData(0, 0, b.width, s).data.buffer);
     for (let q = 0; q < COLS && r * COLS + q < N; q++)
-      for (let y = 0; y < s; y++)
-        to.set(px.subarray(y * b.width + q * s, y * b.width + (q + 1) * s), (r * COLS + q) * s * s + y * s);
+      for (let y = 0; y < s; y++) to.set(px.subarray(y * b.width + q * s, y * b.width + (q + 1) * s), (r * COLS + q) * s * s + y * s);
   }
   b.close();
   return stack(out, s, srgb);
@@ -150,12 +149,13 @@ export function surfaceMaterial(noise: THREE.Texture) {
         #endif
         vWPos = (modelMatrix * w).xyz; }`,
         );
-    s.fragmentShader = `${SURF_GLSL}\nuniform sampler2D uNoise; uniform float uLamp;\nflat in int vLayer; in float vGlow, vSky, vWarm; in vec2 vSUv; in vec3 vWPos;
+    s.fragmentShader =
+      `${SURF_GLSL}\nuniform sampler2D uNoise; uniform float uLamp;\nflat in int vLayer; in float vGlow, vSky, vWarm; in vec2 vSUv; in vec3 vWPos;
 const float SF_METAL[${N}] = ${list((q) => q.metal ?? 0)};
 vec3 sfN; float sfSnow, sfDirt;\n#define LAMP_FACE nonPerturbedNormal\n${SUNLIT}${s.fragmentShader}`
-      .replace(
-        '#include <color_fragment>',
-        /* glsl */ `
+        .replace(
+          '#include <color_fragment>',
+          /* glsl */ `
         vec3 sfT = texture(uSurfC, vec3(vSUv, float(vLayer))).rgb; sfN = texture(uSurfN, vec3(vSUv, float(vLayer))).rgb;
         diffuseColor.rgb *= sfT * pow(vColor.rgb, vec3(2.2));
         vec3 sfG = cross(dFdx(vWPos), dFdy(vWPos)); sfG /= max(length(sfG), 1e-12); float sfUp = abs(sfG.y);
@@ -173,30 +173,33 @@ vec3 sfN; float sfSnow, sfDirt;\n#define LAMP_FACE nonPerturbedNormal\n${SUNLIT}
         }
         sfSnow = clamp((1. - vColor.a) * smoothstep(.35, .75, sfG.y * (gl_FrontFacing ? 1. : -1.) + (sfB - .5) * .3) * 1.3, 0., 1.);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .89, .93), sfSnow);`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `float roughnessFactor = vLayer == ${SURFACE.glass} ? .05 + sfDirt * .22 : clamp(mix(sfN.b, .95, max(sfDirt * .5, sfSnow)), .08, 1.);`,
-      )
-      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = (vLayer >= ${SCAN} ? vGlow : SF_METAL[vLayer]) * (1. - sfSnow) * (1. - sfDirt * .7);`)
-      .replace(
-        '#include <normal_fragment_maps>',
-        `if (vLayer > 1) normal = sfPerturb(normal, -vViewPosition, vSUv, (sfN.rg * 2. - 1.) * (gl_FrontFacing ? 1. : -1.) * (1. - sfSnow * .7));`,
-      )
-      .replace('#include <lights_fragment_begin>', LIGHT)
-      .replace(
-        '#include <aomap_fragment>',
-        `{ float sk = max(vSky, .035); reflectedLight.indirectDiffuse *= sk; if (vLayer == ${SURFACE.glass}) {
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `float roughnessFactor = vLayer == ${SURFACE.glass} ? .05 + sfDirt * .22 : clamp(mix(sfN.b, .95, max(sfDirt * .5, sfSnow)), .08, 1.);`,
+        )
+        .replace(
+          '#include <metalnessmap_fragment>',
+          `float metalnessFactor = (vLayer >= ${SCAN} ? vGlow : SF_METAL[vLayer]) * (1. - sfSnow) * (1. - sfDirt * .7);`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `if (vLayer > 1) normal = sfPerturb(normal, -vViewPosition, vSUv, (sfN.rg * 2. - 1.) * (gl_FrontFacing ? 1. : -1.) * (1. - sfSnow * .7));`,
+        )
+        .replace('#include <lights_fragment_begin>', LIGHT)
+        .replace(
+          '#include <aomap_fragment>',
+          `{ float sk = max(vSky, .035); reflectedLight.indirectDiffuse *= sk; if (vLayer == ${SURFACE.glass}) {
             // two panes mirror twice as much as one surface, and never as blue as the sky itself
             vec3 r = reflectedLight.indirectSpecular; reflectedLight.indirectSpecular = mix(vec3(dot(r, vec3(.3, .5, .2))), r, .5) * 1.6 * smoothstep(.0, .5, vSky);
           } else reflectedLight.indirectSpecular *= sk * sk; }`,
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        /* glsl */ `
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          /* glsl */ `
         totalEmissiveRadiance += diffuseColor.rgb * vWarm * vec3(1., .67, .4) * (.95 + .85 * uLamp);
         if (vLayer < ${SCAN}) totalEmissiveRadiance += diffuseColor.rgb * vGlow * vGlow * (vLayer == ${SURFACE.glass} ? 14. * uLamp : .35 + uLamp * 5.);`,
-      );
+        );
   };
   m.customProgramCacheKey = () => 'surface';
   return m;

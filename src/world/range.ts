@@ -112,7 +112,9 @@ export class Range {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', p);
       g.setAttribute('normal', up);
-      g.setIndex(pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(ix), 1) : new THREE.BufferAttribute(new Uint16Array(ix), 1));
+      g.setIndex(
+        pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(ix), 1) : new THREE.BufferAttribute(new Uint16Array(ix), 1),
+      );
       const box = new THREE.Box3(),
         v = new THREE.Vector3();
       for (const i of ix) box.expandByPoint(v.fromBufferAttribute(p, i));
@@ -238,14 +240,18 @@ function material(relief: THREE.Texture, noise: THREE.Texture) {
   m.onBeforeCompile = (s) => {
     withFog(s);
     Object.assign(s.uniforms, surfU, farU, { uRelief: { value: relief }, uNoise: { value: noise } });
-    s.vertexShader = `varying vec3 vWPos;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWPos = position;');
-    s.fragmentShader = /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uSurfC; uniform sampler2D uRelief, uNoise; varying vec3 vWPos;
+    s.vertexShader = `varying vec3 vWPos;\n${s.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvWPos = position;',
+    );
+    s.fragmentShader =
+      /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uSurfC; uniform sampler2D uRelief, uNoise; varying vec3 vWPos;
       ${SUNLIT}
       vec3 rN; float rAO;
       ${s.fragmentShader}`
-      .replace(
-        '#include <color_fragment>',
-        /* glsl */ `
+        .replace(
+          '#include <color_fragment>',
+          /* glsl */ `
         vec2 rp = vWPos.xz; vec4 rl = texture(uRelief, rp * uRangeAt.x + uRangeAt.y); rN = vec3(rl.r * 2. - 1., 0., rl.g * 2. - 1.); rN.y = sqrt(max(.03, 1. - dot(rN.xz, rN.xz))); rAO = rl.b;
         float big = texture(uNoise, rp * .00071).r, mid = texture(uNoise, rp * .0043 + .3).g, fine = texture(uNoise, rp * .021).g, hollow = rl.a - .5;
         vec3 w = pow(abs(rN), vec3(4.)); w /= w.x + w.y + w.z;
@@ -260,10 +266,13 @@ function material(relief: THREE.Texture, noise: THREE.Texture) {
         float snow = smoothstep(300., 430., vWPos.y + (mid - .5) * 150. + hollow * 170. + (lum - 1.) * 50. - rN.z * 45.) * smoothstep(1.15, .8, steep + (lum - 1.) * .3);
         diffuseColor.rgb = mix(col * (.82 + .36 * fine), vec3(.72, .76, .82), snow) * mix(1., rAO, .35);
         rN = normalize(rN + vec3(rk.r - rk.g * .5 - .5, 0., rk.b - .9) * .16 * bare);`,
-      )
-      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(rN, 0.)).xyz); vec3 nonPerturbedNormal = normal;')
-      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directSpecular *= .35;')
-      .replace('#include <aomap_fragment>', '{ reflectedLight.indirectDiffuse *= rAO; reflectedLight.indirectSpecular *= rAO * .4; }');
+        )
+        .replace(
+          '#include <normal_fragment_begin>',
+          'vec3 normal = normalize((viewMatrix * vec4(rN, 0.)).xyz); vec3 nonPerturbedNormal = normal;',
+        )
+        .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directSpecular *= .35;')
+        .replace('#include <aomap_fragment>', '{ reflectedLight.indirectDiffuse *= rAO; reflectedLight.indirectSpecular *= rAO * .4; }');
   };
   m.customProgramCacheKey = () => 'range';
   return m;

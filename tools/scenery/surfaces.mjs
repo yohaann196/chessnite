@@ -14,7 +14,13 @@ const [SRC, SCANS] = process.argv.slice(2),
   S = 1024,
   COLS = 4;
 mkdirSync(OUT, { recursive: true });
-const raw = async (name, kind) => (await sharp(path.join(SRC, `${name}_${kind}.webp`)).resize(S, S).removeAlpha().flip().raw().toBuffer()), // first row at the bottom
+const raw = async (name, kind) =>
+    await sharp(path.join(SRC, `${name}_${kind}.webp`))
+      .resize(S, S)
+      .removeAlpha()
+      .flip()
+      .raw()
+      .toBuffer(), // first row at the bottom
   toLin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4),
   toS = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055),
   LIN = Float32Array.from({ length: 256 }, (_, i) => toLin(i));
@@ -35,7 +41,14 @@ function plain() {
 }
 async function surface(s) {
   if (s.scan) {
-    const [c, n] = await Promise.all(['c', 'n'].map((q) => sharp(path.join(SCANS, `${s.id}_${q}.png`)).removeAlpha().raw().toBuffer()));
+    const [c, n] = await Promise.all(
+      ['c', 'n'].map((q) =>
+        sharp(path.join(SCANS, `${s.id}_${q}.png`))
+          .removeAlpha()
+          .raw()
+          .toBuffer(),
+      ),
+    );
     return { c, n };
   }
   if (!s.from) return plain();
@@ -66,7 +79,7 @@ function wires(c, n, count) {
   const cell = S / count,
     r = 2.5;
   let a = 3;
-  const rnd = () => ((a = (Math.imul(a, 1103515245) + 12345) >>> 0) / 2 ** 32),
+  const rnd = () => (a = (Math.imul(a, 1103515245) + 12345) >>> 0) / 2 ** 32,
     jit = Array.from({ length: count * 2 }, () => (rnd() - 0.5) * 2.4),
     dull = Array.from({ length: count * count * 2 }, () => 0.72 + rnd() * 0.4);
   for (let y = 0; y < S; y++)
@@ -134,7 +147,10 @@ for (let at = 0; at < LIST.length; at += 4)
         bytes += big.length;
         const i = at + k;
         small[q].push({
-          input: await sharp(t[q], o).resize(S / 2, S / 2, { kernel: 'lanczos3' }).png({ compressionLevel: 1 }).toBuffer(),
+          input: await sharp(t[q], o)
+            .resize(S / 2, S / 2, { kernel: 'lanczos3' })
+            .png({ compressionLevel: 1 })
+            .toBuffer(),
           left: (i % COLS) * (S / 2),
           top: Math.floor(i / COLS) * (S / 2),
         });
@@ -150,5 +166,8 @@ for (const q of ['c', 'n']) {
       .toFile(p);
   sizes.push(`${i.width}x${i.height} ${(i.size / 1e6).toFixed(2)} MB`);
 }
-writeFileSync(path.join(ROOT, 'src/data/surfacemeans.json'), JSON.stringify(Object.fromEntries(LIST.map((s) => [s.id, mean[s.id]]))) + '\n');
+writeFileSync(
+  path.join(ROOT, 'src/data/surfacemeans.json'),
+  JSON.stringify(Object.fromEntries(LIST.map((s) => [s.id, mean[s.id]]))) + '\n',
+);
 console.log(LIST.length, 'surfaces', (bytes / 1e6).toFixed(1), 'MB at 1024;', 'sheets', sizes.join(', '));

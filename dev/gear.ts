@@ -29,8 +29,15 @@ const names = (q.get('name') ?? 'axe').split(','),
   row = num('row', 0.9);
 await Promise.all(
   names.map(async (n, i) => {
-    const [g, color, surface] = await Promise.all([loadModel(loader, `gear/${n}.glb`), picture(`gear/${n}_c.webp`, true), picture(`gear/${n}_n.webp`, false)]),
-      m = new THREE.Mesh((g.scene.getObjectByName(`lod${num('lod', 0)}`) as THREE.Mesh).geometry, new BodyMaterial({ color, surface }, 'gear'));
+    const [g, color, surface] = await Promise.all([
+        loadModel(loader, `gear/${n}.glb`),
+        picture(`gear/${n}_c.webp`, true),
+        picture(`gear/${n}_n.webp`, false),
+      ]),
+      m = new THREE.Mesh(
+        (g.scene.getObjectByName(`lod${num('lod', 0)}`) as THREE.Mesh).geometry,
+        new BodyMaterial({ color, surface }, 'gear'),
+      );
     m.rotation.set((num('pitch', 0) * Math.PI) / 180, (num('yaw', 65) * Math.PI) / 180, 0, 'XYZ');
     m.position.set(((i % cols) - (cols - 1) / 2) * gap, -(Math.floor(i / cols) - (Math.ceil(names.length / cols) - 1) / 2) * row, 0);
     m.castShadow = m.receiveShadow = true;

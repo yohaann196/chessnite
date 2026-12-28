@@ -25,7 +25,14 @@ export const OUTFITS: Outfit[] = [
     unlock: { kind: 'relays', value: 8, text: 'Bring all eight relays back on the air' },
     line: 'Ghillie strips in heather brown, burning tips.',
   },
-  { id: 'red', hero: 'red', name: 'Scarlet', weapon: 'shotgun', price: 0, line: 'The red hood is not regulation. Nobody has said so twice.' },
+  {
+    id: 'red',
+    hero: 'red',
+    name: 'Scarlet',
+    weapon: 'shotgun',
+    price: 0,
+    line: 'The red hood is not regulation. Nobody has said so twice.',
+  },
   { id: 'red_2', hero: 'red', name: 'Huntress', weapon: 'shotgun_2', price: 900, line: 'Waxed green, slugs.' },
   { id: 'red_3', hero: 'red', name: 'Winter Coat', weapon: 'shotgun_3', price: 1400, line: 'White over crimson, burning shot.' },
   { id: 'nemo', hero: 'nemo', name: 'Deepwater', weapon: 'heavy', price: 0, line: 'Dry suit and rebreather.' },
@@ -81,4 +88,7 @@ export const OUTFITS: Outfit[] = [
 ];
 export const OUTFIT: Record<string, Outfit> = Object.fromEntries(OUTFITS.map((o) => [o.id, o]));
 export const outfitsOf = (h: HeroId) => OUTFITS.filter((o) => o.hero === h);
-export const DEFAULT_OUTFIT = Object.fromEntries(OUTFITS.filter((o) => o.id === o.hero).map((o) => [o.hero, o.id])) as Record<HeroId, string>;
+export const DEFAULT_OUTFIT = Object.fromEntries(OUTFITS.filter((o) => o.id === o.hero).map((o) => [o.hero, o.id])) as Record<
+  HeroId,
+  string
+>;

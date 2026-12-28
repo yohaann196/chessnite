@@ -11,6 +11,7 @@ interface Attack {
   /** distances at which it makes sense */ min: number;
   max: number;
   /** 0 from the start, 1 below two thirds, 2 below one third */ phase: number;
+  /** seconds until all of it has happened; only then are they out of breath */ whole?: number;
   run: (b: Leader, t: Actor) => number;
 }
 const flat = (b: Leader, t: Actor) => new THREE.Vector3(t.pos.x - b.a.pos.x, 0, t.pos.z - b.a.pos.z).normalize();
@@ -35,11 +36,13 @@ const LIST: Record<string, Attack[]> = {
       min: 6,
       max: 22,
       phase: 0,
+      whole: 3.2,
       run: (b, t) => {
         const { sim } = b.mind,
           a = b.a;
         fan(b, t, 'flash', 1, 0);
-        for (const w of [1.7, 2.2])
+        // the flash goes off after two seconds
+        for (const w of [2.25, 2.75])
           sim.shots.later(w, () => {
             if (!a.alive || a.helpless || a.motion || a.dist(t.pos) < 5) return;
             const d = flat(b, t);
@@ -108,7 +111,17 @@ const LIST: Record<string, Attack[]> = {
               d = to.clone().sub(from),
               l = d.length(),
               h = sim.world.physics.raycast(from, d.normalize(), l + 30);
-            sim.fx.ribbons.add(from, from.clone().addScaledVector(d, h?.dist ?? l + 30), 0.012, 0.012, at > T - 0.35 ? '#ffb4a4' : '#ff4a36', 0.05, at > T - 0.35 ? 3.2 : 1.6, 0.8, false);
+            sim.fx.ribbons.add(
+              from,
+              from.clone().addScaledVector(d, h?.dist ?? l + 30),
+              0.012,
+              0.012,
+              at > T - 0.35 ? '#ffb4a4' : '#ff4a36',
+              0.05,
+              at > T - 0.35 ? 3.2 : 1.6,
+              0.8,
+              false,
+            );
           },
           () => {
             if (!a.alive || a.helpless) return;
@@ -164,7 +177,16 @@ const LIST: Record<string, Attack[]> = {
           y = t.pos.y + 0.95;
         a.gun.mag = a.gun.w.mag;
         a.reloadT = 0;
-        b.sweep = { t: 0, dur: T, at: (k) => new THREE.Vector3(a.pos.x + Math.sin(mid + s * (0.55 - k * 1.1)) * far, y, a.pos.z + Math.cos(mid + s * (0.55 - k * 1.1)) * far) };
+        b.sweep = {
+          t: 0,
+          dur: T,
+          at: (k) =>
+            new THREE.Vector3(
+              a.pos.x + Math.sin(mid + s * (0.55 - k * 1.1)) * far,
+              y,
+              a.pos.z + Math.cos(mid + s * (0.55 - k * 1.1)) * far,
+            ),
+        };
         sim.sfx('order', a.pos, 0.8);
         return T;
       },
@@ -225,7 +247,8 @@ const LIST: Record<string, Attack[]> = {
       max: 48,
       phase: 0,
       run: (b) => {
-        for (let i = 0; i < 2 + (b.phase > 1 ? 1 : 0); i++) b.mind.sim.shots.later(i * 0.9, () => b.a.alive && b.mind.sim.support.hunter(b.a));
+        for (let i = 0; i < 2 + (b.phase > 1 ? 1 : 0); i++)
+          b.mind.sim.shots.later(i * 0.9, () => b.a.alive && b.mind.sim.support.hunter(b.a));
         return 0.8;
       },
     },
@@ -271,7 +294,7 @@ export class Leader extends Soldier {
   private next = 4;
   private cds = new Map<string, number>();
   private busy = 0;
-  private winded = false;
+  /** seconds until the last big move has cost its breath; negative: none open */ private wind = -1;
   constructor(m: Mind, a: Actor, squad: Squad) {
     super(m, a, squad);
     this.sight = 90;
@@ -334,6 +357,7 @@ export class Leader extends Soldier {
     }
     this.next -= dt;
     this.busy -= dt;
+    if (this.wind > 0) this.wind = Math.max(0, this.wind - dt);
     if (this.sweep) {
       const s = this.sweep;
       s.t += dt;
@@ -357,8 +381,8 @@ export class Leader extends Soldier {
       return;
     }
     // every big move costs breath: that is the moment to hit
-    if (this.winded && !a.motion && a.body.grounded) {
-      this.winded = false;
+    if (this.wind === 0 && !a.motion && a.body.grounded) {
+      this.wind = -1;
       sim.status(a, 'open', 2.1 - this.phase * 0.3);
       return;
     }
@@ -369,9 +393,10 @@ export class Leader extends Soldier {
         const x = l[Math.floor(R() * l.length)];
         this.onAttack?.(x.name);
         this.busy = x.run(this, t);
-        this.winded = x.name !== 'Gone' && x.name !== 'Smoke screen';
+        const whole = Math.max(this.busy, x.whole ?? 0);
+        this.wind = x.name === 'Gone' || x.name === 'Smoke screen' ? -1 : whole;
         this.cds.set(x.name, x.cd * (1 - this.phase * 0.14));
-        this.next = this.busy + 4.6 - this.phase * 0.7 + R() * 1.6;
+        this.next = whole + 4.6 - this.phase * 0.7 + R() * 1.6;
         return;
       }
     }

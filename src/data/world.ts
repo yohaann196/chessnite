@@ -515,7 +515,8 @@ let rimGrid: Float32Array | null = null;
 export function rim(x: number, z: number) {
   if (!rimGrid) {
     rimGrid = new Float32Array(rimN * rimN);
-    for (let j = 0; j < rimN; j++) for (let i = 0; i < rimN; i++) rimGrid[j * rimN + i] = rimAt(i * RIM - TERRAIN / 2, j * RIM - TERRAIN / 2);
+    for (let j = 0; j < rimN; j++)
+      for (let i = 0; i < rimN; i++) rimGrid[j * rimN + i] = rimAt(i * RIM - TERRAIN / 2, j * RIM - TERRAIN / 2);
   }
   const u = Math.max(0, Math.min(rimN - 1.001, (x + TERRAIN / 2) / RIM)),
     v = Math.max(0, Math.min(rimN - 1.001, (z + TERRAIN / 2) / RIM)),
@@ -644,7 +645,11 @@ export function rawHeight(x: number, z: number) {
     // level ground for places
     const d = Math.hypot(x - p.x, z - p.z);
     if (p.fall && d < p.r + p.fall)
-      h = lerp(p.h + (h - p.h) * (ROLLING.has(p.id) ? 0.06 : 0), h, smooth(p.r * 0.86, p.r + p.fall, d + fbm(n2, x * 0.03, z * 0.03, 2) * 4));
+      h = lerp(
+        p.h + (h - p.h) * (ROLLING.has(p.id) ? 0.06 : 0),
+        h,
+        smooth(p.r * 0.86, p.r + p.fall, d + fbm(n2, x * 0.03, z * 0.03, 2) * 4),
+      );
   }
   for (const c of CAMPS) {
     const d = Math.hypot(x - c.x, z - c.z);
@@ -710,10 +715,16 @@ export function rawHeight(x: number, z: number) {
     // the lake round Fort Gair
     const calm = smooth(24, 60, Math.hypot(x - 318, z + 228)),
       d0 = Math.hypot(x - ISLET.x, z - ISLET.z),
-      d = d0 + fbm(n2, x * 0.03, z * 0.03, 3) * 5 * calm + (fbm(n1, x * 0.019 + 7, z * 0.019, 3) * 34 + 6) * calm * smooth(ISLET.r + 4, ISLET.shore, d0);
+      d =
+        d0 +
+        fbm(n2, x * 0.03, z * 0.03, 3) * 5 * calm +
+        (fbm(n1, x * 0.019 + 7, z * 0.019, 3) * 34 + 6) * calm * smooth(ISLET.r + 4, ISLET.shore, d0);
     if (d > ISLET.r - 7 && d < ISLET.shore + 26) {
       const bed = -5.5 + 7 * smooth(ISLET.r + 9, ISLET.r - 3, d) + 7.5 * smooth(ISLET.shore - 12, ISLET.shore + 1, d);
-      h = d < ISLET.r + 4 ? Math.min(h, lerp(h, bed, smooth(ISLET.r - 7, ISLET.r + 2, d))) : lerp(Math.min(h, bed), h, smooth(ISLET.shore - 1, ISLET.shore + 24, d));
+      h =
+        d < ISLET.r + 4
+          ? Math.min(h, lerp(h, bed, smooth(ISLET.r - 7, ISLET.r + 2, d)))
+          : lerp(Math.min(h, bed), h, smooth(ISLET.shore - 1, ISLET.shore + 24, d));
     }
   }
   {
@@ -722,7 +733,8 @@ export function rawHeight(x: number, z: number) {
     if (x > 300 && x < 360) {
       const side = smooth(DAM.half - 9, DAM.half + 4, e) * smooth(DAM.half + 40, DAM.half + 14, e) * smooth(302, 318, x);
       h = lerp(h, Math.max(DAM.crest, h), side);
-      if (Math.abs(x - DAM.x) < 9 && e < DAM.half + 12) h = lerp(h, Math.min(h, DAM.crest), smooth(9, 5, Math.abs(x - DAM.x)) * smooth(DAM.half + 12, DAM.half + 4, e));
+      if (Math.abs(x - DAM.x) < 9 && e < DAM.half + 12)
+        h = lerp(h, Math.min(h, DAM.crest), smooth(9, 5, Math.abs(x - DAM.x)) * smooth(DAM.half + 12, DAM.half + 4, e));
     }
     if (x > DAM.x) {
       const g = segDist(x, z, GORGE).d + fbm(n2, x * 0.05, z * 0.05, 3) * 4 * smooth(336, 356, x),

@@ -95,7 +95,18 @@ function fill(n: number, cell: number, h: Float32Array, fixed: Uint8Array) {
   }
 }
 
-function evolve(n: number, cell: number, h: Float32Array, fixed: Uint8Array, ksn: Float32Array, hold: Float32Array, steps: number, dt: number, creep: number, seed: number) {
+function evolve(
+  n: number,
+  cell: number,
+  h: Float32Array,
+  fixed: Uint8Array,
+  ksn: Float32Array,
+  hold: Float32Array,
+  steps: number,
+  dt: number,
+  creep: number,
+  seed: number,
+) {
   const N = n * n,
     rec = new Int32Array(N),
     len = new Float32Array(N),
@@ -165,7 +176,8 @@ function evolve(n: number, cell: number, h: Float32Array, fixed: Uint8Array, ksn
     if (creep > 0) {
       const c = h.slice();
       for (let j = 1; j < n - 1; j++)
-        for (let k = 1, i = j * n + 1; k < n - 1; k++, i++) if (!fixed[i]) h[i] += creep * (c[i - 1] + c[i + 1] + c[i - n] + c[i + n] - 4 * c[i]);
+        for (let k = 1, i = j * n + 1; k < n - 1; k++, i++)
+          if (!fixed[i]) h[i] += creep * (c[i - 1] + c[i + 1] + c[i - n] + c[i + n] - 4 * c[i]);
     }
   }
   return A;
@@ -260,7 +272,9 @@ export function rangeAt(h: Float32Array, x: number, z: number) {
     bx = b(f),
     bz = b(g);
   let s = 0;
-  for (let a = 0; a < 4; a++) for (let c = 0; c < 4; c++) s += h[Math.max(0, Math.min(RN - 1, j - 1 + a)) * RN + Math.max(0, Math.min(RN - 1, i - 1 + c))] * bz[a] * bx[c];
+  for (let a = 0; a < 4; a++)
+    for (let c = 0; c < 4; c++)
+      s += h[Math.max(0, Math.min(RN - 1, j - 1 + a)) * RN + Math.max(0, Math.min(RN - 1, i - 1 + c))] * bz[a] * bx[c];
   return s;
 }
 
@@ -302,5 +316,7 @@ if (process.argv[1] === import.meta.filename) {
         c = v > 330 && Math.hypot(dx, dz) < 1 ? [240, 243, 248] : Math.hypot(dx, dz) > 0.95 ? [140, 136, 130] : [104, 112, 72];
       for (let k = 0; k < 3; k++) px[(j * RN + i) * 3 + k] = Math.min(255, c[k] * (0.25 + s * 1.05));
     }
-  await sharp(px, { raw: { width: RN, height: RN, channels: 3 } }).png().toFile(process.argv[2] ?? 'range.png');
+  await sharp(px, { raw: { width: RN, height: RN, channels: 3 } })
+    .png()
+    .toFile(process.argv[2] ?? 'range.png');
 }

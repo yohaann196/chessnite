@@ -1,18 +1,7 @@
 import type { HeroId } from './types.ts';
 
 export type WeaponClass =
-  | 'bow'
-  | 'rifle'
-  | 'shotgun'
-  | 'heavy'
-  | 'smg'
-  | 'sniper'
-  | 'lmg'
-  | 'launcher'
-  | 'seeker'
-  | 'pistol'
-  | 'flame'
-  | 'post';
+  'bow' | 'rifle' | 'shotgun' | 'heavy' | 'smg' | 'sniper' | 'lmg' | 'launcher' | 'seeker' | 'pistol' | 'flame' | 'post';
 /** what leaves the barrel */
 export type Round = 'bullet' | 'arrow' | 'shell' | 'missile' | 'flame';
 

@@ -15,4 +15,15 @@ export interface AudioLike {
   unlock(): void;
   ambience(kind: string | null, volume?: number): void;
 }
-export const silent: AudioLike = { play() {}, loop() {}, listen() {}, muffle() {}, room() {}, music() {}, update() {}, volume() {}, unlock() {}, ambience() {} };
+export const silent: AudioLike = {
+  play() {},
+  loop() {},
+  listen() {},
+  muffle() {},
+  room() {},
+  music() {},
+  update() {},
+  volume() {},
+  unlock() {},
+  ambience() {},
+};

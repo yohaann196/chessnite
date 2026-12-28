@@ -36,7 +36,10 @@ const P = W.POI;
 const H = new Float32Array(N * N);
 {
   // kept from the last run as long as the map's data has not changed
-  const id = createHash('sha1').update(readFileSync(path.join(ROOT, 'src/data/world.ts'))).digest('hex').slice(0, 12),
+  const id = createHash('sha1')
+      .update(readFileSync(path.join(ROOT, 'src/data/world.ts')))
+      .digest('hex')
+      .slice(0, 12),
     dir = path.join(ROOT, 'node_modules/.cache/scenery'),
     file = path.join(dir, `raw.${id}`);
   if (existsSync(file)) {
@@ -76,7 +79,11 @@ log('mountains');
       let m = smooth(1.2, 5, H[q]);
       for (const p of W.POIS) m = Math.min(m, smooth(p.r + 1, p.r + p.fall + 6, Math.hypot(x - p.x, z - p.z)));
       for (const c of W.CAMPS) m = Math.min(m, smooth(12, 26, Math.hypot(x - c.x, z - c.z)));
-      m = Math.min(m, smooth(20, 34, Math.hypot(x - W.FALLS.x, z - W.FALLS.z)), smooth(W.PEAK.r + 1, W.PEAK.r + 18, Math.hypot(x - W.PEAK.x, z - W.PEAK.z)));
+      m = Math.min(
+        m,
+        smooth(20, 34, Math.hypot(x - W.FALLS.x, z - W.FALLS.z)),
+        smooth(W.PEAK.r + 1, W.PEAK.r + 18, Math.hypot(x - W.PEAK.x, z - W.PEAK.z)),
+      );
       m = Math.min(m, smooth(1, 16, inStrip(x, z)), smooth(56, 76, Math.hypot(x - W.DAM.x, z - W.DAM.z)));
       if (x < -264 && Math.abs(z - W.TUNNEL.z) < 16) m = 0;
       // the mountains have been rained on already
@@ -162,7 +169,11 @@ log('mountains');
       const q = j * N + i,
         x = i - H2,
         z = j - H2,
-        s = Math.hypot(was[Math.min(N * N - 1, q + 2)] - was[Math.max(0, q - 2)], was[Math.min(N * N - 1, q + 2 * N)] - was[Math.max(0, q - 2 * N)]) / 4,
+        s =
+          Math.hypot(
+            was[Math.min(N * N - 1, q + 2)] - was[Math.max(0, q - 2)],
+            was[Math.min(N * N - 1, q + 2 * N)] - was[Math.max(0, q - 2 * N)],
+          ) / 4,
         k = smooth(0.56, 0.86, s) * Math.min(1, free[q] * (1 + 1.8 * smooth(4, 14, wild(x, z))));
       if (k <= 0) continue;
       const bed = lerp(7, 13, smooth(-0.5, 0.5, fbm(noise.patch, x * 0.006 + 20, z * 0.006, 2))),
@@ -171,7 +182,12 @@ log('mountains');
         f = v - Math.floor(v),
         d = (smooth(0.3, 0.7, f) - f) * bed,
         rough = fbm(noise.detail, x * 0.11, z * 0.11, 3) * 1.1;
-      H[q] += k * (d * lerp(0.3, 0.95, smooth(0.3, 0.7, fbm(noise.patch, x * 0.02 + 8, z * 0.02, 2) * 0.5 + 0.5)) * lerp(1, 0.6 * smooth(0.45, 0.7, fbm(noise.patch, x * 0.009 - 3, z * 0.009, 3) * 0.5 + 0.5), up) + rough * (1 + up));
+      H[q] +=
+        k *
+        (d *
+          lerp(0.3, 0.95, smooth(0.3, 0.7, fbm(noise.patch, x * 0.02 + 8, z * 0.02, 2) * 0.5 + 0.5)) *
+          lerp(1, 0.6 * smooth(0.45, 0.7, fbm(noise.patch, x * 0.009 - 3, z * 0.009, 3) * 0.5 + 0.5), up) +
+          rough * (1 + up));
     }
   log('ledges');
 }
@@ -295,7 +311,8 @@ for (let j = 0; j < N; j++)
 log('roads');
 
 // ---------------------------------------------------------------- 4. level ground under buildings
-const SMALL = /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat|hesco2?|twall|nest|sandwall|wire|chainlink|chaingate|boom|crater|rubble2?|pallet|stores|truck\w*|mrap\w*|jeep\w*|apc|tankwreck|carwreck|howitzer|mortar|sam|mg|relay|windsock|signal|radioset|maptable|opsdesk|cot|heliwreck|heli_parked|mast|camonet|lightpole|supply_point|buffer|shunter|boxcar|tanker|flatcar|barrier|iso|iso_open|uav|airlifter|dish)$/;
+const SMALL =
+  /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat|hesco2?|twall|nest|sandwall|wire|chainlink|chaingate|boom|crater|rubble2?|pallet|stores|truck\w*|mrap\w*|jeep\w*|apc|tankwreck|carwreck|howitzer|mortar|sam|mg|relay|windsock|signal|radioset|maptable|opsdesk|cot|heliwreck|heli_parked|mast|camonet|lightpole|supply_point|buffer|shunter|boxcar|tanker|flatcar|barrier|iso|iso_open|uav|airlifter|dish)$/;
 interface Rect {
   x: number;
   z: number;
@@ -480,12 +497,19 @@ for (let j = 0; j < M; j++)
       deep = smooth(-6, 26, k),
       // crests are bare, hollows hold the soil
       curl = (field.at(x + 7, z) + field.at(x - 7, z) + field.at(x, z + 7) + field.at(x, z - 7)) / 4 - h,
-      from = lerp(lerp(0.76, 0.54, b[5]), 0.72, deep) + (pb - 0.5) * 0.4 + (pc - 0.5) * 0.25 * deep + Math.max(-0.2, Math.min(0.25, curl * 0.09)) * deep;
+      from =
+        lerp(lerp(0.76, 0.54, b[5]), 0.72, deep) +
+        (pb - 0.5) * 0.4 +
+        (pc - 0.5) * 0.25 * deep +
+        Math.max(-0.2, Math.min(0.25, curl * 0.09)) * deep;
     over(ROCK, smooth(from, from + 0.3, sl));
     const pk = Math.hypot(x - W.PEAK.x, z - W.PEAK.z);
     over(ROCK, smooth(120, 60, pk) * smooth(72, 100, h + (pb - 0.5) * 34) * 0.7);
     // old snow in the hollows round the listening post
-    over(SNOW, smooth(110, 50, pk) * smooth(84, 112, h) * smooth(0.5, 0.64, pa + Math.max(-0.1, Math.min(0.12, curl * 0.05))) * smooth(1.1, 0.7, sl));
+    over(
+      SNOW,
+      smooth(110, 50, pk) * smooth(84, 112, h) * smooth(0.5, 0.64, pa + Math.max(-0.1, Math.min(0.12, curl * 0.05))) * smooth(1.1, 0.7, sl),
+    );
     over(PATH, smooth(3.1, 1.5, d + (pb - 0.5) * 1.6 + (pc - 0.5) * 1.2));
     for (let n = 0; n < 8; n++) wt[n][q] = a[n];
   }
@@ -536,7 +560,10 @@ for (let j = 0; j < T; j++)
       gh += GH[k] * b[k];
     }
     // mown lawns round the big house
-    const lawn = Math.max(smooth(54, 44, Math.hypot(x - P.ardlair.x, z - P.ardlair.z)), smooth(18, 12, Math.hypot(x - P.intake.x, z - P.intake.z)));
+    const lawn = Math.max(
+      smooth(54, 44, Math.hypot(x - P.ardlair.x, z - P.ardlair.z)),
+      smooth(18, 12, Math.hypot(x - P.intake.x, z - P.intake.z)),
+    );
     g.forEach((_, c) => (g[c] = lerp(g[c], [112, 126, 66][c], lawn)));
     gh = lerp(gh, 0.05, lawn);
     const des = smooth(0.25, 0.7, b[5]);
@@ -637,7 +664,14 @@ for (const [g, b] of fields)
         const x = g.x + b.c * u + b.s * v,
           z = g.z - b.s * u + b.c * v;
         if (roadAt(x, z) < 4 || !clearOf(x, z, 1)) continue;
-        plants.push({ t: NATURE_IDS.indexOf('wheat'), x, z, ry: ((g.ry ?? 0) / 360 + (rnd() < 0.5 ? 0 : 0.5) + 1) % 1, s: 0.96 + rnd() * 0.1, v: rnd() });
+        plants.push({
+          t: NATURE_IDS.indexOf('wheat'),
+          x,
+          z,
+          ry: ((g.ry ?? 0) / 360 + (rnd() < 0.5 ? 0 : 0.5) + 1) % 1,
+          s: 0.96 + rnd() * 0.1,
+          v: rnd(),
+        });
       }
 const wheat = plants.length;
 const OAK = ['oak1', 'oak2', 'oak3', 'oak4', 'oak5'],
@@ -652,7 +686,14 @@ for (let gz = -500; gz < 500; gz += 4.8)
       z = gz + rnd() * 4.8,
       h = field.at(x, z),
       r = rnd();
-    if (h < 1.5 || roadAt(x, z) < 4.4 || slopeAt(x, z) > (W.biomeWeights(x, z, bw)[3] > 0.5 ? 1.05 : 0.8) || !openAir(x, z, 0) || inField(x, z)) continue;
+    if (
+      h < 1.5 ||
+      roadAt(x, z) < 4.4 ||
+      slopeAt(x, z) > (W.biomeWeights(x, z, bw)[3] > 0.5 ? 1.05 : 0.8) ||
+      !openAir(x, z, 0) ||
+      inField(x, z)
+    )
+      continue;
     const b = bio(W.biomeWeights(x, z, bw)),
       clump = smooth(0.45, 0.72, fbm(noise.patch, x * 0.016 + 5, z * 0.016 - 3, 3) * 0.5 + 0.5),
       core = poiCore(x, z);
@@ -661,7 +702,8 @@ for (let gz = -500; gz < 500; gz += 4.8)
     if (b === 'meadow') {
       if (r < (0.018 + 0.3 * clump) * core) add(rnd() < 0.08 ? 'beech3' : pick(OAK), x, z, 0.72 + rnd() * 0.42, 0.85, 4);
     } else if (b === 'beech') {
-      if (r < (0.14 + 0.44 * clump) * core) add(rnd() < 0.14 ? pick(OAK) : rnd() < 0.24 ? 'beech4' : pick(BEECH), x, z, 0.72 + rnd() * 0.42, 0.72, 4.4);
+      if (r < (0.14 + 0.44 * clump) * core)
+        add(rnd() < 0.14 ? pick(OAK) : rnd() < 0.24 ? 'beech4' : pick(BEECH), x, z, 0.72 + rnd() * 0.42, 0.72, 4.4);
     } else if (b === 'dry') {
       if (r < (0.022 + 0.24 * clump) * core) add(rnd() < 0.2 ? 'pine5' : pick(OAK), x, z, 0.62 + rnd() * 0.42, 0.9, 3.6);
     } else if (b === 'pine') {
@@ -690,7 +732,14 @@ for (let gz = -440; gz < 440; gz += 6.5)
       { quarry: 0.07, moor: 0.055, pine: 0.05, mire: 0.012, meadow: 0.012, beech: 0.022, dry: 0.018 }[b] + (h < 2.4 ? 0.05 : 0) + rk * 0.07;
     if (r < pr * core && sl < 1.15) {
       const big = rnd() < (b === 'quarry' || b === 'moor' || b === 'pine' ? 0.2 : 0.06);
-      add(big ? pick(['crag1', 'crag2']) : pick(['rock1', 'rock2', 'rock3']), x, z, big ? 0.7 + rnd() * 0.8 : 0.4 + rnd() * rnd() * 1.5, 0.8, big ? 3.4 : 2.2);
+      add(
+        big ? pick(['crag1', 'crag2']) : pick(['rock1', 'rock2', 'rock3']),
+        x,
+        z,
+        big ? 0.7 + rnd() * 0.8 : 0.4 + rnd() * rnd() * 1.5,
+        0.8,
+        big ? 3.4 : 2.2,
+      );
       continue;
     }
     if (h < 1.6 || sl > 0.75) continue;
@@ -714,7 +763,8 @@ for (let gz = -400; gz < 400; gz += 5.2)
     const b = bio(W.biomeWeights(x, z, bw)),
       r = rnd(),
       some = (names: string[], n: number, s0: number, s1: number, spread = 2.4, near = 0.6) => {
-        for (let k = 0; k < n; k++) add(pick(names), x + (rnd() - 0.5) * spread, z + (rnd() - 0.5) * spread, s0 + rnd() * (s1 - s0), 0.4, near);
+        for (let k = 0; k < n; k++)
+          add(pick(names), x + (rnd() - 0.5) * spread, z + (rnd() - 0.5) * spread, s0 + rnd() * (s1 - s0), 0.4, near);
       },
       few = (n: number) => 1 + Math.floor(rnd() * n);
     // the edge of still water
@@ -738,7 +788,13 @@ for (let gz = -400; gz < 400; gz += 5.2)
     }
     const fl = smooth(0.48, 0.7, fbm(noise.warp, x * 0.02 + 80, z * 0.02, 2) * 0.5 + 0.5);
     if (b === 'meadow') {
-      if (r < 0.1 + 0.5 * fl) some(fl > 0.3 ? [pick(['poppy', 'daisy', 'buttercup', 'cornflower']), 'daisy', 'weeds'] : ['tuft', 'weeds', 'yarrow'], few(4), 0.7, 1.15);
+      if (r < 0.1 + 0.5 * fl)
+        some(
+          fl > 0.3 ? [pick(['poppy', 'daisy', 'buttercup', 'cornflower']), 'daisy', 'weeds'] : ['tuft', 'weeds', 'yarrow'],
+          few(4),
+          0.7,
+          1.15,
+        );
     } else if (b === 'beech') {
       if (r < 0.34) some(['fern', 'fern', 'fern', 'weeds', 'stone2'], few(3), 0.7, 1.3);
     } else if (b === 'dry') {
@@ -930,7 +986,10 @@ const shut = new Uint8Array(G * G);
         if (free && Math.abs(stand[q] - stand[t]) < 1.6) return;
         const A = at(i, j, 0.02, new THREE.Vector3()),
           B = at(i + u, j + w, 0.02, new THREE.Vector3()),
-          mid = (o: number) => A.clone().lerp(B, 0.5).add(new THREE.Vector3(-w * o, 0, u * o));
+          mid = (o: number) =>
+            A.clone()
+              .lerp(B, 0.5)
+              .add(new THREE.Vector3(-w * o, 0, u * o));
         if (walk([A, B]) || walk([A, mid(0.7), B]) || walk([A, mid(-0.7), B])) return;
         shut[q] |= 1 << k;
         n++;
@@ -1104,7 +1163,13 @@ const raw = Buffer.concat([len, head, ...Object.values(secs).map((s) => Buffer.f
 const gz = gzipSync(raw, { level: 9 });
 writeFileSync(path.join(ROOT, 'public/assets/world/island.bin'), gz);
 log(`height ${mn}..${mx.toFixed(1)}  chests ${chestSpots(pack.spots).length}  island.bin ${(gz.length / 1024).toFixed(0)} KB`);
-console.log(' ', Object.entries(secs).map(([k, v]) => `${k} ${(gzipSync(v).length / 1024).toFixed(0)}`).join(', '), 'KB');
+console.log(
+  ' ',
+  Object.entries(secs)
+    .map(([k, v]) => `${k} ${(gzipSync(v).length / 1024).toFixed(0)}`)
+    .join(', '),
+  'KB',
+);
 
 // ---------------------------------------------------------------- 11. the ranges beyond the map
 {
@@ -1204,7 +1269,9 @@ if (pi > 0) {
   const sharp = (await import('sharp')).default,
     R = 1024,
     px = new Uint8Array(R * R * 3);
-  const LC = [[166, 140, 106], [150, 144, 134], null, null, [236, 240, 244], [98, 78, 56], [134, 96, 54], [112, 90, 62]] as (number[] | null)[];
+  const LC = [[166, 140, 106], [150, 144, 134], null, null, [236, 240, 244], [98, 78, 56], [134, 96, 54], [112, 90, 62]] as (
+    number[] | null
+  )[];
   for (let j = 0; j < R; j++)
     for (let i = 0; i < R; i++) {
       const x = i + 0.5 - H2,

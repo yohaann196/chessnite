@@ -33,7 +33,8 @@ async function pack(name) {
   for (let i = 0; i < n; i++) attr.set([N[i * 3], N[i * 3 + 1], N[i * 3 + 2], T[i * 2], T[i * 2 + 1]], i * 5);
   const xyz = new Float32Array(P);
   // near: seams of the pictures stay whole; far: they may give way, small loose parts go
-  const cut = (from, tris, err, flags = []) => MeshoptSimplifier.simplifyWithAttributes(from, xyz, 3, attr, 5, [0.3, 0.3, 0.3, 0.6, 0.6], null, Math.floor(tris) * 3, err, flags)[0];
+  const cut = (from, tris, err, flags = []) =>
+    MeshoptSimplifier.simplifyWithAttributes(from, xyz, 3, attr, 5, [0.3, 0.3, 0.3, 0.6, 0.6], null, Math.floor(tris) * 3, err, flags)[0];
   const full0 = full.length / 3,
     near = full0 > 9000 ? cut(full, 9000, 0.02, ['Permissive']) : full,
     mid = cut(near, Math.min(3000, near.length / 9), 0.06, ['Permissive', 'Prune']),
@@ -66,8 +67,28 @@ async function pack(name) {
     scene.addChild(doc.createNode(`lod${l}`).setMesh(doc.createMesh(`lod${l}`).addPrimitive(prim)));
   });
   await io.write(path.join(ROOT, `${name}.glb`), doc);
-  for (const k of ['c', 'n']) await sharp(path.join(dir, `${name}_${k}.png`)).webp({ quality: 86, alphaQuality: 85, smartSubsample: true, effort: 5 }).toFile(path.join(ROOT, `${name}_${k}.webp`));
+  for (const k of ['c', 'n'])
+    await sharp(path.join(dir, `${name}_${k}.png`))
+      .webp({ quality: 86, alphaQuality: 85, smartSubsample: true, effort: 5 })
+      .toFile(path.join(ROOT, `${name}_${k}.webp`));
   const kb = (f) => Math.round(statSync(path.join(ROOT, f)).size / 1024);
-  console.log(name.padEnd(16), lods.map((l) => l.length / 3).join('/'), 'triangles,', kb(`${name}.glb`), '+', kb(`${name}_c.webp`), '+', kb(`${name}_n.webp`), 'KB');
+  console.log(
+    name.padEnd(16),
+    lods.map((l) => l.length / 3).join('/'),
+    'triangles,',
+    kb(`${name}.glb`),
+    '+',
+    kb(`${name}_c.webp`),
+    '+',
+    kb(`${name}_n.webp`),
+    'KB',
+  );
 }
-await Promise.all((only.length ? only : readdirSync(dir).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4))).map(pack));
+await Promise.all(
+  (only.length
+    ? only
+    : readdirSync(dir)
+        .filter((f) => f.endsWith('.glb'))
+        .map((f) => f.slice(0, -4))
+  ).map(pack),
+);

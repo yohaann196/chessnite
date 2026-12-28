@@ -49,7 +49,16 @@ describe('save file', () => {
     expect(team).not.toContain('red');
   });
   it('settings, money and numbers come along from the game’s first version', () => {
-    store(JSON.stringify({ coins: 5000, owned: Array(8).fill('x'), settings: { invertY: true }, stats: { games: 9, wins: 2, captures: 31 }, adv: { elo: 1234 } }), 'chessnite.save.v1');
+    store(
+      JSON.stringify({
+        coins: 5000,
+        owned: Array(8).fill('x'),
+        settings: { invertY: true },
+        stats: { games: 9, wins: 2, captures: 31 },
+        adv: { elo: 1234 },
+      }),
+      'chessnite.save.v1',
+    );
     const s = new SaveFile();
     expect(s.data.cash).toBe(5800);
     expect(s.data.settings.invertY).toBe(true);

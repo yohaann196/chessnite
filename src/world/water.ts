@@ -83,8 +83,7 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
     });
     return m;
   };
-  const still = make(
-      /* glsl */ `
+  const still = make(/* glsl */ `
       void main() {
         vec2 p = vW.xz, uv = (p + 512.5) / 1025.; float inside = step(max(abs(p.x), abs(p.y)), 511.), depth = mix(15., max(0., vW.y - texture(uH, uv).r), inside), dist = distance(vW, cameraPosition), t = uTime;
         // wind passes over in gusts; between them the loch lies almost still
@@ -109,8 +108,7 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
         gl_FragColor = vec4(applyFog(col, vFogView), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`,
-    ),
+      }`),
     /** water on its way down: u across, v metres along, w how white and torn it is */
     running = make(
       /* glsl */ `
@@ -173,7 +171,11 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
   // Harrow Falls
   put(new THREE.CircleGeometry(FALLS.r + 3, 40).rotateX(-Math.PI / 2), still, FALLS.x, FALLS.level, FALLS.z);
   const curve = (p: [number, number, number][], wide: (t: number) => number, seg: number) => {
-      const c = new THREE.CatmullRomCurve3(p.map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'centripetal'),
+      const c = new THREE.CatmullRomCurve3(
+          p.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+          false,
+          'centripetal',
+        ),
         wild: number[] = [],
         pos: number[] = [],
         uv: number[] = [],
@@ -194,7 +196,8 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
           uv.push(k / 4, t * l);
           wild.push(steep);
         }
-        if (i < seg) for (let k = 0; k < 4; k++) ix.push(i * 5 + k, i * 5 + k + 1, i * 5 + k + 5, i * 5 + k + 1, i * 5 + k + 6, i * 5 + k + 5);
+        if (i < seg)
+          for (let k = 0; k < 4; k++) ix.push(i * 5 + k, i * 5 + k + 1, i * 5 + k + 5, i * 5 + k + 1, i * 5 + k + 6, i * 5 + k + 5);
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -205,7 +208,11 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
     },
     /** a line of water (x, z, level) laid on the ground */
     laid = (line: [number, number, number][], least = -0.05) => {
-      const c = new THREE.CatmullRomCurve3(line.map(([x, z, y]) => new THREE.Vector3(x, y, z)), false, 'centripetal'),
+      const c = new THREE.CatmullRomCurve3(
+          line.map(([x, z, y]) => new THREE.Vector3(x, y, z)),
+          false,
+          'centripetal',
+        ),
         m = Math.ceil(c.getLength() / 3);
       let y = 1e9;
       return c.getSpacedPoints(m).map((p): [number, number, number] => {
@@ -215,19 +222,65 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
     },
     up = laid(FALLS.above),
     lip = up.at(-1)!;
-  put(curve(up, () => 5.4, up.length * 2), running, 0, 0, 0, 6);
+  put(
+    curve(up, () => 5.4, up.length * 2),
+    running,
+    0,
+    0,
+    0,
+    6,
+  );
   const down = laid(FALLS.below).filter(([x, , z]) => Math.hypot(x - FALLS.x, z - FALLS.z) > FALLS.r - 1);
-  put(curve([[down[0][0], FALLS.level + 0.03, down[0][2]], ...down.slice(1)], (t) => 4.2 + t * 1.6, down.length * 2), running, 0, 0, 0, 6);
+  put(
+    curve([[down[0][0], FALLS.level + 0.03, down[0][2]], ...down.slice(1)], (t) => 4.2 + t * 1.6, down.length * 2),
+    running,
+    0,
+    0,
+    0,
+    6,
+  );
   // what the turbines let go, on its way out of the glen
-  const out = laid(GORGE.map(([x, z]): [number, number, number] => [x, z, 0]), -99);
-  put(curve(out, (t) => 7 + t * 4, out.length), running, 0, 0, 0, 6);
+  const out = laid(
+    GORGE.map(([x, z]): [number, number, number] => [x, z, 0]),
+    -99,
+  );
+  put(
+    curve(out, (t) => 7 + t * 4, out.length),
+    running,
+    0,
+    0,
+    0,
+    6,
+  );
   // the plume, and two thinner strands beside it
   const px = -FALLS.uz,
     pz = FALLS.ux,
     plume = (off: number, out: number, w0: number, w1: number, order: number) => {
-      const p = (r: number, y: number, k: number): [number, number, number] => [FALLS.x + FALLS.ux * r + px * off * k, y, FALLS.z + FALLS.uz * r + pz * off * k];
+      const p = (r: number, y: number, k: number): [number, number, number] => [
+        FALLS.x + FALLS.ux * r + px * off * k,
+        y,
+        FALLS.z + FALLS.uz * r + pz * off * k,
+      ];
       const ground = (r: number) => field.at(FALLS.x + FALLS.ux * r, FALLS.z + FALLS.uz * r);
-      put(curve([lip, p(17.6, Math.max(lip[1] - 1.6, ground(17.6) + 0.5), 0.4), p(16.2 - out * 0.4, lip[1] - 5.5, 0.7), p(14.4 - out, lip[1] - 13, 0.9), p(12.6 - out * 1.3, FALLS.level + 9, 1), p(11.2 - out * 1.5, FALLS.level - 0.5, 1.1)], (t) => w0 + t * w1, 34), running, 0, 0, 0, order);
+      put(
+        curve(
+          [
+            lip,
+            p(17.6, Math.max(lip[1] - 1.6, ground(17.6) + 0.5), 0.4),
+            p(16.2 - out * 0.4, lip[1] - 5.5, 0.7),
+            p(14.4 - out, lip[1] - 13, 0.9),
+            p(12.6 - out * 1.3, FALLS.level + 9, 1),
+            p(11.2 - out * 1.5, FALLS.level - 0.5, 1.1),
+          ],
+          (t) => w0 + t * w1,
+          34,
+        ),
+        running,
+        0,
+        0,
+        0,
+        order,
+      );
     };
   plume(0, 0, 4.6, 2.6, 6);
   plume(0.5, 0.9, 3.4, 3.4, 7);
@@ -251,7 +304,14 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
   );
   for (let i = 0; i < 6; i++) {
     const a = i * 2.4,
-      q = put(new THREE.PlaneGeometry(1, 1), mist, FALLS.x + FALLS.ux * 8 + Math.cos(a) * (1.4 + i * 0.6), FALLS.level + 2.2 + (i % 3) * 1.4, FALLS.z + FALLS.uz * 8 + Math.sin(a) * (1.4 + i * 0.6), 9);
+      q = put(
+        new THREE.PlaneGeometry(1, 1),
+        mist,
+        FALLS.x + FALLS.ux * 8 + Math.cos(a) * (1.4 + i * 0.6),
+        FALLS.level + 2.2 + (i % 3) * 1.4,
+        FALLS.z + FALLS.uz * 8 + Math.sin(a) * (1.4 + i * 0.6),
+        9,
+      );
     q.scale.setScalar(9 + (i % 3) * 3);
     spray.push(q);
   }

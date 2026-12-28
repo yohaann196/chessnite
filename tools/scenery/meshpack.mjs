@@ -83,12 +83,30 @@ export function writePack(file, geoms, extra = {}) {
   }
   if (wrapped) console.warn(`${wrapped} corners lie outside the range of the pattern`);
   const enc = (t, n, size) => Buffer.from(MeshoptEncoder.encodeVertexBuffer(new Uint8Array(t.buffer), n, size)),
-    secs = [enc(pos, total, 8), enc(nor, full, 4), enc(uv, full, 4), enc(data, full, 4), enc(col, shades, 4), Buffer.concat(index.map((e) => Buffer.from(e)))],
+    secs = [
+      enc(pos, total, 8),
+      enc(nor, full, 4),
+      enc(uv, full, 4),
+      enc(data, full, 4),
+      enc(col, shades, 4),
+      Buffer.concat(index.map((e) => Buffer.from(e))),
+    ],
     head = Buffer.from(JSON.stringify({ step: POS, uv: UV, total, full, shades, list, secs: secs.map((s) => s.length), ...extra })),
     len = Buffer.alloc(4);
   len.writeUInt32LE(head.length);
   const raw = Buffer.concat([len, head, ...secs]),
     gz = gzipSync(raw, { level: 9 });
   writeFileSync(file, gz);
-  console.log(file.split('/').pop(), geoms.length, 'meshes,', total, 'corners,', list.reduce((s, l) => s + l.i / 3, 0), 'triangles,', (gz.length / 1e6).toFixed(2), 'MB', secs.map((s) => (s.length / 1e6).toFixed(2)).join(' '));
+  console.log(
+    file.split('/').pop(),
+    geoms.length,
+    'meshes,',
+    total,
+    'corners,',
+    list.reduce((s, l) => s + l.i / 3, 0),
+    'triangles,',
+    (gz.length / 1e6).toFixed(2),
+    'MB',
+    secs.map((s) => (s.length / 1e6).toFixed(2)).join(' '),
+  );
 }

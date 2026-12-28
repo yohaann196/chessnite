@@ -22,10 +22,44 @@ export interface Prefab {
 /** Big plain faces need fewer corners for their light. */
 const CELL: Record<string, number> = { dam: 7, hangar: 3.2, hq: 2.8, apron: 9, runway: 12, runway_end: 12, taxiway: 9, airlifter: 3 };
 export const BUILDINGS: Record<string, Prefab> = Object.fromEntries(
-  Object.entries({ ...village, ...town, ...grand, ...works, ...street, ...things, ...support, ...finds, ...military, ...hardware } as Record<string, unknown>)
+  Object.entries({
+    ...village,
+    ...town,
+    ...grand,
+    ...works,
+    ...street,
+    ...things,
+    ...support,
+    ...finds,
+    ...military,
+    ...hardware,
+  } as Record<string, unknown>)
     .filter(([n, f]) => typeof f === 'function' && !HELPERS().includes(n))
     .map(([n, f]) => [n, { plan: f as Plan, cell: CELL[n] }]),
 );
 function HELPERS() {
-  return ['ammoCrate', 'packingCase', 'gables', 'dormer', 'awning', 'mansard', 'railing', 'column', 'balustrade', 'spiral', 'ruined', 'bag', 'crateOf', 'cotAt', 'mapAt', 'screens', 'radioAt', 'bags', 'line', 'loft', 'round', 'wheel'];
+  return [
+    'ammoCrate',
+    'packingCase',
+    'gables',
+    'dormer',
+    'awning',
+    'mansard',
+    'railing',
+    'column',
+    'balustrade',
+    'spiral',
+    'ruined',
+    'bag',
+    'crateOf',
+    'cotAt',
+    'mapAt',
+    'screens',
+    'radioAt',
+    'bags',
+    'line',
+    'loft',
+    'round',
+    'wheel',
+  ];
 }

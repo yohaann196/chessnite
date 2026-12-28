@@ -40,7 +40,8 @@ export class Places {
       const s = LOUD[it.name];
       if (s) this.all.push({ key: `place${i}`, id: s[0], p: new THREE.Vector3(it.x, it.y + 1, it.z), v: s[1], far: s[2] });
     });
-    for (const r of [...RIVERS, GORGE]) for (let i = 1; i < r.length; i++) this.seg.push([...r[i - 1], ...r[i]] as [number, number, number, number]);
+    for (const r of [...RIVERS, GORGE])
+      for (let i = 1; i < r.length; i++) this.seg.push([...r[i - 1], ...r[i]] as [number, number, number, number]);
   }
   clear() {
     this.now = [];

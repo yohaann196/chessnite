@@ -91,4 +91,3 @@ function skeletonKey(o: THREE.Object3D) {
   }
   return k;
 }
-

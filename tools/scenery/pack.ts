@@ -35,12 +35,38 @@ if (!isMainThread) {
     t = Date.now(),
     n = Math.max(1, cpus().length - 1),
     // the slow ones first, dealt round
-    heavy = ['dam', 'hq', 'hangar', 'airlifter', 'atc', 'radome', 'ruin1', 'ruin2', 'manor', 'abbey', 'inn', 'clocktower', 'pub', 'bookshop', 'farmhouse', 'keep', 'church', 'baker1', 'baker2', 'baker3', 'tavern', 'lodge', 'colonial', 'bridge'],
+    heavy = [
+      'dam',
+      'hq',
+      'hangar',
+      'airlifter',
+      'atc',
+      'radome',
+      'ruin1',
+      'ruin2',
+      'manor',
+      'abbey',
+      'inn',
+      'clocktower',
+      'pub',
+      'bookshop',
+      'farmhouse',
+      'keep',
+      'church',
+      'baker1',
+      'baker2',
+      'baker3',
+      'tavern',
+      'lodge',
+      'colonial',
+      'bridge',
+    ],
     order = [...heavy.filter((h) => todo.includes(h)), ...todo.filter((q) => !heavy.includes(q))];
   await Promise.all(
     Array.from(
       { length: Math.min(n, order.length) },
-      (_, k) => new Promise((ok) => new Worker(new URL(import.meta.url), { workerData: order.filter((_, i) => i % n === k) }).on('exit', ok)),
+      (_, k) =>
+        new Promise((ok) => new Worker(new URL(import.meta.url), { workerData: order.filter((_, i) => i % n === k) }).on('exit', ok)),
     ),
   );
   const geoms = [],
@@ -50,10 +76,31 @@ if (!isMainThread) {
     const b = deserialize(readFileSync(file(q))) as ReturnType<typeof build> & { ms: number };
     b.lods.forEach((m, lod) => geoms.push({ ...m, name: q, lod, kind: 'mesh' }));
     if (b.col) geoms.push({ ...b.col, name: q, kind: 'col' });
-    if (b.spots.length) spots[q] = b.spots.map((s) => Object.values(s).flat().map((v) => +(v as number).toFixed(2)));
+    if (b.spots.length)
+      spots[q] = b.spots.map((s) =>
+        Object.values(s)
+          .flat()
+          .map((v) => +(v as number).toFixed(2)),
+      );
     size.push([q, b.lods[0].pos.length / 3, b.ms]);
-    if (process.env.HEALED && todo.includes(q)) console.log(q, 'faces', b.lods.map((m) => m.index.length / 3).join('/'), 'second side', b.healed.map((h) => h[0]).join('/'), 'turned', b.healed.map((h) => h[1]).join('/'));
+    if (process.env.HEALED && todo.includes(q))
+      console.log(
+        q,
+        'faces',
+        b.lods.map((m) => m.index.length / 3).join('/'),
+        'second side',
+        b.healed.map((h) => h[0]).join('/'),
+        'turned',
+        b.healed.map((h) => h[1]).join('/'),
+      );
   }
   writePack(path.join(import.meta.dirname, '../../public/assets/world/structures.bin'), geoms, { spots });
-  console.log(`${todo.length} built in ${((Date.now() - t) / 1000).toFixed(1)} s; corners:`, size.sort((a, b) => b[1] - a[1]).slice(0, 12).map((b) => `${b[0]} ${b[1]}`).join(', '));
+  console.log(
+    `${todo.length} built in ${((Date.now() - t) / 1000).toFixed(1)} s; corners:`,
+    size
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12)
+      .map((b) => `${b[0]} ${b[1]}`)
+      .join(', '),
+  );
 }

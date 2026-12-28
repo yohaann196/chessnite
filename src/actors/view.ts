@@ -177,7 +177,9 @@ export class ActorView {
     SLING_Y.crossVectors(SLING_Z, SLING_X).normalize();
     SLING_X.crossVectors(SLING_Y, SLING_Z);
     gm.makeBasis(SLING_X, SLING_Y, SLING_Z);
-    gv.set(0, long ? 1.2 : 1.24, z).addScaledVector(SLING_Z, -l).addScaledVector(SLING_Y, -0.03);
+    gv.set(0, long ? 1.2 : 1.24, z)
+      .addScaledVector(SLING_Z, -l)
+      .addScaledVector(SLING_Y, -0.03);
     gm.setPosition(gv);
     const r = this.asset.rest.get('spine_03')!;
     gn.compose(r.p, r.q, ONE).invert().multiply(gm);
@@ -220,7 +222,9 @@ export class ActorView {
   port(at: THREE.Vector3, dir: THREE.Vector3) {
     const h = this.inHand;
     if (!h?.hold.port || this.fresh <= 0 || this.lod > 0) return false;
-    at.set(...h.hold.port).applyMatrix4(h.mesh.matrix).applyMatrix4(this.model.matrixWorld);
+    at.set(...h.hold.port)
+      .applyMatrix4(h.mesh.matrix)
+      .applyMatrix4(this.model.matrixWorld);
     dir.set(-1, 0.55, -0.15).transformDirection(h.mesh.matrix).transformDirection(this.model.matrixWorld);
     return true;
   }
@@ -264,7 +268,12 @@ export class ActorView {
     // smooth out stair steps
     const dy = b.pos.y - this.lastY;
     this.lastY = b.pos.y;
-    if (b.grounded && Math.abs(dy) > 0.04 && Math.abs(dy) < 0.6 && Math.abs(dy) > Math.abs(b.vel.y * dt) + Math.hypot(b.vel.x, b.vel.z) * dt * 0.8)
+    if (
+      b.grounded &&
+      Math.abs(dy) > 0.04 &&
+      Math.abs(dy) < 0.6 &&
+      Math.abs(dy) > Math.abs(b.vel.y * dt) + Math.hypot(b.vel.x, b.vel.z) * dt * 0.8
+    )
       this.stepY -= dy;
     this.stepY *= Math.exp(-dt * 14);
     this.root.position.set(b.pos.x, b.pos.y + this.stepY, b.pos.z);
@@ -388,7 +397,9 @@ export class ActorView {
         if (this.inHand && a.kind !== 'npc') {
           const h = this.inHand;
           h.mesh.matrix.decompose(gv, gq, gw);
-          const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.7 + Math.random(), Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1), 'YXZ'));
+          const flat = new THREE.Quaternion().setFromEuler(
+            new THREE.Euler(0, 0.7 + Math.random(), (Math.PI / 2) * (Math.random() < 0.5 ? 1 : -1), 'YXZ'),
+          );
           this.fall = { t: 0, p0: gv.clone(), q0: gq.clone(), p1: new THREE.Vector3(gv.x + 0.25, 0.04, gv.z + 0.35), q1: flat };
         }
       }
@@ -458,7 +469,18 @@ export class ActorView {
     const tiltX = a.moveMode === 'dive' ? 0.22 : gl ? 0.2 : 0;
     tilt.x += (tiltX - tilt.x) * Math.min(1, dt * 6);
     // the weapon
-    c.stance = !armed || (this.actT > 0 && an.current !== 'land') ? 'none' : a.motion?.kind === 'roll' ? 'run' : aimed ? 'aim' : sprint || a.motion ? 'run' : hs > 2.4 ? 'walk' : 'ready';
+    c.stance =
+      !armed || (this.actT > 0 && an.current !== 'land')
+        ? 'none'
+        : a.motion?.kind === 'roll'
+          ? 'run'
+          : aimed
+            ? 'aim'
+            : sprint || a.motion
+              ? 'run'
+              : hs > 2.4
+                ? 'walk'
+                : 'ready';
     c.sighting = i.ads || a.kind !== 'player' ? 1 : 0;
     c.speed = b.grounded ? hs : 0;
     c.reload = a.reloadT > 0 ? 1 - a.reloadT / a.reloadDur : -1;
@@ -495,7 +517,8 @@ export class ActorView {
       }
     } else if (hs < 0.35) {
       if (this.landT > 0 && this.wasMode === 'air') an.play('land', 0.08, 1.7, {});
-      else if (this.landT <= 0 || an.done('base')) an.play(a.talk ?? (i.crouch ? 'crouch' : a.kind === 'npc' ? 'foldarms' : 'gunidle'), 0.22);
+      else if (this.landT <= 0 || an.done('base'))
+        an.play(a.talk ?? (i.crouch ? 'crouch' : a.kind === 'npc' ? 'foldarms' : 'gunidle'), 0.22);
     } else {
       const dir = back ? -1 : 1;
       if (i.crouch) an.play('crouchwalk', 0.2, (hs / 1.4) * dir);

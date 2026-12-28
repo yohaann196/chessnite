@@ -97,13 +97,15 @@ export class Ring {
       this.tick = 1;
       const me = sim.player;
       for (const a of [...sim.actors])
-        if (a.alive && !a.hidden && a.kind !== 'npc' && a.moveMode !== 'dive' && a.moveMode !== 'glide' && this.outside(a.pos)) sim.damage(a, z.dps, { kind: 'zone' });
+        if (a.alive && !a.hidden && a.kind !== 'npc' && a.moveMode !== 'dive' && a.moveMode !== 'glide' && this.outside(a.pos))
+          sim.damage(a, z.dps, { kind: 'zone' });
       const t = Math.max(0, Math.ceil(z.t));
       ui.ring.value = { text: z.shrink ? 'Barrage closing in' : 'Quiet for', t: t > 9999 ? 0 : t, danger: z.shrink };
       ui.shelled.value = !!me?.alive && !me.hidden && this.outside(me.pos);
     }
     const h = ui.circle.value;
-    if (!h || Math.abs(h.r - z.r) > 0.4 || h.nx !== z.nx) ui.circle.value = { x: z.x, z: z.z, r: z.on ? z.r : 0, nx: z.nx, nz: z.nz, nr: this.phase < PHASES.length ? z.nr : 0 };
+    if (!h || Math.abs(h.r - z.r) > 0.4 || h.nx !== z.nx)
+      ui.circle.value = { x: z.x, z: z.z, r: z.on ? z.r : 0, nx: z.nx, nz: z.nz, nr: this.phase < PHASES.length ? z.nr : 0 };
   }
   /** What one sees of the barrage: shells beyond the edge, as near to the camera as the edge lets them. */
   private shells(dt: number) {

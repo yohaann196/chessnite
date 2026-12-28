@@ -21,7 +21,9 @@ const treeOf = (o: Item) => {
   const s = (SIZES as Record<string, { h: number; crown: number }>)[o.name];
   return s ? { h: s.h * o.s, crown: s.crown * o.s * 0.8 } : { h: o.size, crown: o.size * 0.3 };
 };
-const linear = new Float32Array(256).map((_, i) => THREE.MathUtils.clamp(new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r, 0, 1));
+const linear = new Float32Array(256).map((_, i) =>
+  THREE.MathUtils.clamp(new THREE.Color().setRGB(i / 255, 0, 0, THREE.SRGBColorSpace).r, 0, 1),
+);
 
 /**
  * What water mirrors besides the sky. Drawing the valley a second time, upside down, would cost as much as the picture
@@ -49,7 +51,8 @@ export class Mirror {
         for (let b = -AROUND; b <= AROUND; b++)
           for (let a = -AROUND; a <= AROUND; a++) if (i + a >= 0 && j + b >= 0 && i + a < C && j + b < C) near[(j + b) * C + i + a] = 1;
       }
-    const close = (x: number, z: number) => near[Math.min(C - 1, Math.max(0, (z + 512) >> 5)) * C + Math.min(C - 1, Math.max(0, (x + 512) >> 5))];
+    const close = (x: number, z: number) =>
+      near[Math.min(C - 1, Math.max(0, (z + 512) >> 5)) * C + Math.min(C - 1, Math.max(0, (x + 512) >> 5))];
     for (let j = 0, q = 0; j < N; j++)
       for (let i = 0; i < N; i++, q += 4) {
         const x = i * 2 - 511,
@@ -113,7 +116,7 @@ export class Mirror {
     }
     // smaller plans with the highest of four each: where even those stay below the ray, it need not look closer
     const levels: { data: Uint16Array<ArrayBuffer>; width: number; height: number }[] = [];
-    for (let a = px, n = N; ; ) {
+    for (let a = px, n = N; ;) {
       const half = new Uint16Array(a.length);
       for (let i = 0; i < a.length; i++) half[i] = THREE.DataUtils.toHalfFloat(a[i]);
       levels.push({ data: half, width: n, height: n });
@@ -122,7 +125,12 @@ export class Mirror {
         b = new Float32Array(k * k * 4);
       for (let j = 0, q = 0; j < k; j++)
         for (let i = 0; i < k; i++, q += 4) {
-          const at = [(j * 2 * n + i * 2) * 4, (j * 2 * n + i * 2 + 1) * 4, ((j * 2 + 1) * n + i * 2) * 4, ((j * 2 + 1) * n + i * 2 + 1) * 4];
+          const at = [
+            (j * 2 * n + i * 2) * 4,
+            (j * 2 * n + i * 2 + 1) * 4,
+            ((j * 2 + 1) * n + i * 2) * 4,
+            ((j * 2 + 1) * n + i * 2 + 1) * 4,
+          ];
           const top = Math.max(a[at[0] + 3], a[at[1] + 3], a[at[2] + 3], a[at[3] + 3]);
           let sum = 0;
           for (const x of at) {

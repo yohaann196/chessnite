@@ -38,14 +38,17 @@ export class Ribbons {
       blendDst: THREE.OneMinusSrcAlphaFactor,
       side: THREE.DoubleSide,
       uniforms: { uTime: worldU.uTime, ...airU },
-      vertexShader: /* glsl */ `attribute vec4 aA, aB, aC; attribute vec3 aT; uniform float uTime; varying vec2 vP; varying vec4 vC; varying float vK, vZ; flat varying float vThin;
+      vertexShader:
+        /* glsl */ `attribute vec4 aA, aB, aC; attribute vec3 aT; uniform float uTime; varying vec2 vP; varying vec4 vC; varying float vK, vZ; flat varying float vThin;
         void main() {
           float k = (uTime - aT.x) / aT.y; vK = k; if (k >= 1. || k < 0.) { gl_Position = vec4(2., 2., 2., 1.); return; }
           vec3 a = (viewMatrix * vec4(aA.xyz, 1.)).xyz, b = (viewMatrix * vec4(aB.xyz, 1.)).xyz; float n = -.15; if (a.z > n && b.z > n) { gl_Position = vec4(2., 2., 2., 1.); return; }
           if (a.z > n) a = mix(b, a, (n - b.z) / (a.z - b.z)); if (b.z > n) b = mix(a, b, (n - a.z) / (b.z - a.z));
           vec3 d = b - a; d /= max(length(d), 1e-4); vec3 p = mix(a, b, position.x), e = normalize(cross(d, normalize(p))); float w = mix(aA.w, aB.w, position.x), px = -p.z * .0011; vThin = min(1., mix(aA.w, aB.w, .5) / px); w = max(w, px);
           p += e * position.y * w; vP = position.xy; vC = aC; vZ = p.z; gl_Position = projectionMatrix * vec4(p, 1.);
-        }`.replace('varying vec2 vP;', 'varying vec2 vP; varying float vSolid;').replace('vP = position.xy;', 'vP = position.xy; vSolid = aT.z;'),
+        }`
+          .replace('varying vec2 vP;', 'varying vec2 vP; varying float vSolid;')
+          .replace('vP = position.xy;', 'vP = position.xy; vSolid = aT.z;'),
       fragmentShader: /* glsl */ `varying vec2 vP; varying vec4 vC; varying float vK, vZ, vSolid; flat varying float vThin;
         #include <common>
         ${IN_FRONT}
@@ -61,7 +64,17 @@ export class Ribbons {
     this.mesh.renderOrder = 21;
   }
   /** Brightest at `b`. A solid one is a rope or a wire, not light. */
-  add(a: THREE.Vector3, b: THREE.Vector3, w0: number, w1: number, color: THREE.ColorRepresentation, life: number, bright = 1, alpha = 1, solid = false) {
+  add(
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    w0: number,
+    w1: number,
+    color: THREE.ColorRepresentation,
+    life: number,
+    bright = 1,
+    alpha = 1,
+    solid = false,
+  ) {
     const i = this.head;
     this.head = (i + 1) % N;
     c.set(color);

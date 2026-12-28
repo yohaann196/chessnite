@@ -111,12 +111,7 @@ function reference(B) {
   // how high the hips are once the legs are straight
   let y = P.pelvis.y;
   const at = { pelvis: P.pelvis.clone() };
-  for (const n of ['thigh_l', 'calf_l', 'foot_l'])
-    at[n] = P[n]
-      .clone()
-      .sub(P[PARENT[n]])
-      .applyQuaternion(D[PARENT[n]])
-      .add(at[PARENT[n]]);
+  for (const n of ['thigh_l', 'calf_l', 'foot_l']) at[n] = P[n].clone().sub(P[PARENT[n]]).applyQuaternion(D[PARENT[n]]).add(at[PARENT[n]]);
   y += P.foot_l.y - at.foot_l.y;
   return { q, y };
 }
@@ -167,7 +162,12 @@ async function pack(name) {
     node[n] = o;
   }
   const inv = new Float32Array(NAMES.length * 16);
-  NAMES.forEach((n, i) => new THREE.Matrix4().compose(B[n].p, B[n].q, new THREE.Vector3(1, 1, 1)).invert().toArray(inv, i * 16));
+  NAMES.forEach((n, i) =>
+    new THREE.Matrix4()
+      .compose(B[n].p, B[n].q, new THREE.Vector3(1, 1, 1))
+      .invert()
+      .toArray(inv, i * 16),
+  );
   const sk = doc.createSkin('person').setInverseBindMatrices(doc.createAccessor().setType('MAT4').setArray(inv).setBuffer(buf));
   for (const n of NAMES) sk.addJoint(node[n]);
   sk.setSkeleton(node.pelvis);
@@ -255,7 +255,16 @@ async function pack(name) {
   const acc = (type, a, nor = false) => doc.createAccessor().setType(type).setArray(a).setNormalized(nor).setBuffer(buf);
   const at = {
     POSITION: acc('VEC3', move(pos, 3)),
-    NORMAL: acc('VEC3', (() => { const m = move(nrm, 4), x = new Int8Array(unique * 3); for (let i = 0; i < unique; i++) for (let k = 0; k < 3; k++) x[i * 3 + k] = m[i * 4 + k]; return x; })(), true),
+    NORMAL: acc(
+      'VEC3',
+      (() => {
+        const m = move(nrm, 4),
+          x = new Int8Array(unique * 3);
+        for (let i = 0; i < unique; i++) for (let k = 0; k < 3; k++) x[i * 3 + k] = m[i * 4 + k];
+        return x;
+      })(),
+      true,
+    ),
     TEXCOORD_0: acc('VEC2', move(uv, 2), true),
     JOINTS_0: acc('VEC4', move(jn, 4)),
     WEIGHTS_0: acc('VEC4', move(wt, 4), true),
@@ -278,11 +287,33 @@ async function pack(name) {
   await io.write(out, doc);
   // ---- textures
   await Promise.all([
-    sharp(path.join(dir, `${name}_c.png`)).webp({ quality: 84, alphaQuality: 80, smartSubsample: true, effort: 5 }).toFile(path.join(ROOT, `${name}_c.webp`)),
-    sharp(path.join(dir, `${name}_n.png`)).webp({ quality: 86, smartSubsample: true, effort: 5 }).toFile(path.join(ROOT, `${name}_n.webp`)),
+    sharp(path.join(dir, `${name}_c.png`))
+      .webp({ quality: 84, alphaQuality: 80, smartSubsample: true, effort: 5 })
+      .toFile(path.join(ROOT, `${name}_c.webp`)),
+    sharp(path.join(dir, `${name}_n.png`))
+      .webp({ quality: 86, smartSubsample: true, effort: 5 })
+      .toFile(path.join(ROOT, `${name}_n.webp`)),
   ]);
   const kb = (f) => Math.round(statSync(path.join(ROOT, f)).size / 1024);
-  console.log(name.padEnd(12), tris.join('/'), 'tris', unique, 'verts', kb(`${name}.glb`), 'KB +', kb(`${name}_c.webp`), '+', kb(`${name}_n.webp`), 'KB pictures', 'hips', ref.y.toFixed(3));
+  console.log(
+    name.padEnd(12),
+    tris.join('/'),
+    'tris',
+    unique,
+    'verts',
+    kb(`${name}.glb`),
+    'KB +',
+    kb(`${name}_c.webp`),
+    '+',
+    kb(`${name}_n.webp`),
+    'KB pictures',
+    'hips',
+    ref.y.toFixed(3),
+  );
 }
-const names = only.length ? only : readdirSync(dir).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4));
+const names = only.length
+  ? only
+  : readdirSync(dir)
+      .filter((f) => f.endsWith('.glb'))
+      .map((f) => f.slice(0, -4));
 await Promise.all(names.map(pack));
