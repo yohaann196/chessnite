@@ -174,9 +174,15 @@ export class Sheet {
     w: number,
     h: number,
     v: View,
-    o: { dpr?: number; fine?: 0 | 1 | 2; names?: boolean; grid?: boolean } = {},
+    o: {
+      dpr?: number;
+      fine?: 0 | 1 | 2;
+      names?: boolean;
+      /** what lies on the map, where no name should go: left, top, right, bottom */ under?: number[][];
+      grid?: boolean;
+    } = {},
   ) {
-    const { dpr = 1, fine = 1, names = true, grid = true } = o,
+    const { dpr = 1, fine = 1, names = true, grid = true, under = [] } = o,
       { k } = v,
       px = 1 / k,
       [W, D] = this.half;
@@ -286,39 +292,74 @@ export class Sheet {
         g.fillText(String(y), a + 5, b);
       }
     }
-    if (names) this.names(g, w, h, X, Y, k);
+    if (names) this.names(g, w, h, X, Y, k, under);
     g.restore();
   }
-  private names(g: CanvasRenderingContext2D, w: number, h: number, X: (x: number) => number, Y: (z: number) => number, k: number) {
-    const s = Math.max(0.86, Math.min(1.5, 0.62 + k * 0.3));
+  /** Places first, the larger ones before the smaller. Where there is no room, a name moves round its place or is left out. */
+  private names(
+    g: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    X: (x: number) => number,
+    Y: (z: number) => number,
+    k: number,
+    under: number[][],
+  ) {
+    const s = Math.max(0.86, Math.min(1.5, 0.62 + k * 0.3)),
+      taken = [...under],
+      free = (x: number, y: number, l: number, t: number) =>
+        !taken.some((q) => x - l < q[2] && x + l > q[0] && y - t < q[3] && y + t > q[1]);
     g.textAlign = 'center';
+    g.lineJoin = 'round';
+    g.lineWidth = 3.4;
+    g.strokeStyle = 'rgba(16,18,14,.82)';
+    g.fillStyle = '#e8e4d6';
+    for (const p of [...POIS].sort((a, b) => b.r - a.r)) {
+      const size = Math.round(14 * s * (p.r > 40 ? 1 : 0.88));
+      g.font = `600 ${size}px ${FACE}`;
+      const l = g.measureText(p.name).width / 2 + 3,
+        x = X(p.x),
+        y = Y(p.z),
+        r = p.r * k;
+      if (x < -90 || y < -90 || x > w + 90 || y > h + 90 || under.some((q) => x > q[0] && x < q[2] && y > q[1] && y < q[3])) continue;
+      const at = [
+        [x, Y(p.z + (LABEL[p.id] ?? -p.r - 9))],
+        [x, y + r + size * 0.8],
+        [x, y - r - size * 0.8],
+        [x + r * 0.7 + l, y],
+        [x - r * 0.7 - l, y],
+      ].find(([a, b]) => free(a, b, l, size * 0.62));
+      if (!at) continue;
+      const [a, b] = at;
+      taken.push([a - l, b - size * 0.62, a + l, b + size * 0.62]);
+      g.strokeText(p.name, a, b);
+      g.fillText(p.name, a, b);
+    }
     for (const n of NAMES) {
       const a = X(n.x),
-        b = Y(n.z);
-      if (a < -90 || b < -20 || a > w + 90 || b > h + 20) continue;
-      g.save();
-      g.translate(a, b);
-      if (n.turn) g.rotate((n.turn * Math.PI) / 180);
-      g.fontStretch = 'normal';
-      g.font = `italic 500 ${Math.round(14 * s * (n.size ?? 1))}px ${FACE}`;
+        b = Y(n.z),
+        size = Math.round(14 * s * (n.size ?? 1)),
+        turn = ((n.turn ?? 0) * Math.PI) / 180;
+      g.font = `italic 500 ${size}px ${FACE}`;
       g.letterSpacing = n.kind === 'hill' ? '3px' : '1px';
-      g.fillStyle = n.kind === 'water' ? '#7ba1b8' : 'rgba(214,200,168,.5)';
-      g.fillText(n.text, 0, 0);
-      g.restore();
-    }
-    g.letterSpacing = '0px';
-    g.lineJoin = 'round';
-    for (const p of POIS) {
-      const a = X(p.x),
-        b = Y(p.z + (LABEL[p.id] ?? -p.r - 9));
-      if (a < -90 || b < -20 || a > w + 90 || b > h + 20) continue;
-      const big = p.r > 40 ? 1 : 0.88;
-      g.font = `600 ${Math.round(14 * s * big)}px ${FACE}`;
-      g.strokeStyle = 'rgba(16,18,14,.82)';
-      g.lineWidth = 3.4;
-      g.strokeText(p.name, a, b);
-      g.fillStyle = '#e8e4d6';
-      g.fillText(p.name, a, b);
+      const l = g.measureText(n.text).width / 2,
+        t = size * 0.55;
+      // whole or not at all: along its line it must meet neither another name nor the edge
+      if (
+        [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].every((f) => {
+          const x = a + f * l * Math.cos(turn),
+            y = b + f * l * Math.sin(turn);
+          return x > t && y > t && x < w - t && y < h - t && free(x, y, t, t);
+        })
+      ) {
+        g.save();
+        g.translate(a, b);
+        g.rotate(turn);
+        g.fillStyle = n.kind === 'water' ? '#7ba1b8' : 'rgba(214,200,168,.5)';
+        g.fillText(n.text, 0, 0);
+        g.restore();
+      }
+      g.letterSpacing = '0px';
     }
   }
   /** Figures along the edge that name the squares, as on the printed sheet. */

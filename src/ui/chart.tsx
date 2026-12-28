@@ -88,6 +88,8 @@ export class Chart {
   private dpr = 1;
   /** the first view is simply there */ private fresh = true;
   /** pixels that panels cover, from each edge */ private pad = { l: 0, r: 0, t: 0, b: 0 };
+  /** the same with the panels in corners, which leave some of the map beside them in view */ private aim = this.pad;
+  private panels: number[][] = [];
   drawing: Drawing = {};
   /** seconds, for things that blink */ clock = 0;
   onView: ((v: View) => void) | null = null;
@@ -118,24 +120,35 @@ export class Chart {
   /** Which part of the map can be seen: everything marked `data-panel` beside it lies on top. */
   private measure() {
     const m = this.el.getBoundingClientRect(),
-      p = { l: 0, r: 0, t: 0, b: 0 };
+      corners: DOMRect[] = [],
+      beside = (p: Chart['pad'], r: DOMRect) =>
+        r.left - m.left < m.right - r.right ? { ...p, l: Math.max(p.l, r.right - m.left) } : { ...p, r: Math.max(p.r, m.right - r.left) },
+      over = (p: Chart['pad'], r: DOMRect) =>
+        r.top - m.top < m.bottom - r.bottom ? { ...p, t: Math.max(p.t, r.bottom - m.top) } : { ...p, b: Math.max(p.b, m.bottom - r.top) },
+      free = (p: Chart['pad']) => Math.min(m.width - p.l - p.r, m.height - p.t - p.b);
+    let p = { l: 0, r: 0, t: 0, b: 0 };
+    this.panels = [];
     for (const e of this.el.parentElement?.querySelectorAll('[data-panel]') ?? []) {
       const r = e.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
-      if (r.height > m.height * 0.7 && r.width < m.width * 0.75) {
-        if (r.left - m.left < m.right - r.right) p.l = Math.max(p.l, r.right - m.left);
-        else p.r = Math.max(p.r, m.right - r.left);
-      } else if (r.width > m.width * 0.7 && r.height < m.height * 0.85) {
-        if (r.top - m.top < m.bottom - r.bottom) p.t = Math.max(p.t, r.bottom - m.top);
-        else p.b = Math.max(p.b, m.bottom - r.top);
-      }
+      this.panels.push([r.left - m.left, r.top - m.top, r.right - m.left, r.bottom - m.top]);
+      if (r.height > m.height * 0.7 && r.width < m.width * 0.75) p = beside(p, r);
+      else if (r.width > m.width * 0.7 && r.height < m.height * 0.85) p = over(p, r);
+      else if (r.width < m.width * 0.5 && r.height < m.height * 0.5) corners.push(r);
     }
     this.pad = p;
+    // round a corner there are two ways: the one that leaves more
+    for (const r of corners) {
+      const a = beside(p, r),
+        b = over(p, r);
+      p = free(a) >= free(b) ? a : b;
+    }
+    this.aim = p;
   }
   /** Put a piece of ground into the middle of what panels leave free. */
   show(l: Look, ms?: number) {
     this.measure();
-    const { l: a, r: b, t, b: c } = this.pad,
+    const { l: a, r: b, t, b: c } = this.aim,
       k = Math.max(Math.min(Math.max(80, this.w - a - b), Math.max(80, this.h - t - c)) / l.span, this.least);
     this.go({ x: l.x - (a - b) / 2 / k, z: l.z - (t - c) / 2 / k, k }, ms);
   }
@@ -223,7 +236,7 @@ export class Chart {
     if (!s || this.dead) return;
     const n = this.near;
     if (n && n.v.k === to.k && Math.abs(n.v.x - to.x) < 0.01 && Math.abs(n.v.z - to.z) < 0.01) return;
-    this.near = print(s, this.w, this.h, { ...to }, this.dpr, { fine: to.k > 0.9 ? this.fine : 1 });
+    this.near = print(s, this.w, this.h, { ...to }, this.dpr, { fine: to.k > 0.9 ? this.fine : 1, under: this.panels });
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
   }
   private frame(now: number) {

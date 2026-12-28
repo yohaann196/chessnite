@@ -600,6 +600,7 @@ input[type='range']::-moz-range-thumb {
 }
 .plan .list.bare {
   bottom: auto;
+  width: auto;
 }
 .back .icon:first-child {
   transform: none;
@@ -2261,6 +2262,16 @@ html.field #still {
   }
 }
 @media (max-height: 800px) {
+  .plan .list.bare header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    padding-top: 0.8rem;
+    padding-bottom: 0.8rem;
+  }
+  .plan .list.bare h2 {
+    margin: 0;
+  }
   .file > .scroll {
     padding: 0.8rem var(--side) 0.5rem 2rem;
   }

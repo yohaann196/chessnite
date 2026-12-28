@@ -72,7 +72,7 @@ function Picture() {
         />
       </Item>
       {document.fullscreenEnabled && (
-        <Item name="Full screen" text="While you play.">
+        <Item name="Full screen" text="Comes on when you play.">
           <Choice
             label="Full screen"
             value={full() ? 1 : 0}

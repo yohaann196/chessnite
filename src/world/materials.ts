@@ -49,7 +49,11 @@ export function leafMaterial(leaves: THREE.DataArrayTexture) {
         #endif
         { float sm = mix(.45, 1., vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm * .13; }`,
         )
-        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vSky; reflectedLight.indirectSpecular *= vSky * .35;');
+        .replace(
+          '#include <aomap_fragment>',
+          // what a leaf mirrors is mostly other leaves, and only a little sky
+          'reflectedLight.indirectDiffuse *= vSky; reflectedLight.indirectSpecular *= vSky * vSky * vec3(.27, .28, .15);',
+        );
   };
   m.customProgramCacheKey = () => 'leaves';
   return m;

@@ -352,7 +352,7 @@ function LastSquad() {
   return (
     <main class="plan">
       <MapGround look={{ x: 0, z: 0, span: 840 }} drawing={{}} />
-      <section class="list bare">
+      <section class="list bare" data-panel>
         <Head title="Last Squad" />
       </section>
       <section class="brief" data-panel>

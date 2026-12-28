@@ -138,6 +138,12 @@ The pictures of the main README, once the menu photographs are done:
 node tools/ui/shots.mjs http://localhost:5173
 ```
 
+The icons for home screens, and the picture that a shared link shows (made from the README's picture of the town):
+
+```bash
+node tools/ui/share.mjs
+```
+
 ## Sound
 
 ```bash

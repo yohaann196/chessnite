@@ -54,7 +54,7 @@ const LEAF: Record<string, Partial<Record<Biome, string[]>> & { any: string[] }>
   tuft: { any: ['#7d8746', '#8a8b4a'], dry: ['#a39558', '#94894c'], moor: ['#8a7f50', '#7b774a'], mire: ['#757a42'] },
   reeds: { any: ['#8b8449', '#9c8c50', '#7b7d42'] },
   straw: { any: ['#b79d62', '#a89059', '#c0a86c'] },
-  herb: { any: ['#6f7f38', '#7c8640'] },
+  herb: { any: ['#5c6a2b', '#667030'] },
   hedge: { any: ['#4a5a2c', '#53632f', '#434f28'] },
   ivy: { any: ['#48582c', '#516231', '#5a6433'] },
 };
@@ -243,7 +243,9 @@ export class Scenery {
         k = 0.9 + bright * 0.22;
       this.c.set(l[Math.floor(pick * l.length * 0.999)]);
       if (it.kind === 'tree') it.look = this.c.clone();
-      this.c.setRGB((this.c.r / mr) * k, (this.c.g / mg) * k, (this.c.b / mb) * k);
+      const g = (this.c.g / mg) * k;
+      // there is hardly any blue in a photographed leaf: made up for in full, the lit ones would turn to mint
+      this.c.setRGB((this.c.r / mr) * k, g, Math.min((this.c.b / mb) * k, g * 1.3));
     } else this.c.setScalar(name === 'wheat' ? 0.92 + bright * 0.16 : 1);
     it.tint.copy(this.c);
     this.leaf.setColorAt(it.leaf, this.v4.set(this.c.r, this.c.g, this.c.b, 1) as unknown as THREE.Color);
