@@ -730,7 +730,11 @@ for (const p of plants) {
 }
 const G = 400,
   nav = new Uint8Array(G * G);
-const body = newBody(0.5, 1.7);
+const body = newBody(0.5, 1.7),
+  stand = new Float32Array(G * G),
+  // where in the cell there is room for somebody
+  roomX = new Float32Array(G * G),
+  roomZ = new Float32Array(G * G);
 let open_ = 0;
 for (let j = 0; j < G; j++)
   for (let i = 0; i < G; i++) {
@@ -746,6 +750,9 @@ for (let j = 0; j < G; j++)
       body.grounded = true;
       if (phys.resolve(body, false) && Math.hypot(body.pos.x - x, body.pos.z - z) > 0.4) continue;
       nav[j * G + i] = 12;
+      stand[j * G + i] = y;
+      roomX[j * G + i] = body.pos.x;
+      roomZ[j * G + i] = body.pos.z;
       open_++;
       continue;
     }
@@ -757,6 +764,9 @@ for (let j = 0; j < G; j++)
     const ox = x;
     if (phys.resolve(body, false) && Math.hypot(body.pos.x - ox, body.pos.z - z) > 0.55) continue;
     const rd = roadAt(x, z);
+    stand[j * G + i] = fl;
+    roomX[j * G + i] = body.pos.x;
+    roomZ[j * G + i] = body.pos.z;
     nav[j * G + i] = Math.min(254, 14 + (rd < 3 ? -4 : 0) + (h < -0.1 ? 26 : 0) + Math.round(slopeAt(x, z) * 14));
     open_++;
   }
@@ -766,6 +776,79 @@ for (let j = 1; j < G - 1; j++)
     if (nav[q] && (!nav[q - 1] || !nav[q + 1] || !nav[q - G] || !nav[q + G])) nav[q] = Math.min(254, nav[q] + 9);
   }
 log(`walkable ${((open_ / G / G) * 100).toFixed(0)}%`);
+// Walls are thinner than a cell: for each cell, one bit for each of four ways out of it that is shut (east, south, south-east, south-west)
+const shut = new Uint8Array(G * G);
+{
+  const a = new THREE.Vector3(),
+    b = new THREE.Vector3(),
+    at = (i: number, j: number, up: number, out: THREE.Vector3) => out.set(roomX[j * G + i], stand[j * G + i] + up, roomZ[j * G + i]),
+    x0 = (i: number) => (i + 0.5) * 2 - 400,
+    walker = newBody(0.4, 1.7);
+  /** Somebody walks from one point to another and slides along what is in the way. */
+  const walk = (pts: THREE.Vector3[]) => {
+    walker.pos.copy(pts[0]);
+    walker.grounded = true;
+    phys.resolve(walker, false);
+    for (const p of pts.slice(1)) {
+      let far = 1e9;
+      for (let s = 0; s < 34; s++) {
+        const dx = p.x - walker.pos.x,
+          dz = p.z - walker.pos.z;
+        far = Math.hypot(dx, dz);
+        if (far < 0.3) break;
+        const k = Math.min(0.16, far) / far;
+        walker.pos.x += dx * k;
+        walker.pos.z += dz * k;
+        phys.resolve(walker, false);
+        const y = phys.floor(walker.pos.x, walker.pos.y, walker.pos.z, 0.76, 1.3);
+        if (Math.abs(y - walker.pos.y) > 0.8) return false;
+        walker.pos.y = y;
+      }
+      // near enough, but perhaps on the other side of a fence
+      if (far > 0.75 || !phys.clear(a.copy(walker.pos).setY(walker.pos.y + 0.8), b.copy(p).setY(walker.pos.y + 0.8))) return false;
+    }
+    return true;
+  };
+  let n = 0;
+  for (let j = 0; j < G - 1; j++)
+    for (let i = 1; i < G - 1; i++) {
+      const q = j * G + i;
+      if (!nav[q]) continue;
+      [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [-1, 1],
+      ].forEach(([u, w], k) => {
+        const t = (j + w) * G + i + u;
+        if (!nav[t]) return;
+        // too steep to climb, whatever the middle of the cells says
+        if (Math.abs(stand[q] - field.at(x0(i), x0(j))) < 0.4 && Math.abs(stand[t] - field.at(x0(i + u), x0(j + w))) < 0.4) {
+          let top = 0;
+          for (let s = 0; s < 6; s++) {
+            const f = (k: number) => field.at(x0(i) + (u * 2 * k) / 6, x0(j) + (w * 2 * k) / 6);
+            top = Math.max(top, Math.abs(f(s + 1) - f(s)) / ((Math.hypot(u, w) * 2) / 6));
+          }
+          if (top > 1.15) {
+            shut[q] |= 1 << k;
+            n++;
+            return;
+          }
+        }
+        const free = [0.55, 1.25].every((up) => phys.clear(at(i, j, up, a), at(i + u, j + w, up, b)));
+        if (free && Math.abs(stand[q] - stand[t]) < 1.6) return;
+        const A = at(i, j, 0.02, new THREE.Vector3()),
+          B = at(i + u, j + w, 0.02, new THREE.Vector3()),
+          mid = (o: number) => A.clone().lerp(B, 0.5).add(new THREE.Vector3(-w * o, 0, u * o));
+        if (walk([A, B]) || walk([A, mid(0.7), B]) || walk([A, mid(-0.7), B])) return;
+        shut[q] |= 1 << k;
+        n++;
+      });
+    }
+  log(`walls: ${n} ways shut`);
+}
+/** Can one get from cell q to its neighbour in direction k (0 east, 1 west, 2 south, 3 north)? */
+const passes = (q: number, k: number) => !(k === 0 ? shut[q] & 1 : k === 1 ? shut[q - 1] & 1 : k === 2 ? shut[q] & 2 : shut[q - G] & 2);
 {
   // everything important must be reachable from the start
   const seen = new Uint8Array(G * G),
@@ -774,11 +857,12 @@ log(`walkable ${((open_ / G / G) * 100).toFixed(0)}%`);
   seen[st[0]] = 1;
   while (st.length) {
     const q = st.pop()!;
-    for (const d of [1, -1, G, -G])
-      if (nav[q + d] && !seen[q + d]) {
+    [1, -1, G, -G].forEach((d, k) => {
+      if (nav[q + d] && !seen[q + d] && passes(q, k)) {
         seen[q + d] = 1;
         st.push(q + d);
       }
+    });
   }
   const reach = (x: number, z: number, r = 5) => {
     for (let a = -r; a <= r; a++)
@@ -791,7 +875,13 @@ log(`walkable ${((open_ / G / G) * 100).toFixed(0)}%`);
     ...W.RELAYS.map((p) => [p.id, p.x, p.z] as const),
   ].filter(([, x, z]) => !reach(x, z));
   console.log('unreachable on foot:', bad.map((b) => b[0]).join(', ') || 'none');
-  for (let q = 0; q < nav.length; q++) if (nav[q] && !seen[q]) nav[q] = 0;
+  let lost = 0;
+  for (let q = 0; q < nav.length; q++)
+    if (nav[q] && !seen[q]) {
+      nav[q] = 0;
+      lost++;
+    }
+  log(`${lost} cells cannot be reached`);
 }
 
 // ---------------------------------------------------------------- 9. write
@@ -848,7 +938,7 @@ plants.forEach((p, i) => {
     (v, k) => (pp[k * np + i] = v),
   );
 });
-const secs: Record<string, Uint8Array> = { lo8, hi8, weights: planes, ao, tint: tp, plants: pp, nav };
+const secs: Record<string, Uint8Array> = { lo8, hi8, weights: planes, ao, tint: tp, plants: pp, nav, shut };
 const head = Buffer.from(
   JSON.stringify({
     min: mn,

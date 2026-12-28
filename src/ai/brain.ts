@@ -46,6 +46,11 @@ export class Brain {
   protected goal: P2 | null = null;
   protected repath = 0;
   private stuck = 0;
+  private slowT = 0;
+  private slowX = 0;
+  private slowZ = 0;
+  private slow = 0;
+  /** times in a row that nothing came of walking */ protected jams = 0;
   private lastX = 0;
   private lastZ = 0;
   private detour = 0;
@@ -238,7 +243,9 @@ export class Brain {
     if ((moved || this.repath <= 0) && this.nav.budget > 0) {
       this.nav.budget--;
       this.goal = { x, z };
-      this.path = this.nav.path(a.pos.x, a.pos.z, x, z);
+      const s = this.footing();
+      this.path = this.nav.path(s.x, s.z, x, z);
+      if (s.x !== a.pos.x || s.z !== a.pos.z) this.path.unshift(s);
       this.repath = 3 + R() * 2;
     }
     while (this.path.length > 1 && Math.hypot(this.path[0].x - a.pos.x, this.path[0].z - a.pos.z) < 1.5) this.path.shift();
@@ -254,18 +261,39 @@ export class Brain {
       l = Math.hypot(dx, dz) || 1;
     dx /= l;
     dz /= l;
+    // to and fro for seconds without getting anywhere
+    this.slowT += dt;
+    if (this.slowT > 4) {
+      if (Math.hypot(a.pos.x - this.slowX, a.pos.z - this.slowZ) > 2) this.slow = 0;
+      else if (++this.slow > (a.view?.root.visible ? 3 : 1)) {
+        this.slow = 0;
+        this.release();
+      }
+      this.slowT = 0;
+      this.slowX = a.pos.x;
+      this.slowZ = a.pos.z;
+    }
     this.stuck += dt;
     if (this.stuck > 0.45) {
       const m = Math.hypot(a.pos.x - this.lastX, a.pos.z - this.lastZ);
       this.lastX = a.pos.x;
       this.lastZ = a.pos.z;
       this.stuck = 0;
-      if (m < 0.35 * pace && !a.helpless && !a.motion) {
+      if (m >= 0.35 * pace) this.jams = 0;
+      else if (!a.helpless && !a.motion) {
         this.detour = 0.6 + R() * 0.5;
         this.detourS = R() < 0.5 ? 1 : -1;
-        if (a.body.grounded && !a.low) i.jump = true;
+        if (a.body.grounded && !a.low && this.jams % 2) i.jump = true;
         this.repath = Math.min(this.repath, 0.4);
-        this.blocked();
+        // caught between rocks for good: helped out when nobody is looking
+        if (++this.jams > (a.view?.root.visible ? 16 : 7)) this.release();
+        else {
+          if (this.jams > 2 && this.path[0]) {
+            this.nav.jammed(a.pos.x, a.pos.z, this.path[0]);
+            this.repath = 0;
+          }
+          this.blocked();
+        }
       }
     }
     if (this.detour > 0) {
@@ -281,6 +309,31 @@ export class Brain {
     i.mx = dx * pace;
     i.mz = dz * pace;
     if (!a.alert || i.sprint) this.face(Math.atan2(dx, dz), dt, 7);
+  }
+  /** Where the way starts: the middle of the cell one stands in may lie behind a wall. */
+  private footing(): P2 {
+    const p = this.a.pos,
+      ph = this.sim.world.physics;
+    e0.set(p.x, p.y + 0.8, p.z);
+    let n = 0;
+    for (const c of this.nav.around(p.x, p.z)) {
+      if (ph.clear(e0, v0.set(c.x, p.y + 0.8, c.z))) return n || !this.nav.walkable(p.x, p.z) ? c : { x: p.x, z: p.z };
+      if (++n > 8) break;
+    }
+    return { x: p.x, z: p.z };
+  }
+  private release() {
+    const a = this.a,
+      p = this.nav.nearest(a.pos.x + (R() - 0.5) * 3, a.pos.z + (R() - 0.5) * 3, 8);
+    this.jams = 0;
+    if (!p) return;
+    // out of the water, up onto the bank or the bridge
+    const f = this.sim.world.physics.floor(p.x, a.pos.y + (a.body.swim ? 6 : 1), p.z, 1.5, 60);
+    if (Math.abs(f - a.pos.y) > 9) return;
+    a.pos.set(p.x, f + 0.05, p.z);
+    a.vel.set(0, 0, 0);
+    this.path.length = 0;
+    this.repath = 0;
   }
   /** Stuck: if somebody built the thing in the way, shoot it down. */
   private blocked() {
@@ -339,6 +392,7 @@ export class Brain {
   }
   /** Called by the simulation: decide, then deal with obstacles that people built. */
   tick(dt: number) {
+    this.a.intent.jump = false; // a press, not a held key
     this.update(dt);
     if (this.smashT > 0) {
       this.smashT -= dt;

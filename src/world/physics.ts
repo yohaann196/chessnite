@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshBVH, CENTER } from 'three-mesh-bvh';
 import type { Heightfield } from './heightfield.ts';
 import type { Mat } from '../data/props.ts';
+import { dry } from '../data/world.ts';
 
 /** Movable, breakable collider: an upright cylinder or a rotated box. */
 export interface Shape {
@@ -33,6 +34,7 @@ export interface Body {
   r: number;
   h: number;
   grounded: boolean;
+  /** seconds spent hanging between two edges */ wedge: number;
   steep: boolean;
   swim: boolean;
   normal: THREE.Vector3;
@@ -48,6 +50,7 @@ export const newBody = (r = 0.42, h = 1.8): Body => ({
   r,
   h,
   grounded: false,
+  wedge: 0,
   steep: false,
   swim: false,
   normal: new THREE.Vector3(0, 1, 0),
@@ -469,7 +472,8 @@ export class Physics {
   move(b: Body, dt: number, precise = true) {
     const dist = b.vel.length() * dt,
       steps = Math.min(8, Math.max(1, Math.ceil(dist / 0.3))),
-      h = dt / steps;
+      h = dt / steps,
+      { x: x0, y: y0, z: z0 } = b.pos;
     b.hitWall = false;
     for (let s = 0; s < steps; s++) {
       b.pos.addScaledVector(b.vel, h);
@@ -498,7 +502,7 @@ export class Physics {
           }
         }
       }
-      const water = this.field.at(b.pos.x, b.pos.z) < -SWIM_DEPTH && g < -SWIM_DEPTH;
+      const water = g < -SWIM_DEPTH && this.field.at(b.pos.x, b.pos.z) < -SWIM_DEPTH && !dry(b.pos.x, b.pos.z);
       b.swim = water && b.pos.y < -SWIM_DEPTH + 0.35 && !rising;
       if (b.swim) {
         b.pos.y += (-SWIM_DEPTH - b.pos.y) * Math.min(1, h * 9);
@@ -545,6 +549,12 @@ export class Physics {
         }
         if (b.pos.y < g) b.pos.y = g;
       }
+    }
+    // held by two edges, nothing underfoot: that is a place to stand and to jump from as well
+    if (b.grounded || b.swim || !b.hitWall || Math.hypot(b.pos.x - x0, b.pos.y - y0, b.pos.z - z0) > dt * 0.9) b.wedge = 0;
+    else if ((b.wedge += dt) > 0.15) {
+      b.grounded = true;
+      b.vel.y = 0;
     }
   }
 }

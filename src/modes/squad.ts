@@ -69,6 +69,8 @@ export class LastSquad implements Mode, Match {
   private swing = 2.5;
   private late = false;
   private results = false;
+  /** you are out for good */ private out = false;
+  /** who the last pictures are about */ private hero!: Actor;
   private readonly cast: { hero: HeroId; outfit: string }[] = [];
   /** 1 in a newcomer's first round, 0 from the sixth round or the first win on: the others go easy on them. */
   private rookie: number;
@@ -143,8 +145,7 @@ export class LastSquad implements Mode, Match {
     rig.snap(a);
     this.teams.set(1, [a]);
     loot.addCases(() => 2 + Math.floor(R() * 3));
-    const f = world.island.field;
-    this.chests = loot.chests.filter((c) => c.pos.y - f.at(c.pos.x, c.pos.z) < 1.5 && !!g.nav.nearest(c.pos.x, c.pos.z, 2)).map((c) => ({ c, by: 0 }));
+    for (const c of loot.chests) this.reachable(c);
     this.ring = new Ring(g, RIDE);
     this.ring.onPhase = (n) => {
       if (n === 1 || n === 2) this.supply();
@@ -195,6 +196,19 @@ export class LastSquad implements Mode, Match {
     this.ring.stop();
     this.g.player.canBuild = true;
     this.g.save.touch();
+  }
+  /** Rivals open what they can stand next to. */
+  private reachable(c: Chest, r = 0) {
+    const g = this.g,
+      ph = g.world.physics,
+      top = v.copy(c.pos).setY(c.pos.y + 1.1).clone();
+    for (const p of g.nav.around(c.pos.x, c.pos.z)) {
+      if (Math.hypot(p.x - c.pos.x, p.z - c.pos.z) > 2.6 + r) break;
+      const y = ph.floor(p.x, c.pos.y + 0.6, p.z, 0.6, 2.5);
+      if (Math.abs(y - c.pos.y) > 0.9 || !ph.clear(new THREE.Vector3(p.x, y + 1.1, p.z), top)) continue;
+      this.chests.push({ c, by: 0, at: p });
+      return;
+    }
   }
   /** A place worth landing at. */
   private target(c?: { x: number; z: number }) {
@@ -279,7 +293,7 @@ export class LastSquad implements Mode, Match {
         p = this.floor(z.nx + Math.sin(q) * r, z.nz + Math.cos(q) * r);
       if (!p) continue;
       const c = g.loot.supply(p.x, p.z, 110, 4);
-      this.chests.push({ c, by: 0 });
+      this.reachable(c, 2);
       toast('Supply drop on its way down', 'task', 'Purple smoke marks it. Everyone can see it');
       g.audio.play('jet', c.pos, 0.5, 0.7);
       return;
@@ -378,12 +392,31 @@ export class LastSquad implements Mode, Match {
       toast(`${t.name} did not make it`, 'foe');
     } else {
       ui.dead.value = { by: this.by, how: this.how, t: 0, again: false };
-      this.endT = 1.6;
+      this.out = true;
+      this.spect = this.standing()[0] ?? this.spect;
+      // the others go on without you, and you may watch or leave
+      this.g.sim.shots.later(2.6, () => {
+        if (this.over || !this.out) return;
+        ui.dead.value = null;
+        toast('Your squad fights on', 'own', 'Watch, or go back to base');
+      });
     }
     for (const a of this.standing()) {
       const b = a.brain as Rival | null;
       if (b?.help === t) b.help = null;
     }
+  }
+  /** Back to base before the others are done. */
+  giveUp() {
+    if (this.over || !this.out) return;
+    this.over = true;
+    this.place = this.squadsLeft();
+    this.pay();
+    this.showResults();
+  }
+  private pay() {
+    const p = this.place;
+    this.reward(p <= 2 ? 300 : p <= 4 ? 180 : p <= 6 ? 100 : 50, p <= 2 ? 220 : p <= 4 ? 140 : 70);
   }
   private wiped(_team: number, by: Actor | null) {
     const n = this.squadsLeft();
@@ -407,7 +440,7 @@ export class LastSquad implements Mode, Match {
     this.endT = 3;
     g.audio.play('failed', null, 0.6);
     g.audio.music('defeat', 1.5);
-    this.reward(this.place <= 2 ? 300 : this.place <= 4 ? 180 : this.place <= 6 ? 100 : 50, this.place <= 2 ? 220 : this.place <= 4 ? 140 : 70);
+    this.pay();
   }
   private victory() {
     const g = this.g;
@@ -415,7 +448,9 @@ export class LastSquad implements Mode, Match {
     this.place = 1;
     this.endT = 7;
     for (const t of [...this.down.keys()]) this.helped(t, t);
+    this.hero = this.me.alive ? this.me : this.standing()[0];
     for (const a of this.standing()) a.invulnerable = true;
+    ui.dead.value = ui.spectate.value = null;
     g.slow(0.25, 1.3);
     g.save.data.stats.wins++;
     clearBanners();
@@ -428,19 +463,19 @@ export class LastSquad implements Mode, Match {
     g.player.setMode('weapon');
     g.player.frozen = true;
     this.me.intent.fire = false;
-    const p = this.me.pos.clone();
+    const p = this.hero.pos.clone();
     // green smoke for the pilot
     for (let i = 0; i < 70; i++)
       g.sim.shots.later(0.6 + i * 0.09, () => {
         const a = this.behind + this.swing;
         g.fx.smoke(v.set(p.x - Math.sin(a) * 7 + Math.cos(a) * 3, p.y + 0.2, p.z - Math.cos(a) * 7 - Math.sin(a) * 3), 1.1, '#5d8a5a', 0.55);
       });
-    g.sim.shots.later(1.8, () => (this.me.emote = 'thumbsup'));
+    g.sim.shots.later(1.8, () => (this.hero.emote = 'thumbsup'));
   }
   /** How far round the camera should travel: to a side with room for it, and something to look at behind the winners. */
   private stage(from: number) {
     const ph = this.g.world.physics,
-      h = this.me.pos.clone().setY(this.me.pos.y + 1.4),
+      h = this.hero.pos.clone().setY(this.hero.pos.y + 1.4),
       d = new THREE.Vector3(),
       free = (a: number, up: number, max: number) => ph.raycast(h, d.set(Math.sin(a), up, Math.cos(a)).normalize(), max)?.dist ?? max;
     let best = 2.5,
@@ -607,6 +642,9 @@ export class LastSquad implements Mode, Match {
       if (this.results) {
         if (input.pressed('fire') || input.pressed('jump')) this.watchNext();
         if (input.pressed('interact') || this.squadsLeft() <= 1) this.backToResults();
+      } else if (this.out && !this.over && !ui.dead.value) {
+        if (input.pressed('fire') || input.pressed('jump')) this.watchNext();
+        if (input.pressed('interact')) this.giveUp();
       }
     } else ui.spectate.value = null;
     this.ways();
@@ -643,7 +681,7 @@ export class LastSquad implements Mode, Match {
       g.focus.copy(p);
       return true;
     }
-    ui.film.value = this.over && this.place === 1;
+    ui.film.value = this.over && this.place === 1 && !!this.hero;
     if (ui.film.value) {
       // swing round to their faces, then drift
       this.orbit += dt;
@@ -652,9 +690,10 @@ export class LastSquad implements Mode, Match {
       let turn = this.behind + this.swing - g.rig.yaw;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       g.rig.yaw += turn * Math.min(1, dt * 3);
-      me.yaw = g.rig.yaw;
-      const h = new THREE.Vector3(me.pos.x, me.pos.y + 1.35, me.pos.z),
-        at = new THREE.Vector3(me.pos.x + Math.sin(a) * 4.4, me.pos.y + 1.55, me.pos.z + Math.cos(a) * 4.4),
+      const w = this.hero;
+      w.yaw = g.rig.yaw;
+      const h = new THREE.Vector3(w.pos.x, w.pos.y + 1.35, w.pos.z),
+        at = new THREE.Vector3(w.pos.x + Math.sin(a) * 4.4, w.pos.y + 1.55, w.pos.z + Math.cos(a) * 4.4),
         d = at.clone().sub(h),
         l = d.length(),
         hit = ph.raycast(h, d.normalize(), l);

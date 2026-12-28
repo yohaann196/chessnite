@@ -28,6 +28,7 @@ export class Island {
   tints!: Uint8Array[];
   plants: Plant[] = [];
   nav!: Uint8Array;
+  /** which ways out of a cell of `nav` are shut by a wall */ shut?: Uint8Array;
   /** What the ground is made of, for footsteps, dust and impacts. */
   surface(x: number, z: number): Surface {
     const m = this.head.m,
@@ -123,5 +124,6 @@ export function decodeIsland(buf: ArrayBuffer): Island {
       v: p[7 * c + i] / 255,
     });
   o.nav = S.nav.slice();
+  if (S.shut) o.shut = S.shut.slice();
   return o;
 }

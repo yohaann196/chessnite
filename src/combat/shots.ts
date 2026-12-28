@@ -3,6 +3,7 @@ import type { Actor, Gun } from '../actors/actor';
 import type { Mat } from '../data/props';
 import { gradeMul } from '../data/types';
 import { falloff, type WeaponInfo } from '../data/weapons';
+import { dry } from '../data/world';
 import { Flying } from '../fx/flying';
 import { newHit, type Hit } from '../world/physics';
 import type { Sim } from './sim';
@@ -472,7 +473,7 @@ export class Shots {
       n = h.normal.clone(),
       surface = h.kind === 'ground' ? sim.world.island.surface(at.x, at.z) : '',
       mat: Mat | 'ground' = h.kind === 'ground' ? 'ground' : h.shape ? h.shape.mat : sim.matOf(h.owner, at),
-      water = h.kind === 'ground' && at.y < 0.05;
+      water = h.kind === 'ground' && at.y < 0.05 && !dry(at.x, at.z);
     if (w.round === 'flame') {
       if (Math.random() < 0.2 && !water) sim.zones.add({ kind: 'fire', x: at.x, y: at.y, z: at.z, r: 1.3, life: 2.6, src: a, dps: 9 * a.dmgMul });
       if (h.shape) sim.hitShape(h.shape, s.dmg * 1.6, a, at);

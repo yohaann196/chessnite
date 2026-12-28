@@ -26,7 +26,7 @@ export interface Match {
   loot: Loot;
   build: BuildSystem;
   items: Items;
-  /** cases that can be reached on foot, and who is heading there */ chests: { c: Chest; by: number }[];
+  /** cases that can be reached on foot, and who is heading there */ chests: { c: Chest; by: number; /** where to stand */ at: P2 }[];
   open(c: Chest, by: Actor): void;
   floor(x: number, z: number): P2 | null;
   /** somebody has been patched up */ helped(who: Actor, by: Actor): void;
@@ -42,7 +42,7 @@ export class Rival extends Fighter {
   /** somebody on the ground who needs them */ help: Actor | null = null;
   helpT = 0;
   private decide = 0;
-  private chest: { c: Chest; by: number } | null = null;
+  private chest: Match['chests'][number] | null = null;
   private pick: Pickup | null = null;
   private openT = 0;
   private wallT = 2;
@@ -106,7 +106,8 @@ export class Rival extends Fighter {
       z = this.g.zone,
       out = z.on && Math.hypot(a.pos.x - z.x, a.pos.z - z.z) > z.r - 5,
       far = Math.hypot(a.pos.x - z.nx, a.pos.z - z.nz) - z.nr + 6,
-      late = z.on && far > 0 && (z.shrink || z.t < far / 5 + 8),
+      // the way there is never straight
+      late = far > 0 && (z.shrink || z.t < far * 0.27 + 10),
       near = this.target ? a.dist(this.target.pos) : 99,
       fight = !!this.target && this.lost < 7 && near < this.sight * 1.3 && (this.settle <= 0 || near < 14 || a.lastHurt < 3),
       kit = this.kit(),
@@ -151,7 +152,7 @@ export class Rival extends Fighter {
       }
     }
     if (!this.chest) return false;
-    (this.chest as { by: number }).by = a.id;
+    (this.chest as Match['chests'][number]).by = a.id;
     this.lootT = 0;
     return true;
   }
@@ -314,7 +315,12 @@ export class Rival extends Fighter {
   /** Get somebody back on their feet. */
   private helping(dt: number) {
     const a = this.a,
-      h = this.help!;
+      h = this.help;
+    if (!h || h.alive) {
+      this.decide = 0;
+      this.follow(dt);
+      return;
+    }
     if (!this.go(h.pos.x, h.pos.z, dt, { near: 1.5, sprint: a.dist(h.pos) > 5 })) {
       this.helpT = 0;
       return;
@@ -337,10 +343,10 @@ export class Rival extends Fighter {
         this.pick = null;
         return;
       }
-      if (this.lootT > 9) {
+      if (this.lootT > 9 || this.jams > 3) {
         this.avoid.set(p, this.sim.time + 40);
         this.pick = null;
-        this.lootT = 0;
+        this.lootT = this.jams = 0;
         return;
       }
       this.go(p.pos.x, p.pos.z, dt, { near: 0.7 });
@@ -357,15 +363,15 @@ export class Rival extends Fighter {
       this.decide = 0;
       return;
     }
-    if (this.lootT > 26) {
+    if (this.lootT > 26 || this.jams > 6) {
       this.avoid.set(e.c, this.sim.time + 90);
       e.by = 0;
       this.chest = null;
-      this.lootT = 0;
+      this.lootT = this.jams = 0;
       return;
     }
-    const d = a.dist(e.c.pos);
-    if (d < 2) {
+    const d = Math.hypot(a.pos.x - e.at.x, a.pos.z - e.at.z);
+    if (d < 0.9 || (d < 2.2 && a.dist(e.c.pos) < 1.7)) {
       this.stop();
       this.face(Math.atan2(e.c.pos.x - a.pos.x, e.c.pos.z - a.pos.z), dt);
       this.openT += dt;
@@ -379,7 +385,7 @@ export class Rival extends Fighter {
       return;
     }
     this.openT = 0;
-    this.go(e.c.pos.x, e.c.pos.z, dt, { near: 1.4, sprint: d > 16 });
+    this.go(e.at.x, e.at.z, dt, { near: 0.8, sprint: d > 16 });
   }
   private fall(dt: number) {
     const a = this.a,

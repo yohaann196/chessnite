@@ -5,6 +5,7 @@ import { ActorView, FADE_AFTER, chestMuzzle, gearFor, type ActorAssets } from '.
 import { Emitter } from '../core/emitter';
 import type { Mat } from '../data/props';
 import type { Grade, HeroId } from '../data/types';
+import { dry, PIT } from '../data/world';
 import type { WeaponInfo } from '../data/weapons';
 import type { Fx } from '../fx/fx';
 import type { Surface } from '../world/island';
@@ -410,7 +411,7 @@ export class Sim {
     o: { air?: boolean; ground?: string; ability?: string; props?: number; quiet?: boolean } = {},
   ) {
     const g = this.world.island.field.at(at.x, at.z),
-      ground = o.ground ?? (g < 0.02 && at.y < 0.4 ? 'water' : this.world.island.surface(at.x, at.z));
+      ground = o.ground ?? (g < 0.02 && at.y < 0.4 && !dry(at.x, at.z) ? 'water' : this.world.island.surface(at.x, at.z));
     this.fx.blast(at, r, { air: o.air, ground });
     this.sfx(r > 6 ? 'blast_big' : r > 3 ? 'blast' : 'blast_small', at, 1, 0.94 + Math.random() * 0.12);
     this.on.emit('boom', at, r);
@@ -507,6 +508,8 @@ export class Sim {
       a.brain?.tick(dt);
       this.think(a, dt);
       stepActor(a, dt, this.mw);
+      // nobody climbs out of the ravine behind the dam
+      if (a.alive && a.pos.y < PIT && a.body.grounded && dry(a.pos.x, a.pos.z)) this.damage(a, 9999, { kind: 'fall', pierceShield: true });
     }
     separate(this.actors);
     this.shots.update(dt);
@@ -558,8 +561,8 @@ export class Sim {
       }
       if (s.t <= 0) a.status.delete(id);
     }
-    a.cool.q -= dt * a.coolMul;
-    a.cool.f -= dt * a.coolMul;
+    a.cool.q = Math.max(0, a.cool.q - dt * a.coolMul);
+    a.cool.f = Math.max(0, a.cool.f - dt * a.coolMul);
     const mc = a.hero?.q.charges ?? 1;
     if (a.hero && mc > 1 && a.charges < mc && a.cool.q <= 0) {
       a.charges++;
@@ -587,8 +590,10 @@ export class Sim {
       i.melee = false;
       this.abilities.melee(a);
     }
+    // pressed a moment too early: it follows as soon as the feet are free
+    const wait = a.meleeT > 0 || (!!a.motion && a.motion.dur - a.motion.t < 0.6);
     for (const k of ['q', 'f', 'x'] as const)
-      if (i[k]) {
+      if (i[k] && !wait) {
         i[k] = false;
         this.abilities.cast(a, k);
       }
@@ -615,7 +620,10 @@ export class Sim {
       .map((a) => [a, a === this.player ? -1 : cam.position.distanceTo(a.pos) / a.scale] as const)
       .sort((p, q) => p[1] - q[1]);
     for (const [a, d] of order) {
-      const want = d < this.viewDist && n < this.maxViews;
+      const zoom = ActorView.zoom,
+        want =
+          n < this.maxViews &&
+          (d < this.viewDist || (zoom > 1.2 && d < this.viewDist * zoom && fr.containsPoint(v.copy(a.pos).setY(a.pos.y + 1))));
       if (want) {
         n++;
         if (!a.view) {

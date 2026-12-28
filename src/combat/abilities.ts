@@ -146,7 +146,7 @@ export class Abilities {
   // ---------------------------------------------------------------- casting
   cast(a: Actor, s: 'q' | 'f' | 'x'): boolean {
     const sim = this.sim;
-    if (!a.hero || !a.alive || a.helpless || a.moveMode === 'glide' || a.moveMode === 'dive' || a.moveMode === 'swim' || a.motion || a.meleeT > 0) return false;
+    if (!a.hero || !a.alive || a.helpless || (a.moveMode === 'glide' && (s === 'q' || a.hero.id !== 'icarus')) || a.moveMode === 'dive' || a.moveMode === 'swim' || a.motion || a.meleeT > 0) return false;
     const info = a.hero[s];
     if (!this.ready(a, s)) {
       if (a === sim.player) sim.on.emit('blocked', a, s === 'x' ? `${info.name}: not earned yet` : `${info.name}: not ready`);

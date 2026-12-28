@@ -307,6 +307,10 @@ export const GORGE: P2[] = [
   [470, 82],
   [530, 74],
 ];
+/** Low ground without water over it: the ravine behind the dam. */
+export const dry = (x: number, z: number) => x > DAM.x + 2.5 && z > DAM.z - 96 && z < DAM.z + 96;
+/** Down there is no way out. */
+export const PIT = -15;
 /** Harrow Falls: the pool, the way uphill, and the stream (x, z, level of the water). */
 export const FALLS = {
   x: -250,

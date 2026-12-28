@@ -22,7 +22,59 @@ export class Nav {
   private key = new Float32Array(N * N);
   private n = 0;
   budget = 4;
-  constructor(readonly grid: Uint8Array) {}
+  readonly grid: Uint8Array;
+  /** ways out of a cell that a wall shuts, one bit each: east, south, south-east, south-west */
+  private shutWays: Uint8Array;
+  constructor(grid: Uint8Array, shut?: Uint8Array) {
+    this.grid = grid;
+    this.shutWays = shut ?? new Uint8Array(N * N);
+  }
+  /** seconds since the start, for what is only shut for a while */ now = 0;
+  private jams = new Map<number, number>();
+  /** Somebody could not get on from here towards `to`: everybody goes another way for a while. */
+  jammed(x: number, z: number, to: P2) {
+    const i = this.i(x, z);
+    if (i < 0) return;
+    const q = Math.round(Math.atan2(to.z - z, to.x - x) / (Math.PI / 4)),
+      // east, south-east, south, …
+      k = [0, 4, 2, 6, 1, 7, 3, 5][(q + 8) % 8];
+    this.jams.set(i * 8 + k, this.now + 90);
+  }
+  /** Is the way from a cell to its neighbour in direction `k` open? */
+  private open(i: number, k: number) {
+    if (this.jams.size && (this.jams.get(i * 8 + k) ?? 0) > this.now) return false;
+    const s = this.shutWays;
+    switch (k) {
+      case 0:
+        return !(s[i] & 1);
+      case 1:
+        return !(s[i - 1] & 1);
+      case 2:
+        return !(s[i] & 2);
+      case 3:
+        return !(s[i - N] & 2);
+      case 4:
+        return !(s[i] & 4);
+      case 5:
+        return !(s[i - N + 1] & 8);
+      case 6:
+        return !(s[i] & 8);
+      default:
+        return !(s[i - N - 1] & 4);
+    }
+  }
+  /** The cell a point is in and those around it, nearest first. */
+  around(x: number, z: number): P2[] {
+    const out: [number, P2][] = [];
+    for (let r = -2; r <= 2; r++)
+      for (let c = -2; c <= 2; c++) {
+        const i = this.i(x + c * CELL, z + r * CELL);
+        if (i < 0 || !this.grid[i]) continue;
+        const p = this.xz(i);
+        out.push([Math.hypot(p.x - x, p.z - z), p]);
+      }
+    return out.sort((a, b) => a[0] - b[0]).map((o) => o[1]);
+  }
   private i(x: number, z: number) {
     const c = Math.floor((x + HALF) / CELL),
       r = Math.floor((z + HALF) / CELL);
@@ -68,9 +120,16 @@ export class Nav {
   straight(ax: number, az: number, bx: number, bz: number) {
     const d = Math.hypot(bx - ax, bz - az),
       n = Math.ceil(d / 0.9);
+    let was = this.i(ax, az);
     for (let k = 1; k <= n; k++) {
       const i = this.i(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n);
       if (i < 0 || !this.grid[i] || this.grid[i] > 40) return false;
+      if (i !== was && was >= 0) {
+        const c = (i % N) - (was % N),
+          r = Math.floor(i / N) - Math.floor(was / N);
+        if (!this.open(was, r ? (c ? (r > 0 ? (c > 0 ? 4 : 6) : c > 0 ? 5 : 7) : r > 0 ? 2 : 3) : c > 0 ? 0 : 1)) return false;
+      }
+      was = i;
     }
     return true;
   }
@@ -145,6 +204,7 @@ export class Nav {
         const j = rr * N + cc;
         if (!this.grid[j] || this.shut[j] === st) continue;
         if (k > 3 && (!this.grid[r * N + cc] || !this.grid[rr * N + c])) continue;
+        if (!this.open(i, k)) continue;
         const g = this.g[i] + DC[k] * (0.6 + this.grid[j] * 0.04);
         if (this.seen[j] === st && g >= this.g[j]) continue;
         this.seen[j] = st;

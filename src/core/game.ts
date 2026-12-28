@@ -199,7 +199,7 @@ export class Game {
       rig = new CameraRig(innerWidth / innerHeight),
       player = new PlayerController(sim, rig, input, build, items),
       overlay = new Overlay(parent),
-      nav = new Nav(wa.island.nav);
+      nav = new Nav(wa.island.nav, wa.island.shut);
     await breathe();
     const g = new Game(canvas, renderer, world, fx, sim, loot, build, items, input, rig, player, overlay, nav, save, guess);
     g.auto = s.quality === 'auto' && !force;
@@ -395,6 +395,7 @@ export class Game {
     if (!still) {
       this.time += k;
       this.nav.budget = 4;
+      this.nav.now += dt;
       this.mind.cover.budget = 24;
       this.player.update(k);
       m.update(k);
