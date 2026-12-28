@@ -751,18 +751,36 @@ const cases = {
         return getProgramParameter.call(this, x, what);
       };
       globalThis.shaders = () => game.app.game.renderer.gl.info.programs.map((x) => x.id);
+      // the browser itself notes how long each click waited before the page looked at it
+      globalThis.waited = [];
+      new PerformanceObserver((l) => {
+        for (const e of l.getEntries()) if (e.name === 'click') waited.push(Math.round(e.processingStart - e.startTime));
+      }).observe({ type: 'event', durationThreshold: 16, buffered: true });
     });
     await p.open();
-    const slow = [];
-    for (let i = 0; i < 24; i++) {
-      const t0 = Date.now(),
-        t = ['Operators', 'Record', 'Settings', 'Play'][i % 4];
-      await p.tab(t);
-      slow.push(Date.now() - t0);
-      await p.page.waitForTimeout(120);
+    const tabs = await p.eval(() =>
+      [...document.querySelectorAll('.top nav button')].map((b) => {
+        const r = b.getBoundingClientRect();
+        return { t: b.textContent.trim(), x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }),
+    );
+    let missed = 0;
+    for (let i = 1; i < 200; i++) {
+      const { t, x, y } = tabs[i % tabs.length];
+      await p.page.mouse.click(x, y);
+      await p.page.waitForTimeout(60);
+      const { now, there } = await p.eval(() => ({
+        now: document.querySelector('.top nav [aria-current]')?.textContent.trim(),
+        there: !!game.app.game?.mode,
+      }));
+      if (now !== t) missed++;
+      if (there) break;
     }
-    p.check('every click counts at once while the game is still loading', Math.max(...slow) < 1500, slow);
+    const waited = await p.eval(() => waited);
+    p.check('every click opens its page while the game is still loading', missed === 0, missed);
+    p.check('and none of them waits', Math.max(0, ...waited) < 400, waited);
     await p.engine();
+    await p.tab('Play');
     await p.press('.home .go');
     await p.started();
     const before = await p.eval(() => shaders());
