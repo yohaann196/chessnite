@@ -2,7 +2,7 @@
 import { ammoCrate, packingCase } from './crates.ts';
 import { type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
 import { beam, IRON, shadeOf } from './parts.ts';
-import { text } from './shell.ts';
+import { onto, text } from './shell.ts';
 
 const TYRE = P('flat', '#1b1b1a'),
   steel = P('plating', '#a7a5a0'),
@@ -906,17 +906,27 @@ function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
     k.box([0.05, 0.05, 0.09], [-1.19, 0.78, 1.55], P('flat', '#35e07a', { g: 0.9 }), { cut: false });
     for (const s of [-1, 1]) {
       const [x, y] = [0.305, 1.93];
-      k.at(s * x, y, -6.2, s * 90, () => text(k, '4107', 0.24, stencil, 'sans'), s * 0);
+      k.at(s * x, y, -6.2, s * 90, () => text(k, '4107', 0.24, stencil, 'sans', undefined, { round: 0.15 }));
       if (k.lod) continue;
-      k.at(s * 0.235, 2.06, -7.9, s * 90, () => text(k, 'DANGER', 0.1, P('flat', '#a8432f'), 'sans'));
+      k.at(s * 0.235, 2.06, -7.9, s * 90, () => text(k, 'DANGER', 0.1, P('flat', '#a8432f'), 'sans', undefined, { round: 0.15 }));
       k.at(s * 1.184, 1.02, 2.06, s * 90, () => text(k, 'RESCUE', 0.055, P('flat', '#b9a45c'), 'sans'));
       k.at(s * 1.242, 1.16, -2.3, s * 90, () => text(k, 'KEEP CLEAR OF DOOR', 0.04, P('flat', '#b9b8a6'), 'sans'));
       // strips that glow faintly for the aircraft behind
       for (const [bx, by, bz, l] of [
-        [1.184, 1.12, 2.06, 0.5],
-        [0.36, 2.02, -5.35, 0.7],
-      ] as const)
-        k.box([0.006, 0.045, l], [s * bx, by, bz], P('flat', '#9db07a', { g: 0.22 }), { cut: false, ry: bz < -4 ? s * -3.6 : 0 });
+        [1.184, 1.12, 2.06, 0.25],
+        [0.36, 2.02, -5.35, 0.35],
+      ])
+        k.at(s * bx, by, bz, s * 90, () =>
+          onto(
+            k,
+            [
+              [-l, -0.022, l, -0.022, l, 0.022],
+              [-l, -0.022, l, 0.022, -l, 0.022],
+            ],
+            P('flat', '#9db07a', { g: 0.22 }),
+            0.15,
+          ),
+        );
     }
   }
   k.cbox([2.3, 0.4, 4.6], [0, 0.66, 0.6]);

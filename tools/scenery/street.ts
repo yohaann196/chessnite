@@ -14,7 +14,44 @@ const one =
   (id: string, o: { s?: number; ry?: number; rx?: number; y?: number } = {}): Plan =>
   (k) =>
     k.scan(id, 0, o.y ?? 0, 0, o.ry ?? 0, { s: o.s, rx: o.rx });
-export const barrel = one('wine_barrel_01', { s: 1.08 }),
+/** The scan is made of single staves. Behind them stands a closed body, and from afar that is all there is. */
+const cask = (k: Kit, x: number, z: number, ry: number, s: number) => {
+  const far = k.lod === 2,
+    r = far ? 1 : 0.955;
+  k.scan('wine_barrel_01', x, 0, z, ry, { s, far: 2 });
+  k.lathe(
+    [
+      [0.3, 0.01],
+      [0.315, 0.1],
+      [0.352, 0.27],
+      [0.362, 0.435],
+      [0.352, 0.6],
+      [0.315, 0.77],
+      [0.3, 0.86],
+    ].map(([a, h]): [number, number] => [a * r * s, h * s]),
+    [x, 0, z],
+    P('planks', far ? '#8c6a48' : '#4a3726'),
+    far ? 24 : 16,
+  );
+  k.lathe(
+    [
+      [0, 0.835 * s],
+      [0.288 * s, 0.835 * s],
+    ].reverse() as [number, number][],
+    [x, 0, z],
+    P('planks', '#7d5f42'),
+    far ? 24 : 16,
+  );
+  if (far)
+    for (const [h, a] of [
+      [0.05, 0.318],
+      [0.24, 0.357],
+      [0.6, 0.363],
+      [0.79, 0.322],
+    ])
+      k.cyl(a * s, 0.05 * s, [x, h * s, z], P('rust', '#6c625a'), 24);
+};
+export const barrel: Plan = (k) => cask(k, 0, 0, 0, 1.08),
   drum = one('Barrel_01'),
   drum2 = one('barrel_03'),
   binbag = one('trashbag', { s: 1.25 }),
@@ -49,8 +86,8 @@ export const tyres: Plan = (k) => {
 export const goods: Plan = (k) => {
   packingCase(k, -0.55, 0, 0.1, 88);
   packingCase(k, -0.5, 0.72, 0.05, 74, { w: 0.62, h: 0.44, d: 0.5 });
-  k.scan('wine_barrel_01', 0.55, 0, -0.1, 30, { s: 1.05 });
-  k.scan('wicker_basket_01', 0.2, 0, 0.72, 10, { s: 1.5, far: 2 });
+  cask(k, 0.55, -0.1, 30, 1.05);
+  k.scan('cardboard_box_01', 0.24, 0, 0.72, 10, { s: 1.15, far: 2 });
 };
 /** On a pedestal. */
 const statue =

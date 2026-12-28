@@ -244,8 +244,62 @@ export const STRING: [number, number][] = [
 
 // ------------------------------------------------------------------ lettering
 const fonts = { serif: new Font(LETTERS.serif as never), sans: new Font(LETTERS.sans as never) };
-/** Painted letters, centred on x, standing on y = 0, facing +z. */
-export function text(k: Kit, s: string, size: number, paint: Paint, f: 'serif' | 'sans' = 'serif', wide?: number) {
+/**
+ * Paint on something round. The flat triangles [x, y, x, y, x, y] are cut up small and laid onto what is behind or in front
+ * of them, up to `deep` metres away.
+ */
+export function onto(k: Kit, tris: number[][], paint: Paint, deep = 0.12, step = 0.05) {
+  const todo = tris.map((t) => [...t]),
+    flat: number[][] = [];
+  while (todo.length) {
+    const t = todo.pop()!,
+      len = [0, 1, 2].map((i) => Math.hypot(t[((i + 1) % 3) * 2] - t[i * 2], t[((i + 1) % 3) * 2 + 1] - t[i * 2 + 1])),
+      i = len.indexOf(Math.max(...len));
+    if (len[i] <= step) {
+      flat.push(t);
+      continue;
+    }
+    const P = (j: number) => [t[(j % 3) * 2], t[(j % 3) * 2 + 1]],
+      [a, b, c] = [P(i), P(i + 1), P(i + 2)],
+      m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    todo.push([...a, ...m, ...c], [...m, ...b, ...c]);
+  }
+  const [xs, ys] = [0, 1].map((h) => flat.flatMap((t) => [t[h], t[h + 2], t[h + 4]])),
+    near = k.within([Math.min(...xs), Math.min(...ys), -deep], [Math.max(...xs), Math.max(...ys), deep]);
+  const known = new Map<string, number>(),
+    v: { p: V3; n: V3; u: number; v: number }[] = [],
+    ix: number[] = [],
+    corner = (x: number, y: number) => {
+      const key = `${Math.round(x * 1e5)},${Math.round(y * 1e5)}`;
+      let i = known.get(key);
+      if (i !== undefined) return i;
+      let z = -1e9;
+      for (const [a, b, c] of near) {
+        const D = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+        if (Math.abs(D) < 1e-9) continue;
+        const r = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / D,
+          w = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / D;
+        if (r < -1e-6 || w < -1e-6 || r + w > 1 + 1e-6) continue;
+        const h = r * a[2] + w * b[2] + (1 - r - w) * c[2];
+        if (Math.abs(h) < deep) z = Math.max(z, h);
+      }
+      known.set(key, (i = v.length));
+      v.push({ p: [x, y, z > -1e8 ? z + 0.006 : 0], n: [0, 0, 1], u: 0, v: 0 });
+      return i;
+    };
+  for (const t of flat) ix.push(corner(t[0], t[1]), corner(t[2], t[3]), corner(t[4], t[5]));
+  k.mesh(v, ix, paint);
+}
+/** Painted letters, centred on x, standing on y = 0, facing +z. `round` lays them onto a curved surface. */
+export function text(
+  k: Kit,
+  s: string,
+  size: number,
+  paint: Paint,
+  f: 'serif' | 'sans' = 'serif',
+  wide?: number,
+  o: { round?: number } = {},
+) {
   if (k.lod) return;
   const g = new THREE.ShapeGeometry(fonts[f].generateShapes(s, size), 2);
   g.computeBoundingBox();
@@ -255,7 +309,14 @@ export function text(k: Kit, s: string, size: number, paint: Paint, f: 'serif' |
     p = g.getAttribute('position'),
     v: { p: V3; n: V3; u: number; v: number }[] = [];
   for (let i = 0; i < p.count; i++) v.push({ p: [(p.getX(i) - mid) * q, p.getY(i) * q, 0], n: [0, 0, 1], u: 0, v: 0 });
-  k.mesh(v, [...g.index!.array], paint);
+  const ix = [...g.index!.array];
+  if (!o.round) return k.mesh(v, ix, paint);
+  onto(
+    k,
+    Array.from({ length: ix.length / 3 }, (_, i) => [0, 1, 2].flatMap((j) => v[ix[i * 3 + j]].p.slice(0, 2))),
+    paint,
+    o.round,
+  );
 }
 /** A board with a name on it, both sides if it hangs free. */
 export function sign(

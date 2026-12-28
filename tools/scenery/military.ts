@@ -21,9 +21,11 @@ const conc = P('concrete', '#cfcabf'),
   amber = '#ffcf87';
 
 // ------------------------------------------------------------------ sandbags, gabions, walls
-/** One filled bag lying along x. */
+/** One filled sack lying along x: flat where it is sewn shut, full in the middle, no two quite alike. */
 export function bag(k: Kit, x: number, y: number, z: number, ry = 0, s = 1) {
-  const c = P('cloth', k.pick(bagC), { u: 0.5 });
+  const c = P('cloth', k.pick(bagC), { u: 0.5 }),
+    fat = 0.93 + k.rnd() * 0.13,
+    q = k.rnd() * 6.28;
   k.at(
     x,
     y,
@@ -31,29 +33,58 @@ export function bag(k: Kit, x: number, y: number, z: number, ry = 0, s = 1) {
     ry + k.rnd() * 6 - 3,
     () => {
       if (k.lod === 2) return k.box([0.5 * s, 0.17, 0.3], [0, 0, 0], c, { cut: false });
-      k.lathe(
-        [
-          [0.03, -0.29 * s],
-          [0.13, -0.25 * s],
-          [0.165, -0.1],
-          [0.165, 0.1],
-          [0.13, 0.25 * s],
-          [0.03, 0.29 * s],
-        ],
-        [0, 0, 0],
-        c,
-        k.lod ? 7 : 9,
-        { rz: 90, rx: 0 },
-      );
+      const U = k.lod ? [-1, -0.9, 0, 0.9, 1] : [-1, -0.96, -0.82, -0.35, 0.35, 0.82, 0.96, 1],
+        [n, m] = [U.length - 1, k.lod ? 7 : 10],
+        pow = (v: number) => Math.sign(v) * Math.abs(v) ** 0.72,
+        at = (u: number, a: number): V3 => {
+          const e = Math.abs(u),
+            // nothing at the seam, where both sides meet
+            full = Math.max(0, 1 - e ** 10),
+            lump = Math.sin(u * 4.3 + q) * Math.cos(a * 2 + q * 1.7) * 0.007 * full;
+          return [
+            u * 0.261 * s,
+            pow(Math.sin(a)) * 0.094 * fat * Math.sqrt(full) + lump - 0.008 * (1 - e * e),
+            pow(Math.cos(a)) * (0.158 - 0.03 * e ** 5) + lump,
+          ];
+        },
+        v: { p: V3; n: V3; u: number; v: number }[] = [],
+        t: number[] = [];
+      for (let j = 0; j <= m; j++)
+        for (let i = 0; i <= n; i++) {
+          const u = U[i],
+            // no corner of the round exactly on the axes, where the outline bends sharply
+            a = ((j + 0.5) / m) * 2 * Math.PI,
+            [o, p1, p2] = [at(u * 0.985, a), at(u * 0.985 + 0.012, a), at(u * 0.985, a + 0.03)],
+            [d, e] = [p1.map((w, h) => w - o[h]), p2.map((w, h) => w - o[h])];
+          v.push({
+            p: at(u, a),
+            n: [e[1] * d[2] - e[2] * d[1], e[2] * d[0] - e[0] * d[2], e[0] * d[1] - e[1] * d[0]],
+            u: u * 0.261 * s,
+            v: (j / m) * 0.8,
+          });
+          if (i < n && j < m) {
+            const w = j * (n + 1) + i;
+            t.push(w, w + n + 2, w + 1, w, w + n + 1, w + n + 2);
+          }
+        }
+      k.mesh(v, t, c);
     },
     0,
     k.rnd() * 4 - 2,
   );
 }
-/** Courses of bags along an arc or a line. */
+/** Courses of bags along an arc or a line. pts: x, z, direction */
 export function bags(k: Kit, pts: [number, number, number][], rows: number, y0 = 0.08) {
-  // pts: x, z, direction
-  for (let r = 0; r < rows; r++) for (let i = r % 2; i < pts.length; i += 2) bag(k, pts[i][0], y0 + r * 0.165, pts[i][1], pts[i][2]);
+  for (let r = 0; r < rows; r++)
+    for (let i = r % 2; i < pts.length; i += 2) {
+      const y = y0 + r * 0.165;
+      bag(k, pts[i][0], y, pts[i][1], pts[i][2]);
+      // where two of them are pressed together one cannot look through
+      if (k.lod < 2 && i + 2 < pts.length) {
+        const [x, z, ry] = pts[i + 1];
+        k.at(x, y, z, ry, () => k.box([0.1, 0.13, 0.2], [0, 0, 0], P('cloth', bagC[1], { u: 0.5 }), { cut: false }));
+      }
+    }
 }
 export const line = (a: [number, number], b: [number, number]): [number, number, number][] => {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]),

@@ -112,6 +112,16 @@ describe('files', () => {
       expect(icons, id).toHaveProperty(id);
     }
   });
+  it('whatever has to be picked up or used can be seen', () => {
+    const lying = new Set(['frag', 'satchel', 'claymore', 'smoke']);
+    for (const { id, steps } of ALL)
+      for (const s of steps) {
+        if (s.do === 'take' && s.model) expect(pack.entries.has(s.model) || lying.has(s.model), `${id}: ${s.model}`).toBe(true);
+        if (s.do === 'use')
+          for (const { model: m } of s.on)
+            if (m) expect(pack.entries.has(m) || existsSync(file(`gear/${m}.glb`)), `${id}: ${m}`).toBe(true);
+      }
+  });
   it('everything that stands in the valley has been built, in all three levels of detail', () => {
     for (const p of new Set(LAYOUT.map((l) => l.p))) {
       const e = pack.entries.get(p);

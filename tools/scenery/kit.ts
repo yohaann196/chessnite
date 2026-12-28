@@ -142,6 +142,22 @@ export class Kit {
   point(x: number, y: number, z: number) {
     return new THREE.Vector3(x, y, z).applyMatrix4(this.m);
   }
+  /** What has been made so far and reaches into this box, as triangles in the coordinates of the moment. */
+  within(lo: V3, hi: V3): V3[][] {
+    const back = this.m.clone().invert(),
+      q = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()],
+      out: V3[][] = [];
+    for (let i = 0; i < this.tri.length; i += 4) {
+      const t = q.map((v, h) =>
+        v
+          .fromArray(this.p, this.tri[i + h] * 3)
+          .applyMatrix4(back)
+          .toArray(),
+      );
+      if (![0, 1, 2].some((h) => t.every((v) => v[h] < lo[h]) || t.every((v) => v[h] > hi[h]))) out.push(t);
+    }
+    return out;
+  }
 
   // ------------------------------------------------------------------ triangles
   private vert(p: V3, n: V3, u: number, v: number, paint: Paint, rgb: THREE.Color, l: number) {
@@ -1103,7 +1119,14 @@ export class Kit {
    * can; of two at the same height that is the one built later.
    */
   settle() {
-    const AIR = [0.008, 0.026, 0.07][this.lod],
+    let size = 0;
+    for (let h = 0; h < 3; h++) {
+      let [lo, hi] = [1e9, -1e9];
+      for (let i = h; i < this.p.length; i += 3) [lo, hi] = [Math.min(lo, this.p[i]), Math.max(hi, this.p[i])];
+      size = Math.max(size, hi - lo);
+    }
+    // small things are only seen in detail from close by
+    const AIR = [0.008, 0.026, 0.07][this.lod] * (size < 3 ? 0.5 : 1),
       // what is lifted must not come too close to the next one above it
       REACH = AIR * 5,
       LEAST = [2e-4, 1e-3, 6e-3][this.lod],
@@ -1119,7 +1142,8 @@ export class Kit {
       v: number[];
     }
     const faces: Face[] = [],
-      groups: { by: number; n: V3; lift: number; v: Set<number> }[] = [],
+      groups: { by: number; n: V3; lift: number; v: Set<number>; area: number }[] = [],
+      flat: { g: number; n: V3; o: number; v: number[]; l: number }[] = [],
       known = new Map<string, number>(),
       cells = new Map<string, number[]>();
     for (let i = 0; i < tri.length; i += 4) {
@@ -1131,18 +1155,25 @@ export class Kit {
         w = [e[0] - a[0], e[1] - a[1], e[2] - a[2]],
         m = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]],
         l = Math.hypot(...m);
-      if (l < LEAST) continue;
+      if (l < 1e-9) continue;
       const f = m.map((x) => x / l) as V3,
         o = f[0] * a[0] + f[1] * a[1] + f[2] * a[2],
-        ax = Math.abs(f[0]) > 0.6 ? 0 : Math.abs(f[1]) > 0.6 ? 1 : 2,
-        [s, t] = OTHER[ax],
         key = `${part},${f.map((x) => Math.round(x * 60))},${Math.round(o * 200)}`;
       let g = known.get(key);
       if (g === undefined) {
         known.set(key, (g = groups.length));
-        groups.push({ by: part, n: f, lift: 0, v: new Set() });
+        groups.push({ by: part, n: f, lift: 0, v: new Set(), area: 0 });
       }
+      groups[g].area += l;
       for (const k of v) groups[g].v.add(k);
+      flat.push({ g, n: f, o, v, l });
+    }
+    for (const { g, n: f, o, v, l } of flat) {
+      // small triangles count where many of them make up something larger, such as writing
+      if (l < LEAST && groups[g].area < LEAST / 2) continue;
+      const [a, b, e] = v.map((k) => [p[k * 3], p[k * 3 + 1], p[k * 3 + 2]]),
+        ax = Math.abs(f[0]) > 0.6 ? 0 : Math.abs(f[1]) > 0.6 ? 1 : 2,
+        [s, t] = OTHER[ax];
       let q = [a, b, e].map((x): [number, number] => [x[s], x[t]]);
       if ((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) < (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])) q = [q[0], q[2], q[1]];
       const me = faces.length;
@@ -1193,7 +1224,7 @@ export class Kit {
             y += q[1] / over.length;
           }
           area = Math.abs(area) / 2 / Math.abs(a.n[a.ax]);
-          if (area < LEAST / 8) continue;
+          if (area < 1e-9) continue;
           const [s, t] = OTHER[a.ax],
             at = (f: Face) => (f.o - f.n[s] * x - f.n[t] * y) / f.n[a.ax],
             gap = (at(b) - at(a)) * a.n[a.ax];
@@ -1222,7 +1253,7 @@ export class Kit {
     }
     const lies: [number, number, number][] = [];
     for (const { a, b, area, gap, at, odd } of pairs.values()) {
-      if (area < LEAST) continue;
+      if (area < LEAST / 5) continue;
       const same = Math.abs(gap) < 0.0022,
         later = groups[b].by > groups[a].by,
         top = same ? later : gap > 0;
@@ -1243,15 +1274,26 @@ export class Kit {
     }
     for (let k = 0; k < 8; k++)
       for (const [lo, up, gap] of lies) groups[up].lift = Math.min(AIR * 5, Math.max(groups[up].lift, groups[lo].lift + AIR - gap));
-    // a corner goes along with every face it belongs to
-    const moves = new Map<number, { n: V3; by: number }[]>();
+    // A corner goes along with every face it belongs to. At an edge, and where the pattern has a seam, there are several
+    // corners in one spot; the piece must not tear there.
+    const moves = new Map<number, { n: V3; by: number }[]>(),
+      twins = new Map<string, number[]>(),
+      spot = (part: number, k: number) => `${part},${[0, 1, 2].map((h) => Math.round(p[k * 3 + h] * 2e4))}`;
+    for (const g of groups)
+      for (const k of g.v) {
+        const l = twins.get(spot(g.by, k));
+        if (!l) twins.set(spot(g.by, k), [k]);
+        else if (!l.includes(k)) l.push(k);
+      }
     for (const g of groups)
       if (g.lift)
-        for (const k of g.v) {
-          const l = moves.get(k);
-          if (l) l.push({ n: g.n, by: g.lift });
-          else moves.set(k, [{ n: g.n, by: g.lift }]);
-        }
+        for (const k of g.v)
+          for (const t of twins.get(spot(g.by, k))!) {
+            const l = moves.get(t),
+              m = { n: g.n, by: g.lift };
+            if (l) l.push(m);
+            else moves.set(t, [m]);
+          }
     for (const [k, l] of moves) {
       const m: V3 = [0, 0, 0];
       for (let r = 0; r < 4; r++)

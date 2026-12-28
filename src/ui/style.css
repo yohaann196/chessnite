@@ -1981,6 +1981,7 @@ html.field #still {
 }
 .failure {
   z-index: 30;
+  background: #0c0e0d;
   justify-content: center;
 }
 .failure > * {

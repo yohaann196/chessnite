@@ -17,7 +17,7 @@ const [SRC, OUT] = process.argv.slice(2),
 /** [file, triangles up close, scale]; one line is one page. Props with two materials take two places. */
 const PAGES = [
   [
-    ['wine_barrel_01', 1500],
+    ['wine_barrel_01', 5000],
     ['Barrel_01', 1100],
     ['barrel_03', 1000],
     ['wooden_crate_02', 1100],
@@ -44,14 +44,14 @@ const PAGES = [
     ['metal_trash_can', 1900, 1, 2],
   ],
   [
-    ['portable_generator', 2600],
-    ['metal_tool_chest', 1300],
+    ['portable_generator', 4400],
+    ['metal_tool_chest', 1800],
     ['hand_truck', 1900],
     ['tool_cart', 3000],
   ],
   [
     ['metal_office_desk', 1500],
-    ['classic_laptop', 1700],
+    ['classic_laptop', 2400],
     ['sofa_02', 1090],
     ['painted_wooden_cabinet', 1134],
   ],
@@ -82,7 +82,7 @@ const PAGES = [
   [
     ['old_tyre', 500],
     ['security_camera_01', 900],
-    ['electric_stove', 1400],
+    ['electric_stove', 2000],
     ['Lantern_01', 1500],
   ],
 ];
@@ -184,15 +184,37 @@ async function page(list, pi) {
     const Vp = Float32Array.from(keep.flatMap((i) => pos.slice(i * 3, i * 3 + 3))),
       Va = Float32Array.from(keep.flatMap((i) => [nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2], uv[i * 2] * 2, uv[i * 2 + 1] * 2])),
       I0 = Uint32Array.from(ix.map((i) => to[i]));
-    const lods = [want, Math.max(60, want * 0.22), Math.max(24, want * 0.05)].map((n, l) => {
+    // Where the picture has a seam the corners must stay on it, or the picture ends up scrambled. Edges that are only
+    // sharp may go.
+    const first = new Map(),
+      seam = new Uint8Array(Vp.length / 3);
+    for (let i = 0; i < seam.length; i++) {
+      const key = [0, 1, 2].map((q) => Math.round(Vp[i * 3 + q] * 4000)).join(),
+        t = first.get(key);
+      if (t === undefined) first.set(key, i);
+      else if (Math.hypot(Va[i * 5 + 3] - Va[t * 5 + 3], Va[i * 5 + 4] - Va[t * 5 + 4]) > 2 / H) seam[i] = seam[t] = 2;
+    }
+    const hows = [];
+    const lods = [want, Math.max(200, want * 0.5), Math.max(80, want * 0.2)].map((n, l) => {
       const k = Math.min(I0.length, Math.floor(n) * 3);
-      let r = I0;
+      let r = I0,
+        how = 0;
       if (k < I0.length) {
-        [r] = MeshoptSimplifier.simplifyWithAttributes(I0, Vp, 3, Va, 5, [0.35, 0.35, 0.35, 0.8, 0.8], null, k, [0.02, 0.08, 0.4][l], [
-          'Prune',
-        ]);
-        if (r.length > k * 1.25) [r] = MeshoptSimplifier.simplifySloppy(I0, Vp, 3, null, k, [0.03, 0.1, 0.4][l]);
+        const tries = [
+          [[0.35, 0.8], [0.02, 0.03, 0.05][l], ['Prune'], null],
+          [[0.35, 0.8], [0.02, 0.03, 0.05][l], ['Prune', 'Permissive'], seam],
+          [[0.2, 0.8], [0.05, 0.06, 0.08][l], ['Permissive'], seam],
+          [[0.1, 0.8], [0.1, 0.1, 0.13][l], ['Permissive'], null],
+        ];
+        for (const [[a, b], e, flags, lock] of tries) {
+          const [t] = MeshoptSimplifier.simplifyWithAttributes(I0, Vp, 3, Va, 5, [a, a, a, b, b], lock, k, e, flags);
+          how++;
+          // from very far away it may be rough, but it must not disappear
+          if (t.length < r.length && t.length >= 72) r = t;
+          if (r.length <= k * 1.25) break;
+        }
       }
+      hows.push(how);
       const used = new Map(),
         out = [];
       const idx = Uint16Array.from(r, (i) => {
@@ -222,7 +244,7 @@ async function page(list, pi) {
         .map((v, i) => (v - lo[i]).toFixed(2))
         .join(' x ')
         .padEnd(22),
-      lods.map((l) => Buffer.from(l.i, 'base64').length / 6).join(' / '),
+      lods.map((l, i) => `${Buffer.from(l.i, 'base64').length / 6} (${hows[i]})`).join(' / '),
     );
   }
   const o = { raw: { width: S, height: S, channels: 3 } };

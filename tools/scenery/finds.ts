@@ -117,6 +117,51 @@ export const cash: Plan = (k) => {
   one(0.06, 0, -0.05, -20);
   one(0.01, 0.033, 0.005, 38);
 };
+/** What a pay clerk carries around: sheet steel, a hasp with a padlock, a handle on the lid. */
+export const cashbox: Plan = (k) => {
+  const c = P('paint', '#4d5a4c'),
+    d = P('paint', '#3c473b'),
+    n = k.lod ? 1 : 2;
+  loft(
+    k,
+    [
+      [-0.125, round(0.18, 0, 0.115, 0.012, n)],
+      [0.125, round(0.18, 0, 0.115, 0.012, n)],
+    ],
+    c,
+    {},
+  );
+  // the lid laps over the box
+  loft(
+    k,
+    [
+      [-0.13, round(0.185, 0.108, 0.155, 0.016, n)],
+      [0.13, round(0.185, 0.108, 0.155, 0.016, n)],
+    ],
+    c,
+    {},
+  );
+  if (k.lod > 1) return;
+  k.box([0.372, 0.007, 0.262], [0, 0.109, 0], d, { cut: false });
+  // handle
+  for (const x of [-0.062, 0.062]) {
+    k.box([0.026, 0.006, 0.03], [x, 0.157, 0], steel, { cut: false });
+    k.rod([x, 0.157, 0], [x * 0.86, 0.186, 0], 0.0045, steel, 6);
+  }
+  k.rod([-0.054, 0.186, 0], [0.054, 0.186, 0], 0.0075, black, 8, true);
+  // hasp, staple, padlock
+  k.box([0.034, 0.062, 0.004], [0, 0.112, 0.132], steel, { cut: false });
+  k.box([0.034, 0.03, 0.017], [0, 0.066, 0.137], P('paint', '#a98d4e'), { cut: false });
+  for (const x of [-0.01, 0.01]) k.rod([x, 0.08, 0.138], [x, 0.096, 0.138], 0.0028, steel, 5);
+  k.rod([-0.01, 0.096, 0.138], [0.01, 0.096, 0.138], 0.0028, steel, 5);
+  if (k.lod) return;
+  for (const x of [-0.12, 0.12]) k.box([0.03, 0.05, 0.003], [x, 0.11, -0.131], steel, { cut: false });
+  k.at(-0.1, 0.03, 0.1258, 0, () => {
+    k.box([0.1, 0.05, 0.001], [0, 0.02, 0], white, { cut: false });
+    k.at(0, 0.026, 0.001, 0, () => text(k, 'PAY', 0.02, black, 'sans'));
+    k.at(0, 0.004, 0.001, 0, () => text(k, 'NORTHERN POSTS', 0.0105, black, 'sans'));
+  });
+};
 /** A folder somebody should not have left here. */
 export const folder: Plan = (k) => {
   const c = P('cloth', '#b89a63', { u: 0.3 });

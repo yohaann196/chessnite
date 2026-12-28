@@ -39,7 +39,7 @@ export function App() {
       {e && (
         <section class="sheet failure" role="alertdialog" aria-label="Something went wrong">
           <header>
-            <h2>That did not work</h2>
+            <h2>The game has stopped</h2>
             <p>{e}</p>
           </header>
           <button type="button" class="go" data-first onClick={() => location.reload()}>

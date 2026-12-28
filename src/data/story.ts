@@ -920,7 +920,7 @@ export const JOBS: Job[] = [
         do: 'take',
         id: 'pay',
         name: 'Pay box',
-        model: 'toolbox',
+        model: 'cashbox',
         at: by('campfire', -306, -200, 2, 0.6),
         up: 1.1,
         text: 'Take the pay box',
