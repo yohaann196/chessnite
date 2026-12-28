@@ -21,14 +21,16 @@ const mean = (id: string) => `vec3(${(MEAN as unknown as Record<string, number[]
  */
 export class Range {
   readonly group = new THREE.Group();
-  private n: number;
-  private cell: number;
-  private h: Float32Array;
-  private shade: THREE.DataTexture;
   private sun = new THREE.Vector3();
-  readonly triangles: number;
+  private constructor(
+    private n: number,
+    private cell: number,
+    private h: Float32Array,
+    private shade: THREE.DataTexture,
+    readonly triangles: number,
+  ) {}
 
-  constructor(buf: ArrayBuffer, field: Heightfield, noise: THREE.Texture) {
+  static *make(buf: ArrayBuffer, field: Heightfield, noise: THREE.Texture) {
     const len = new DataView(buf).getUint32(0, true),
       head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as Head,
       { n, cell } = head,
@@ -39,10 +41,7 @@ export class Range {
       half = ((n - 1) * cell) / 2,
       h = new Float32Array(N),
       q = new Int32Array(N);
-    this.n = n;
-    this.cell = cell;
-    this.h = h;
-    for (let j = 0, k = 0; j < n; j++)
+    for (let j = 0, k = 0; j < n; j++) {
       for (let i = 0; i < n; i++, k++) {
         const z = lo[k] | (hi[k] << 8);
         q[k] = (i ? q[k - 1] : 0) + (j ? q[k - n] : 0) - (i && j ? q[k - n - 1] : 0) + ((z >>> 1) ^ -(z & 1));
@@ -50,6 +49,8 @@ export class Range {
           y = Math.abs(j * cell - half);
         h[k] = x < 512 && y < 512 ? field.at(i * cell - half, j * cell - half) : q[k] * head.step + head.base;
       }
+      yield;
+    }
 
     // the mesh: which triangles are halved again stands in the file, one bit for each
     const id = new Int32Array(N).fill(-1),
@@ -93,22 +94,25 @@ export class Range {
     };
     const t = n - 1;
     visit(0, 0, t, t, t, 0);
+    yield;
     visit(t, t, 0, 0, 0, t);
-    this.triangles = count;
+    yield;
 
-    const picture = this.relief();
-    this.shade = new THREE.DataTexture(new Uint8Array(N).fill(255), n, n, THREE.RedFormat);
-    this.shade.minFilter = this.shade.magFilter = THREE.LinearFilter;
-    this.shade.needsUpdate = true;
-    farU.uRange.value = this.shade;
+    const picture = yield* relief(h, n, cell),
+      shade = new THREE.DataTexture(new Uint8Array(N).fill(255), n, n, THREE.RedFormat);
+    shade.minFilter = shade.magFilter = THREE.LinearFilter;
+    shade.needsUpdate = true;
+    farU.uRange.value = shade;
     farU.uRangeAt.value.set(1 / (cell * n), (half / cell + 0.5) / n);
 
     const p = new THREE.BufferAttribute(new Float32Array(pos), 3),
       up = new THREE.BufferAttribute(new Int8Array(pos.length).fill(0), 3, true);
     for (let i = 1; i < pos.length; i += 3) (up.array as Int8Array)[i] = 127;
-    const m = material(picture, noise);
+    const m = material(picture, noise),
+      range = new Range(n, cell, h, shade, count);
     for (const ix of parts) {
       if (!ix.length) continue;
+      yield;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', p);
       g.setAttribute('normal', up);
@@ -123,9 +127,10 @@ export class Range {
       const o = new THREE.Mesh(g, m);
       o.matrixAutoUpdate = false;
       o.name = 'range';
-      this.group.add(o);
+      range.group.add(o);
     }
-    this.group.name = 'range';
+    range.group.name = 'range';
+    return range;
   }
 
   /** Height of the land, the mountains included; 0 outside. */
@@ -135,38 +140,6 @@ export class Range {
       j = Math.round(z / cell + (n - 1) / 2);
     return i < 0 || j < 0 || i >= n || j >= n ? 0 : h[j * n + i];
   }
-  /** Normals (x, z), how much sky a point sees, and whether it lies in a hollow or on a ridge. */
-  private relief() {
-    const { n, cell, h } = this,
-      N = n * n,
-      out = new Uint8Array(N * 4),
-      near = blur(h, n, 4),
-      wide = blur(near, n, 15);
-    for (let j = 0, k = 0; j < n; j++)
-      for (let i = 0; i < n; i++, k++) {
-        const w = i ? h[k - 1] : h[k],
-          e = i < n - 1 ? h[k + 1] : h[k],
-          a = j ? h[k - n] : h[k],
-          b = j < n - 1 ? h[k + n] : h[k],
-          dx = (w - e) / (2 * cell),
-          dz = (a - b) / (2 * cell),
-          l = 1 / Math.sqrt(dx * dx + dz * dz + 1),
-          u = near[k] - h[k],
-          v = wide[k] - h[k];
-        out[k * 4] = (dx * l * 0.5 + 0.5) * 255;
-        out[k * 4 + 1] = (dz * l * 0.5 + 0.5) * 255;
-        out[k * 4 + 2] = Math.max(70, Math.min(255, 236 - Math.max(-8, u) * 7 - Math.max(-20, v) * 1.7));
-        out[k * 4 + 3] = Math.max(0, Math.min(255, 128 + u * 14 + v * 1.2));
-      }
-    const t = new THREE.DataTexture(out, n, n, THREE.RGBAFormat);
-    t.generateMipmaps = true;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.magFilter = THREE.LinearFilter;
-    t.anisotropy = 4;
-    t.needsUpdate = true;
-    return t;
-  }
-
   /** Which slopes the sun reaches: shadows are handed on from corner to corner, away from the sun. */
   light(sun: THREE.Vector3, force = false) {
     if (!force && this.sun.dot(sun) > 0.9999) return;
@@ -216,6 +189,38 @@ export class Range {
   }
 }
 
+/** Normals (x, z), how much sky a point sees, and whether it lies in a hollow or on a ridge. */
+function* relief(h: Float32Array, n: number, cell: number) {
+  const out = new Uint8Array(n * n * 4),
+    near = blur(h, n, 4);
+  yield;
+  const wide = blur(near, n, 15);
+  for (let j = 0, k = 0; j < n; j++) {
+    yield;
+    for (let i = 0; i < n; i++, k++) {
+      const w = i ? h[k - 1] : h[k],
+        e = i < n - 1 ? h[k + 1] : h[k],
+        a = j ? h[k - n] : h[k],
+        b = j < n - 1 ? h[k + n] : h[k],
+        dx = (w - e) / (2 * cell),
+        dz = (a - b) / (2 * cell),
+        l = 1 / Math.sqrt(dx * dx + dz * dz + 1),
+        u = near[k] - h[k],
+        v = wide[k] - h[k];
+      out[k * 4] = (dx * l * 0.5 + 0.5) * 255;
+      out[k * 4 + 1] = (dz * l * 0.5 + 0.5) * 255;
+      out[k * 4 + 2] = Math.max(70, Math.min(255, 236 - Math.max(-8, u) * 7 - Math.max(-20, v) * 1.7));
+      out[k * 4 + 3] = Math.max(0, Math.min(255, 128 + u * 14 + v * 1.2));
+    }
+  }
+  const t = new THREE.DataTexture(out, n, n, THREE.RGBAFormat);
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
 /** mean over a square of 2 r + 1 corners */
 function blur(a: Float32Array, n: number, r: number) {
   const run = (s: Float32Array, step: number, line: number) => {

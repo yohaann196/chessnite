@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { parsePack } from '../world/meshpack.ts';
+import { inTurns } from './turns.ts';
 
 /** Everything under public/assets. Relative so the build works from any folder. */
 export const BASE = `${import.meta.env.BASE_URL}assets/`;
@@ -67,12 +68,15 @@ function arrayTexture(data: Uint8Array | Uint8ClampedArray, size: number, layers
 
 /** The sheet of photographed twigs, blades and flowers: colours in one picture, holes in another. */
 export async function loadLeaves() {
-  const [c, a] = await Promise.all([pixels('world/leaves_c.webp'), pixels('world/leaves_a.webp')]),
-    size = 512,
+  const [c, a] = await Promise.all([pixels('world/leaves_c.webp'), pixels('world/leaves_a.webp')]);
+  return inTurns(leaves(c, a));
+}
+function* leaves(c: ImageData, a: ImageData) {
+  const size = 512,
     cols = c.width / size,
     n = cols * (c.height / size),
     out = new Uint8Array(size * size * 4 * n);
-  for (let k = 0; k < n; k++)
+  for (let k = 0; k < n; k++) {
     for (let y = 0; y < size; y++) {
       const from = ((Math.floor(k / cols) * size + y) * cols + (k % cols)) * size * 4,
         to = (k * size + y) * size * 4;
@@ -83,6 +87,8 @@ export async function loadLeaves() {
         out[to + x + 3] = a.data[from + x];
       }
     }
+    yield;
+  }
   const t = arrayTexture(out, size, n, true);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;

@@ -1,3 +1,4 @@
+import { atOnce } from '../core/turns.ts';
 import { Heightfield } from './heightfield.ts';
 
 interface Head {
@@ -54,7 +55,8 @@ export class Island {
 }
 export type Surface = 'grass' | 'path' | 'cobble' | 'sand' | 'rock' | 'snow' | 'soil' | 'litter' | 'needles' | 'wood' | 'stone' | 'water';
 const SURFACES: Surface[] = ['path', 'cobble', 'sand', 'rock', 'snow', 'soil', 'litter', 'needles'];
-export function decodeIsland(buf: ArrayBuffer): Island {
+export const decodeIsland = (buf: ArrayBuffer): Island => atOnce(decoding(buf));
+export function* decoding(buf: ArrayBuffer) {
   const len = new DataView(buf).getUint32(0, true),
     head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as Head;
   const S: Record<string, Uint8Array> = {};
@@ -68,26 +70,30 @@ export function decodeIsland(buf: ArrayBuffer): Island {
   const { n, m, t } = head;
   const q = new Uint16Array(n * n),
     H = new Float32Array(n * n);
-  for (let j = 0, k = 0; j < n; j++)
+  for (let j = 0, k = 0; j < n; j++) {
     for (let i = 0; i < n; i++, k++) {
       const z = S.lo8[k] | (S.hi8[k] << 8),
         r = (z >>> 1) ^ -(z & 1);
       q[k] = (i ? q[k - 1] : 0) + (j ? q[k - n] : 0) - (i && j ? q[k - n - 1] : 0) + r;
       H[k] = q[k] / 100 + head.min;
     }
+    yield;
+  }
   o.field = new Heightfield(H, n, (n - 1) / 2);
   const M = m * m;
   o.weightsA = new Uint8Array(M * 4);
   o.weightsB = new Uint8Array(M * 4);
-  for (let k = 0; k < 4; k++)
+  for (let k = 0; k < 4; k++) {
     for (let i = 0; i < M; i++) {
       o.weightsA[i * 4 + k] = S.weights[k * M + i];
       o.weightsB[i * 4 + k] = S.weights[(k + 4) * M + i];
     }
+    yield;
+  }
   const N = n - 1;
   o.normalAo = new Uint8Array(N * N * 4);
   let ao = 0;
-  for (let j = 0, k = 0; j < N; j++)
+  for (let j = 0, k = 0; j < N; j++) {
     for (let i = 0; i < N; i++, k++) {
       const a = j * n + i,
         h00 = H[a],
@@ -103,7 +109,10 @@ export function decodeIsland(buf: ArrayBuffer): Island {
       o.normalAo[k * 4 + 2] = Math.min(255, ao * 4.6);
       o.normalAo[k * 4 + 3] = 255;
     }
-  o.tints = [0, 1, 2].map((k) => {
+    yield;
+  }
+  o.tints = [];
+  for (let k = 0; k < 3; k++) {
     const a = new Uint8Array(t * t * 4);
     for (let c = 0; c < 4; c++) {
       let l = 0;
@@ -111,9 +120,10 @@ export function decodeIsland(buf: ArrayBuffer): Island {
         l = (l + S.tint[(k * 4 + c) * t * t + i]) & 255;
         a[i * 4 + c] = l;
       }
+      yield;
     }
-    return a;
-  });
+    o.tints.push(a);
+  }
   const p = S.plants,
     c = head.plants;
   for (let i = 0; i < c; i++)
@@ -125,6 +135,7 @@ export function decodeIsland(buf: ArrayBuffer): Island {
       s: p[6 * c + i] / 80,
       v: p[7 * c + i] / 255,
     });
+  yield;
   o.nav = S.nav.slice();
   if (S.shut) o.shut = S.shut.slice();
   if (S.lamps) o.lamps = S.lamps.slice();

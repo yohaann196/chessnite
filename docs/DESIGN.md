@@ -35,6 +35,8 @@
   heights, plants and lights.
 - The interface (`src/ui`) is Preact with signals. It starts on its own, before the 3D part has loaded, and every button
   works from the first moment; the two only talk through `src/ui/control.ts`.
+- While the valley is put together behind the menus, no piece of work may hold up a click. Long jobs are generators that
+  `yield` often, and `inTurns` (`src/core/turns.ts`) works through them in portions of a few milliseconds.
 
 ## Picture
 

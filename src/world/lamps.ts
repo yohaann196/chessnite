@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { atOnce } from '../core/turns';
 import { farU } from './light';
 
 /** The map covers the glen, one texel a metre: above, the light that arrives; below, where it comes from. */
@@ -20,7 +21,7 @@ export class Lamps {
   private from: Uint32Array;
   readonly count: number;
   private off = new Set<number>();
-  constructor(raw: Uint8Array, n: number) {
+  private constructor(raw: Uint8Array, n: number) {
     this.count = n;
     this.f = new Float32Array(raw.slice(0, n * F * 4).buffer);
     this.bits = raw.subarray(n * F * 4);
@@ -29,18 +30,22 @@ export class Lamps {
       const w = Lamps.box(this.f, i).w;
       this.from[i + 1] = this.from[i] + Math.ceil((w * w) / 8);
     }
-    this.paint(0, 0, N, N);
     this.map.minFilter = this.map.magFilter = THREE.LinearFilter;
     this.map.colorSpace = THREE.NoColorSpace;
     this.map.needsUpdate = true;
     farU.uLampMap.value = this.map;
+  }
+  static *make(raw: Uint8Array, n: number) {
+    const l = new Lamps(raw, n);
+    yield* l.paint(0, 0, N, N);
+    return l;
   }
   /** first texel and width of the square a lamp can reach */
   static box(f: ArrayLike<number>, i: number) {
     const r = f[i * F + 4];
     return { i: Math.floor(f[i * F] - r + HALF), j: Math.floor(f[i * F + 2] - r + HALF), w: Math.ceil(r * 2) + 1 };
   }
-  private paint(i0: number, j0: number, w: number, h: number) {
+  private *paint(i0: number, j0: number, w: number, h: number) {
     const f = this.f,
       sum = new Float32Array(w * h * 8),
       c = new THREE.Color();
@@ -48,6 +53,7 @@ export class Lamps {
       const o = f[k * F + 8],
         room = o < 0;
       if (this.off.has(room ? -1 - o : o)) continue;
+      yield;
       const [x, y, z, p, r] = f.subarray(k * F, k * F + 5),
         b = Lamps.box(f, k);
       c.setRGB(f[k * F + 5], f[k * F + 6], f[k * F + 7]);
@@ -78,7 +84,8 @@ export class Lamps {
     }
     const px = this.px,
       B = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
-    for (let j = 0; j < h; j++)
+    for (let j = 0; j < h; j++) {
+      yield;
       for (let i = 0; i < w; i++) {
         const q = (j * w + i) * 8,
           o = ((j + j0) * N + i + i0) * 4,
@@ -90,6 +97,7 @@ export class Lamps {
         px[l + 1] = v ? B((sum[q + 5] / v / REACH) * 127.5 + 127.5) : 128;
         px[l + 2] = v ? B((sum[q + 7] / v) * 255) : 0;
       }
+    }
   }
   /** Something in the layout was destroyed or put back: its lamps go out, or on again. */
   set(owner: number, on: boolean) {
@@ -102,7 +110,7 @@ export class Lamps {
       const b = Lamps.box(this.f, k),
         i = Math.max(0, b.i),
         j = Math.max(0, b.j);
-      this.paint(i, j, Math.min(N, b.i + b.w) - i, Math.min(N, b.j + b.w) - j);
+      atOnce(this.paint(i, j, Math.min(N, b.i + b.w) - i, Math.min(N, b.j + b.w) - j));
       this.map.needsUpdate = true;
     }
   }

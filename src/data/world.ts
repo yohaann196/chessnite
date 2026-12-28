@@ -1,4 +1,5 @@
 import { createNoise2D } from 'simplex-noise';
+import { atOnce } from '../core/turns.ts';
 
 /**
  * The glen as data: the ring of mountains, places, roads, rivers and the height and region functions.
@@ -511,21 +512,26 @@ export function biomeAt(x: number, z: number): Biome {
 const RIM = 4,
   rimN = TERRAIN / RIM + 1;
 let rimGrid: Float32Array | null = null;
+/** Works out the foot of the mountains, which the first question about regions or heights would otherwise do in one go. */
+export function* findRim() {
+  const g = new Float32Array(rimN * rimN);
+  for (let j = 0; j < rimN; j++) {
+    for (let i = 0; i < rimN; i++) g[j * rimN + i] = rimAt(i * RIM - TERRAIN / 2, j * RIM - TERRAIN / 2);
+    yield;
+  }
+  return (rimGrid = g);
+}
 /** Metres to the foot of the mountains: positive in the glen, negative on the slopes. */
 export function rim(x: number, z: number) {
-  if (!rimGrid) {
-    rimGrid = new Float32Array(rimN * rimN);
-    for (let j = 0; j < rimN; j++)
-      for (let i = 0; i < rimN; i++) rimGrid[j * rimN + i] = rimAt(i * RIM - TERRAIN / 2, j * RIM - TERRAIN / 2);
-  }
-  const u = Math.max(0, Math.min(rimN - 1.001, (x + TERRAIN / 2) / RIM)),
+  const grid = rimGrid ?? atOnce(findRim()),
+    u = Math.max(0, Math.min(rimN - 1.001, (x + TERRAIN / 2) / RIM)),
     v = Math.max(0, Math.min(rimN - 1.001, (z + TERRAIN / 2) / RIM)),
     i = Math.floor(u),
     j = Math.floor(v),
     a = u - i,
     b = v - j,
     q = j * rimN + i;
-  return (rimGrid[q] * (1 - a) + rimGrid[q + 1] * a) * (1 - b) + (rimGrid[q + rimN] * (1 - a) + rimGrid[q + rimN + 1] * a) * b;
+  return (grid[q] * (1 - a) + grid[q + 1] * a) * (1 - b) + (grid[q + rimN] * (1 - a) + grid[q + rimN + 1] * a) * b;
 }
 /** Metres to ground where one has business: the glen, the dam and the ravine below it, Station Nine. Negative inside. */
 export function kept(x: number, z: number, c = rim(x, z)) {

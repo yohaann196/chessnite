@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { inTurns } from '../core/turns.ts';
 
 type Make = () => THREE.BufferGeometry;
 /**
@@ -43,8 +44,7 @@ export interface Pack {
 }
 
 /** The numbers of a whole pack, still in the compact form in which they are stored. */
-async function unpack(buf: ArrayBuffer) {
-  await MeshoptDecoder.ready;
+function* unpack(buf: ArrayBuffer) {
   const len = new DataView(buf).getUint32(0, true),
     head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as Head;
   let off = 4 + len;
@@ -58,21 +58,35 @@ async function unpack(buf: ArrayBuffer) {
     if (n) MeshoptDecoder.decodeVertexBuffer(t, n, size, sec[s]);
     return t;
   };
+  const parts: Uint8Array[] = [];
+  for (const [n, size] of [
+    [head.total, 8],
+    [head.full, 4],
+    [head.full, 4],
+    [head.full, 4],
+    [head.shades ?? head.full, 4],
+  ]) {
+    parts.push(dec(parts.length, n, size));
+    yield;
+  }
+  const [pos, nor, uv, data, col] = parts;
   return {
     head,
-    pos: new Int16Array(dec(0, head.total, 8).buffer),
-    nor: new Int8Array(dec(1, head.full, 4).buffer),
-    uv: new Int16Array(dec(2, head.full, 4).buffer),
-    data: dec(3, head.full, 4),
-    col: dec(4, head.shades ?? head.full, 4),
+    pos: new Int16Array(pos.buffer),
+    nor: new Int8Array(nor.buffer),
+    uv: new Int16Array(uv.buffer),
+    data,
+    col,
     index: sec[5].slice(),
   };
 }
 /** Reader for tools/scenery/meshpack.mjs. Also used by the offline tools. */
 export async function parsePack(buf: ArrayBuffer): Promise<Pack> {
-  return sort(await unpack(buf));
+  await MeshoptDecoder.ready;
+  return sort(await inTurns(unpack(buf)));
 }
-function sort({ head, pos, nor, uv, data, col, index }: Awaited<ReturnType<typeof unpack>>): Pack {
+type Unpacked = ReturnType<typeof unpack> extends Generator<void, infer T> ? T : never;
+function sort({ head, pos, nor, uv, data, col, index }: Unpacked): Pack {
   const all: Make[] = [],
     out = new Map<string, PackEntry>();
   /** Shapes that share their corners with another keep them shared for as long as both are unpacked. */

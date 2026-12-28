@@ -1998,6 +1998,34 @@ html.field #still {
 .stick.off {
   pointer-events: none;
 }
+/* made by nipplejs, which has a class .back as well */
+.stick .joystick .back {
+  padding: 0;
+  border: 1px solid rgba(232, 232, 227, 0.42);
+}
+/* where the thumbs go, until somebody has tried it */
+.try {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 116px;
+  border: 1px solid rgba(232, 232, 227, 0.42);
+  border-radius: 50%;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-shadow: 0 0 3px #000a;
+  pointer-events: none;
+}
+.try.move {
+  left: 12.6rem;
+  bottom: 8.6rem;
+}
+.try.look {
+  right: 24%;
+  top: 24%;
+  border-style: dashed;
+}
 .tap {
   position: absolute;
   display: grid;
@@ -2717,6 +2745,10 @@ html.field #still {
   }
   .touch .stick {
     inset: 40% 50% 0 0;
+  }
+  .try.move {
+    left: 3rem;
+    bottom: 7.9rem;
   }
   .touch .hud .compass {
     display: none;

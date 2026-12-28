@@ -295,6 +295,8 @@ export class Chart {
       g.stroke();
       g.setLineDash([]);
     }
+    // where a name must not go: on the end of a route, on a sign, on another name
+    const taken: number[][] = [];
     for (const r of routes) {
       const [a, b] = this.on(...r.from),
         [c, d] = this.on(...r.to),
@@ -316,10 +318,10 @@ export class Chart {
       g.lineTo(c - ux * (e + 13) - uy * 6, d - uy * (e + 13) + ux * 6);
       g.lineTo(c - ux * (e + 13) + uy * 6, d - uy * (e + 13) - ux * 6);
       g.fill();
+      taken.push([Math.min(c, c - ux * 70), Math.min(d, d - uy * 70), Math.max(c, c - ux * 70), Math.max(d, d - uy * 70)]);
     }
     g.textBaseline = 'middle';
-    const names: { t: string; a: number; b: number; r: number; m: Mark }[] = [],
-      taken: number[][] = [];
+    const names: { t: string; a: number; b: number; r: number; m: Mark }[] = [];
     for (const m of marks) {
       const [a, b] = this.on(m.x, m.z);
       if (a < -40 || b < -40 || a > w + 40 || b > h + 40) continue;
@@ -370,8 +372,8 @@ export class Chart {
       const [x, y] = at;
       taken.push([x, y - 8, x + l, y + 8]);
       g.globalAlpha = m.dim ? 0.6 : 1;
-      g.lineWidth = 3.4;
-      g.strokeStyle = 'rgba(14,16,12,.85)';
+      g.lineWidth = 5;
+      g.strokeStyle = 'rgba(14,16,12,.92)';
       g.strokeText(t, x, y + 0.5);
       g.fillStyle = TONE[m.tone];
       g.fillText(t, x, y + 0.5);

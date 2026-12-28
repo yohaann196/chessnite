@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GearLibrary } from '../src/actors/gear';
 import { QUALITY, type QualityId } from '../src/core/quality';
 import { Renderer } from '../src/core/renderer';
+import { atOnce } from '../src/core/turns';
 import { Fx } from '../src/fx/fx';
 import { loadWorldAssets, World } from '../src/world/world';
 
@@ -12,7 +13,7 @@ const q = new URLSearchParams(location.search),
   num = (k: string, d: number) => Number(q.get(k) ?? d);
 async function main() {
   const Q = QUALITY[(q.get('q') as QualityId) ?? 'high'],
-    w = new World(await loadWorldAssets(() => {}), Q),
+    w = atOnce(World.make(await loadWorldAssets(() => {}), Q)),
     r = new Renderer(document.getElementById('c') as HTMLCanvasElement, true),
     times = (q.get('t') ?? '0.03,0.12,0.3,0.7,1.4,2.6').split(',').map(Number),
     cols = num('cols', 3),

@@ -75,8 +75,6 @@ export class Scenery {
   readonly items: Item[] = [];
   /** told when something is destroyed or stands again */
   onToggle: ((it: Item, on: boolean) => void) | null = null;
-  readonly solid: Batch;
-  readonly leaf: Batch;
   readonly blades = new THREE.Group();
   private cursor = 0;
   private geoSolid = new Map<string, number[]>();
@@ -85,13 +83,19 @@ export class Scenery {
   private c = new THREE.Color();
   lodScale = 1;
   readonly breakable: Item[] = [];
-  constructor(
-    isl: Island,
+  private constructor(
     private packs: Map<string, PackEntry>,
+    readonly solid: Batch,
+    readonly leaf: Batch,
+    private leafFar: THREE.Material,
+  ) {}
+  static *make(
+    isl: Island,
+    packs: Map<string, PackEntry>,
     solidMat: THREE.Material,
     leafMat: THREE.Material,
     leafDepth: THREE.Material,
-    /** the same, for the picture from the sun */ private leafFar: THREE.Material,
+    /** the same, for the picture from the sun */ leafFar: THREE.Material,
     physics: Physics,
   ) {
     const used = new Set([...LAYOUT.map((l) => l.p), ...NATURE_IDS]);
@@ -113,15 +117,23 @@ export class Scenery {
         il += g.index!.count;
         nl++;
       }
+      yield;
     }
     const nP = isl.plants.length,
-      nB = LAYOUT.length;
-    this.solid = new Batch(nP + nB + 32, ns, vs, is, solidMat);
-    this.leaf = new Batch(nP + 16 + LAYOUT.filter((l) => packs.get(l.p)?.leaves.length).length, nl, vl, il, leafMat);
-    this.leaf.customDepthMaterial = leafDepth;
-    for (const b of [this.solid, this.leaf]) {
-      b.castShadow = b.receiveShadow = true;
-    }
+      nB = LAYOUT.length,
+      solid = new Batch(nP + nB + 32, ns, vs, is, solidMat);
+    yield;
+    const leaf = new Batch(nP + 16 + LAYOUT.filter((l) => packs.get(l.p)?.leaves.length).length, nl, vl, il, leafMat);
+    leaf.customDepthMaterial = leafDepth;
+    for (const b of [solid, leaf]) b.castShadow = b.receiveShadow = true;
+    yield;
+    const s = new Scenery(packs, solid, leaf, leafFar);
+    yield* s.shapes(e);
+    yield* s.place(isl, solidMat, physics);
+    return s;
+  }
+  /** Hands every shape to the two batches. */
+  private *shapes(e: PackEntry[]) {
     for (const p of e) {
       if (p.meshes.length)
         this.geoSolid.set(
@@ -133,6 +145,7 @@ export class Scenery {
           p.name,
           p.leaves.map((g) => this.leaf.addGeometry(g)),
         );
+      yield;
     }
     // Shadows are thrown by the next coarser shape, which nobody can tell on the ground. Leaves need the middle one, or
     // the crowns of trees look flat.
@@ -141,10 +154,15 @@ export class Scenery {
     // the graphics card keeps the only copy
     for (const { geometry: g } of [this.solid, this.leaf])
       for (const a of [g.index!, ...Object.values(g.attributes)] as THREE.BufferAttribute[]) a.onUpload(empty);
-    const statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [];
-    const at = (x: number, z: number) => isl.field.at(x, z),
+  }
+  /** Buildings, things and plants, each in its place and with what one can bump into. */
+  private *place(isl: Island, solidMat: THREE.Material, physics: Physics) {
+    const { packs } = this,
+      statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [],
+      at = (x: number, z: number) => isl.field.at(x, z),
       rnd = mulberry(5);
-    LAYOUT.forEach((l, i) => {
+    for (const [i, l] of LAYOUT.entries()) {
+      yield;
       const p = packs.get(l.p)!;
       const m = placeMatrix(l, at);
       if (l.tag === 'blades') {
@@ -154,7 +172,7 @@ export class Scenery {
         g.position.copy(h);
         g.rotation.y = (l.ry * Math.PI) / 180;
         this.blades.add(g);
-        return;
+        continue;
       }
       const info = PROPS[l.p];
       const it = this.make(l.p, info ? 'prop' : 'building', m, l.x, l.z, 0, info?.hp ?? 0, info?.mat ?? 'stone', info?.gain ?? 0, i);
@@ -168,14 +186,15 @@ export class Scenery {
         it.shape = addPropShape(physics, l.p, p, m, it);
         if (info.hp < 1e6) this.breakable.push(it);
       } else if (p.col) statics.push({ geo: p.col, m, owner: it.id });
-    });
-    physics.setStatic(statics);
+    }
+    yield* physics.setStatic(statics);
     const q = new THREE.Quaternion(),
       pos = new THREE.Vector3(),
       scl = new THREE.Vector3(),
       up = new THREE.Vector3(0, 1, 0),
       nrm = new THREE.Vector3();
     for (const p of isl.plants) {
+      if (!(this.items.length & 15)) yield;
       const name = NATURE_IDS[p.type],
         n = NATURE[name],
         y = at(p.x, p.z);

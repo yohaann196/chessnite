@@ -1,15 +1,31 @@
 import nipplejs from 'nipplejs';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Action } from '../core/input';
 import { HERO } from '../data/heroes';
-import { app } from './control';
+import { app, save } from './control';
 import { Icon } from './icons';
 import { ui } from './state';
 
 /** Stick and buttons for phones and tablets. */
 export function Touch() {
   const zone = useRef<HTMLDivElement>(null),
-    covered = !!ui.overlay.value;
+    film = !!ui.film.value,
+    covered = !!ui.overlay.value || film,
+    { seen } = save.data,
+    [, draw] = useState(0),
+    // somebody new cannot see that the left side is a stick and the rest turns the head, so it says so until they do it
+    done = (hint: string) => {
+      if (seen.includes(hint)) return;
+      seen.push(hint);
+      save.touch();
+      draw((n) => n + 1);
+    };
+  useEffect(() => {
+    const el = app.game?.canvas,
+      f = () => done('thumb_look');
+    el?.addEventListener('touchmove', f, { once: true });
+    return () => el?.removeEventListener('touchmove', f);
+  }, []);
   useEffect(() => {
     const el = zone.current,
       i = app.game?.input;
@@ -17,7 +33,7 @@ export function Touch() {
     const m = nipplejs.create({
       zone: el,
       mode: 'dynamic',
-      color: '#e8e8e3',
+      color: { front: '#e8e8e3', back: 'rgba(12,14,13,.45)' },
       size: 116,
       fadeTime: 120,
       restOpacity: 0,
@@ -28,6 +44,7 @@ export function Touch() {
     m.on('move', (e, d) => {
       const v = d?.vector ?? (e as { data?: { vector?: { x: number; y: number } } }).data?.vector;
       if (!v) return;
+      done('thumb_move');
       i.stick.on = true;
       i.stick.x = v.x;
       i.stick.y = v.y;
@@ -41,9 +58,9 @@ export function Touch() {
       m.destroy();
       still();
     };
-    // a page on top takes the stick away, so it has to be set up again afterwards
+    // a page on top or a film takes the stick away, so it has to be set up again afterwards
   }, [covered]);
-  if (covered || ui.film.value) return ui.film.value && !covered ? <Tap a="jump" label="Skip" text="Skip" c="skip" /> : null;
+  if (covered) return film && !ui.overlay.value ? <Tap a="jump" label="Skip" text="Skip" c="skip" /> : null;
   // nothing to steer while watching somebody else, except the camera
   const out = !!ui.spectate.value || !!ui.dead.value,
     air = !!ui.dropping.value,
@@ -54,6 +71,8 @@ export function Touch() {
   return (
     <div class="touch">
       <div class={out ? 'stick off' : 'stick'} ref={zone} />
+      {!out && !air && !seen.includes('thumb_move') && <span class="try move">Move</span>}
+      {!out && !air && !seen.includes('thumb_look') && <span class="try look">Look</span>}
       <div class="sys">
         <Tap a="map" label="Map" text="Map" />
         <Tap a="pause" label="Pause" text="Pause" />
@@ -61,7 +80,7 @@ export function Touch() {
       {!out && p && <Tap a="interact" label={p.label} text={p.label} c="use" fill={p.k} />}
       {!out && (
         <div class="thumbs">
-          <Tap a="jump" label={air ? 'Jump' : 'Jump or open the parachute'} text={air ? 'Jump' : 'Jump'} c="jump" />
+          <Tap a="jump" label={air ? 'Jump' : 'Jump or open the parachute'} text="Jump" c="jump" />
           {!air && (
             <>
               <Tap a="fire" label="Fire" text={build ? 'Build' : ui.tool.value === 'spade' ? 'Dig' : 'Fire'} c="fire" look />

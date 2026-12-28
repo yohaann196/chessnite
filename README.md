@@ -130,7 +130,13 @@ without WebGL. It needs [Playwright](https://playwright.dev):
 npm install --no-save playwright && npx playwright install chromium
 ```
 
+## Taking part
+
+Bug reports, outfits and operations are welcome. For anything larger than a fix, open an issue first. Run `npm run format`,
+`npm test` and `npm run build` before you send a pull request, and only bring art and sound that may be passed on (CC0,
+CC BY, MIT), with its source in [CREDITS.md](CREDITS.md).
+
 ## Credits and licence
 
-The code is MIT. People, textures, guns, music and sound come from generous artists who gave them away, mostly as CC0:
-[CREDITS.md](CREDITS.md) names them all.
+The code is under the [MIT licence](LICENSE). People, textures, guns, music, sounds and fonts come from generous people
+who gave them away, mostly as CC0, and keep the licences of their authors: [CREDITS.md](CREDITS.md) names them all.

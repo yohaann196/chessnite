@@ -137,7 +137,7 @@ function Operations() {
     return [
       { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.max(x1 - x0, z1 - z0) + 70 },
       {
-        marks: [...marks, { x: lx, z: lz, icon: 'exfil', tone: 'own', label: 'Landing zone', size: 26 }],
+        marks: [...marks, { x: lx, z: lz, icon: 'exfil', tone: 'own', label: 'Drop-off', size: 26 }],
         routes: [{ from: inbound(op.lz), to: op.lz.at, tone: 'own' }],
       },
     ];

@@ -31,11 +31,12 @@ const linear = new Float32Array(256).map((_, i) =>
  * finds its way through that.
  */
 export class Mirror {
-  /** colour, and height in a */ readonly plan: THREE.DataTexture;
-  /** sine of the angle under which the skyline stands, by direction: mountains only, and with the hills around */
-  readonly rim: THREE.DataTexture;
-
-  constructor(isl: Island, items: Item[], physics: Physics, range: Range) {
+  private constructor(
+    /** colour, and height in a */ readonly plan: THREE.DataTexture,
+    /** sine of the angle under which the skyline stands, by direction: mountains only, and with the hills around */
+    readonly rim: THREE.DataTexture,
+  ) {}
+  static *make(isl: Island, items: Item[], physics: Physics, range: Range) {
     const px = new Float32Array(N * N * 4),
       { m, t } = isl.head,
       [T0, T1, T2] = isl.tints,
@@ -53,7 +54,8 @@ export class Mirror {
       }
     const close = (x: number, z: number) =>
       near[Math.min(C - 1, Math.max(0, (z + 512) >> 5)) * C + Math.min(C - 1, Math.max(0, (x + 512) >> 5))];
-    for (let j = 0, q = 0; j < N; j++)
+    for (let j = 0, q = 0; j < N; j++) {
+      yield;
       for (let i = 0; i < N; i++, q += 4) {
         const x = i * 2 - 511,
           z = j * 2 - 511,
@@ -76,6 +78,7 @@ export class Mirror {
             255;
         px[q + 3] = f.at(x, z);
       }
+    }
     const over = (x: number, z: number, r: number, set: (q: number, d: number) => void) => {
       const i0 = Math.max(0, Math.ceil((x - r + 511) / 2)),
         i1 = Math.min(N - 1, Math.floor((x + r + 511) / 2)),
@@ -89,6 +92,7 @@ export class Mirror {
     };
     for (const o of items) {
       if (!close(o.x, o.z)) continue;
+      yield;
       if (o.kind === 'tree') {
         const { h, crown } = treeOf(o);
         over(o.x, o.z, Math.max(1.5, crown), (q, d) => {
@@ -117,6 +121,7 @@ export class Mirror {
     // smaller plans with the highest of four each: where even those stay below the ray, it need not look closer
     const levels: { data: Uint16Array<ArrayBuffer>; width: number; height: number }[] = [];
     for (let a = px, n = N; ;) {
+      yield;
       const half = new Uint16Array(a.length);
       for (let i = 0; i < a.length; i++) half[i] = THREE.DataUtils.toHalfFloat(a[i]);
       levels.push({ data: half, width: n, height: n });
@@ -144,11 +149,12 @@ export class Mirror {
       a = b;
       n = k;
     }
-    this.plan = new THREE.DataTexture(levels[0].data, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
-    this.plan.mipmaps = levels;
-    this.plan.minFilter = THREE.LinearMipmapLinearFilter;
-    this.plan.magFilter = THREE.LinearFilter;
-    this.plan.needsUpdate = true;
+    const plan = new THREE.DataTexture(levels[0].data, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
+    plan.mipmaps = levels;
+    plan.minFilter = THREE.LinearMipmapLinearFilter;
+    plan.magFilter = THREE.LinearFilter;
+    plan.needsUpdate = true;
+    yield;
 
     // the loch lies at about 225, 40; seen from the falls or the river the skyline is much the same
     const R = 512,
@@ -167,9 +173,10 @@ export class Mirror {
       line[i * 4] = THREE.DataUtils.toHalfFloat(far / Math.hypot(1, far));
       line[i * 4 + 1] = THREE.DataUtils.toHalfFloat(all / Math.hypot(1, all));
     }
-    this.rim = new THREE.DataTexture(line, R, 1, THREE.RGBAFormat, THREE.HalfFloatType);
-    this.rim.wrapS = THREE.RepeatWrapping;
-    this.rim.minFilter = this.rim.magFilter = THREE.LinearFilter;
-    this.rim.needsUpdate = true;
+    const rim = new THREE.DataTexture(line, R, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+    rim.wrapS = THREE.RepeatWrapping;
+    rim.minFilter = rim.magFilter = THREE.LinearFilter;
+    rim.needsUpdate = true;
+    return new Mirror(plan, rim);
   }
 }

@@ -1,6 +1,7 @@
 # Credits
 
-Grid North stands on a lot of freely shared work. The same list is in the game under Settings, Credits.
+Grid North stands on a lot of freely shared work. The [MIT licence](LICENSE) covers the code; everything below keeps the
+licence of its author. The same list is in the game under Settings, Credits.
 
 ## Music
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadModel, picture } from '../core/assets';
+import { inTurns } from '../core/turns';
 import type { SkinTextures } from './bodyMaterial';
 import { bakeClips, type Clip, type RestPose, worldRest } from './rig';
 
@@ -25,7 +26,7 @@ export class PeopleLibrary {
   private anims!: THREE.AnimationClip[];
   private rest!: RestPose;
   /** two skeletons serve everyone, so the fitted clips are shared */
-  private moves = new Map<string, Moves>();
+  private moves = new Map<string, Promise<Moves>>();
   private loader!: GLTFLoader;
   /** 1 full size, 0.5 half */
   detail = 1;
@@ -75,11 +76,11 @@ export class PeopleLibrary {
     for (const d of drop) d.removeFromParent();
     const key = skeletonKey(scene);
     let moves = this.moves.get(key);
-    if (!moves) this.moves.set(key, (moves = bakeClips(scene, this.anims, this.rest)));
+    if (!moves) this.moves.set(key, (moves = inTurns(bakeClips(scene, this.anims, this.rest))));
     const p = lods[lods.length - 1].attributes.position;
     let back = -0.1;
     for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.15 && Math.abs(p.getY(i) - 1.26) < 0.14) back = Math.min(back, p.getZ(i));
-    const a: PersonAsset = { id, template: scene, lods, tex: { color, surface }, back: Math.max(back, -0.3), ...moves };
+    const a: PersonAsset = { id, template: scene, lods, tex: { color, surface }, back: Math.max(back, -0.3), ...(await moves) };
     await this.take([color, surface], lods);
     this.assets.set(id, a);
     return a;

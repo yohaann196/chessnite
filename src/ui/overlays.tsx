@@ -359,7 +359,7 @@ function Results() {
               Once more
             </button>
           )}
-          {r.mode === 'squad' && !r.win && squad()?.g.sim.actors.some((x) => x.alive && x.kind === 'bot') && (
+          {r.mode === 'squad' && !r.win && squad()?.undecided && (
             <button type="button" class="quiet" onClick={() => squad()?.spectate()}>
               Watch the rest
             </button>

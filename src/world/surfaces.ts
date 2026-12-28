@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import SURF from '../data/surfaces.json';
 import { BASE, letGo } from '../core/assets';
 import type { Squeezer } from '../core/squeeze';
+import { inTurns } from '../core/turns';
 import { withFog } from './fog';
 import { farU, SUNLIT, worldU } from './light';
 
@@ -35,9 +36,9 @@ const bitmap = async (path: string) => {
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 };
-async function sheet(path: string, srgb: boolean) {
-  const b = await bitmap(path),
-    s = b.width / COLS,
+/** Cuts a sheet of four pictures side by side into a stack of single ones. */
+function* cut(b: ImageBitmap, srgb: boolean) {
+  const s = b.width / COLS,
     c = document.createElement('canvas'),
     out = new Uint8Array(s * s * 4 * N),
     to = new Uint32Array(out.buffer);
@@ -49,21 +50,25 @@ async function sheet(path: string, srgb: boolean) {
     const px = new Uint32Array(g.getImageData(0, 0, b.width, s).data.buffer);
     for (let q = 0; q < COLS && r * COLS + q < N; q++)
       for (let y = 0; y < s; y++) to.set(px.subarray(y * b.width + q * s, y * b.width + (q + 1) * s), (r * COLS + q) * s * s + y * s);
+    yield;
   }
   b.close();
   return stack(out, s, srgb);
 }
 export async function loadSurfaces() {
-  const [c, n] = await Promise.all([sheet('sheet_c.webp', true), sheet('sheet_n.webp', false)]);
+  const sheet = async (path: string, srgb: boolean) => inTurns(cut(await bitmap(path), srgb)),
+    [c, n] = await Promise.all([sheet('sheet_c.webp', true), sheet('sheet_n.webp', false)]);
   surfU.uSurfC.value = c;
   surfU.uSurfN.value = n;
 }
 
 /** Hand both stacks to the graphics card, packed where it can. */
-export function settleSurfaces(r: THREE.WebGLRenderer, s: Squeezer | null) {
+export function* settleSurfaces(r: THREE.WebGLRenderer, s: Squeezer | null) {
   for (const { value: t } of Object.values(surfU)) {
     r.initTexture(t!);
+    yield;
     s?.packStack(t!);
+    yield;
   }
 }
 

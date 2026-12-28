@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { fetchBin, loadLeaves, loadPack, picture } from '../core/assets';
 import type { Quality } from '../core/quality';
+import { inTurns } from '../core/turns';
+import { findRim } from '../data/world';
 import { FarShadow } from './farshadow';
 import { Lamps } from './lamps';
 import { installFog } from './fog';
 import { Grass, Mown } from './grass';
-import { decodeIsland, type Island } from './island';
+import { decoding, type Island } from './island';
 import { leafDepthMaterial, leafMaterial, worldU } from './materials';
 import { PackEntry } from './meshpack';
 import { noiseTexture } from './noise';
@@ -34,7 +36,7 @@ export async function loadWorldAssets(onStep: () => void): Promise<WorldAssets> 
       return v;
     });
   const [island, range, st, na, leaves, , ...skies] = await Promise.all([
-    s(fetchBin('world/island.bin').then(decodeIsland)),
+    s(fetchBin('world/island.bin').then((b) => inTurns(decoding(b)))),
     s(fetchBin('world/range.bin')),
     s(loadPack('world/structures.bin')),
     s(loadPack('world/nature.bin')),
@@ -62,59 +64,30 @@ export async function loadWorldAssets(onStep: () => void): Promise<WorldAssets> 
 export class World {
   readonly scene = new THREE.Scene();
   readonly island: Island;
-  readonly physics: Physics;
-  readonly sky: Sky;
-  readonly terrain: Terrain;
-  readonly range: Range;
-  readonly lamps: Lamps | null;
-  readonly scenery: Scenery;
-  readonly noise: THREE.DataTexture;
-  readonly solidMat: THREE.MeshStandardMaterial;
-  readonly leafMat: THREE.MeshStandardMaterial;
-  readonly water: ReturnType<typeof makeWater>;
-  readonly tx: TerrainTextures;
   grass: Grass;
   readonly mown = new Mown();
   private far: FarShadow | null = null;
   private farSize = 0;
   private grassKey = '';
-  constructor(
+  private constructor(
     readonly assets: WorldAssets,
+    readonly noise: THREE.DataTexture,
+    readonly sky: Sky,
+    readonly physics: Physics,
+    readonly tx: TerrainTextures,
+    readonly solidMat: THREE.MeshStandardMaterial,
+    readonly leafMat: THREE.MeshStandardMaterial,
+    readonly terrain: Terrain,
+    readonly range: Range,
+    readonly scenery: Scenery,
+    readonly lamps: Lamps | null,
+    readonly water: ReturnType<typeof makeWater>,
     q: Quality,
   ) {
-    installFog();
     this.island = assets.island;
-    this.noise = noiseTexture();
-    this.sky = new Sky(assets.skies, this.noise, q.shadow);
-    this.scene.fog = this.sky.fog;
-    this.physics = new Physics(this.island.field);
-    this.tx = terrainTextures(this.island);
-    this.solidMat = surfaceMaterial(this.noise);
-    this.leafMat = leafMaterial(assets.leaves);
-    this.terrain = new Terrain(this.island, this.tx, this.noise);
-    this.range = new Range(assets.range, this.island.field, this.noise);
-    const distant = leafDepthMaterial(assets.leaves);
-    distant.colorWrite = false;
-    this.scenery = new Scenery(
-      this.island,
-      assets.packs,
-      this.solidMat,
-      this.leafMat,
-      leafDepthMaterial(assets.leaves),
-      distant,
-      this.physics,
-    );
-    for (const e of assets.packs.values()) e.rest();
-    this.lamps = this.island.lamps ? new Lamps(this.island.lamps, this.island.head.lamps ?? 0) : null;
-    this.scenery.onToggle = (it, on) => it.layout >= 0 && this.lamps?.set(it.layout, on);
-    this.water = makeWater(
-      this.tx.height,
-      this.island.field,
-      this.noise,
-      this.sky,
-      new Mirror(this.island, this.scenery.items, this.physics, this.range),
-    );
-    this.grass = new Grass(this.tx, this.noise, assets.leaves, this.mown, 0, 0);
+    this.scene.fog = sky.fog;
+    scenery.onToggle = (it, on) => it.layout >= 0 && lamps?.set(it.layout, on);
+    this.grass = new Grass(tx, noise, assets.leaves, this.mown, 0, 0);
     this.scene.add(
       this.sky.dome,
       this.sky.sun,
@@ -128,6 +101,34 @@ export class World {
       this.grass.group,
     );
     this.setQuality(q);
+  }
+  /** Puts the valley together. That takes a while, so it can be done in turns. */
+  static *make(assets: WorldAssets, q: Quality) {
+    installFog();
+    const { island, leaves } = assets,
+      noise = noiseTexture();
+    yield;
+    const sky = new Sky(assets.skies, noise, q.shadow);
+    yield;
+    const physics = new Physics(island.field),
+      tx = terrainTextures(island);
+    yield;
+    const solid = surfaceMaterial(noise),
+      leaf = leafMaterial(leaves),
+      terrain = new Terrain(island, tx, noise);
+    yield;
+    const range = yield* Range.make(assets.range, island.field, noise);
+    yield* findRim();
+    const distant = leafDepthMaterial(leaves);
+    distant.colorWrite = false;
+    const scenery = yield* Scenery.make(island, assets.packs, solid, leaf, leafDepthMaterial(leaves), distant, physics);
+    for (const e of assets.packs.values()) e.rest();
+    yield;
+    const lamps = island.lamps ? yield* Lamps.make(island.lamps, island.head.lamps ?? 0) : null;
+    const mirror = yield* Mirror.make(island, scenery.items, physics, range);
+    const water = makeWater(tx.height, island.field, noise, sky, mirror);
+    yield;
+    return new World(assets, noise, sky, physics, tx, solid, leaf, terrain, range, scenery, lamps, water, q);
   }
   setQuality(q: Quality) {
     this.scenery.lodScale = q.lod;

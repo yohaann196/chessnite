@@ -84,7 +84,7 @@ export function worldRest(root: THREE.Object3D): RestPose {
 }
 
 /** Fit every clip to a skeleton. `scene` stands in its rest pose. */
-export function bakeClips(scene: THREE.Object3D, anims: THREE.AnimationClip[], restA: RestPose) {
+export function* bakeClips(scene: THREE.Object3D, anims: THREE.AnimationClip[], restA: RestPose) {
   const restB = worldRest(scene);
   // Rest poses of the two rigs differ by a few degrees, so clips are moved across exactly:
   // Q_B = (WBp^-1 WAp) Q_A (WA^-1 WB)
@@ -121,6 +121,7 @@ export function bakeClips(scene: THREE.Object3D, anims: THREE.AnimationClip[], r
       .applyQuaternion(aParentQ.clone().invert());
   }
   for (const c of anims) {
+    yield;
     if (c.name.startsWith('fingers_')) {
       const map = c.name === 'fingers_grip' ? fingers.grip : fingers.relaxed;
       for (const t of c.tracks) {

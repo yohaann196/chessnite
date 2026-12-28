@@ -92,7 +92,7 @@ export class Physics {
   }
 
   /** Merge every permanent building into one tree. */
-  setStatic(items: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[]) {
+  *setStatic(items: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[]) {
     let nv = 0,
       ni = 0;
     for (const i of items) {
@@ -118,6 +118,7 @@ export class Physics {
         pos[v * 3 + 2] = p.z;
         v++;
       }
+      yield;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));

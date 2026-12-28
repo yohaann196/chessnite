@@ -5,6 +5,7 @@
  *   npm run test:e2e                       every case
  *   npm run test:e2e -- operation phone    only some
  *   npm run test:e2e -- --shots out        keep a picture of every step
+ *   WORKERS=1 npm run test:e2e             one browser at a time instead of three
  *
  * Needs Playwright with Chromium: npm i -D playwright && npx playwright install chromium
  */
@@ -223,14 +224,19 @@ const tidy = async (p, what) => {
   const bad = await p.eval(() => {
     const W = innerWidth + 1,
       seen = (e) => e.getClientRects().length > 0,
-      name = (e) => (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 24);
+      name = (e) => (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 24),
+      // a row one pushes sideways with a finger may be longer than the screen
+      slides = (e) => {
+        for (; e; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowX)) return true;
+        return false;
+      };
     return [
       document.documentElement.scrollWidth > W ? 'the page is wider than the screen' : '',
       ...[...document.querySelectorAll('#ui button')].filter((b) => seen(b) && !name(b)).map((b) => `no name: ${b.className}`),
       ...[...document.querySelectorAll('#ui button, #ui h1, #ui h2, #ui h3, #ui p')]
         .filter((e) => {
           const r = e.getBoundingClientRect();
-          return seen(e) && r.width && !e.closest('.scroll') && (r.right > W || r.left < -1);
+          return seen(e) && r.width && (r.right > W || r.left < -1) && !slides(e);
         })
         .map((e) => `sticks out: ${name(e)}`),
     ].filter(Boolean);
@@ -241,15 +247,21 @@ const tidy = async (p, what) => {
 const cases = {
   /** What a new visitor sees: words at once, buttons that work before the 3D part is there, every page without errors. */
   async menus(p) {
-    const html = await (await fetch(p.url)).text();
-    p.check('the name shows before any script runs', /<h1>[\s\S]*Grid North/.test(html.replace(/<svg[\s\S]*?<\/svg>/g, '')));
-    // the 3D part arrives late here, as on a slow line
-    let hold = true;
-    await p.page.route('**/engine-*.js', async (r) => {
-      while (hold) await new Promise((f) => setTimeout(f, 50));
-      await r.continue();
-    });
-    await p.open();
+    // as on a slow line: first the menus are missing, then the 3D part
+    const late = { index: true, engine: true };
+    for (const part of Object.keys(late))
+      await p.page.route(`**/${part}-*.js`, async (r) => {
+        while (late[part]) await new Promise((f) => setTimeout(f, 50));
+        await r.continue();
+      });
+    await p.page.goto(p.url, { waitUntil: 'commit' });
+    await p.page.waitForFunction(() => document.querySelector('#still img.on')?.naturalWidth > 0, null, { timeout: 5000 }).catch(() => {});
+    p.check(
+      'the photograph is there before the menus',
+      await p.eval(() => document.querySelector('#still img.on')?.naturalWidth > 0 && !document.querySelector('.home')),
+    );
+    late.index = false;
+    await p.page.waitForSelector('.home .go', { timeout: 30000 });
     const t0 = Date.now();
     for (const [t, sel] of [
       ['Operators', '.operators'],
@@ -273,7 +285,7 @@ const cases = {
     }
     p.check('all of it before the 3D part is there', await p.eval(() => !game.app.game));
     p.check('and quickly', Date.now() - t0 < 12000, Date.now() - t0);
-    hold = false;
+    late.engine = false;
     await p.engine();
     // a slider that is rebuilt while it moves would let go of the mouse after one step
     await p.tab('Settings');
@@ -343,18 +355,33 @@ const cases = {
     const all = await p.eval(async () => {
       const g = game.app.game,
         out = [];
+      // what lands within three metres of the point they aim at
+      let landed = 0;
+      for (const [o, does, which] of [
+        [g.sim.fx, 'impact', 0],
+        [g.sim, 'explode', 1],
+        [g.sim, 'hitShape', 3],
+      ]) {
+        const f = o[does];
+        o[does] = function (...a) {
+          if (a[which].distanceTo(g.mode.actor.intent.aim) < 3) landed++;
+          return f.apply(this, a);
+        };
+      }
       for (const h of ['mulan', 'hood', 'red', 'nemo', 'drac', 'frost', 'henry', 'bunyan', 'icarus'])
         for (const o of [h, `${h}_2`, `${h}_3`]) {
           await g.mode.show(h, o);
           for (let i = 0; i < 100 && g.mode.actor?.outfit?.id !== o; i++) await new Promise((r) => setTimeout(r, 40));
+          const a = g.mode.actor,
+            before = a.shots;
+          landed = 0;
           g.step(1 / 30, 170, false);
-          const a = g.mode.actor;
-          out.push([o, a.outfit.id === o, a.shots, Math.round(a.damageDone)]);
+          out.push([o, a.outfit.id === o, a.shots - before, landed]);
         }
       return out;
     });
     p.check('27 outfits', all.length === 27, all.length);
-    for (const [o, there, fired, dealt] of all) p.check(`${o} fires and hits`, there && fired > 0 && dealt > 0, { there, fired, dealt });
+    for (const [o, there, fired, landed] of all) p.check(`${o} fires and hits`, there && fired > 0 && landed > 0, { there, fired, landed });
     await p.press('.range .go');
     p.check('and back to the menus', (await p.page.locator('.operators').count()) === 1);
   },
@@ -371,7 +398,7 @@ const cases = {
     await p.wait(1);
     const s = await p.state();
     p.check('and ends on firm ground', s.ground && s.hp > 0 && s.mode === 'operation', s);
-    p.check('two others are there', await p.eval(() => game.ui.mates.value.length === 2));
+    p.check('two others are there', await p.eval(() => game.ui.team.value.length === 2));
     p.check('the orders are on screen', (await p.page.locator('.hud .task').count()) === 1);
     await p.shot('landed');
     // the keys, one after another
@@ -517,19 +544,22 @@ const cases = {
     await p.shot('landed');
     const a = await p.eval(() => ({ people: game.ui.alive.value, squads: game.ui.squads.value, cases: game.app.game.loot.chests.length }));
     p.check('eight squads and plenty of cases', a.people > 18 && a.squads === 8 && a.cases > 60, a);
-    const end = await p.eval(async () => {
-      const { app, ui } = game,
-        g = app.game,
-        me = g.sim.player;
-      for (let i = 0; i < 1500 && ui.squads.value > 2 && !ui.results.value; i++) {
-        me.hp = me.maxHp;
-        g.step(1 / 30, 15, false);
-        if (i % 20 === 0) await new Promise((r) => setTimeout(r));
-      }
-      return { squads: ui.squads.value, minutes: g.mode.time / 60 };
-    });
-    p.check('the others and the artillery thin out the field', end.squads <= 2, end);
-    p.check('a round takes a few minutes', end.minutes > 2 && end.minutes < 13, end);
+    /** Lets the others fight until so many squads are left. */
+    const until = (left) =>
+      p.eval(async (left) => {
+        const { app, ui } = game,
+          g = app.game,
+          me = g.sim.player;
+        for (let i = 0; i < 1500 && ui.squads.value > left; i++) {
+          if (me.alive) me.hp = me.maxHp;
+          g.step(1 / 30, 15, false);
+          if (i % 20 === 0) await new Promise((r) => setTimeout(r));
+        }
+        g.step(1 / 30, 30, false);
+        return { squads: ui.squads.value, minutes: g.mode.time / 60 };
+      }, left);
+    const few = await until(4);
+    p.check('the others and the artillery thin out the field', few.squads <= 4 && few.squads > 1, few);
     await p.eval(() => {
       const g = game.app.game,
         me = g.sim.player;
@@ -541,12 +571,15 @@ const cases = {
     await p.page.waitForTimeout(300);
     await tidy(p, 'the result page');
     await p.shot('results');
-    if (await p.button('Watch the rest').count()) {
-      await p.press(p.button('Watch the rest'));
-      await p.wait(0.6);
-      p.check('somebody else can be watched', (await p.page.locator('.watch').count()) === 1);
-      await p.shot('watching');
-    }
+    await p.press(p.button('Watch the rest'));
+    await p.wait(0.6);
+    p.check('somebody else can be watched', (await p.page.locator('.watch').count()) === 1);
+    await p.shot('watching');
+    const end = await until(1);
+    p.check('one squad wins in the end', end.squads === 1, end);
+    p.check('a round takes a few minutes', end.minutes > 2 && end.minutes < 13, end);
+    p.check('the result page comes back', (await p.page.locator('.results').count()) === 1);
+    p.check('and there is nobody left to watch', (await p.button('Watch the rest').count()) === 0);
     p.check('the round is on the record', await p.eval(() => game.save.data.stats.rounds === 1));
   },
 
@@ -641,13 +674,13 @@ const cases = {
     }
     await p.press('.home .go');
     await p.started();
-    const wide = p.page.viewportSize();
-    for (let i = 0; i < 40 && (await p.state()).film; i++) {
-      await p.page.touchscreen.tap(wide.width / 2, wide.height / 2);
-      await p.wait(0.5);
-    }
+    p.check('it begins in the helicopter', (await p.state()).film);
+    await p.wait(1); // whatever is pressed in the first moment belongs to the menu before
+    await p.press('.tap.skip');
     await p.wait(1);
-    p.check('touch controls appear', (await p.page.locator('.touch').count()) === 1);
+    p.check('a button skips the film', !(await p.state()).film);
+    await p.page.waitForTimeout(300);
+    p.check('touch controls appear', (await p.page.locator('.touch .stick').count()) === 1);
     await tidy(p, 'the field on a phone');
     // drag the left thumb up, through real touch points
     const cdp = await p.page.context().newCDPSession(p.page),
@@ -667,12 +700,13 @@ const cases = {
     };
     const moved = await thumb('touch');
     p.check('the thumb stick walks', moved > 2, moved);
-    await p.press('.touch .sys [aria-label="Map"], .touch .sys button:nth-child(2)');
+    await p.press('.touch .sys button');
+    await p.wait(0.1);
     await p.page.waitForTimeout(200);
     const o = (await p.state()).overlay;
     p.check('a button opens the map', o === 'map', o);
     await p.shot('map');
-    await p.press(p.button('Close'));
+    await p.press('.fieldmap [data-back]');
     await p.page.waitForTimeout(200);
     // back where there is room to walk
     await p.eval(() => void (game.app.game.rig.yaw += Math.PI));
@@ -784,7 +818,7 @@ const pw = await playwright(),
 let bad = 0;
 /** A few cases side by side, each in a browser of its own: pages that share one take the mouse from each other. */
 await Promise.all(
-  Array.from({ length: Math.min(3, queue.length) }, async () => {
+  Array.from({ length: Math.min(Number(process.env.WORKERS ?? 3), queue.length) }, async () => {
     for (let n = queue.shift(); n; n = queue.shift()) {
       const t0 = Date.now(),
         browser = await pw.chromium.launch({

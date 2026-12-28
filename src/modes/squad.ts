@@ -558,6 +558,10 @@ export class LastSquad implements Mode, Match {
     this.g.openOverlay('results', false);
     this.g.save.write();
   }
+  /** Others are still fighting it out. */
+  get undecided() {
+    return this.squadsLeft() > 1;
+  }
   /** Keep watching after it is over. */
   spectate() {
     ui.overlay.value = null;

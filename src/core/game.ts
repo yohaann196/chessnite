@@ -28,6 +28,7 @@ import { CameraRig } from './cameraRig';
 import { Governor, SLOW } from './governor';
 import { Input } from './input';
 import { PlayerController, type Interactable } from './player';
+import { breathe, inTurns } from './turns';
 import { QUALITY, type Quality, type QualityId } from './quality';
 import { Renderer } from './renderer';
 import type { SaveFile } from './save';
@@ -67,8 +68,7 @@ export interface Mode {
 
 /** Presets, cheapest first. */
 const STEPS: QualityId[] = ['low', 'medium', 'high', 'ultra'],
-  tmp = new THREE.Vector3(),
-  breathe = () => new Promise<void>((r) => setTimeout(r, 0));
+  tmp = new THREE.Vector3();
 
 /** Owns every system and runs the frame. */
 export class Game {
@@ -194,9 +194,9 @@ export class Game {
       gear.need(['case', 'frag', 'spade', 'parachute']).then(step('Loading equipment')),
     ]);
     await breathe();
-    settleSurfaces(renderer.gl, await packs);
+    await inTurns(settleSurfaces(renderer.gl, await packs));
     await breathe();
-    const world = new World(wa, q);
+    const world = await inTurns(World.make(wa, q));
     step('Building the valley')();
     await breathe();
     await fx.load(world.water.height16, world.noise, gear, q.fx);

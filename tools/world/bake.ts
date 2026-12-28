@@ -12,6 +12,7 @@ import * as W from '../../src/data/world.ts';
 import { GROUND, LAYOUT, chestSpots, type Patch } from '../../src/data/layout.ts';
 import { NATURE, NATURE_IDS, PROPS } from '../../src/data/props.ts';
 import SIZES from '../../src/data/nature.json' with { type: 'json' };
+import { atOnce } from '../../src/core/turns.ts';
 import { Heightfield } from '../../src/world/heightfield.ts';
 import { Physics, newBody, type Shape } from '../../src/world/physics.ts';
 import { isAbsolute, placeMatrix } from '../../src/world/place.ts';
@@ -943,7 +944,7 @@ LAYOUT.forEach((l, i) => {
   if (PROPS[l.p]) shapes.set(i, addPropShape(phys, l.p, e, m, i));
   else if (e.col) statics.push({ geo: e.col, m, owner: i });
 });
-phys.setStatic(statics);
+atOnce(phys.setStatic(statics));
 for (const p of plants) {
   const n = NATURE[NATURE_IDS[p.t]];
   if (n.r && n.kind !== 'bush') phys.addCylinder(p.x, field.at(p.x, p.z) - 0.5, p.z, n.r * p.s, n.h * p.s + 0.5, n.mat, null);

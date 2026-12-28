@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { QUALITY, type QualityId } from '../src/core/quality';
 import { Renderer } from '../src/core/renderer';
+import { atOnce } from '../src/core/turns';
 import { loadWorldAssets, World } from '../src/world/world';
 
 const q = new URLSearchParams(location.search);
@@ -12,7 +13,7 @@ async function main() {
     if (q.has(k)) (Q as Record<string, unknown>)[k] = typeof Q[k] === 'boolean' ? q.get(k) === '1' : Number(q.get(k));
   const a = await loadWorldAssets(() => {});
   const t1 = performance.now();
-  const w = new World(a, Q);
+  const w = atOnce(World.make(a, Q));
   const t2 = performance.now();
   const r = new Renderer(document.getElementById('c') as HTMLCanvasElement, true),
     views = (q.get('cam') ?? '50,6,290,50,3,250').split('|'),
