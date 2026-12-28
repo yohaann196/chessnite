@@ -74,6 +74,8 @@ export class Fx {
       this.ground.add(l);
       this.lt.push({ l, t: 1, life: 1, i: 0 });
     }
+    // the shaders expect some haze from the first picture on
+    this.air.fog ??= new THREE.FogExp2('#999999', 0.001);
     this.soft(false);
   }
   /** With the picture's depth at hand, smoke fades out where it meets walls and is drawn after them; otherwise it is part of the world. */

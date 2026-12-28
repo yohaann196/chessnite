@@ -7,8 +7,11 @@ import { SaveFile } from '../src/core/save';
 import { OUTFIT } from '../src/data/outfits';
 import type { HeroId } from '../src/data/types';
 import { UNIT } from '../src/data/units';
+import { OP } from '../src/data/operations';
+import { Field } from '../src/modes/field';
 import { Lobby } from '../src/modes/lobby';
 import { caseTable } from '../src/modes/loot';
+import { Operation } from '../src/modes/operation';
 import { COMMON, outfitGear, raiseHandler, spawnPlayer, unitGear } from '../src/modes/shared';
 import { LastSquad } from '../src/modes/squad';
 import { ui } from '../src/ui/state';
@@ -98,6 +101,63 @@ function auto(g: Game, seconds: number, o: { ads?: boolean; miss?: number; keys?
   g.input.press('fire', false);
   g.input.press('aim', false);
 }
+/** Does what the list says, the short way: goes there at once, and nobody survives being looked at. Says what happened. */
+function walk(g: Game, m: Field, limit = 400) {
+  const log: string[] = [],
+    dt = 1 / 30,
+    put = (x: number, z: number, y?: number) => {
+      const p = g.nav.nearest(x, z, 12) ?? { x, z };
+      m.me.pos.set(p.x, g.world.physics.floor(p.x, (y ?? Math.max(0, g.world.island.field.at(p.x, p.z))) + 1.2, p.z, 0.4, 30), p.z);
+      m.me.vel.set(0, 0, 0);
+      return Math.hypot(p.x - x, p.z - z);
+    };
+  let last = -1,
+    since = 0,
+    t = 0;
+  for (; t < limit; t += dt) {
+    g.frame(dt, false);
+    if (ui.overlay.value === 'results') break;
+    const r = m.runner;
+    if (!r || r.done) continue;
+    if (r.i !== last) {
+      if (last >= 0) log.push(`${last} ${r.steps[last].do} ${(t - since).toFixed(0)}s`);
+      last = r.i;
+      since = t;
+    }
+    if (t - since > 200) {
+      log.push(`STUCK at ${r.i} ${r.step.do} ${r.step.text}`);
+      break;
+    }
+    const me = m.me;
+    if (!me.alive) continue;
+    me.invulnerable = true;
+    if (Math.floor(t / dt) % 15) continue;
+    const s = r.step,
+      th = r.things()[0];
+    if (th) {
+      const off = Math.hypot(th.pos.x - me.pos.x, th.pos.z - me.pos.z);
+      if (off > th.r) {
+        const far = put(th.pos.x, th.pos.z, th.pos.y);
+        if (far > th.r) log.push(`NOT REACHED ${s.do} ${th.label} ${far.toFixed(1)} m`);
+        if (Math.abs(me.pos.y - th.pos.y) > 2.9) log.push(`HEIGHT ${s.do} ${th.label} me ${me.pos.y.toFixed(1)} thing ${th.pos.y.toFixed(1)}`);
+      } else th.use();
+    } else if (s.do === 'take') {
+      const p = g.loot.pickups.find((x) => x.drop.kind === 'thing' && x.drop.id === s.id);
+      if (!p) log.push('NOTHING TO TAKE');
+      else if (me.dist(p.pos) > 2) {
+        const far = put(p.pos.x, p.pos.z, p.pos.y);
+        if (far > 1.9) log.push(`NOT REACHED take ${far.toFixed(1)} m`);
+        log.push(`thing at height ${(p.pos.y - g.world.island.field.at(p.pos.x, p.pos.z)).toFixed(2)}`);
+      } else g.loot.take(me, p);
+    } else {
+      const w = r.ways()[0];
+      if (w && s.do !== 'out' && me.dist(w) > 6) put(w.x, w.z);
+      for (const a of [...g.sim.actors]) if (a.alive && a.team === 2 && a.dist(me.pos) < 90) g.sim.damage(a, a.kind === 'boss' ? a.maxHp * 0.2 : 9999, { src: me, kind: 'shot' });
+    }
+  }
+  log.push(`end ${t.toFixed(0)}s ${ui.overlay.value} ${ui.results.value?.title ?? ''} cash ${ui.results.value?.cash} xp ${ui.results.value?.xp}`);
+  return log;
+}
 const w = window as unknown as Record<string, unknown>;
 const save = new SaveFile();
 save.data.hero = OUTFIT[outfit].hero as HeroId;
@@ -106,11 +166,11 @@ if (!save.owns(outfit)) save.unlock(outfit);
 const t0 = performance.now();
 try {
   const g = await Game.load(document.getElementById('view') as HTMLCanvasElement, document.getElementById('game')!, save, () => {}, (q.get('q') as QualityId) ?? 'low');
-  const m: Mode = q.get('mode') === 'lobby' ? new Lobby(g) : q.get('mode') === 'squad' ? new LastSquad(g) : new Sandbox(g);
+  const m: Mode = q.get('mode') === 'lobby' ? new Lobby(g) : q.get('mode') === 'squad' ? new LastSquad(g) : q.get('mode') === 'operation' ? new Operation(g, OP[q.get('op') ?? 'freight'], n('grade', 1) as 0 | 1 | 2) : new Sandbox(g);
   await g.provide(m.needs());
   g.start(m);
   if (q.has('warm')) await g.ready();
-  Object.assign(w, { __game: g, __ui: ui, __mode: m, Fighter, UNIT, caseTable, auto: (s: number, o = {}) => auto(g, s, o), done: Math.round(performance.now() - t0), ready: true });
+  Object.assign(w, { __game: g, __ui: ui, __mode: m, Fighter, UNIT, caseTable, auto: (s: number, o = {}) => auto(g, s, o), walk: (s?: number) => walk(g, m as Field, s), done: Math.round(performance.now() - t0), ready: true });
   if (q.has('run')) g.run();
 } catch (e) {
   console.error(e);

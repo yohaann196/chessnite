@@ -61,6 +61,8 @@ export interface Save {
     time: number;
   };
   leaders: string[];
+  /** operations that went well: the hardest grade, and the best time on it in seconds */ ops: Record<string, { grade: 0 | 1 | 2; t: number }>;
+  /** who goes along on operations */ team: HeroId[];
   relays: number;
   /** hints that have been read, places that have been shown */ seen: string[];
 }
@@ -108,6 +110,8 @@ const fresh = (): Save => ({
   campaign: null,
   stats: { rounds: 0, wins: 0, best: 0, ops: 0, opsWon: 0, kills: 0, heads: 0, far: 0, time: 0 },
   leaders: [],
+  ops: {},
+  team: ['hood', 'red'],
   relays: 0,
   seen: [],
 });
@@ -160,6 +164,8 @@ export class SaveFile {
       const x = this.data;
       x.owned = [...new Set([...Object.values(DEFAULT_OUTFIT), ...x.owned])].filter((o) => OUTFIT[o]);
       if (!HEROES.includes(x.hero)) x.hero = 'mulan';
+      x.team = [...new Set(x.team.filter((h) => HEROES.includes(h)))].slice(0, 2);
+      for (const h of HEROES) if (x.team.length < 2 && !x.team.includes(h)) x.team.push(h);
       for (const h of HEROES) if (OUTFIT[x.outfits[h]]?.hero !== h || !x.owned.includes(x.outfits[h])) x.outfits[h] = DEFAULT_OUTFIT[h];
     } catch {
       this.ok = false;

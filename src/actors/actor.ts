@@ -204,6 +204,8 @@ export class Actor {
     tick(dt: number): void;
     onHurt?(by: Actor | null, amount: number): void;
     onNoise?(at: THREE.Vector3, by: Actor | null): void;
+    /** whoever they are after, and seconds since they last saw them */ target?: Actor | null;
+    lost?: number;
   } | null = null;
   home = new THREE.Vector3();
   data: Record<string, unknown> = {};

@@ -266,7 +266,7 @@ export class Loot {
     } else if (d.kind === 'item') a.inv[d.id] = Math.min(ITEMS[d.id].max, a.inv[d.id] + d.n);
     else if (d.kind === 'mat') a.inv[d.id] = Math.min(500, a.inv[d.id] + d.n);
     else if (d.kind === 'cash') a.inv.coins += d.n;
-    if (a === this.sim.player) this.sim.sfx(d.kind === 'gun' ? 'take_gun' : d.kind === 'cash' ? 'coins' : d.kind === 'thing' ? 'paper' : d.kind === 'kit' ? 'equip' : 'take', a.pos, 0.6);
+    if (a === this.sim.player) this.sim.sfx(d.kind === 'gun' ? 'take_gun' : d.kind === 'cash' ? 'coins' : d.kind === 'thing' ? 'paper' : d.kind === 'kit' ? 'ui_equip' : 'take', a.pos, 0.6);
     this.onPick?.(a, d);
   }
   take(a: Actor, p: Pickup) {

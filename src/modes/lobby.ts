@@ -73,7 +73,7 @@ export class Lobby implements Mode {
     this.tidy();
     sim.transform(this.actor, hero, outfit);
     this.actor.emote = null;
-    this.g.audio.play('equip', null, 0.35);
+    this.g.audio.play('ui_equip', null, 0.35);
     this.demoT = 0.8;
     this.idleT = 7;
   }
