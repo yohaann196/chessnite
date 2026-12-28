@@ -17,7 +17,7 @@ import type { Chopper } from './chopper';
 import { Garrisons } from './garrison';
 import { caseTable, supplyTable, type Chest, type Drop } from './loot';
 import type { Live, Runner, Step } from './mission';
-import { COMMON, earn, gearOf, outfitGear, ownerOf, raiseHandler, unitGear, upkeep } from './shared';
+import { byWhat, COMMON, earn, gearOf, outfitGear, ownerOf, raiseHandler, unitGear, upkeep } from './shared';
 
 const R = Math.random,
   BLEED = 30,
@@ -284,7 +284,7 @@ export abstract class Field implements Mode {
       me = this.me,
       owner = ownerOf(g, src),
       mine = owner === me && t !== me,
-      by = kind === 'fall' ? 'Fall' : kind === 'melee' ? 'Knife' : (owner?.gun.w.name ?? '');
+      by = byWhat(t, owner, kind);
     if (t.kind === 'npc') return;
     if (t.kind === 'player' || (t.kind === 'ally' && this.mates.includes(t))) {
       feed(owner && owner !== t ? owner.name : '', t === me ? 'You' : t.name, by, head, t === me ? 2 : 0);

@@ -13,7 +13,7 @@ export interface Feed {
   id: number;
   /** who did it, empty for an accident */ a: string;
   b: string;
-  /** weapon or ability */ by: string;
+  /** what did it: a weapon, a piece of equipment or a sign */ by: string;
   head: boolean;
   /** 0 has nothing to do with you, 1 your doing, 2 your end */ you: 0 | 1 | 2;
 }
@@ -107,7 +107,9 @@ export const ui = {
   hint: signal<{ text: string; keys?: string[] } | null>(null),
   /** black in front of the picture */ fade: signal(0),
   /** seconds left to turn back into the valley */ border: signal<number | null>(null),
-  /** the mode that is being got ready, with how far it is */ starting: signal<{ mode: ModeId; k: number } | null>(null),
+  /** what is being got ready, with how far it is */ starting: signal<{ mode: ModeId; id?: string; k: number } | null>(null),
+  /** the page about one way to play, or the first page */ plan: signal<ModeId | null>(null),
+  /** the scene behind the menus moves; until then there is a photograph of it */ live: signal(false),
 
   hp: signal(100),
   maxHp: signal(100),
@@ -192,6 +194,11 @@ export function banner(title: string, sub = '', life = 3800) {
   else turn();
 }
 function turn() {
+  // nobody can read it before the picture is there
+  if (ui.starting.value && next.length) {
+    bannerT = setTimeout(turn, 120);
+    return;
+  }
   const b = next.shift();
   bannerT = 0;
   if (!b) {
@@ -219,6 +226,10 @@ export function radio(who: string, look: string, text: string, now = false) {
 }
 function speak() {
   if (radioT) clearTimeout(radioT);
+  if (ui.starting.value && lines.length) {
+    radioT = setTimeout(speak, 120);
+    return;
+  }
   const l = lines.shift();
   radioT = 0;
   if (!l) {

@@ -514,3 +514,14 @@ export const OPS: Op[] = [
   },
 ];
 export const OP: Record<string, Op> = Object.fromEntries(OPS.map((o) => [o.id, o]));
+
+export const GRADES_OF = [
+  { name: 'Recruit', text: 'They miss more than they hit.' },
+  { name: 'Regular', text: 'As it was meant to be.' },
+  { name: 'Veteran', text: 'Two hits and you are down.' },
+] as const;
+/** What a team gets for an operation. */
+export const payFor = (op: Op, grade: number) => ({
+  cash: Math.round((180 + op.tier * 110) * (1 + grade * 0.4)),
+  xp: Math.round((160 + op.tier * 120) * (1 + grade * 0.4)),
+});

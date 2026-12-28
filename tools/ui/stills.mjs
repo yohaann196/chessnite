@@ -26,6 +26,10 @@ async function photograph({ n, open }) {
     follow = m.camera.bind(m),
     lens = [0, 0, 0, 0];
   let far = 4.4;
+  // nobody else draws meanwhile, and the size stays what it is
+  g.halt();
+  g.renderer.scale = 1;
+  g.step(1e-5, 1, true);
   g.renderer.focus(0);
   g.renderer.focus = (at) => at && (far = at);
   m.camera = (dt) => {
@@ -57,6 +61,7 @@ async function photograph({ n, open }) {
     lens[2] = ((((i * 0.7549) % 1) - 0.5) * 2) / w;
     lens[3] = ((((i * 0.5698) % 1) - 0.5) * 2) / h;
     g.step(1e-5, 1, true);
+    if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h || w !== 1920) throw new Error(`the picture became ${gl.drawingBufferWidth} wide`);
     // nothing in it moves
     g.renderer.gl.shadowMap.autoUpdate = false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -88,12 +93,13 @@ async function photograph({ n, open }) {
   return btoa(s);
 }
 
-const browser = await chromium.launch({
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-});
 let done = 0;
 await Promise.all(
   Array.from({ length: Math.min(WORKERS, list.length) }, async () => {
+    // one browser draws on one core, so everybody gets their own
+    const browser = await chromium.launch({
+      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+    });
     for (let o = list.shift(); o; o = list.shift()) {
       const t = Date.now(),
         page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
@@ -107,6 +113,6 @@ await Promise.all(
       const info = await sharp(png).webp({ quality: 80, effort: 6, smartSubsample: true }).toFile(`${out}${o.id}.webp`);
       console.log(`${++done} ${o.id} ${Math.round(info.size / 1024)} KB ${Math.round((Date.now() - t) / 1000)} s`);
     }
+    await browser.close();
   }),
 );
-await browser.close();

@@ -320,7 +320,10 @@ export class Sim {
     t.brain?.onHurt?.(src, d);
     if (!dead && t.view && kind !== 'dot' && kind !== 'zone' && t !== this.player && d >= FLINCH && !t.motion && t.lastFire > 0.2 && t.reloadT <= 0)
       t.view.gesture(o.head || d > 45 ? 'hithead' : 'hit', 1.25);
-    if (dead) this.kill(t, src, kind, !!o.head);
+    if (dead) {
+      t.data.endedBy = o.ability;
+      this.kill(t, src, kind, !!o.head);
+    }
     return d;
   }
   kill(t: Actor, src: Actor | null, kind: DamageKind = 'shot', head = false) {

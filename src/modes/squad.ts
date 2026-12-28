@@ -11,11 +11,12 @@ import { surnames } from '../data/names';
 import { DEFAULT_OUTFIT, outfitsOf } from '../data/outfits';
 import { HEROES, type HeroId } from '../data/types';
 import { POIS } from '../data/world';
+import { clockText } from '../data/text';
 import { banner, clearBanners, feed, toast, ui, type Results } from '../ui/state';
 import { Border } from './border';
 import { caseTable, supplyTable, type Chest, type Drop } from './loot';
 import { Ring } from './ring';
-import { clockText, COMMON, earn, outfitGear, ownerOf, raiseHandler, spawnPlayer, unlocks } from './shared';
+import { byWhat, COMMON, earn, outfitGear, ownerOf, raiseHandler, spawnPlayer, unlocks } from './shared';
 
 const R = Math.random,
   SQUADS = 8,
@@ -76,11 +77,11 @@ export class LastSquad implements Mode, Match {
   private readonly cast: { hero: HeroId; outfit: string }[] = [];
   /** 1 in a newcomer's first round, 0 from the sixth round or the first win on: the others go easy on them. */
   private rookie: number;
-  constructor(private g: Game) {
+  constructor(readonly g: Game) {
     const s = g.save.data.stats,
       mine = g.save.data.hero;
     this.rookie = s.wins ? 0 : Math.max(0, 1 - s.rounds / 5);
-    this.mates = mix(HEROES.filter((h) => h !== mine)).slice(0, SIZE - 1);
+    this.mates = g.save.data.team.filter((h) => h !== mine).slice(0, SIZE - 1);
     // a dozen different faces are enough for a round and load quickly
     this.cast = HEROES.map((hero) => ({ hero, outfit: DEFAULT_OUTFIT[hero] }));
     for (const hero of mix(HEROES).slice(0, 3)) {
@@ -90,7 +91,7 @@ export class LastSquad implements Mode, Match {
   }
   needs(): Needs {
     const d = this.g.save.data,
-      worn = [d.outfits[d.hero], ...this.cast.map((c) => c.outfit)];
+      worn = [d.hero, ...this.mates].map((h) => d.outfits[h]).concat(this.cast.map((c) => c.outfit));
     return { people: [...worn, 'trooper'], gear: [...outfitGear(worn), ...COMMON] };
   }
   get zone() {
@@ -154,7 +155,7 @@ export class LastSquad implements Mode, Match {
     };
     const names = surnames(SQUADS * SIZE),
       spots = mix(this.chests);
-    for (const h of this.mates) this.jumpers.push({ hero: h, outfit: DEFAULT_OUTFIT[h], name: HERO[h].sign, team: 1, skill: 0.62, to: { x: 0, z: 0 }, at: 1e9 });
+    for (const h of this.mates) this.jumpers.push({ hero: h, outfit: g.save.data.outfits[h], name: HERO[h].sign, team: 1, skill: 0.62, to: { x: 0, z: 0 }, at: 1e9 });
     for (let t = 1; t < SQUADS; t++) {
       const to = this.target(spots[t]?.c.pos),
         at = this.when(to),
@@ -296,7 +297,7 @@ export class LastSquad implements Mode, Match {
       if (!p) continue;
       const c = g.loot.supply(p.x, p.z, 110, 4);
       this.reachable(c, 2);
-      toast('Supply drop on its way down', 'task', 'Purple smoke marks it. Everyone can see it');
+      toast('Supply drop on its way down', 'task', 'Everyone can see the smoke');
       g.audio.play('jet', c.pos, 0.5, 0.7);
       return;
     }
@@ -314,7 +315,7 @@ export class LastSquad implements Mode, Match {
     const owner = ownerOf(g, src),
       mine = owner === me && t !== me,
       by = !owner || owner === t ? '' : owner.name;
-    feed(by, t.name, kind === 'zone' ? 'Barrage' : kind === 'fall' ? 'Fall' : kind === 'melee' ? 'Knife' : (owner?.gun.w.name ?? ''), head, t === me ? 2 : mine || owner?.team === 1 ? 1 : 0);
+    feed(by, t.name, byWhat(t, owner, kind), head, t === me ? 2 : mine || owner?.team === 1 ? 1 : 0);
     if (mine) {
       const s = g.save.data.stats;
       s.kills++;

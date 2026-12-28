@@ -1,219 +1,435 @@
-import { signal } from '@preact/signals';
-import { Game, type Mode } from '../core/game';
+import { batch, effect, signal } from '@preact/signals';
+import type { Game } from '../core/game';
+import { SLOW } from '../core/governor';
 import { SaveFile, type Settings } from '../core/save';
-import { SKIN, SKINS, skinsFor } from '../data/skins';
-import type { PieceId } from '../data/types';
-import { Adventure } from '../modes/adventure';
-import { Lobby } from '../modes/lobby';
-import { Royale } from '../modes/royale';
-import { PadNav } from './padnav';
-import { toast, ui, type Tab } from './state';
+import { HERO } from '../data/heroes';
+import { OP, OPS } from '../data/operations';
+import { OUTFIT } from '../data/outfits';
+import { levelOf, PERK_MAX, type PerkId } from '../data/perks';
+import { STORY } from '../data/story';
+import { count } from '../data/text';
+import type { HeroId } from '../data/types';
+import type { Field } from '../modes/field';
+import { focus } from './focus';
+import { loadIcons } from './icons';
+import { toast, ui, type ModeId, type Tab } from './state';
 
-/** What the menus can do to the game. */
+/** What the menus can do to the game. None of it waits for the game: whatever needs it is done as soon as it is there. */
+type Engine = typeof import('../engine');
 export const save = new SaveFile();
-export const app: { game: Game | null } = { game: null };
-/** The piece and skin shown on the pedestal; not necessarily owned. */
-export const shown = signal<{ piece: PieceId; skin: string }>({ piece: save.data.piece, skin: save.data.skins[save.data.piece] });
-export const demo = signal(false);
-/** Shop window: a different legendary each day, skipping what you own. */
-const featured = () => {
-  const all = SKINS.filter((s) => s.price > 0),
-    left = all.filter((s) => !save.owns(s.id)),
-    top = left.filter((s) => s.rarity === 'legendary'),
-    l = top.length ? top : left.length ? left : all;
-  return l[Math.floor(Date.now() / 864e5) % l.length];
-};
+export const app: { game: Game | null; engine: Engine | null } = { game: null, engine: null };
 export const calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const outfitOf = (h: HeroId) => save.data.outfits[h];
+/** Who stands in the scene behind the menus, and in what. Not necessarily bought yet. */
+export const shown = signal<{ hero: HeroId; outfit: string }>({ hero: save.data.hero, outfit: outfitOf(save.data.hero) });
+/** on the firing range */
+export const demo = signal(false);
 
 /** For the tests and for tinkering from the console. */
-Object.assign(globalThis, { chessnite: { app, ui, save } });
+Object.assign(globalThis, { game: { app, ui, save } });
 
-export async function boot(canvas: HTMLCanvasElement, parent: HTMLElement) {
-  if (calm && !localStorageHas()) save.data.settings.shake = 0.25;
-  try {
-    const g = await Game.load(canvas, parent, save, (k, t) => {
-      ui.progress.value = Math.min(1, k) * 0.7;
-      ui.step.value = t;
+// ------------------------------------------------------------------ the picture behind the menus
+let picture = '';
+/** A photograph of the scene; the old one stays until the new one can be shown. */
+function photograph(id: string) {
+  const box = document.getElementById('still');
+  if (!box || picture === id) return;
+  picture = id;
+  const im = new Image();
+  im.alt = '';
+  im.src = `./assets/ui/stills/${id}.webp`;
+  im.decode()
+    .catch(() => {})
+    .then(() => {
+      if (picture !== id) return;
+      box.append(im);
+      requestAnimationFrame(() => im.classList.add('on'));
+      setTimeout(() => {
+        while (box.firstChild && box.firstChild !== im) box.firstChild.remove();
+      }, 500);
     });
-    const { Sound } = await import('../audio/sound');
-    g.audio = new Sound();
+}
+
+// ------------------------------------------------------------------ getting the game
+let place: { canvas: HTMLCanvasElement; parent: HTMLElement } | null = null,
+  coming: Promise<Game> | null = null;
+export function boot(canvas: HTMLCanvasElement, parent: HTMLElement) {
+  place = { canvas, parent };
+  if (calm && save.first) save.data.settings.shake = 0.25;
+  ui.level.value = levelOf(save.data.xp);
+  if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) ui.device.value = 'touch';
+  void loadIcons();
+  focus.start();
+  effect(() => {
+    const c = document.documentElement.classList,
+      field = ui.screen.value === 'game';
+    c.toggle('field', field);
+    c.toggle('live', field || ui.live.value);
+    c.toggle('touch', ui.device.value === 'touch');
+  });
+  const first = document.querySelector<HTMLImageElement>('#still img');
+  picture = first?.dataset.id ?? '';
+  photograph(shown.value.outfit);
+  // the first picture comes first
+  let once = false;
+  const go = () => {
+    if (once) return;
+    once = true;
+    void game().catch(() => {});
+  };
+  if (!first || first.complete) setTimeout(go, 60);
+  else first.addEventListener('load', go);
+  setTimeout(go, 1800);
+}
+export const game = () => (coming ??= fetchGame());
+async function fetchGame(): Promise<Game> {
+  try {
+    const e = (app.engine = await import('../engine')),
+      g = await e.Game.load(place!.canvas, place!.parent, save, (k, t) => {
+        ui.progress.value = Math.min(1, k);
+        ui.step.value = t;
+      });
+    g.audio = new e.Sound();
     g.applySettings();
-    app.game = g;
-    g.menu = new PadNav();
+    g.menu = focus;
     hooks(g);
-    g.start(new Lobby(g));
-    ui.step.value = 'Painting the squares';
-    await g.ready((k) => (ui.progress.value = 0.7 + 0.3 * k));
-    g.run();
-    ui.fps.value = 0;
-    ui.screen.value = 'lobby';
+    app.game = g;
+    ui.progress.value = 1;
+    if (!ui.starting.value) void alive();
+    return g;
   } catch (e) {
     fail(e);
+    throw e;
   }
+}
+/**
+ * The scene in the photograph, moving. Only where it draws easily: everybody else keeps the picture, and menus that
+ * answer at once. The range has no picture, so it comes to life there everywhere.
+ */
+const busy = () => !!ui.starting.value || ui.screen.value === 'game';
+async function alive(force = false) {
+  const g = app.game,
+    e = app.engine;
+  if (!g || !e || busy()) return;
+  try {
+    if (!lobby()) {
+      const l = new e.Lobby(g);
+      g.asleep = true;
+      await g.provide(l.needs());
+      if (busy()) return;
+      g.start(l);
+      l.show(shown.value.hero, shown.value.outfit);
+    }
+    const strong = (g.qualityId === 'high' || g.qualityId === 'ultra') && ui.device.value !== 'touch';
+    if (ui.live.value || (!strong && !force)) return;
+    const l = g.mode,
+      ms = await g.ready();
+    if (g.mode !== l || (!force && ms > SLOW)) return;
+    ui.live.value = true;
+    rest();
+    g.run();
+  } catch (x) {
+    fail(x);
+  }
+}
+/** Where a page covers the scene, it stands still. */
+function rest() {
+  const g = app.game;
+  if (g && ui.screen.value === 'lobby') g.asleep = !ui.live.value || !!ui.plan.value || ui.tab.value === 'record' || ui.tab.value === 'settings';
 }
 function fail(e: unknown) {
   console.error(e);
   const m = String((e as Error)?.message ?? e);
-  ui.error.value = /webgl/i.test(m)
-    ? 'This browser could not start WebGL 2. Turn on hardware acceleration in its settings, or try Chrome, Edge, Firefox or Safari on another device.'
-    : /fetch|network|load/i.test(m)
-      ? 'Some of the game’s files did not arrive. Check the connection and reload.'
-      : `Something went wrong while loading: ${m}`;
-  ui.screen.value = 'loading';
-  ui.loadingMode.value = null;
-  ui.fade.value = 0;
-}
-/** Change what is on stage behind the curtain, and open it when the first picture is there. */
-async function stage(g: Game, make: () => Mode) {
-  try {
-    g.start(make());
-    await g.ready();
+  batch(() => {
+    ui.error.value = /webgl|context/i.test(m)
+      ? 'This browser could not start WebGL 2. Turn on hardware acceleration in its settings, or use a recent Chrome, Edge, Firefox or Safari.'
+      : /fetch|network|load|import/i.test(m)
+        ? 'Some files of the game did not arrive. Check the connection, then load the page again.'
+        : `The game stopped with an error: ${m}`;
+    ui.starting.value = null;
     ui.fade.value = 0;
-    ui.loadingMode.value = null;
-  } catch (e) {
-    fail(e);
-  }
-}
-function localStorageHas() {
-  try {
-    return !!localStorage.getItem('chessnite.save.v1');
-  } catch {
-    return false;
-  }
+  });
 }
 function hooks(g: Game) {
   g.input.onLost = () => {
     if (ui.screen.value === 'game' && !ui.overlay.value && g.input.enabled && g.input.device === 'kbm') g.pause();
   };
+  const loud = () => {
+    const { music, sfx } = save.data.settings;
+    g.audio.volume(document.hidden ? 0 : music, document.hidden ? 0 : sfx);
+  };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && ui.screen.value === 'game' && !ui.overlay.value) g.pause();
     if (document.hidden) save.write();
-    g.audio.volume(document.hidden ? 0 : save.data.settings.music, document.hidden ? 0 : save.data.settings.sfx);
+    loud();
   });
   addEventListener('pagehide', () => {
-    if (g.mode instanceof Adventure) g.mode.store();
+    if (g.mode?.id === 'campaign') (g.mode as unknown as { keep(): void }).keep();
     save.write();
   });
   const wake = () => g.audio.unlock();
   addEventListener('pointerdown', wake);
   addEventListener('keydown', wake);
-  g.canvas.addEventListener('pointerdown', (e) => {
-    if (ui.overlay.value === 'shrine' && g.mode instanceof Adventure) g.mode.shrineClick(e.clientX / innerWidth, e.clientY / innerHeight);
-  });
-  let spin = 0;
   g.canvas.addEventListener('pointermove', (e) => {
-    if (g.mode instanceof Lobby && e.buttons & 1) {
-      spin = e.movementX;
-      g.mode.spin += spin * 0.011;
-    }
-    if (ui.overlay.value === 'shrine' && g.mode instanceof Adventure)
-      g.canvas.style.cursor = g.mode.shrineHover(e.clientX / innerWidth, e.clientY / innerHeight) ? 'pointer' : '';
-    else if (g.canvas.style.cursor) g.canvas.style.cursor = '';
+    const l = lobby();
+    if (l && e.buttons & 1) l.spin += e.movementX * 0.011;
   });
 }
-export const click = (id = 'ui_click', v = 0.5) => app.game?.audio.play(id, null, v);
-export const lobby = () => (app.game?.mode instanceof Lobby ? app.game.mode : null);
-export const adventure = () => (app.game?.mode instanceof Adventure ? app.game.mode : null);
-export const royale = () => (app.game?.mode instanceof Royale ? app.game.mode : null);
+export const click = (id = 'ui_ok', v = 0.5) => app.game?.audio.play(id, null, v);
+export const lobby = () => (app.game?.mode?.id === 'lobby' ? (app.game.mode as InstanceType<Engine['Lobby']>) : null);
+export const campaign = () => (app.game?.mode?.id === 'campaign' ? (app.game.mode as InstanceType<Engine['Campaign']>) : null);
+export const squad = () => (app.game?.mode?.id === 'squad' ? (app.game.mode as InstanceType<Engine['LastSquad']>) : null);
+export const field = () => {
+  const id = app.game?.mode?.id;
+  return id === 'campaign' || id === 'operation' ? (app.game!.mode as unknown as Field) : null;
+};
 
+// ------------------------------------------------------------------ pages
 export function tab(t: Tab) {
-  if (ui.tab.value === t) return;
-  ui.tab.value = t;
-  demo.value = false;
-  lobby()?.setDemo(false);
-  click('ui_tab');
-  if (t === 'shop') {
-    const s = save.owns(shown.value.skin) ? featured() : SKIN[shown.value.skin];
-    show(s.piece, s.id);
-  } else if (t !== 'locker') show(save.data.piece, save.data.skins[save.data.piece]);
+  if (ui.tab.value === t && !ui.plan.value) return;
+  click('ui_tab', 0.4);
+  if (demo.value) range(false);
+  batch(() => {
+    ui.tab.value = t;
+    ui.plan.value = null;
+  });
+  if (t !== 'operators') show(save.data.hero, outfitOf(save.data.hero));
+  rest();
 }
-/** Put a piece and skin on the pedestal. */
-export function show(piece: PieceId, skin: string) {
-  shown.value = { piece, skin };
-  lobby()?.show(piece, skin);
+export function plan(m: ModeId | null) {
+  click(m ? 'ui_open' : 'ui_back', 0.4);
+  ui.plan.value = m;
+  rest();
 }
-export function choosePiece(p: PieceId) {
-  save.data.piece = p;
-  save.touch();
-  ui.save.value++;
-  show(p, save.data.skins[p]);
+/** Put somebody in the scene. */
+export function show(hero: HeroId, outfit = outfitOf(hero)) {
+  if (shown.value.hero === hero && shown.value.outfit === outfit) return;
+  shown.value = { hero, outfit };
+  photograph(outfit);
+  void lobby()?.show(hero, outfit);
 }
-export function equip(skin: string) {
-  const s = SKIN[skin];
-  if (!save.owns(skin)) return;
-  save.data.skins[s.piece] = skin;
-  save.data.piece = s.piece;
-  save.touch();
-  ui.save.value++;
-  click('equip', 0.7);
+/** The one you play from now on. */
+export function choose(h: HeroId) {
+  if (save.data.hero !== h) {
+    const d = save.data,
+      i = d.team.indexOf(h);
+    // whoever was with you takes your old place
+    if (i >= 0) d.team[i] = d.hero;
+    d.hero = h;
+    changed();
+  }
+  show(h);
+  click('ui_equip', 0.5);
 }
-export function buy(skin: string) {
-  const s = SKIN[skin];
-  if (save.owns(skin)) return;
-  if (save.data.coins < s.price) {
-    toast(`${(s.price - save.data.coins).toLocaleString()} more coins needed`, '#ffb84a', 'Play either mode to earn them');
+export function wear(outfit: string) {
+  const o = OUTFIT[outfit];
+  if (!save.owns(outfit)) return;
+  save.data.outfits[o.hero] = outfit;
+  changed();
+  show(o.hero, outfit);
+  click('ui_equip', 0.6);
+}
+export function buy(outfit: string) {
+  const o = OUTFIT[outfit],
+    d = save.data;
+  if (save.owns(outfit) || o.unlock) return;
+  if (d.cash < o.price) {
+    toast(`${count(o.price - d.cash)} short`, 'foe', 'Operations pay best');
     click('denied');
     return;
   }
-  save.data.coins -= s.price;
-  save.unlock(skin);
-  click('unlock', 0.8);
-  toast(`${s.name} is yours`, '#8dff9a', 'Equipped');
-  equip(skin);
+  d.cash -= o.price;
+  save.unlock(outfit);
+  click('ui_buy', 0.7);
+  toast(`${o.name} is yours`, 'own', HERO[o.hero].sign);
+  wear(outfit);
 }
-export function toggleDemo(on = !demo.value) {
+/** Swap one of the two who come along. */
+export function companion(slot: 0 | 1, h: HeroId) {
+  const t = save.data.team,
+    other = t[1 - slot];
+  if (h === other) t[1 - slot] = t[slot];
+  t[slot] = h;
+  changed();
+  click('ui_equip', 0.4);
+}
+/** To the firing range and back. */
+export function range(on = !demo.value) {
+  click(on ? 'ui_open' : 'ui_back', 0.4);
   demo.value = on;
-  lobby()?.setDemo(on);
-  // the shop has no page for the outfit everybody starts with
-  if (!on && ui.tab.value === 'shop' && !SKIN[shown.value.skin].price) {
-    const s = skinsFor(shown.value.piece).find((x) => x.price > 0)!;
-    show(s.piece, s.id);
+  if (!on) {
+    lobby()?.setDemo(false);
+    if (app.game && app.game.pace.ms > SLOW) ui.live.value = false;
+    rest();
+    return;
   }
-  click('ui_tab');
+  void game()
+    .then(() => alive(true))
+    .then(() => demo.value && lobby()?.setDemo(true))
+    .catch(() => {});
 }
-export function setEmote(id: string) {
+export function sign(id: string) {
   save.data.emote = id;
-  save.touch();
-  ui.save.value++;
+  changed();
   lobby()?.emote(id);
   click();
 }
 export function setting<K extends keyof Settings>(k: K, v: Settings[K]) {
   save.data.settings[k] = v;
-  save.touch();
-  ui.save.value++;
+  changed();
   app.game?.applySettings();
 }
-
-/** Start playing. Must run inside a click so the browser lets us take the mouse. */
-export function play(mode: 'adventure' | 'royale') {
-  const g = app.game;
-  if (!g || ui.loadingMode.value) return;
-  click('start', 0.8);
-  g.audio.unlock();
-  ui.loadingMode.value = mode;
-  ui.fade.value = 1;
-  g.input.capture();
-  setTimeout(() => {
-    demo.value = false;
-    void stage(g, () => (mode === 'adventure' ? new Adventure(g) : new Royale(g)));
-  }, 380);
+export const points = () => levelOf(save.data.xp) - 1 - Object.values(save.data.perks).reduce((s, n) => s + (n ?? 0), 0);
+export function learn(id: PerkId) {
+  const p = save.data.perks;
+  if (points() < 1 || (p[id] ?? 0) >= PERK_MAX) {
+    click('denied', 0.4);
+    return;
+  }
+  p[id] = (p[id] ?? 0) + 1;
+  changed();
+  ui.points.value = points();
+  click('rank', 0.35);
 }
-export function leave(to: Tab = 'play') {
+export function forget() {
+  save.reset();
+  batch(() => {
+    ui.save.value++;
+    ui.level.value = 1;
+    ui.plan.value = null;
+    ui.tab.value = 'play';
+  });
+  show(save.data.hero);
+  toast('Everything is back to the start', 'plain', 'Your settings are as they were');
+}
+function changed() {
+  save.touch();
+  ui.save.value++;
+}
+
+// ------------------------------------------------------------------ in and out
+export interface Start {
+  mode: ModeId;
+  /** operation */ id?: string;
+  /** campaign from the beginning */ fresh?: boolean;
+}
+/** What the big button on the first page does. */
+export function next(): Start & { name: string; place: string } {
+  const d = save.data,
+    c = d.campaign;
+  if (d.last === 'squad') return { mode: 'squad', name: 'Last Squad', place: '' };
+  if (d.last === 'campaign' && c && !c.done) return { mode: 'campaign', name: STORY[c.mission].name, place: STORY[c.mission].place };
+  const o = OPS.find((x) => !d.ops[x.id]) ?? OPS[0];
+  return { mode: 'operation', id: o.id, name: o.name, place: o.place };
+}
+let turn = 0,
+  now: Start | null = null;
+/** Start playing. Call it from a click, so that the browser lets us have the mouse later on. */
+export async function play(r: Start) {
+  if (ui.starting.value) return;
+  const me = ++turn,
+    began = performance.now(),
+    step = (k: number) => {
+      if (me === turn && ui.starting.value) ui.starting.value = { ...ui.starting.value, k };
+    };
+  now = { mode: r.mode, id: r.id };
+  click('deploy', 0.8);
+  app.game?.audio.unlock();
+  borrow();
+  if (demo.value) lobby()?.setDemo(false);
+  batch(() => {
+    demo.value = false;
+    ui.starting.value = { mode: r.mode, id: r.id, k: 0 };
+  });
+  save.data.last = r.mode;
+  if (r.fresh) save.data.campaign = null;
+  save.touch();
+  try {
+    const files = setInterval(() => step(ui.progress.value * 0.5), 120),
+      g = await game().finally(() => clearInterval(files)),
+      e = app.engine!;
+    if (me !== turn) return;
+    ui.live.value = false;
+    g.asleep = true;
+    const m =
+      r.mode === 'operation'
+        ? new e.Operation(g, OP[r.id!], save.data.settings.level)
+        : r.mode === 'campaign'
+          ? new e.Campaign(g)
+          : new e.LastSquad(g);
+    await g.provide(m.needs(), (k) => step(0.5 + k * 0.25));
+    if (me !== turn) return;
+    // long enough to see where one is going
+    await wait(1100 - (performance.now() - began));
+    if (me !== turn) return;
+    ui.fade.value = 1;
+    await wait(260);
+    g.start(m);
+    ui.fade.value = 1;
+    await g.ready((k) => step(0.75 + k * 0.25));
+    batch(() => {
+      ui.screen.value = 'game';
+      ui.starting.value = null;
+      ui.plan.value = null;
+      ui.fade.value = 0;
+    });
+    g.asleep = false;
+    g.run();
+    g.play();
+  } catch (e) {
+    if (me === turn) fail(e);
+  }
+}
+/** Changed your mind while it loads. */
+export function stay() {
+  if (!ui.starting.value || ui.fade.value) return;
+  turn++;
+  click('ui_back');
+  ui.starting.value = null;
+  if (ui.screen.value === 'lobby') {
+    rest();
+    void alive();
+  }
+}
+export const again = () => now && void play(now);
+/** Out of the field, back to the menus. */
+export function leave(to: Tab = 'play', page: ModeId | null = null) {
   const g = app.game;
   if (!g) return;
-  click('ui_close');
+  click('ui_back');
   ui.fade.value = 1;
+  turn++;
   setTimeout(() => {
-    ui.tab.value = to;
-    shown.value = { piece: save.data.piece, skin: save.data.skins[save.data.piece] };
-    void stage(g, () => new Lobby(g));
+    const l = new app.engine!.Lobby(g);
+    picture = '';
+    g.asleep = true;
+    batch(() => {
+      shown.value = { hero: save.data.hero, outfit: outfitOf(save.data.hero) };
+      ui.live.value = false;
+      ui.screen.value = 'lobby';
+      ui.tab.value = to;
+      ui.plan.value = page;
+    });
+    photograph(shown.value.outfit);
+    g.start(l);
+    ui.fade.value = 0;
     save.write();
-  }, 350);
+    void alive();
+  }, 300);
 }
-export function resetAdventure() {
-  save.data.adv = null;
-  save.write();
-  ui.save.value++;
-  toast('Adventure reset', '#ffffff', 'Your skins and coins are untouched');
+const wait = (ms: number) => new Promise<void>((f) => setTimeout(f, Math.max(0, ms)));
+/** Have the mouse for a moment and hand it back: after that the game may take it without another click. */
+function borrow() {
+  const c = place?.canvas;
+  if (!c || ui.device.value !== 'kbm' || !c.requestPointerLock || document.pointerLockElement) return;
+  const back = () => {
+    document.removeEventListener('pointerlockchange', back);
+    if (document.pointerLockElement && ui.starting.value) document.exitPointerLock();
+  };
+  document.addEventListener('pointerlockchange', back);
+  try {
+    (c.requestPointerLock() as Promise<void> | undefined)?.catch?.(() => document.removeEventListener('pointerlockchange', back));
+  } catch {
+    document.removeEventListener('pointerlockchange', back);
+  }
 }

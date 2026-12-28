@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
 import { gearFor } from '../actors/view';
 import { Ally } from '../ai/soldier';
+import type { DamageKind } from '../combat/sim';
 import type { Game } from '../core/game';
+import { HERO } from '../data/heroes';
 import { OUTFIT, OUTFITS, type Outfit } from '../data/outfits';
 import { levelOf, rankOf, type PerkId } from '../data/perks';
 import type { HeroId } from '../data/types';
@@ -60,6 +62,16 @@ export function raiseHandler(g: Game) {
 /** Whoever a kill counts for: soldiers somebody called in fight for them. */
 export const ownerOf = (g: Game, a: Actor | null) => (a?.data.owner ? (g.sim.actors.find((x) => x.id === a.data.owner) ?? a) : a);
 
+/** Sign for whatever ended somebody: the outline of a weapon, or the picture of a piece of equipment. */
+export function byWhat(t: Actor, by: Actor | null, kind: DamageKind): string {
+  if (kind === 'fall') return 'fall';
+  if (kind === 'zone') return 'barrage';
+  if (kind === 'melee') return 'knife';
+  const a = t.data.endedBy as string | undefined;
+  if (a && by?.hero && (a === 'q' || a === 'f' || a === 'x')) return by.hero[a].id;
+  return kind === 'blast' && !by?.gun.w.blast ? 'frag' : (by?.gun.w.id ?? 'frag');
+}
+
 /** Meets the condition by now? */
 export function earned(g: Game, o: Outfit) {
   const u = o.unlock,
@@ -92,7 +104,7 @@ export function earn(g: Game, xp: number, cash = 0) {
   ui.xp.value = d.xp;
   ui.level.value = now;
   ui.points.value = points(g);
-  for (const o of unlocks(g)) toast(`${OUTFIT[o].name} unlocked`, 'task', `New outfit for ${OUTFIT[o].hero}`);
+  for (const o of unlocks(g)) toast(`${OUTFIT[o].name} unlocked`, 'task', `New outfit for ${HERO[OUTFIT[o].hero].sign}`);
   ui.save.value++;
   g.save.touch();
 }
@@ -114,4 +126,3 @@ export function inView(g: Game, x: number, z: number, y?: number) {
   v.project(c);
   return d < 90 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.2;
 }
-export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

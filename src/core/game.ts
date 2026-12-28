@@ -80,14 +80,16 @@ export class Game {
   private slowT = 0;
   private slowK = 1;
   private frames = 0;
-  private pace = new Governor();
+  readonly pace = new Governor();
   private raf = 0;
   private w = 1;
   private h = 1;
   private pushT = 0;
   stopped = false;
+  /** nothing of the picture can be seen, so nothing is drawn */ asleep = false;
   readonly focus = new THREE.Vector3();
   auto = true;
+  /** a test or a tool wants exactly this quality */ private forced = false;
   private hudT = 0;
   private gunKey = '';
   private lootT = 0;
@@ -204,6 +206,7 @@ export class Game {
       nav = new Nav(wa.island.nav, wa.island.shut);
     await breathe();
     const g = new Game(canvas, renderer, world, fx, sim, loot, build, items, input, rig, player, overlay, nav, save, guess);
+    g.forced = !!force;
     g.auto = s.quality === 'auto' && !force;
     g.applySettings();
     g.resize();
@@ -221,7 +224,7 @@ export class Game {
     this.player.assist = s.assist;
     this.audio.volume(s.music, s.sfx);
     const auto = s.quality === 'auto';
-    if (auto !== this.auto || (!auto && s.quality !== this.qualityId)) {
+    if (!this.forced && (auto !== this.auto || (!auto && s.quality !== this.qualityId))) {
       this.pace.reset();
       this.renderer.scale = 1;
       this.setQuality(s.quality === 'auto' ? this.qualityId : s.quality);
@@ -347,6 +350,7 @@ export class Game {
     return i > 0;
   }
   run() {
+    if (this.raf) return;
     let last = 0;
     const loop = (now: number) => {
       if (this.stopped) return;
@@ -354,7 +358,7 @@ export class Game {
       // Compare frame times only with each other: the first one can be older than performance.now().
       const ms = last ? Math.min(200, Math.max(0, now - last)) : 16;
       last = now;
-      if (this.making) return;
+      if (this.making || this.asleep) return;
       // On a slow computer the buttons of a menu come before the picture behind them.
       const calm = !this.input.enabled && this.pace.ms > SLOW,
         took = calm ? this.renderer.turn(now) : ms;
@@ -612,7 +616,7 @@ export class Game {
       ui.inv.value = { ...p.inv };
       ui.kills.value = p.kills;
       ui.device.value = this.input.device;
-      ui.needClick.value = this.input.enabled && this.input.device === 'kbm' && !this.input.locked && !this.input.loose;
+      ui.needClick.value = this.input.waiting && !ui.overlay.value;
     }
     ui.heading.value = Math.round(rig.yaw * 90) / 90;
   }

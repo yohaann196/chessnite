@@ -6,6 +6,7 @@ import { HERO } from '../data/heroes';
 import type { HeroId } from '../data/types';
 import { UNIT } from '../data/units';
 import { VOICE } from '../data/voices';
+import { clockText } from '../data/text';
 import { radio, toast, ui, type Task } from '../ui/state';
 import type { Waypoint } from '../ui/overlay';
 import type { Item } from '../world/scenery';
@@ -13,7 +14,6 @@ import { Chopper } from './chopper';
 import type { Field } from './field';
 import { placeLeader, wave } from './garrison';
 import type { Pickup } from './loot';
-import { clockText } from './shared';
 
 export type At = [x: number, z: number];
 /** What is said, one after the other: voice and words. */

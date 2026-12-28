@@ -2,29 +2,19 @@ import * as THREE from 'three';
 import type { Game } from '../core/game';
 import { keyLabel } from '../core/input';
 import type { Garrison } from '../data/garrisons';
-import type { Op } from '../data/operations';
+import { payFor, type Op } from '../data/operations';
+import { clock, clockText } from '../data/text';
 import type { HeroId } from '../data/types';
 import { VOICE } from '../data/voices';
 import { banner, clearBanners, radio, toast, ui, type Results } from '../ui/state';
 import { Chopper } from './chopper';
 import { Field } from './field';
 import { rest, Runner } from './mission';
-import { clockText, spawnPlayer, unlocks } from './shared';
+import { spawnPlayer, unlocks } from './shared';
 
 const RAD = Math.PI / 180,
   v = new THREE.Vector3(),
   look = new THREE.Vector3();
-export const GRADES_OF = [
-  { name: 'Recruit', text: 'They miss more than they hit.' },
-  { name: 'Regular', text: 'As it was meant to be.' },
-  { name: 'Veteran', text: 'Two hits and you are down.' },
-] as const;
-/** What a team gets for an operation. */
-export const payFor = (op: Op, grade: number) => ({
-  cash: Math.round((180 + op.tier * 110) * (1 + grade * 0.4)),
-  xp: Math.round((160 + op.tier * 120) * (1 + grade * 0.4)),
-});
-
 /** Three agents, one helicopter, a list of things to do, and the way out. */
 export class Operation extends Field {
   readonly id = 'operation' as const;
@@ -268,7 +258,7 @@ export class Operation extends Field {
         ['Time', `${clockText(s.time)}`],
         ['Target time', clockText(op.par * 60)],
         ['Takedowns', `${s.kills}`],
-        ['Hits on the head', `${s.heads}`],
+        ['Headshots', `${s.heads}`],
         ['Accuracy', s.shots ? `${Math.min(100, Math.round((s.hits / s.shots) * 100))}%` : '–'],
         ['Times down', `${s.downs}`],
         ['Documents', `${this.papers} of ${op.papers.length}`],
@@ -305,4 +295,3 @@ export class Operation extends Field {
   }
 }
 const w = new THREE.Vector3();
-export const clock = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;

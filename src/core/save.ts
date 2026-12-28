@@ -71,6 +71,7 @@ export interface Save {
   /** who goes along on operations */ team: HeroId[];
   relays: number;
   /** hints that have been read, places that have been shown */ seen: string[];
+  /** what was played last, for the button on the first page */ last: 'operation' | 'campaign' | 'squad';
 }
 export const newCampaign = (): CampaignSave => ({
   mission: 0,
@@ -123,6 +124,7 @@ const fresh = (): Save => ({
   team: ['hood', 'red'],
   relays: 0,
   seen: [],
+  last: 'operation',
 });
 const KEY = `${BRAND.slug}.save.v1`,
   /** what the game was called before */ OLD = 'chessnite.save.v1';
@@ -174,8 +176,8 @@ export class SaveFile {
       const x = this.data;
       x.owned = [...new Set([...Object.values(DEFAULT_OUTFIT), ...x.owned])].filter((o) => OUTFIT[o]);
       if (!HEROES.includes(x.hero)) x.hero = 'mulan';
-      x.team = [...new Set(x.team.filter((h) => HEROES.includes(h)))].slice(0, 2);
-      for (const h of HEROES) if (x.team.length < 2 && !x.team.includes(h)) x.team.push(h);
+      x.team = [...new Set(x.team.filter((h) => HEROES.includes(h) && h !== x.hero))].slice(0, 2);
+      for (const h of HEROES) if (x.team.length < 2 && h !== x.hero && !x.team.includes(h)) x.team.push(h);
       for (const h of HEROES) if (OUTFIT[x.outfits[h]]?.hero !== h || !x.owned.includes(x.outfits[h])) x.outfits[h] = DEFAULT_OUTFIT[h];
     } catch {
       this.ok = false;

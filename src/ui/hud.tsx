@@ -1,499 +1,451 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { KEY_LABEL } from '../core/input';
-import { ITEM_IDS, ITEMS } from '../combat/items';
-import { COST } from '../build/build';
-import { PIECE, PROMOTE_AT } from '../data/pieces';
-import { SKIN } from '../data/skins';
-import { titleOf } from '../data/perks';
-import { RARITY_COLOR } from '../data/types';
-import { Btn, Icon, Key, Keyed, time } from './bits';
-import { app, royale, save } from './control';
-import type { IconId } from './icons';
-import { drawMini } from './map';
+import { keyLabel, type Action } from '../core/input';
+import { ITEMS } from '../combat/items';
+import type { ItemId, MatId } from '../actors/actor';
+import { HERO } from '../data/heroes';
+import { GRADES } from '../data/types';
+import { clockText } from '../data/text';
+import { weapon } from '../data/weapons';
+import { ActionKey, Bar, Face, Key, saved } from './bits';
+import { app, squad } from './control';
+import { drawCompass, drawMini } from './gauge';
+import { Icon, Outline } from './icons';
 import { ui } from './state';
 
-const keys = () => KEY_LABEL[ui.device.value === 'touch' ? 'kbm' : ui.device.value];
-export function Hud() {
-  if (ui.overlay.value === 'map' || ui.overlay.value === 'results' || ui.overlay.value === 'shrine' || ui.overlay.value === 'dialogue')
-    return <Calls />;
-  if (ui.film.value) return <Film />;
-  const drop = ui.dropping.value;
-  return (
-    <div class={`hud ${ui.mode.value} ${ui.device.value}`}>
-      <Vignette />
-      <div class="tl">
-        <Tracker />
-        <Feed />
-        <Toasts />
-      </div>
-      <div class="tc">
-        <Compass />
-        <BossBar />
-      </div>
-      <div class="tr">
-        <Mini />
-        <Status />
-      </div>
-      <Calls />
-      {ui.spectate.value ? (
-        <div class="watch">
-          Watching <b>{ui.spectate.value}</b>
-          {ui.device.value === 'touch' ? (
-            <div class="row">
-              <Btn onClick={() => royale()?.watchNext()}>Next player</Btn>
-              <Btn kind="sun" onClick={() => royale()?.backToResults()}>
-                Results
-              </Btn>
-            </div>
-          ) : (
-            <span>
-              <Key>{keys().fire}</Key> next player <Key>{keys().interact}</Key> results
-            </span>
-          )}
-        </div>
-      ) : drop ? (
-        <div class="drop">{drop}</div>
-      ) : (
-        !ui.dead.value && (
-          <>
-            <Prompt />
-            <Vitals />
-            <Abilities />
-            <Hands />
-          </>
-        )
-      )}
-      {ui.needClick.value && !ui.overlay.value && <div class="aimhint">Click to take aim</div>}
-      {save.data.settings.fps && ui.save.value >= 0 && <div class="fps">{ui.fps.value} fps</div>}
-    </div>
-  );
-}
-/** Bars and a name card for scripted shots. */
-function Film() {
-  const b = ui.boss.value;
-  return (
-    <>
-      <div class="film">
-        {b && (
-          <div>
-            <h2>{b.name}</h2>
-            <p>{b.title}</p>
-          </div>
-        )}
-      </div>
-      <Calls />
-    </>
-  );
-}
-function Vignette() {
-  const h = ui.hurt.value,
-    low = ui.hp.value / ui.maxHp.value < 0.3 && ui.hp.value > 0;
-  return (
-    <>
-      <div class="hurt" style={{ opacity: Math.max(h * 0.8, low ? 0.35 : 0) }} />
-      {ui.inStorm.value && <div class="stormy" />}
-    </>
-  );
-}
+const touch = () => ui.device.value === 'touch';
 
-// ---------------------------------------------------------------- bottom of the screen
-function Vitals() {
-  const hp = ui.hp.value,
-    mx = ui.maxHp.value,
-    sh = ui.shield.value,
-    ms = ui.maxShield.value,
-    r = ui.rank.value,
-    pr = ui.promoted.value;
-  return (
-    <div class="vitals">
-      {r > 0 && (
-        <div class="track" aria-label={`Rank ${r} of 8`}>
-          {Array.from({ length: PROMOTE_AT + 1 }, (_, i) => (
-            <i key={i} class={i + 2 <= r ? 'on' : ''}>
-              {i === PROMOTE_AT ? <Icon id="queen" /> : i + 2 === r ? <Icon id="pawn" /> : i + 2}
-            </i>
-          ))}
-        </div>
-      )}
-      {pr > 0 && (
-        <div class="promo">
-          <Icon id="queen" />
-          Promoted{pr < 999 ? ` for ${pr} s` : ''}
-        </div>
-      )}
-      <div class="face" style={{ '--r': RARITY_COLOR[SKIN[ui.skin.value]?.rarity ?? 'common'] }}>
-        <Icon id={ui.piece.value} />
-      </div>
-      <div class="bars">
-        <div class="bar shield">
-          <i style={{ width: `${(100 * sh) / ms}%` }} />
-          <Icon id="shield" />
-          <b>{sh}</b>
-        </div>
-        <div class={`bar hp${hp / mx < 0.3 ? ' low' : ''}`}>
-          <i style={{ width: `${(100 * hp) / mx}%` }} />
-          <Icon id="heart" />
-          <b>
-            {hp}
-            <small>{mx}</small>
-          </b>
-        </div>
-      </div>
-    </div>
-  );
-}
-const Ability = ({
-  id,
-  cd,
-  max,
-  name,
-  label,
-  charges,
-}: {
-  id: IconId;
-  cd: number;
-  max: number;
-  name: string;
-  label: string;
-  charges?: number;
-}) => (
-  <div class={`ability${cd > 0 ? '' : ' ready'}`} title={name}>
-    <Icon id={id} />
-    {cd > 0 && (
-      <>
-        <i style={{ '--k': `${(100 * cd) / max}%` }} />
-        <b>{cd >= 1 ? Math.ceil(cd) : cd.toFixed(1)}</b>
-      </>
-    )}
-    {charges !== undefined && <em>{charges}</em>}
-    <kbd>{label}</kbd>
-  </div>
-);
-function Abilities() {
-  const p = PIECE[ui.piece.value],
-    k = keys(),
-    x = ui.x.value;
-  return (
-    <div class="abilities">
-      <Ability
-        id={`${p.id}_q`}
-        cd={ui.qCharges.value > 0 ? 0 : ui.q.value}
-        max={p.q.cd}
-        name={p.q.name}
-        label={k.q}
-        charges={(p.q.charges ?? 1) > 1 ? ui.qCharges.value : undefined}
-      />
-      <Ability id={`${p.id}_f`} cd={ui.f.value} max={p.f.cd} name={p.f.name} label={k.f} />
-      <div class={`ability ult${x >= 1 ? ' ready' : ''}`} title={p.x.name}>
-        <Icon id={`${p.id}_x`} />
-        {x < 1 && (
-          <>
-            <i style={{ '--k': `${100 - x * 100}%` }} />
-            <b>{Math.floor(x * 100)}%</b>
-          </>
-        )}
-        <kbd>{k.x}</kbd>
-      </div>
-    </div>
-  );
-}
-function Hands() {
-  const inv = ui.inv.value,
-    tool = ui.tool.value,
-    k = keys(),
-    u = ui.using.value;
-  if (!inv) return null;
-  const build = tool === 'build',
-    name = ui.device.value === 'pad' ? ['▲', '', '▼'] : ['1', '2', '3'];
-  return (
-    <div class={`hands${build ? ' build' : ''}`}>
-      {u && (
-        <div class="using">
-          <i style={{ width: `${u.k * 100}%` }} />
-          <span>{ITEMS[u.id].name}</span>
-        </div>
-      )}
-      <div class="mats">
-        {(['wood', 'stone', 'marble'] as const).map((m) => (
-          <span key={m} class={build && ui.mat.value === m ? 'on' : inv[m] < COST ? 'none' : ''}>
-            <Icon id={m} />
-            {inv[m]}
-          </span>
-        ))}
-      </div>
-      {build ? (
-        <div class="slots">
-          {(['wall', 'floor', 'ramp'] as const).map((b, i) => (
-            <div key={b} class={`slot${ui.kind.value === b ? ' on' : ''}`}>
-              <Icon id={b} />
-              {name[i] && <kbd>{name[i]}</kbd>}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div class="slots">
-          {ITEM_IDS.map((id, i) => (
-            <div key={id} class={`slot${inv[id] ? '' : ' none'}`} title={ITEMS[id].name} style={{ '--c': ITEMS[id].color }}>
-              <Icon id={id} />
-              <b>{inv[id] || ''}</b>
-              <kbd>{k[`i${i + 1}` as 'i1']}</kbd>
-            </div>
-          ))}
-        </div>
-      )}
-      <div class="gun" style={{ '--r': RARITY_COLOR[ui.rarity.value] }}>
-        {tool === 'pickaxe' ? (
-          <>
-            <Icon id="pickaxe" />
-            <b>Pickaxe</b>
-          </>
-        ) : build ? (
-          <>
-            <Icon id="hammer" />
-            <b>
-              {COST}
-              <small>per piece</small>
-            </b>
-          </>
-        ) : ui.reload.value > 0 ? (
-          <>
-            <Icon id="reload" class="turn" />
-            <b>Reloading</b>
-          </>
-        ) : (
-          <>
-            <Icon id="aim" />
-            <b>
-              {ui.mag.value}
-              <small>{ui.magMax.value}</small>
-            </b>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-function Prompt() {
-  const p = ui.prompt.value,
-    k = keys(),
-    t = ui.device.value === 'touch';
-  const h = ui.hint.value;
+/** Compass and small map, drawn as often as the picture. */
+function Instruments() {
+  const mini = useRef<HTMLCanvasElement>(null),
+    strip = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let raf = 0,
+      last = 0,
+      n = 0;
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const g = app.game;
+      if (!g || g.asleep) return;
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (strip.current) drawCompass(strip.current, g, now);
+      // half as often: nothing on it moves fast
+      if (mini.current && ++n % 2) drawMini(mini.current, g, now, dt * 2);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
   return (
     <>
-      {p && (
-        <div class="prompt">
-          {!t && <Key>{k.interact}</Key>}
-          <span>{p.label}</span>
-          {p.k > 0 && <i style={{ width: `${Math.min(1, p.k) * 100}%` }} />}
-        </div>
-      )}
-      {h && (
-        <div class="hint">
-          <Keyed text={h} />
-        </div>
-      )}
+      <canvas class="mini" ref={mini} data-hud aria-hidden="true" />
+      <canvas class="compass" ref={strip} data-hud aria-hidden="true" />
     </>
   );
 }
-
-// ---------------------------------------------------------------- top of the screen
-function Tracker() {
-  const q = ui.quest.value,
-    side = ui.side.value;
-  if (ui.mode.value === 'royale' || (!q && !side.length)) return null;
+/** What to do now, and how the round stands. */
+function Orders() {
+  const t = ui.task.value,
+    r = ui.ring.value,
+    c = ui.clock.value,
+    last = ui.mode.value === 'squad',
+    open = t?.steps.filter((s) => s.now && !s.done) ?? [];
   return (
-    <div class="tracker">
-      {q && (
-        <>
-          <h3>{q.title}</h3>
-          <ul>
-            {q.steps
-              .filter((s) => s.now)
-              .map((s) => (
-                <li key={s.text}>
-                  <Keyed text={s.text} />
-                  {s.count && <b>{s.count}</b>}
-                </li>
-              ))}
-          </ul>
-        </>
+    <div class="orders" data-hud>
+      {ui.place.value && <p class="where">{ui.place.value}</p>}
+      {last && (
+        <p class="left">
+          <b>{ui.squads.value}</b> squads <b>{ui.alive.value}</b> people
+        </p>
       )}
-      {side.map((s) => (
-        <div class="fav" key={s.title}>
-          <strong>{s.title}</strong>
-          <span>{s.text}</span>
+      {r && r.t > 0 && (
+        <p class={r.danger ? 'ring bad' : 'ring'}>
+          {r.text} <b>{clockText(r.t)}</b>
+        </p>
+      )}
+      {t && open.length > 0 && (
+        <div class="task">
+          <h3>{t.title}</h3>
+          {open.map((s) => (
+            <p key={s.text}>
+              <Icon id="task" />
+              <span>
+                {s.text}
+                {s.count && <b>{s.count}</b>}
+              </span>
+            </p>
+          ))}
         </div>
-      ))}
+      )}
+      {c !== null && <p class="ring">{clockText(c)}</p>}
     </div>
   );
 }
-function Feed() {
+function Reports() {
   return (
-    <ul class="feed">
+    <ul class="feed" data-hud aria-hidden="true">
       {ui.feed.value.map((f) => (
-        <li key={f.id} class={f.you ? 'you' : ''}>
+        <li key={f.id} class={f.you === 1 ? 'mine' : f.you === 2 ? 'bad' : ''}>
           {f.a && <b>{f.a}</b>}
-          {f.piece ? <Icon id={f.piece} label={f.how} /> : null}
-          <b>{f.b}</b>
-          {!f.a && <span>{f.how}</span>}
+          <Icon id={f.by} />
+          {f.head && <Icon id="head" class="small" />}
+          <span>{f.b}</span>
         </li>
       ))}
     </ul>
   );
 }
-function Status() {
-  if (ui.mode.value === 'royale') {
-    const s = ui.storm.value;
+/** Plates are worth twenty-five each. */
+function Armour({ n, max }: { n: number; max: number }) {
+  return (
+    <div class="armour">
+      {Array.from({ length: Math.ceil(max / 25) }, (_, i) => (
+        <i key={i}>
+          <i style={{ transform: `scaleX(${Math.max(0, Math.min(1, (n - i * 25) / 25))})` }} />
+        </i>
+      ))}
+    </div>
+  );
+}
+function Vitals() {
+  const hp = ui.hp.value,
+    max = ui.maxHp.value,
+    k = hp / max;
+  return (
+    <div class="vitals" data-hud>
+      {ui.team.value.length > 0 && (
+        <ul>
+          {ui.team.value.map((m) => (
+            <li key={m.name} class={m.down ? 'down' : m.k <= 0 ? 'gone' : ''}>
+              <Face look={m.look} />
+              <div>
+                <b>{m.name}</b>
+                {m.down ? <span>Down</span> : <Bar k={m.k} />}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div class={k < 0.3 ? 'me low' : 'me'}>
+        <div class="line">
+          <b>{HERO[ui.hero.value].sign}</b>
+          <output aria-label="Health">{hp}</output>
+        </div>
+        <Armour n={ui.shield.value} max={ui.maxShield.value} />
+        <Bar k={k} tone="health" />
+      </div>
+    </div>
+  );
+}
+const MATS: [MatId, string][] = [
+    ['wood', 'Timber'],
+    ['stone', 'Sand'],
+    ['metal', 'Steel'],
+  ],
+  KINDS: ['low' | 'wall' | 'floor' | 'ramp', string, Action][] = [
+    ['low', 'Breastwork', 'w1'],
+    ['wall', 'Wall', 'w2'],
+    ['floor', 'Platform', 'spade'],
+    ['ramp', 'Ramp', 'armour'],
+  ];
+/** What is in one's hands, and what one can do. */
+function Hands() {
+  const guns = ui.guns.value,
+    s = ui.slot.value,
+    now = guns[s],
+    other = guns[1 - s],
+    inv = ui.inv.value,
+    h = HERO[ui.hero.value],
+    tool = ui.tool.value;
+  if (!now) return null;
+  const w = weapon(now.id),
+    q = ui.q.value,
+    f = ui.f.value,
+    x = ui.x.value,
+    items: [ItemId, Action, number][] = inv
+      ? [
+          ['mini', 'armour', inv.mini + inv.big],
+          ['med', 'medkit', inv.med],
+          ['bomb', 'frag', inv.bomb],
+        ]
+      : [];
+  return (
+    <div class="hands" data-hud>
+      {tool === 'build' && inv ? (
+        <div class="works">
+          <ul>
+            {KINDS.map(([id, name, a]) => (
+              <li key={id} class={ui.kind.value === id ? 'on' : ''}>
+                <ActionKey a={a} />
+                {name}
+              </li>
+            ))}
+          </ul>
+          <ul>
+            {MATS.map(([id, name]) => (
+              <li key={id} class={ui.mat.value === id ? 'on' : inv[id] < 10 ? 'out' : ''}>
+                <Icon id={id} />
+                {name}
+                <b>{inv[id]}</b>
+              </li>
+            ))}
+          </ul>
+          <p>
+            <ActionKey a="aim" /> material <ActionKey a="reload" /> turn <ActionKey a="build" /> done
+          </p>
+        </div>
+      ) : (
+        <>
+          <div class={`gun ${tool === 'spade' ? 'spade' : ''}`}>
+            <Outline id={tool === 'spade' ? 'spade' : now.id} m={1.3} />
+            <div>
+              {tool === 'spade' ? (
+                <span class="name">Spade</span>
+              ) : (
+                <>
+                  <span class="name">
+                    {w.name}
+                    {now.grade > 0 && <em style={{ color: GRADES[now.grade].color }}>{GRADES[now.grade].name}</em>}
+                  </span>
+                  <span class={`mag ${now.mag <= w.mag * 0.25 ? 'few' : ''}`}>
+                    <b>{ui.reload.value ? '' : now.mag}</b>
+                    {ui.reload.value ? <Bar k={ui.reload.value} /> : <i>{w.mag}</i>}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+          {other && (
+            <div class="other">
+              <ActionKey a={s ? 'w1' : 'w2'} />
+              <Outline id={other.id} m={1.3} />
+              <span>{other.mag}</span>
+            </div>
+          )}
+        </>
+      )}
+      {!touch() && (
+        <ul class="gear">
+          <li class={ui.qCharges.value || q <= 0 ? '' : 'wait'}>
+            <Icon id={h.q.id} />
+            <kbd>{keyLabel(ui.device.value, 'q')}</kbd>
+            {q > 0 && <b>{q}</b>}
+            {(h.q.charges ?? 1) > 1 && <i>{ui.qCharges.value}</i>}
+          </li>
+          <li class={f > 0 ? 'wait' : ''}>
+            <Icon id={h.f.id} />
+            <kbd>{keyLabel(ui.device.value, 'f')}</kbd>
+            {f > 0 && <b>{f}</b>}
+          </li>
+          <li class={x >= 1 ? 'ready' : 'wait'}>
+            <s style={{ transform: `scaleY(${Math.min(1, x)})` }} />
+            <Icon id={h.x.id} />
+            <kbd>{keyLabel(ui.device.value, 'x')}</kbd>
+          </li>
+          {items.map(([id, a, n]) => (
+            <li key={id} class={n ? 'item' : 'item wait'}>
+              <Icon id={id} />
+              <kbd>{keyLabel(ui.device.value, a)}</kbd>
+              <i>{n}</i>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+/** One key and what it does here. */
+function Offer() {
+  const p = ui.prompt.value,
+    u = ui.using.value;
+  if (u)
     return (
-      <div class="status">
-        {s && (
-          <span class={s.danger ? 'danger' : ''}>
-            <Icon id="storm" />
-            <b>{time(s.t)}</b>
-            <small>{s.text}</small>
-          </span>
-        )}
-        <span>
-          <Icon id="pawn" />
-          <b>{ui.alive.value}</b>
-          <small>left</small>
-        </span>
-        <span>
-          <Icon id="swords" />
-          <b>{ui.kills.value}</b>
-          <small>captures</small>
-        </span>
+      <div class="offer" data-hud>
+        <p>{ITEMS[u.id].name}</p>
+        <Bar k={u.k} />
       </div>
     );
-  }
-  void ui.save.value;
-  const s = ui.storm.value,
-    e = ui.elo.value;
+  if (!p || touch()) return null;
   return (
-    <div class="status adv">
-      {s && (
-        <span class={s.danger ? 'danger' : ''}>
-          <Icon id="timer" />
-          <b>{time(s.t)}</b>
-          <small>{s.text}</small>
-        </span>
-      )}
-      <span class="lvl">
-        <b>Level {ui.level.value}</b>
-        <small>{titleOf(e)}</small>
-        <i>
-          <em style={{ width: `${e % 100}%` }} />
-        </i>
-      </span>
-      <span>
-        <Icon id="coins" />
-        <b>{save.data.coins.toLocaleString()}</b>
-      </span>
-      {ui.points.value > 0 && (
-        <span class="pt">
-          <Key>{keys().quests}</Key>
-          {ui.points.value === 1 ? 'Learn an opening' : `${ui.points.value} openings to learn`}
-        </span>
-      )}
+    <div class="offer" data-hud>
+      <p>
+        <ActionKey a="interact" />
+        {p.label}
+      </p>
+      {p.sub && <span>{p.sub}</span>}
+      {p.hold && <Bar k={p.k} />}
     </div>
   );
 }
-function Compass() {
-  const h = (((((-ui.heading.value + Math.PI) * 180) / Math.PI) % 360) + 360) % 360;
-  const N: [number, string][] = [
-    [0, 'N'],
-    [45, 'NE'],
-    [90, 'E'],
-    [135, 'SE'],
-    [180, 'S'],
-    [225, 'SW'],
-    [270, 'W'],
-    [315, 'NW'],
-  ];
-  return (
-    <div class="compass" aria-hidden="true">
-      {Array.from({ length: 24 }, (_, i) => i * 15).map((d) => {
-        let k = d - h;
-        k = ((k + 540) % 360) - 180;
-        if (Math.abs(k) > 62) return null;
-        const n = N.find((x) => x[0] === d);
-        return (
-          <i
-            key={d}
-            class={n ? (n[1].length === 1 ? 'big' : 'mid') : ''}
-            style={{ left: `${50 + k * 0.8}%`, opacity: 1 - Math.abs(k) / 66 }}
-          >
-            {n ? n[1] : ''}
-          </i>
-        );
-      })}
-    </div>
-  );
-}
-function BossBar() {
+function Leader() {
   const b = ui.boss.value;
   if (!b) return null;
   return (
-    <div class="bossbar">
-      <strong>{b.name}</strong>
-      <small>{b.title}</small>
-      <div>
-        <i style={{ width: `${b.k * 100}%` }} />
-        <em style={{ left: '66%' }} />
-        <em style={{ left: '33%' }} />
-      </div>
-      {b.open ? <span class="open">Winded. Hit now!</span> : b.attack && <span>{b.attack}</span>}
+    <div class="leader" data-hud>
+      <p>
+        <b>{b.name}</b>
+        {b.title}
+      </p>
+      <Bar k={b.k} tone={b.open ? 'open' : 'foe'} />
+      <span>{b.open ? 'Now' : b.attack}</span>
     </div>
   );
 }
-function Mini() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const draw = () => {
-      if (ref.current && app.game) drawMini(ref.current, app.game);
-    };
-    draw();
-    const t = setInterval(draw, 66);
-    return () => clearInterval(t);
-  }, []);
+/** What people say, and what one can read before it is gone. */
+export function Speech() {
+  const r = ui.radio.value;
+  if (!r || !saved().settings.subtitles) return null;
   return (
-    <div class="mini">
-      <canvas ref={ref} width={400} height={400} />
-      <b class={ui.light.value ? 'light' : 'dark'}>{ui.square.value}</b>
-      {ui.place.value && <span>{ui.place.value}</span>}
+    <div class="speech" data-hud key={r.id}>
+      <Face look={r.look} />
+      <p>
+        <b>{r.who}</b>
+        {r.text}
+      </p>
     </div>
   );
 }
-/** Banners and shouted lines, shown over almost everything. */
-export function Calls() {
-  const b = ui.banner.value,
-    l = ui.bark.value;
+export function Title() {
+  const b = ui.banner.value;
+  return b ? (
+    <div class="title" key={b.id} role="status">
+      <h2>{b.title}</h2>
+      {b.sub && <p>{b.sub}</p>}
+    </div>
+  ) : null;
+}
+function Hint() {
+  const h = ui.hint.value;
+  if (!h) return null;
+  const pad = ui.device.value !== 'touch';
   return (
-    <>
-      {b && !ui.dead.value && !(ui.film.value && ui.boss.value) && ui.overlay.value !== 'dialogue' && ui.overlay.value !== 'results' && (
-        <div class="banner" key={b.id} style={{ '--c': b.color ?? '#fff' }} role="status">
-          <strong>{b.title}</strong>
-          {b.sub && <span>{b.sub}</span>}
-        </div>
-      )}
-      {l && !ui.dead.value && (
-        <div class="bark" key={`b${l.id}`}>
-          <b>{l.who}</b>
-          {l.text}
-        </div>
-      )}
-    </>
+    <div class="hint" data-hud>
+      {pad && h.keys?.map((k) => <Key key={k} k={k} />)}
+      <span>{h.text}</span>
+    </div>
   );
 }
 export function Toasts() {
   return (
     <ul class="toasts" role="status">
       {ui.toasts.value.map((t) => (
-        <li key={t.id} style={{ '--c': t.color }}>
-          <strong>{t.text}</strong>
+        <li key={t.id} class={t.tone}>
+          <b>{t.text}</b>
           {t.sub && <span>{t.sub}</span>}
         </li>
       ))}
     </ul>
+  );
+}
+/** Watching the others, once one is out. */
+function Watching() {
+  const s = ui.spectate.value;
+  if (!s) return null;
+  return (
+    <div class="watch" data-hud>
+      <p>
+        Watching <b>{s}</b>
+      </p>
+      {touch() ? (
+        <span>
+          <button type="button" class="quiet" onClick={() => squad()?.watchNext()}>
+            Next
+          </button>
+          <button type="button" class="quiet" onClick={() => squad()?.giveUp()}>
+            Back to base
+          </button>
+        </span>
+      ) : (
+        <span>
+          <ActionKey a="fire" /> next <ActionKey a="interact" /> back to base
+        </span>
+      )}
+    </div>
+  );
+}
+function Warnings() {
+  const b = ui.border.value;
+  return (
+    <>
+      {b !== null && (
+        <div class="border" role="alert">
+          <h2>You are leaving the area of operations</h2>
+          <p>
+            Turn back. <b>{Math.ceil(b)}</b>
+          </p>
+        </div>
+      )}
+      {ui.shelled.value && b === null && (
+        <div class="border" role="alert">
+          <h2>You are under artillery fire</h2>
+          <p>Get inside the circle.</p>
+        </div>
+      )}
+    </>
+  );
+}
+function Glass() {
+  const h = ui.hurt.value,
+    k = ui.hp.value / ui.maxHp.value;
+  return (
+    <>
+      <div class="hurt" style={{ opacity: Math.min(1, h * 0.8) }} />
+      <div class="faint" style={{ opacity: k < 0.35 && k > 0 ? (0.35 - k) * 2 : 0 }} />
+      {ui.blind.value > 0 && <div class="blind" style={{ opacity: ui.blind.value }} />}
+    </>
+  );
+}
+export function Hud() {
+  const o = ui.overlay.value,
+    film = ui.film.value,
+    d = ui.dropping.value,
+    out = !!ui.dead.value || !!ui.spectate.value;
+  if (o === 'map' || o === 'results' || o === 'tuner') return o === 'results' ? null : <Speech />;
+  if (film || o === 'talk')
+    return (
+      <div class="hud">
+        {film && <div class="wide" />}
+        <Title />
+        <Speech />
+        {film && !touch() && (
+          <p class="skip">
+            <ActionKey a="jump" /> skip
+          </p>
+        )}
+      </div>
+    );
+  return (
+    <div class={`hud ${ui.mode.value} ${ui.device.value}${o ? ' behind' : ''}`}>
+      <Glass />
+      <Instruments />
+      <Orders />
+      <Reports />
+      <Leader />
+      <Title />
+      <Warnings />
+      <Watching />
+      {!out && !d && (
+        <>
+          <Offer />
+          <Vitals />
+          <Hands />
+        </>
+      )}
+      {d && !out && <Drop text={d} />}
+      <Hint />
+      <Speech />
+      {ui.needClick.value && <p class="needs">Click to take the controls</p>}
+      {saved().settings.fps && <output class="fps">{ui.fps.value}</output>}
+    </div>
+  );
+}
+function Drop({ text }: { text: string }) {
+  const [t, k] = text.split('|');
+  return (
+    <div class="offer" data-hud>
+      <p>
+        {k && <Key k={k} />}
+        {t}
+      </p>
+    </div>
   );
 }

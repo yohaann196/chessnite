@@ -92,7 +92,7 @@ export type Device = 'kbm' | 'pad' | 'touch';
 
 /** Inside a page that forbids gamepads, asking for them throws. */
 let forbidden = false;
-function gamepads(): (Gamepad | null)[] {
+export function gamepads(): (Gamepad | null)[] {
   if (forbidden) return [];
   try {
     return navigator.getGamepads?.() ?? [];
@@ -134,6 +134,10 @@ export class Input {
   private want = false;
   /** the mouse was let go by the game itself */ private freed = false;
   private refused = 0;
+  /** One more click may still get the mouse. */
+  get waiting() {
+    return this.enabled && this.device === 'kbm' && !this.locked && (!this.loose || this.refused < 4);
+  }
   /** The player pressed Escape or switched away, and the mouse is gone. */
   onLost: (() => void) | null = null;
   onDevice: ((d: Device) => void) | null = null;

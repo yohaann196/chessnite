@@ -1,13 +1,12 @@
-import { useEffect, useRef } from 'preact/hooks';
 import nipplejs from 'nipplejs';
+import { useEffect, useRef } from 'preact/hooks';
 import type { Action } from '../core/input';
-import { ITEM_IDS } from '../combat/items';
-import { Icon } from './bits';
+import { HERO } from '../data/heroes';
 import { app } from './control';
-import type { IconId } from './icons';
+import { Icon } from './icons';
 import { ui } from './state';
 
-/** On-screen stick and buttons for phones and tablets. */
+/** Stick and buttons for phones and tablets. */
 export function Touch() {
   const zone = useRef<HTMLDivElement>(null),
     covered = !!ui.overlay.value;
@@ -15,14 +14,10 @@ export function Touch() {
     const el = zone.current,
       i = app.game?.input;
     if (!el || !i) return;
-    const m = nipplejs.create({
-      zone: el,
-      mode: 'dynamic',
-      color: '#f7f0df',
-      size: 116,
-      fadeTime: 120,
-      restOpacity: 0,
-    } as never) as unknown as { on(e: string, f: (evt: unknown, d: { vector?: { x: number; y: number } }) => void): void; destroy(): void };
+    const m = nipplejs.create({ zone: el, mode: 'dynamic', color: '#e8e8e3', size: 116, fadeTime: 120, restOpacity: 0 } as never) as unknown as {
+      on(e: string, f: (evt: unknown, d: { vector?: { x: number; y: number } }) => void): void;
+      destroy(): void;
+    };
     m.on('move', (e, d) => {
       const v = d?.vector ?? (e as { data?: { vector?: { x: number; y: number } } }).data?.vector;
       if (!v) return;
@@ -30,61 +25,76 @@ export function Touch() {
       i.stick.x = v.x;
       i.stick.y = v.y;
     });
-    m.on('end', () => {
-      i.stick.on = false;
-      i.stick.x = i.stick.y = 0;
-    });
-    return () => {
-      m.destroy();
+    const still = () => {
       i.stick.on = false;
       i.stick.x = i.stick.y = 0;
     };
-    // a menu takes the stick off the page, so it has to be set up again afterwards
+    m.on('end', still);
+    return () => {
+      m.destroy();
+      still();
+    };
+    // a page on top takes the stick away, so it has to be set up again afterwards
   }, [covered]);
-  if (covered) return null;
-  // nothing to steer while watching someone else: just the system buttons, and dragging to look around
-  const watching = !!ui.spectate.value || !!ui.dead.value;
-  const air = !!ui.dropping.value,
+  if (covered || ui.film.value) return ui.film.value && !covered ? <Tap a="jump" label="Skip" text="Skip" c="skip" /> : null;
+  // nothing to steer while watching somebody else, except the camera
+  const out = !!ui.spectate.value || !!ui.dead.value,
+    air = !!ui.dropping.value,
     build = ui.tool.value === 'build',
-    inv = ui.inv.value;
+    inv = ui.inv.value,
+    h = HERO[ui.hero.value],
+    p = ui.prompt.value;
   return (
     <div class="touch">
-      <div class={watching ? 'stick off' : 'stick'} ref={zone} />
+      <div class={out ? 'stick off' : 'stick'} ref={zone} />
       <div class="sys">
-        <Tap a="pause" icon="pause" label="Pause" />
-        <Tap a="map" icon="map" label="Map" />
-        {ui.mode.value === 'adventure' && <Tap a="quests" icon="book" label="Quests" />}
+        <Tap a="map" label="Map" text="Map" />
+        <Tap a="pause" label="Pause" text="Pause" />
       </div>
-      {!watching && ui.prompt.value && <Tap a="interact" icon="hand" label={ui.prompt.value.label} text={ui.prompt.value.label} c="use" />}
-      <div class={watching ? 'thumbs off' : 'thumbs'}>
-        <Tap a="jump" icon="jump" label="Jump or glide" c="jump" />
-        {!air && (
-          <>
-            <Tap a="fire" icon={build ? 'hammer' : ui.tool.value === 'pickaxe' ? 'pickaxe' : 'aim'} label="Fire" c="fire" look />
-            <Tap a="aim" icon={build ? ui.mat.value : 'aim'} label={build ? 'Material' : 'Aim'} c="ads" hold={!build} />
-            <Tap a="crouch" icon="roll" label="Roll" c="roll" />
-            <Tap a="q" icon={`${ui.piece.value}_q`} label="First ability" c="q" cd={ui.qCharges.value > 0 ? 0 : ui.q.value} />
-            <Tap a="f" icon={`${ui.piece.value}_f`} label="Second ability" c="f" cd={ui.f.value} />
-            <Tap a="x" icon={`${ui.piece.value}_x`} label="Ultimate" c="x" off={ui.x.value < 1} />
-            <Tap a="reload" icon="reload" label={build ? 'Rotate' : 'Reload'} c="reload" />
-            <Tap a="build" icon="wall" label="Build" c="build" on={build} />
-            <Tap a="pickaxe" icon="pickaxe" label="Pickaxe" c="pick" on={ui.tool.value === 'pickaxe'} />
-          </>
-        )}
-      </div>
-      {!air && !watching && (
+      {!out && p && <Tap a="interact" label={p.label} text={p.label} c="use" fill={p.k} />}
+      {!out && (
+        <div class="thumbs">
+          <Tap a="jump" label={air ? 'Jump' : 'Jump or open the parachute'} text={air ? 'Jump' : 'Jump'} c="jump" />
+          {!air && (
+            <>
+              <Tap a="fire" label="Fire" text={build ? 'Build' : ui.tool.value === 'spade' ? 'Dig' : 'Fire'} c="fire" look />
+              <Tap a="aim" label={build ? 'Material' : 'Aim'} text={build ? 'Mat.' : 'Aim'} c="aim" hold={!build} />
+              <Tap a="crouch" label="Crouch or slide" text="Down" c="low" />
+              <Tap a="reload" label={build ? 'Turn' : 'Reload'} text={build ? 'Turn' : 'Load'} c="load" />
+              <Tap a="q" icon={h.q.id} label={h.q.name} c="q" cd={ui.qCharges.value > 0 ? 0 : ui.q.value} />
+              <Tap a="f" icon={h.f.id} label={h.f.name} c="f" cd={ui.f.value} />
+              <Tap a="x" icon={h.x.id} label={h.x.name} c="x" off={ui.x.value < 1} on={ui.x.value >= 1} />
+            </>
+          )}
+        </div>
+      )}
+      {!air && !out && inv && (
         <div class="belt">
-          {build
-            ? (['wall', 'floor', 'ramp'] as const).map((b, i) => (
-                <Tap key={b} a={`i${i + 1}` as Action} icon={b} label={b} on={ui.kind.value === b} />
-              ))
-            : ITEM_IDS.map((id, i) => <Tap key={id} a={`i${i + 1}` as Action} icon={id} label={id} off={!inv?.[id]} n={inv?.[id]} />)}
+          {build ? (
+            (
+              [
+                ['w1', 'low', 'Low'],
+                ['w2', 'wall', 'Wall'],
+                ['spade', 'floor', 'Floor'],
+                ['armour', 'ramp', 'Ramp'],
+              ] as [Action, string, string][]
+            ).map(([a, id, name]) => <Tap key={id} a={a} label={name} text={name} on={ui.kind.value === id} />)
+          ) : (
+            <>
+              <Tap a="armour" icon="mini" label="Armour plate" n={inv.mini + inv.big} off={!(inv.mini + inv.big)} />
+              <Tap a="medkit" icon="med" label="First-aid kit" n={inv.med} off={!inv.med} />
+              <Tap a="frag" icon="bomb" label="Grenade" n={inv.bomb} off={!inv.bomb} />
+              <Tap a="swap" label="Other weapon" text="Swap" />
+              <Tap a="spade" icon="spade" label="Spade" on={ui.tool.value === 'spade'} />
+            </>
+          )}
+          <Tap a="build" icon="sandbags" label="Build" on={build} />
         </div>
       )}
     </div>
   );
 }
-/** A button that presses an action while held. `look` lets a drag on it turn the camera; `hold` makes it a toggle. */
+/** A button that holds an action down. A drag on it turns the camera with `look`; `hold` keeps it down until the next tap. */
 function Tap({
   a,
   icon,
@@ -95,11 +105,12 @@ function Tap({
   hold,
   on,
   off,
-  cd,
+  cd = 0,
   n,
+  fill,
 }: {
   a: Action;
-  icon: IconId;
+  icon?: string;
   label: string;
   text?: string;
   c?: string;
@@ -109,9 +120,10 @@ function Tap({
   off?: boolean;
   cd?: number;
   n?: number;
+  fill?: number;
 }) {
   const last = useRef<{ x: number; y: number } | null>(null),
-    tog = useRef(false),
+    kept = useRef(false),
     i = app.game?.input;
   const up = () => {
     last.current = null;
@@ -121,16 +133,17 @@ function Tap({
     <button
       type="button"
       aria-label={label}
-      class={`tap ${c}${on ? ' on' : ''}${off || (cd ?? 0) > 0 ? ' off' : ''}`}
+      class={`tap ${c}${on ? ' on' : ''}${off || cd > 0 ? ' off' : ''}`}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         e.preventDefault();
-        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        const el = e.currentTarget;
+        el.setPointerCapture?.(e.pointerId);
         last.current = { x: e.clientX, y: e.clientY };
         if (hold) {
-          tog.current = !tog.current;
-          i?.press(a, tog.current);
-          (e.currentTarget as HTMLElement).classList.toggle('on', tog.current);
+          kept.current = !kept.current;
+          i?.press(a, kept.current);
+          el.classList.toggle('kept', kept.current);
         } else i?.press(a, true);
       }}
       onPointerMove={(e) => {
@@ -141,10 +154,11 @@ function Tap({
       onPointerUp={up}
       onPointerCancel={up}
     >
-      <Icon id={icon} />
+      {icon && <Icon id={icon} />}
       {text && <span>{text}</span>}
-      {(cd ?? 0) > 0 && <b>{Math.ceil(cd!)}</b>}
+      {cd > 0 && <b>{Math.ceil(cd)}</b>}
       {n ? <em>{n}</em> : null}
+      {fill ? <s style={{ transform: `scaleX(${fill})` }} /> : null}
     </button>
   );
 }

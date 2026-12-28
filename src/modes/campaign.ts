@@ -31,12 +31,13 @@ import { GRADES, HEROES, type Grade, type HeroId } from '../data/types';
 import { VOICE } from '../data/voices';
 import { weapon } from '../data/weapons';
 import { CAMPS, POIS, RELAYS } from '../data/world';
+import { clockText } from '../data/text';
 import { banner, radio, toast, ui, type Ware } from '../ui/state';
 import { Field } from './field';
 import { speak, standing, Runner, type At, type Live, type Step } from './mission';
 import { Talk, type Option } from './talk';
 import { Tuner } from './tuner';
-import { clockText, inView, spawnPlayer, unlocks } from './shared';
+import { inView, spawnPlayer, unlocks } from './shared';
 
 const R = Math.random,
   RAD = Math.PI / 180,
@@ -228,7 +229,7 @@ export class Campaign extends Field {
     return Math.max(1, Math.min(5, p.tier));
   }
   /** Write down where one stands. */
-  private keep() {
+  keep() {
     const { s, me } = this;
     if (!me || !me.alive || this.lost) return;
     if (me.body.grounded || me.moveMode === 'swim') s.pos = [me.pos.x, me.pos.y, me.pos.z];
