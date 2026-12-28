@@ -134,6 +134,10 @@ export class Scenery {
           p.leaves.map((g) => this.leaf.addGeometry(g)),
         );
     }
+    // Shadows are thrown by the next coarser shape, which nobody can tell on the ground. Leaves need the middle one, or
+    // the crowns of trees look flat.
+    for (const ids of this.geoSolid.values()) ids.forEach((id, l) => (this.solid.shade[id] = ids[Math.min(l + 1, ids.length - 1)]));
+    for (const ids of this.geoLeaf.values()) this.leaf.shade[ids[0]] = ids[Math.min(1, ids.length - 1)];
     // the graphics card keeps the only copy
     for (const { geometry: g } of [this.solid, this.leaf])
       for (const a of [g.index!, ...Object.values(g.attributes)] as THREE.BufferAttribute[]) a.onUpload(empty);

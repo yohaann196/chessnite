@@ -161,7 +161,15 @@ export class LastSquad implements Mode, Match {
     const names = surnames(SQUADS * SIZE),
       spots = mix(this.chests);
     for (const h of this.mates)
-      this.jumpers.push({ hero: h, outfit: g.save.data.outfits[h], name: HERO[h].sign, team: 1, skill: 0.62, to: { x: 0, z: 0 }, at: 1e9 });
+      this.jumpers.push({
+        hero: h,
+        outfit: g.save.data.outfits[h],
+        name: HERO[h].sign,
+        team: 1,
+        skill: 0.46 * (1 - 0.6 * this.rookie),
+        to: { x: 0, z: 0 },
+        at: 1e9,
+      });
     for (let t = 1; t < SQUADS; t++) {
       const to = this.target(spots[t]?.c.pos),
         at = this.when(to),
@@ -263,8 +271,8 @@ export class LastSquad implements Mode, Match {
     a.yaw = Math.atan2(j.to.x - p.x, j.to.z - p.z);
     a.inv.wood = 40 + Math.floor(R() * 60);
     a.inv.mini = 2;
-    a.dmgMul = mine ? 0.6 : (0.56 + j.skill * 0.24) * this.soft;
-    if (mine) a.takenMul = 0.9;
+    // your people are as good as an average rival, a little less even: it is you who wins the round
+    a.dmgMul = (mine ? 0.56 : 0.56 + j.skill * 0.24) * this.soft;
     const b = new Rival(mind, a, j.skill, this, j.to);
     if (!mine) b.settle += 14 * this.rookie;
     let l = this.teams.get(j.team);
@@ -530,7 +538,11 @@ export class LastSquad implements Mode, Match {
       mode: 'squad',
       win,
       title: win ? 'Last squad standing' : `Squad ${['', '1st', '2nd', '3rd'][this.place] ?? `${this.place}th`} of ${SQUADS}`,
-      text: win ? 'Three went in, three come home.' : this.by ? `${this.by} got you with ${article(this.how)}.` : `${this.how}.`,
+      text: win
+        ? `Three went in, ${['three come', 'one comes', 'two come'][this.standing().length % 3]} home.`
+        : this.by
+          ? `${this.by} got you with ${article(this.how)}.`
+          : `${this.how}.`,
       place: this.place,
       of: SQUADS,
       rows: [

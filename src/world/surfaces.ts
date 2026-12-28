@@ -162,7 +162,7 @@ vec3 sfN; float sfSnow, sfDirt;\n#define LAMP_FACE nonPerturbedNormal\n${SUNLIT}
           // dust that the rain has run through; behind it, it is dark
           sfDirt = smoothstep(.38, .95, sfA * .55 + sfRun * .4 + sfB * .25);
           diffuseColor.rgb = mix(diffuseColor.rgb * .4, vec3(.34, .31, .26), .05 + sfDirt * .16);
-        }
+        } else if (vGlow > .5) diffuseColor.rgb = mix(vec3(.30, .32, .31), diffuseColor.rgb, clamp(uLamp * 5. - 1., 0., 1.)); // a street lamp by day
         sfSnow = clamp((1. - vColor.a) * smoothstep(.35, .75, sfG.y * (gl_FrontFacing ? 1. : -1.) + (sfB - .5) * .3) * 1.3, 0., 1.);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .89, .93), sfSnow);`,
         )
@@ -190,7 +190,7 @@ vec3 sfN; float sfSnow, sfDirt;\n#define LAMP_FACE nonPerturbedNormal\n${SUNLIT}
           '#include <emissivemap_fragment>',
           /* glsl */ `
         totalEmissiveRadiance += diffuseColor.rgb * vWarm * vec3(1., .67, .4) * (.95 + .85 * uLamp);
-        if (vLayer < ${SCAN}) totalEmissiveRadiance += diffuseColor.rgb * vGlow * vGlow * (vLayer == ${SURFACE.glass} ? 14. * uLamp : .35 + uLamp * 5.);`,
+        if (vLayer < ${SCAN}) totalEmissiveRadiance += diffuseColor.rgb * vGlow * vGlow * (vLayer == ${SURFACE.glass} ? 17.5 * max(0., uLamp - .2) : .35 + uLamp * 5.);`,
         );
   };
   m.customProgramCacheKey = () => 'surface';

@@ -116,6 +116,9 @@ export class ActorView {
   private leftT = 0;
   private lastShots = 0;
   private drawnGun = '';
+  /** right hand, left hand */
+  private fingers: { bone: THREE.Object3D; open: THREE.Quaternion; shut: THREE.Quaternion }[][] = [[], []];
+  private closed = [1, 1];
   /** menus: always in full detail */ preview = false;
   /** how much a scope brings things closer */ static zoom = 1;
   /** quality: 1 is far, smaller is nearer */ static reach = 1;
@@ -131,7 +134,12 @@ export class ActorView {
     this.body.customDepthMaterial = bodyDepthMaterial(this.mat);
     this.body.castShadow = this.body.receiveShadow = true;
     this.body.frustumCulled = false;
-    for (const [n, q] of as.fingers.grip) this.model.getObjectByName(n)?.quaternion.copy(q);
+    for (const [n, shut] of as.fingers.grip) {
+      const bone = this.model.getObjectByName(n),
+        open = as.fingers.relaxed.get(n);
+      bone?.quaternion.copy(shut);
+      if (bone && open) this.fingers[n.endsWith('_l') ? 1 : 0].push({ bone, open, shut });
+    }
     this.anim = new Animator(as, this.model);
     this.root.add(this.model);
     this.root.scale.setScalar(a.scale);
@@ -284,6 +292,7 @@ export class ActorView {
     if (this.acc >= every) {
       this.pose(this.acc);
       an.update(this.acc);
+      this.grasp();
       this.acc = 0;
       this.fresh = 0.2;
       this.place(dt);
@@ -317,6 +326,18 @@ export class ActorView {
     this.swayX += (-lx * 0.035 - this.swayX) * k;
     this.swayZ += (-lz * 0.06 - this.swayZ) * k;
     u.uCape.value.set(this.swayX, clamp(-b.vel.y * 0.035, -0.2, 0.55), Math.max(-0.75, this.swayZ));
+  }
+  /** Fingers close round what a hand holds, and rest when there is nothing to hold. */
+  private grasp() {
+    const { a, anim, closed } = this,
+      hold = anim.carry.grasp,
+      busy = a.moveMode === 'glide' || a.tool === 'spade' || !!a.emote;
+    for (const s of [0, 1]) {
+      const w = busy ? 1 : hold[s] < 0.02 ? 0 : hold[s] > 0.98 ? 1 : hold[s];
+      if (w === closed[s] || (w > 0 && w < 1 && Math.abs(w - closed[s]) < 0.03)) continue;
+      closed[s] = w;
+      for (const f of this.fingers[s]) f.bone.quaternion.slerpQuaternions(f.open, f.shut, w);
+    }
   }
   /** What shows through the walls of somebody who has been spotted. */
   outline() {
@@ -538,7 +559,8 @@ export class ActorView {
       return;
     }
     if (aimed && !a.motion) an.playUpper('aim', 0.12, 1, { hold: true });
-    else if (!a.motion && a.moveMode === 'ground' && hs < 5.7) an.playUpper('gunidle', 0.25, 1, { hold: true });
+    // an arm that carries nothing swings with the stride
+    else if (!a.motion && a.moveMode === 'ground' && hs < 5.7 && c.wantR) an.playUpper('gunidle', 0.25, 1, { hold: true });
     else if (up) an.stopUpper(0.22);
   }
   dispose() {

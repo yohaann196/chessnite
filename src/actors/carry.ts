@@ -296,6 +296,10 @@ export class Carry {
     this.wRadio = this.radio ? 1 : 0;
   }
 
+  /** 0–1: how firmly the right and the left hand hold the weapon now */
+  get grasp(): readonly [number, number] {
+    return [this.wR, this.wL];
+  }
   private world() {
     const { bones, wq, wp } = this;
     for (const [b, p] of CHAIN) {
