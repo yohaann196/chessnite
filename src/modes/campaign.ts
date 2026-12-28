@@ -31,6 +31,7 @@ import { GRADES, HEROES, type Grade, type HeroId } from '../data/types';
 import { TROOPERS } from '../data/units';
 import { VOICE } from '../data/voices';
 import { weapon } from '../data/weapons';
+import { LAYOUT } from '../data/layout';
 import { CAMPS, POIS, RELAYS } from '../data/world';
 import { clockText } from '../data/text';
 import { banner, radio, toast, ui, type Ware } from '../ui/state';
@@ -46,7 +47,14 @@ const R = Math.random,
   /** missions that have to be over before the helicopter flies again */ AIR = 9,
   v = new THREE.Vector3(),
   far = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.x - x, a.z - z),
-  isHero = (id: string): id is HeroId => HEROES.includes(id as HeroId);
+  isHero = (id: string): id is HeroId => HEROES.includes(id as HeroId),
+  /** the sandbags on either side of the way into an outpost */
+  nests = (c: { x: number; z: number }) => LAYOUT.filter((q) => q.p === 'nest' && far(q, c.x, c.z) < 14),
+  /** just inside that way in */
+  entrance = (c: { x: number; z: number }): At => {
+    const [a, b] = nests(c);
+    return [c.x + (a.x + b.x - c.x * 2) * 0.32, c.z + (a.z + b.z - c.z * 2) * 0.32];
+  };
 
 /** Shoots at the targets on the range, when somebody is there to hear it. */
 class Drill extends Brain {
@@ -223,7 +231,7 @@ export class Campaign extends Field {
   }
   /** Nearest place of our own. */
   private haven(x: number, z: number): At {
-    const l: At[] = [CAMP.gate, ...CAMPS.filter((c) => this.s.camps[c.id] !== undefined).map((c): At => [c.x + 3.4, c.z + 3.4])];
+    const l: At[] = [CAMP.gate, ...CAMPS.filter((c) => this.s.camps[c.id] !== undefined).map(entrance)];
     return l.sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z))[0];
   }
   private tier(x: number, z: number) {
@@ -503,7 +511,7 @@ export class Campaign extends Field {
       me.hp = me.maxHp;
       this.settle();
       const w = AT_CAMP[h];
-      me.pos.set(w.at[0], sim.world.physics.floor(w.at[0], sim.world.island.field.at(w.at[0], w.at[1]) + 1, w.at[1], 1, 3), w.at[1]);
+      me.pos.set(w.at[0], sim.world.physics.ground(w.at[0], w.at[1]), w.at[1]);
       me.yaw = rig.yaw = w.yaw * RAD;
       rig.snap(me);
       banner(HERO[h].sign, HERO[h].name);
@@ -773,7 +781,7 @@ export class Campaign extends Field {
   }
   /** Two of ours at every outpost that was taken. */
   private relief() {
-    const { sim, mind, nav } = this.g,
+    const { sim, mind } = this.g,
       p = this.me.pos;
     for (const [n, c] of CAMPS.entries()) {
       const l = this.guards.get(c.id),
@@ -788,13 +796,18 @@ export class Campaign extends Field {
       if (this.s.camps[c.id] === undefined || d > 170 || (d < 60 && inView(this.g, c.x, c.z)) || this.garrisons.live.has(c.id)) continue;
       this.guards.set(
         c.id,
-        [0, 1].map((i) => {
-          const at = nav.nearest(c.x + (i ? -3.4 : 3), c.z + (i ? 2.6 : -3.2), 6) ?? c,
-            a = sim.spawn({ kind: 'npc', team: 0, unit: TROOPERS[(n + i) % 3], name: 'Rifleman' }, at.x, at.z),
-            b = new Civil(mind, a);
+        // one behind the sandbags on this side of the way in, one standing next to those on the other
+        nests(c).map((q, i) => {
+          const y = (q.ry ?? 0) * RAD,
+            [side, front] = i ? [-3.1, 0] : [0, -0.8],
+            a = sim.spawn(
+              { kind: 'npc', team: 0, unit: TROOPERS[(n + i) % 3], name: 'Rifleman' },
+              q.x + Math.cos(y) * side + Math.sin(y) * front,
+              q.z - Math.sin(y) * side + Math.cos(y) * front,
+            );
           a.invulnerable = a.guard = true;
-          a.yaw = a.data.yaw = Math.atan2(at.x - c.x, at.z - c.z);
-          a.brain = b;
+          a.yaw = a.data.yaw = y;
+          a.brain = new Civil(mind, a);
           return a;
         }),
       );
@@ -819,12 +832,10 @@ export class Campaign extends Field {
     const { s } = this;
     return [
       { id: 'anvil', name: 'Camp Anvil', x: CAMP.gate[0], z: CAMP.gate[1] },
-      ...CAMPS.filter((c) => s.camps[c.id] !== undefined).map((c) => ({
-        id: c.id,
-        name: `Outpost ${c.id.slice(1)}`,
-        x: c.x + 3.4,
-        z: c.z + 3.4,
-      })),
+      ...CAMPS.filter((c) => s.camps[c.id] !== undefined).map((c) => {
+        const [x, z] = entrance(c);
+        return { id: c.id, name: `Outpost ${c.id.slice(1)}`, x, z };
+      }),
       ...(s.mission >= AIR
         ? POIS.filter((p) => LANDINGS[p.id] && s.places.includes(p.id)).map((p) => ({
             id: p.id,
@@ -854,7 +865,7 @@ export class Campaign extends Field {
     const { nav, world, rig } = this.g;
     [this.me, ...this.mates].forEach((a, i) => {
       const p = nav.nearest(x + (i ? Math.sin(i * 2.1) * 3 : 0), z + (i ? Math.cos(i * 2.1) * 3 : 0), 14) ?? { x, z };
-      a.pos.set(p.x, world.physics.floor(p.x, world.island.field.at(p.x, p.z) + 1.2, p.z, 1, 4), p.z);
+      a.pos.set(p.x, world.physics.ground(p.x, p.z), p.z);
       a.vel.set(0, 0, 0);
       a.fallFrom = a.pos.y;
     });

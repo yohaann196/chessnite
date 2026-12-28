@@ -12,7 +12,7 @@ import { DEFAULT_OUTFIT, outfitsOf } from '../data/outfits';
 import { HEROES, type HeroId } from '../data/types';
 import { fireteam } from '../data/units';
 import { POIS } from '../data/world';
-import { clockText } from '../data/text';
+import { clockText, one } from '../data/text';
 import { banner, clearBanners, feed, toast, ui, type Results } from '../ui/state';
 import { Border } from './border';
 import { caseTable, supplyTable, type Chest, type Drop } from './loot';
@@ -541,7 +541,7 @@ export class LastSquad implements Mode, Match {
       text: win
         ? `Three went in, ${['three come', 'one comes', 'two come'][this.standing().length % 3]} home.`
         : this.by
-          ? `${this.by} got you with ${article(this.how)}.`
+          ? `${this.by} got you with ${one(this.how)}.`
           : `${this.how}.`,
       place: this.place,
       of: SQUADS,
@@ -790,5 +790,3 @@ export class LastSquad implements Mode, Match {
     c.updateProjectionMatrix();
   }
 }
-const article = (s: string) =>
-  /^(the|a|an|their|your) /i.test(s) ? s[0].toLowerCase() + s.slice(1) : `${/^[aeiou]/i.test(s) ? 'an' : 'a'} ${s}`;

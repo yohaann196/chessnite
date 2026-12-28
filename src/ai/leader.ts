@@ -110,10 +110,12 @@ const LIST: Record<string, Attack[]> = {
             const from = sim.muzzle(a, new THREE.Vector3()),
               d = to.clone().sub(from),
               l = d.length(),
-              h = sim.world.physics.raycast(from, d.normalize(), l + 30);
+              // it ends on them, or behind them once they have got out of the way
+              far = t.centre(new THREE.Vector3()).distanceTo(to) < 0.5 ? l : l + 30,
+              h = sim.world.physics.raycast(from, d.normalize(), far);
             sim.fx.ribbons.add(
               from,
-              from.clone().addScaledVector(d, h?.dist ?? l + 30),
+              from.clone().addScaledVector(d, h?.dist ?? far),
               0.012,
               0.012,
               at > T - 0.35 ? '#ffb4a4' : '#ff4a36',

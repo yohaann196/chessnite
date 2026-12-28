@@ -51,10 +51,9 @@ export class Border {
   }
   private home(me: Actor) {
     const { world, nav, rig } = this.g,
-      f = world.island.field,
       g = Number.isNaN(this.good.y) ? null : this.good,
       p = nav.nearest(g?.x ?? me.pos.x, g?.z ?? me.pos.z, g ? 8 : 120) ?? { x: 52, z: 236 };
-    me.pos.set(p.x, world.physics.floor(p.x, f.at(p.x, p.z) + 1.2, p.z, 1, 4), p.z);
+    me.pos.set(p.x, world.physics.ground(p.x, p.z), p.z);
     me.vel.set(0, 0, 0);
     me.fallFrom = me.pos.y;
     if (me.moveMode === 'glide') me.moveMode = 'ground';

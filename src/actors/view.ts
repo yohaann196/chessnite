@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import type { Actor } from './actor';
+import { BLOW, type Actor } from './actor';
 import { Animator } from './animator';
 import { BodyMaterial, bodyDepthMaterial, spottedMaterial } from './bodyMaterial';
 import { arrowAt, BowString } from './bowstring';
@@ -437,7 +437,8 @@ export class ActorView {
     }
     const gl = a.moveMode === 'glide',
       free = a.moveMode === 'dive' || gl || b.swim,
-      armed = a.tool === 'weapon' && !free && !a.emote && !a.unarmed && !a.seat && !a.stow && !a.has('open') && !!this.inHand;
+      armed = a.tool === 'weapon' && !free && !a.emote && !a.unarmed && !a.seat && !a.stow && !a.has('open') && !!this.inHand,
+      stunned = a.has('stun');
     c.hold = H;
     if (this.drawnGun !== gun.w.id) {
       // the other weapon comes up from below
@@ -450,7 +451,10 @@ export class ActorView {
     // facing: the upper body follows the aim, the legs follow the feet
     const sprint = i.sprint && hs > 5.6 && !i.ads && a.lastFire > 0.4,
       aimed =
-        armed && !sprint && (i.ads || a.alert || i.fire || a.lastFire < (a.kind === 'player' ? 2.2 : 1.4) || a.drawT > 0 || a.reloadT > 0);
+        armed &&
+        !sprint &&
+        !stunned &&
+        (i.ads || a.alert || i.fire || a.lastFire < (a.kind === 'player' ? 2.2 : 1.4) || a.drawT > 0 || a.reloadT > 0);
     let target = a.yaw;
     const move = Math.atan2(b.vel.x, b.vel.z);
     const loose = !aimed && hs > 0.6 && a.moveMode === 'ground' && !a.motion;
@@ -507,13 +511,14 @@ export class ActorView {
     c.speed = b.grounded ? hs : 0;
     c.reload = a.reloadT > 0 ? 1 - a.reloadT / a.reloadDur : -1;
     c.draw = a.drawT;
+    c.blow = a.meleeT > 0 ? 1 - a.meleeT / BLOW : -1;
     c.cycle = H.style === 'bow' ? Math.min(0.62, 1 / gun.w.rate) : Math.min(1.1, 1 / gun.w.rate) * 0.95;
-    c.wantL = this.leftT > 0 || (H.style === 'pistol' && c.stance === 'run') ? 0 : 1;
+    c.wantL = this.leftT > 0 || stunned || (H.style === 'pistol' && c.stance === 'run') ? 0 : 1;
     c.wantR = H.style === 'bow' && (c.stance === 'run' || c.stance === 'walk') ? 0 : 1;
     if (a.shots !== this.lastShots) this.lastShots = a.shots;
     // full body
     const mode = a.seat ? 'ride' : (a.motion?.kind ?? a.moveMode);
-    if (a.has('stun') || a.has('open')) an.play('dazed', 0.15, 1.4);
+    if (stunned || a.has('open')) an.play('dazed', 0.15, 1.4);
     else if (mode === 'roll') an.play('roll', 0.05, (an.duration('roll') / a.motion!.dur) * 0.92, {});
     else if (mode === 'slide') an.play('slide', 0.1, 1);
     else if (mode === 'dash') an.play('sprint', 0.06, 1.9);

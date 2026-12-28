@@ -315,6 +315,22 @@ export class Physics {
   }
 
   // ---------------------------------------------------------------- characters
+  /**
+   * Where somebody stands who is put down here: on the floor the walk grid means, so inside a tent and not on its roof.
+   * `near` is the height of somebody they belong to, who may be up on a bridge.
+   */
+  ground(x: number, z: number, near?: number): number {
+    const h = this.field.at(x, z);
+    if (near !== undefined && Math.abs(near - h) > 1.3) {
+      const y = this.floor(x, near, z, 0.8, 1.2);
+      if (y > h + 0.05) return y;
+    }
+    this.field.normal(x, z, tg1);
+    // decks above water and ravines
+    if (h < -0.85 || tg1.y < 0.757) return this.floor(x, 9, z, 0.5, 12);
+    const y = this.floor(x, h, z, 0.8, 0.5);
+    return this.clear(tg1.set(x, y + 0.35, z), tg2.set(x, y + 1.65, z)) ? y : this.floor(x, h + 1, z, 2, 3);
+  }
   /** Highest floor between y+up and y-down under a point. */
   floor(x: number, y: number, z: number, up: number, down: number, b?: Body): number {
     let g = this.field.at(x, z);
@@ -562,6 +578,8 @@ const newHit = (): Hit => ({ dist: 0, point: new THREE.Vector3(), normal: new TH
 export { newHit };
 const tmpHit = newHit(),
   tp2 = new THREE.Vector3(),
+  tg1 = new THREE.Vector3(),
+  tg2 = new THREE.Vector3(),
   rn = new THREE.Vector3(),
   lo = new THREE.Vector3(),
   ld = new THREE.Vector3();

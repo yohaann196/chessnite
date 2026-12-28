@@ -60,6 +60,8 @@ export interface Intent {
   f: boolean;
   x: boolean;
 }
+/** seconds a blow with the weapon takes */
+export const BLOW = 0.62;
 export const newIntent = (): Intent => ({
   mx: 0,
   mz: 0,

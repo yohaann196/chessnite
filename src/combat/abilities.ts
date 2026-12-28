@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Actor } from '../actors/actor';
+import { BLOW, type Actor } from '../actors/actor';
 import type { Mat } from '../data/props';
 import { WEAPONS } from '../data/weapons';
 import type { Shape } from '../world/physics';
@@ -87,10 +87,10 @@ export class Abilities {
     if (a.meleeT > 0 || (a.motion && a.motion.kind !== 'slide') || a.moveMode === 'swim' || a.moveMode === 'glide' || a.moveMode === 'dive')
       return false;
     const sim = this.sim;
-    a.meleeT = 0.62;
+    a.meleeT = BLOW;
     a.reloadT = a.drawT = a.burst = 0;
     a.emote = null;
-    a.view?.act('bash', 1.35, 0.06);
+    if (a.tool === 'spade') a.view?.gesture('swing', 1.1, 0.05);
     if (sim.heard(a, 25)) sim.sfx('swing', a.pos, 0.55);
     // a short step towards whoever it is meant for
     const t = this.reach(a, 3);

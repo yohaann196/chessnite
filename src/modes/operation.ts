@@ -3,7 +3,8 @@ import type { Game } from '../core/game';
 import { keyLabel } from '../core/input';
 import type { Garrison } from '../data/garrisons';
 import { payFor, type Op } from '../data/operations';
-import { clock, clockText } from '../data/text';
+import { clock, clockText, one } from '../data/text';
+import { LEADERS, UNIT } from '../data/units';
 import type { HeroId } from '../data/types';
 import { VOICE } from '../data/voices';
 import { banner, clearBanners, radio, toast, ui, type Results } from '../ui/state';
@@ -250,7 +251,7 @@ export class Operation extends Field {
       text: win
         ? `${op.name}, ${op.place}`
         : by
-          ? `${op.name}. The team went down to a ${by.toLowerCase()}.`
+          ? `${op.name}. The team went down to ${LEADERS.some((l) => UNIT[l].name === by) ? by : one(by.toLowerCase())}.`
           : `${op.name}. Nobody made it back.`,
       place: 0,
       of: 0,

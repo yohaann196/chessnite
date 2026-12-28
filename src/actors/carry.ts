@@ -197,6 +197,34 @@ const MOVES: Record<Hold['reload'], Keys> = {
   ],
 };
 const ease = (x: number) => x * x * (3 - 2 * x);
+/** A blow at arm's length: when, where the weapon is from the bottom of the neck, how it is turned, how far the chest is. */
+type Blow = [t: number, p: [number, number, number], r: [number, number, number], turn: number][];
+/** the butt comes round from the right */
+const BUTT: Blow = [
+  [0.13, [-0.23, -0.27, 0.1], [-46, 48, 8], -0.6],
+  [0.33, [-0.06, -0.1, 0.47], [-16, 128, 4], 0.5],
+  [0.47, [0.08, -0.13, 0.44], [-10, 152, 0], 0.62],
+];
+const BLOWS: Record<Hold['style'], Blow> = {
+  long: BUTT,
+  short: BUTT,
+  pistol: [
+    [0.13, [-0.24, -0.1, 0.02], [-52, 10, 0], -0.55],
+    [0.33, [-0.02, 0.0, 0.58], [6, 24, 30], 0.35],
+    [0.47, [0.06, -0.08, 0.52], [24, 34, 36], 0.42],
+  ],
+  // the riser of the bow, held across
+  bow: [
+    [0.13, [0.2, -0.14, 0.14], [-12, 10, -52], 0.4],
+    [0.33, [0.02, -0.04, 0.68], [0, -8, -84], -0.4],
+    [0.47, [0.0, -0.08, 0.64], [6, -14, -88], -0.45],
+  ],
+  side: [
+    [0.13, [-0.24, -0.1, 0.02], [-52, 10, 0], -0.55],
+    [0.33, [-0.02, 0.0, 0.58], [6, 24, 30], 0.35],
+    [0.47, [0.06, -0.08, 0.52], [24, 34, 36], 0.42],
+  ],
+};
 const damp = (dt: number, k: number) => 1 - Math.exp(-dt * k);
 
 export class Carry {
@@ -206,6 +234,7 @@ export class Carry {
   aimPitch = 0;
   /** 0–1: cheek on the stock */ sighting = 0;
   /** 0–1 while reloading, otherwise below 0 */ reload = -1;
+  /** 0–1 during a blow with the weapon, otherwise below 0 */ blow = -1;
   /** 0–1 how far the string is drawn */ draw = 0;
   /** seconds since the last shot */ since = 9;
   /** seconds the bolt or the next arrow takes */ cycle = 0.8;
@@ -283,9 +312,24 @@ export class Carry {
     this.turn = this.hold
       ? TURN[this.hold.style] * (this.w.aim * (bow ? 0.45 + 0.55 * this.ext : 1) + (bow ? 0.3 : 0.5) * this.w.ready) * on
       : 0;
+    if (this.hold && on && this.blow >= 0) {
+      const [a, b, k] = this.moment(BLOWS[this.hold.style]),
+        from = a ? a[3] : this.turn;
+      this.turn = from + ((b ? b[3] : this.turn) - from) * k;
+    }
     const f = damp(dt, 10 - (this.hold?.mass ?? 0) * 5);
     this.lagY += (this.aimYaw - this.lagY) * f;
     this.lagP += (this.aimPitch - this.lagP) * f;
+  }
+  /** Between which two moments of a blow this is, and how far; nothing before the first and after the last. */
+  private moment(l: Blow): [Blow[number] | null, Blow[number] | null, number] {
+    const n = l.findIndex((q) => q[0] > this.blow),
+      a = n < 0 ? l[l.length - 1] : (l[n - 1] ?? null),
+      b = n < 0 ? null : l[n],
+      from = a?.[0] ?? 0,
+      k = Math.min(1, Math.max(0, (this.blow - from) / ((b?.[0] ?? 1) - from)));
+    // drawn back and brought home gently, struck with full force
+    return [a, b, a && b ? 1 - (1 - k) * (1 - k) : ease(k)];
   }
   /** Jump to the end of every blend, for still pictures and after being out of sight. */
   settle() {
@@ -392,6 +436,22 @@ export class Carry {
         this.rot.slerp(q, k / sum);
         this.pos.lerp(p, k / sum);
       }
+    }
+    if (this.blow >= 0 && this.blow < 1) {
+      const [a, b, k] = this.moment(BLOWS[H.style]),
+        put = (m: Blow[number] | null, q: Quat, o: Vec) => {
+          if (!m) {
+            q.copy(this.rot);
+            o.copy(this.pos);
+          } else {
+            q.setFromEuler(e1.set(m[2][0] * rad, m[2][1] * rad, m[2][2] * rad, 'YXZ')).premultiply(follow);
+            o.set(...m[1]).applyQuaternion(follow);
+          }
+        };
+      put(a, q1, t1);
+      put(b, q2, t2);
+      this.rot.slerpQuaternions(q1, q2, k);
+      this.pos.lerpVectors(t1, t2, k);
     }
     const r = this.reload;
     if (r >= 0 && r <= 1 && H.style !== 'bow') {

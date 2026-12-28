@@ -200,7 +200,7 @@ export class Sim {
   // ---------------------------------------------------------------- actors
   spawn(o: ActorOptions, x: number, z: number, y?: number): Actor {
     const a = new Actor(o);
-    a.body.pos.set(x, y ?? this.world.physics.floor(x, this.world.island.field.at(x, z) + 1, z, 2, 3), z);
+    a.body.pos.set(x, y ?? this.world.physics.ground(x, z), z);
     a.home.copy(a.body.pos);
     this.actors.push(a);
     return a;
