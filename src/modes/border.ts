@@ -53,7 +53,7 @@ export class Border {
     const { world, nav, rig } = this.g,
       g = Number.isNaN(this.good.y) ? null : this.good,
       p = nav.nearest(g?.x ?? me.pos.x, g?.z ?? me.pos.z, g ? 8 : 120) ?? { x: 52, z: 236 };
-    me.pos.set(p.x, world.physics.ground(p.x, p.z), p.z);
+    world.physics.place(me.pos, p.x, p.z);
     me.vel.set(0, 0, 0);
     me.fallFrom = me.pos.y;
     if (me.moveMode === 'glide') me.moveMode = 'ground';

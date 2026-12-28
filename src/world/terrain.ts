@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import MEAN from '../data/surfacemeans.json';
+import { DAM } from '../data/world';
 import type { Island } from './island';
 import { withFog } from './fog';
 import { farU, SUNLIT, worldU } from './light';
@@ -227,7 +228,7 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         alb /= sum; dn /= sum; tRough /= sum; tGlint = W[5] / sum;
         alb *= .8 + .24 * big + .18 * mid;
         // water leaves the ground dark and smooth: at the shore, and in pools on the moor
-        float wet = smoothstep(.75, -.1, vWPos.y + mid * .5) * step(-20., vWPos.y), pool = W[6] / sum * t1.a * smoothstep(.56, .64, fine * .5 + mid * .5) * step(.05, vWPos.y);
+        float wet = smoothstep(.75, -.1, vWPos.y + mid * .5) * (1. - step(${(DAM.x + 2.5).toFixed(1)}, vWPos.x) * step(abs(vWPos.z - ${DAM.z.toFixed(1)}), 96.)), pool = W[6] / sum * t1.a * smoothstep(.56, .64, fine * .5 + mid * .5) * step(.05, vWPos.y);
         wet = max(wet, W[6] / sum * t1.a * .5); alb *= mix(vec3(1.), vec3(.56, .53, .49), wet) * (1. - .45 * pool); tRough = mix(mix(clamp(tRough * 1.05, .3, 1.), .42, wet * .8), .06, pool);
         tN = normalize(tN + vec3(dn.x, 0., -dn.y) * .75 * (1. - .4 * wet)); tN = normalize(mix(tN, vec3(0., 1., 0.), pool * .97));
         diffuseColor.rgb = alb * mix(1., tAO, .3);`,

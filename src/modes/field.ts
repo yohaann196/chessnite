@@ -421,7 +421,7 @@ export abstract class Field implements Mode {
         t.hidden = false;
         const f = this.me.facing(new THREE.Vector3()),
           at = this.g.nav.nearest(this.me.pos.x - f.x * 9, this.me.pos.z - f.z * 9, 14) ?? this.me.pos;
-        t.pos.set(at.x, this.g.world.physics.ground(at.x, at.z, this.me.pos.y), at.z);
+        this.g.world.physics.place(t.pos, at.x, at.z, this.me.pos.y);
         this.g.sim.revive(t, 0.7);
         toast(`${t.name} is back with you`, 'own');
       }

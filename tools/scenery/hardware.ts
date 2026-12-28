@@ -574,7 +574,7 @@ function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
         ],
         [0, -0.01, 1.47],
         steel,
-        k.lod ? 8 : 16,
+        16,
         { rx: 90 },
       );
       k.lathe(
@@ -585,7 +585,7 @@ function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
         ],
         [0, -0.01, 1.34],
         black,
-        k.lod ? 6 : 12,
+        12,
         { rx: 90 },
       );
       loft(
@@ -872,7 +872,7 @@ function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
       ],
       [0, 0, 0],
       p2,
-      k.lod ? 7 : 14,
+      14,
       { rz: 90 },
     );
     for (let i = 0; i < 4; i++)
@@ -950,7 +950,7 @@ function rotorAt(k: Kit, x: number, y: number, z: number, droop: number, turn = 
       ],
       [x, 0, z],
       steel,
-      k.lod ? 8 : 16,
+      16,
     );
     if (k.lod === 0)
       k.lathe(
@@ -977,7 +977,7 @@ function rotorAt(k: Kit, x: number, y: number, z: number, droop: number, turn = 
       ],
       [0, 0, 0],
       steel,
-      k.lod ? 8 : 16,
+      16,
     );
     k.lathe(
       [
@@ -988,7 +988,7 @@ function rotorAt(k: Kit, x: number, y: number, z: number, droop: number, turn = 
       ],
       [0, 0, 0],
       dark,
-      k.lod ? 8 : 18,
+      18,
     );
     for (let i = 0; i < 4; i++)
       k.at(0, 0, 0, i * 90, () => {

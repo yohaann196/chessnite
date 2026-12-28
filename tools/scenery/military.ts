@@ -1486,7 +1486,7 @@ export const hq: Plan = (k) => {
       ],
       [x, TOP, z],
       steel,
-      k.lod ? 8 : 14,
+      14,
     );
   // hatch
   k.at(8.6, TOP, -16.6, 12, () => {
@@ -1992,18 +1992,76 @@ export const windsock: Plan = (k) => {
 };
 
 // ------------------------------------------------------------------ the dam
+const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) as V3,
+  between = (a: V3, b: V3, f: number) => a.map((q, i) => q + (b[i] - q) * f) as V3;
+/** Where water has run down a wall for years: dark or limy at the top, lost at the sides and on the way down. */
+function stain(k: Kit, on: (u: number, v: number) => V3, n: V3, wall: string, tone: string, wide: number, long: number) {
+  const a = rgb(wall),
+    b = rgb(tone),
+    rows = k.lod ? 5 : 9,
+    v: Parameters<Kit['mesh']>[0] = [],
+    t: number[] = [];
+  let mid = 0;
+  for (let j = 0; j <= rows; j++) {
+    const q = j / rows,
+      w = wide * (1 - 0.6 * q) * (0.75 + 0.5 * k.rnd()),
+      deep = (1 - q) ** 0.9 * (0.55 + 0.4 * k.rnd());
+    mid = Math.max(-wide * 0.25, Math.min(wide * 0.25, mid + (k.rnd() - 0.5) * wide * 0.2));
+    for (const [u, f] of [
+      [-1, 0],
+      [-0.3, 1],
+      [0.35, 0.85],
+      [1, 0],
+    ])
+      v.push({ p: on(mid + u * w, q * long), n, u: mid + u * w, v: q * long, c: between(a, b, f * deep) });
+    if (j) for (let i = 0; i < 3; i++) t.push(j * 4 + i - 4, j * 4 + i, j * 4 + i + 1, j * 4 + i - 4, j * 4 + i + 1, j * 4 + i - 3);
+  }
+  k.film(() => k.mesh(v, t, P('concrete', wall)));
+}
+/** The joint between two blocks that were poured one after the other. */
+function joint(k: Kit, on: (u: number, v: number) => V3, n: V3, left: string, right: string, long: number) {
+  const rows = Math.max(1, Math.round(long / 5)),
+    v: Parameters<Kit['mesh']>[0] = [],
+    t: number[] = [];
+  for (let j = 0; j <= rows; j++) {
+    for (const [u, c] of [
+      [-0.16, rgb(left)],
+      [0, rgb('#4f4b43')],
+      [0.16, rgb(right)],
+    ] as [number, V3][])
+      v.push({ p: on(u, (j / rows) * long), n, u, v: (j / rows) * long, c });
+    if (j) for (let i = 0; i < 2; i++) t.push(j * 3 + i - 3, j * 3 + i, j * 3 + i + 1, j * 3 + i - 3, j * 3 + i + 1, j * 3 + i - 2);
+  }
+  k.film(() => k.mesh(v, t, P('concrete', left)));
+}
 /** Ninety metres of concrete. Origin on the axis of the crest at the level of the loch; east (+x) is the drop. */
 export const dam: Plan = (k) => {
   const HL = 52,
     C = 4.2,
     A = 4.6,
     n = 13,
-    w = (HL * 2) / n;
+    w = (HL * 2) / n,
+    /** a place on the slope of the back, going down from (x0, y0) to (x1, y1), and which way it faces */
+    down = (x0: number, y0: number, x1: number, y1: number) => {
+      const l = Math.hypot(x1 - x0, y1 - y0),
+        [dx, dy] = [(x1 - x0) / l, (y1 - y0) / l],
+        nor: V3 = [-dy, dx, 0];
+      return {
+        l,
+        nor,
+        at:
+          (z: number, out: number) =>
+          (u: number, v: number): V3 => [x0 + dx * v - dy * out, y0 + dy * v + dx * out, z - u],
+      };
+    },
+    back = down(6.2, -2, 25.5, -37),
+    chute = down(5.2, -2.4, 24, -37),
+    tones = Array.from({ length: n }, () => shadeOf('#c3beb1', 0.9 + k.rnd() * 0.16));
   for (let i = 0; i < n; i++) {
     const z0 = -HL + i * w,
       mid = z0 + w / 2,
       bay = Math.abs(mid) < 12.5,
-      c = P('concrete', shadeOf('#c3beb1', 0.9 + k.rnd() * 0.16)),
+      c = P('concrete', tones[i]),
       prof: [number, number][] = bay
         ? [
             [-A - 1.5, -9],
@@ -2027,7 +2085,13 @@ export const dam: Plan = (k) => {
             [25.5, -39],
             [-A - 1.5, -39],
           ];
-    k.at(0, 0, z0 + w - 0.03, 0, () => k.slab([...prof].reverse(), w - 0.06, c));
+    k.at(0, 0, z0 + w, 0, () => k.slab([...prof].reverse(), w, c));
+    if (i && k.lod < 2) {
+      const wet = bay && Math.abs(z0) < 11,
+        s = wet ? chute : back;
+      joint(k, s.at(z0, 0.03), s.nor, tones[i], tones[i - 1], s.l);
+      if (!wet) joint(k, (u, v) => [-A - 0.03, C - 0.6 - v, z0 + u], [-1, 0, 0], tones[i - 1], tones[i], 5);
+    }
     k.at(0, 0, z0 + w, 0, () => k.cslab(prof, w));
     // steps and stains down the back
     if (!bay && k.lod < 2) {
@@ -2035,23 +2099,31 @@ export const dam: Plan = (k) => {
         const t = (j + 0.5) / 5;
         k.box([0.5, 0.35, w - 0.1], [6.3 + t * 19.2, -2.2 - t * 34.8, mid], conc2, { cut: true });
       }
-      const l = 9 + k.rnd() * 14;
-      for (let j = 0; j < 2; j++) {
-        const zz = z0 + 1 + k.rnd() * (w - 2),
-          ww = 0.25 + k.rnd() * 0.5,
-          y1 = -2.2 - l * 0.875;
-        k.poly(
-          [
-            [6.28, -2, zz + ww],
-            [6.28, -2, zz - ww],
-            [6.24 + l * 0.483, y1, zz - ww * 0.3],
-            [6.24 + l * 0.483, y1, zz + ww * 0.3],
-          ],
-          P('concrete', '#6e6a5f'),
-          { cut: false },
+      // side by side, never one on the other: most start under the crest, some at one of the steps
+      const N = 6;
+      for (let j = 0; j < N; j++) {
+        const r = [k.rnd(), k.rnd(), k.rnd(), k.rnd(), k.rnd()],
+          lane = (w - 0.8) / N,
+          from = r[0] < 0.6 ? 0 : (1 + Math.floor(r[1] * 3)) * (back.l / 5) - back.l / 10 + 0.3,
+          wide = lane * (0.16 + 0.24 * r[2]),
+          on = back.at(z0 + 0.4 + lane * (j + 0.5), 0.05);
+        if (r[4] > 0.86) continue;
+        stain(
+          k,
+          (u, v) => on(u, v + from),
+          back.nor,
+          tones[i],
+          k.pick(['#6d685c', '#787264', '#646358', '#d9d5c8']),
+          wide,
+          Math.min(5 + r[3] * 19, back.l - from - 1),
         );
       }
     }
+  }
+  // walls on both sides of the chute
+  for (const s of [-1, 1]) {
+    const q = Math.atan2(chute.nor[0], chute.nor[1]) / (Math.PI / 180);
+    k.at(5.2, -2.4, s * 12.2, 0, () => k.box([chute.l, 2.6, 0.7], [chute.l / 2, 0.35, 0], conc, { fix: true }), 0, -q);
   }
   // piers, gates and the bridge over the spillway
   for (let i = 0; i < 4; i++) {
@@ -2170,9 +2242,57 @@ export const dam: Plan = (k) => {
   k.at(-A + 0.01, 1.4, -34, -90, () => text(k, '1938', 1.3, P('concrete', '#8d8879'), 'serif'));
   // powerhouse at the foot
   k.at(29, -34, 0, 90, () => {
-    k.box([34, 9, 9], [0, 2, 0], P('blocks', '#b9b3a4'), { fix: true });
-    for (let i = 0; i < 7; i++) k.box([2.6, 5.4, 0.1], [-13.5 + i * 4.5, 2.6, 4.52], P('glass', '#23292a'), { cut: false });
+    const wall = P('blocks', '#b9b3a4'),
+      tar = P(TAR.s, '#8d8c88');
+    k.wall(
+      [-17, 4.5],
+      [17, 4.5],
+      -2.5,
+      6.5,
+      0.5,
+      wall,
+      conc2,
+      Array.from({ length: 7 }, (_, i) => ({
+        x: 3.5 + i * 4.5,
+        y: 0,
+        w: 2.6,
+        h: 5.2,
+        fill: win({ frame: '#454b48', nx: 4, ny: 7, recess: 0.28, sill: conc2, glass: true, curtain: null }),
+      })),
+    );
+    k.box([34, 9, 8.4], [0, 2, -0.3], wall, { fix: true });
+    for (let i = 0; i < 8; i++) k.box([0.7, 9, 0.22], [-15.75 + i * 4.5, 2, 4.6], conc2, { cut: false });
+    // a flat roof with a rim, what the turbines breathe through, and daylight for the hall
     k.box([35, 0.5, 10], [0, 6.7, 0], conc2, { fix: true });
+    k.box([34.2, 0.04, 9.2], [0, 6.96, 0], tar, { fix: true });
+    for (const s of [-1, 1]) {
+      k.box([35, 0.4, 0.35], [0, 7.14, s * 4.82], conc2, { fix: true });
+      k.box([0.35, 0.4, 9.3], [s * 17.32, 7.14, 0], conc2, { fix: true });
+    }
+    if (k.lod < 2) {
+      for (let i = 0; i < 4; i++) {
+        const x = -12.6 + i * 8.4;
+        k.lathe(
+          [
+            [0.42, 0],
+            [0.42, 0.75],
+            [0.72, 0.8],
+            [0.66, 1.0],
+            [0, 1.14],
+          ],
+          [x, 6.97, -2.6],
+          galv,
+          14,
+        );
+        if (i < 3) {
+          k.box([5.4, 0.45, 2.0], [x + 4.2, 7.18, 1.2], conc2, { cut: false });
+          k.box([5.2, 0.05, 1.8], [x + 4.2, 7.43, 1.2], P('glass', '#39413f'), { cut: false });
+          for (let q = 0; q < 7; q++) k.box([0.06, 0.05, 1.8], [x + 1.8 + q * 0.8, 7.47, 1.2], dark, { cut: false });
+        }
+      }
+      k.box([1.1, 0.7, 1.1], [14.6, 7.3, 1.4], P('paint', '#5f624a'), { cut: false });
+      k.rod([15.8, 6.97, -3.4], [15.8, 9.6, -3.4], 0.05, galv, 6);
+    }
     k.cbox([34, 9, 9], [0, 2, 0]);
   });
 };
@@ -2623,7 +2743,7 @@ export { crateOf };
 /** Seven metres of galvanised pole with two floodlights. */
 export const lightpole: Plan = (k) => {
   const H = 7,
-    n = k.lod ? 7 : 12;
+    n = 12;
   k.box([0.62, 0.5, 0.62], [0, 0.06, 0], conc2, { col: true });
   k.lathe(
     [

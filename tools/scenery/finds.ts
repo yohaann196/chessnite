@@ -258,7 +258,7 @@ export const recorder: Plan = (k) => {
         ],
         [0.02, 0.25, 0],
         c,
-        k.lod ? 10 : 16,
+        16,
         { rz: 90 },
       );
       if (k.lod > 1) return;

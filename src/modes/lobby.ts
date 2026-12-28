@@ -113,7 +113,7 @@ export class Lobby implements Mode {
     a.intent.fire = a.intent.ads = false;
     this.demoT = 0.9;
     const s = on ? RANGE : STAGE;
-    a.pos.set(s.x, this.g.world.physics.ground(s.x, s.z), s.z);
+    this.g.world.physics.place(a.pos, s.x, s.z);
     a.yaw = on ? Math.atan2(RANGE.tx - RANGE.x, RANGE.tz - RANGE.z) : STAGE.face * RAD;
     this.cut = true;
   }

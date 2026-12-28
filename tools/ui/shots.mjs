@@ -17,24 +17,23 @@ const [base = 'http://localhost:5199', ...only] = process.argv.slice(2),
   out = resolve(process.env.OUT ?? fileURLToPath(new URL('../../docs/images', import.meta.url)));
 mkdirSync(out, { recursive: true });
 
-/** Places: where the camera stands and looks, and who walks past it. */
+/** Places: where the camera stands and looks, at what hour, and who walks past it. */
 const PLACES = {
   town: {
     page: 'mode=operation&op=market&outfit=mulan',
     hour: 9,
-    eye: [1, 18.07, -8.8],
-    look: [0.3, 18.47, -20],
-    fov: 40,
-    // who, from where, which way, how fast
+    eye: [0.7, 18, -11.2],
+    look: [0.2, 18.3, -20],
+    fov: 42,
+    // who, from where, looking how far to the side of their way: all of them walk south
     walk: [
-      ['mulan', 0.4, -18.2, 0, 1, 0.42],
-      ['hood', -2.4, -20.2, 0, 1, 0.42],
-      ['red', 2.6, -21, 0, 1, 0.42],
+      ['mulan', 0.4, -18.2, 0],
+      ['hood', -2.3, -20.2, -0.3],
+      ['red', 2.5, -21, 0.35],
     ],
-    seconds: 1.1,
   },
-  dam: { page: 'mode=campaign&mission=north', hour: 17.4, eye: [274, 18, 105], look: [326, 6, 70], fov: 42 },
-  camp: { page: 'mode=campaign&mission=north', hour: 8.2, eye: [104, 20, 204], look: [52, 9, 250], fov: 42 },
+  dam: { page: 'mode=campaign&mission=north', hour: 10.6, eye: [392, 20, 120], look: [328, -6, 72], fov: 60 },
+  camp: { page: 'mode=campaign&mission=north', hour: 7.6, eye: [86, 24.4, 212], look: [46, 9.4, 250], fov: 60 },
 };
 /** Pages of the menus: what to do before the picture. */
 const PAGES = {
@@ -79,7 +78,7 @@ async function arrange(s) {
     g.sim.player.hidden = true;
     return;
   }
-  const squad = s.walk.map(([look, ...way]) => [g.sim.actors.find((a) => a.team === 1 && a.look.startsWith(look)), ...way]);
+  const squad = s.walk.map(([look, ...from]) => [g.sim.actors.find((a) => a.team === 1 && a.look.startsWith(look)), ...from]);
   for (const a of g.sim.actors) if (!squad.some(([b]) => a === b)) a.hidden = true;
   for (const [a, x, z] of squad) {
     a.pos.set(x, field.at(x, z) + 0.05, z);
@@ -87,10 +86,12 @@ async function arrange(s) {
     a.brain = null;
   }
   g.player.update = () => {
-    for (const [a, , , dx, dz, speed] of squad)
-      Object.assign(a.intent, { mx: dx * speed, mz: dz * speed, yaw: Math.atan2(dx, dz), pitch: 0 });
+    for (const [a, , , side] of squad) {
+      a.yaw = side;
+      Object.assign(a.intent, { mx: 0, mz: 0.42, yaw: side, pitch: 0, ads: false, fire: false, sprint: false, crouch: false });
+    }
   };
-  g.step(1 / 60, Math.round(s.seconds * 60), false);
+  g.step(1 / 60, 66, false);
 }
 
 async function place(browser, id) {

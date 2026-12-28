@@ -15,7 +15,7 @@ function figures(w: WeaponInfo): [string, string][] {
     ['Damage', hit],
     ['Rounds a minute', String(Math.round((w.rate * 60) / 5) * 5)],
     ['Magazine', String(w.mag)],
-    ['Full damage up to', `${w.near} m`],
+    ['Range', `${w.near} m`],
     ['Reload', `${w.reload.toFixed(1)} s`],
     ['Heard at', `${w.loud} m`],
   ];

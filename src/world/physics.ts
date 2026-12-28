@@ -316,10 +316,22 @@ export class Physics {
 
   // ---------------------------------------------------------------- characters
   /**
-   * Where somebody stands who is put down here: on the floor the walk grid means, so inside a tent and not on its roof.
-   * `near` is the height of somebody they belong to, who may be up on a bridge.
+   * Puts somebody down: on the floor the walk grid means, so inside a tent and not on its roof, and beside whatever is in
+   * the way. `near` is the height of somebody they belong to, who may be up on a bridge.
    */
-  ground(x: number, z: number, near?: number): number {
+  place(out: THREE.Vector3, x: number, z: number, near?: number): THREE.Vector3 {
+    for (let r = 0; r < 2.6; r += 0.6)
+      for (let k = 0; k < (r ? 8 : 1); k++) {
+        const a = (k * Math.PI) / 4,
+          px = x + Math.sin(a) * r,
+          pz = z + Math.cos(a) * r,
+          y = this.ground(px, pz, near);
+        if (y !== null) return out.set(px, y, pz);
+      }
+    return out.set(x, this.floor(x, this.field.at(x, z) + 1, z, 2, 3), z);
+  }
+  /** The floor to stand on at a point, null where something is in the way. */
+  private ground(x: number, z: number, near?: number): number | null {
     const h = this.field.at(x, z);
     if (near !== undefined && Math.abs(near - h) > 1.3) {
       const y = this.floor(x, near, z, 0.8, 1.2);
@@ -329,7 +341,7 @@ export class Physics {
     // decks above water and ravines
     if (h < -0.85 || tg1.y < 0.757) return this.floor(x, 9, z, 0.5, 12);
     const y = this.floor(x, h, z, 0.8, 0.5);
-    return this.clear(tg1.set(x, y + 0.35, z), tg2.set(x, y + 1.65, z)) ? y : this.floor(x, h + 1, z, 2, 3);
+    return this.clear(tg1.set(x, y + 0.35, z), tg2.set(x, y + 1.65, z)) ? y : null;
   }
   /** Highest floor between y+up and y-down under a point. */
   floor(x: number, y: number, z: number, up: number, down: number, b?: Body): number {

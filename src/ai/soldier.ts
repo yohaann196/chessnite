@@ -351,7 +351,7 @@ export class Ally extends Fighter {
       const x = o.pos.x - f.x * (14 + k * 3) + (R() - 0.5) * 8,
         z = o.pos.z - f.z * (14 + k * 3) + (R() - 0.5) * 8;
       if (!nav.walkable(x, z) || !nav.straight(x, z, o.pos.x, o.pos.z)) continue;
-      a.pos.set(x, this.sim.world.physics.ground(x, z, o.pos.y), z);
+      this.sim.world.physics.place(a.pos, x, z, o.pos.y);
       a.vel.set(0, 0, 0);
       this.stop();
       return;

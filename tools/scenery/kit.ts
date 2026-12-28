@@ -85,6 +85,8 @@ export class Kit {
   /** which piece each face came with, in the order of building; 0 for scanned things */
   private by: number[] = [];
   private piece = 0;
+  /** pieces that are only a coat on something else */
+  private thin = new Set<number>();
   /** what ended up on what where two pieces shared a plane */ readonly laid: { area: number; up: string; on: string; at: V3 }[] = [];
   readonly cp: number[] = [];
   readonly ci: number[] = [];
@@ -129,6 +131,12 @@ export class Kit {
     f();
     this.m = old;
     this.nm.getNormalMatrix(old);
+  }
+  /** Stains and the like, a hand's breadth in front of a wall: they take no light away from it. */
+  film(f: () => void) {
+    const from = this.piece;
+    f();
+    for (let i = from + 1; i <= this.piece; i++) this.thin.add(i);
   }
   /** Mirror along x. */
   flip(f: () => void) {
@@ -504,7 +512,7 @@ export class Kit {
     };
     this.at(cx, cy, cz, o.ry ?? 0, go, o.rx, o.rz);
   }
-  /** Round things: cylinders, cones, pots. `prof` is (radius, height) from the bottom up. */
+  /** Round things: cylinders, cones, pots. `prof` is (radius, height) from the bottom up. Coarser levels get fewer sides by themselves. */
   lathe(
     prof: [number, number][],
     [x, y, z]: V3,
@@ -999,10 +1007,11 @@ export class Kit {
   get triangles() {
     return this.tri.length / 4;
   }
-  geometry() {
+  geometry(films = true) {
     const g = new THREE.BufferGeometry(),
       ix: number[] = [];
-    for (let i = 0; i < this.tri.length; i += 4) ix.push(this.tri[i], this.tri[i + 1], this.tri[i + 2]);
+    for (let i = 0; i < this.tri.length; i += 4)
+      if (films || !this.thin.has(this.by[i / 4])) ix.push(this.tri[i], this.tri[i + 1], this.tri[i + 2]);
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setIndex(ix);
     return g;
@@ -1630,7 +1639,7 @@ export function build(
     k.settle();
     return k;
   });
-  const shade = new Shade(kits[0].geometry(), kits[0].lamps, o.ground !== false),
+  const shade = new Shade(kits[0].geometry(false), kits[0].lamps, o.ground !== false),
     cell = o.cell ?? 1.15,
     rays = o.rays ?? 32,
     lods = kits.map((k, i) => k.finish([cell, cell * 2.6, 1e4][i], shade, rays));

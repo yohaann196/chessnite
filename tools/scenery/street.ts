@@ -123,7 +123,7 @@ export const lamp: Plan = (k) => {
     ],
     [0, 0, 0],
     iron,
-    k.lod === 0 ? 12 : 7,
+    12,
   );
   if (k.lod < 2) k.rod([-0.34, 2.72, 0], [0.34, 2.72, 0], 0.022, iron, 5, true);
   const g = P('glass', '#ffd9a0', { g: 0.95 }),
@@ -447,7 +447,7 @@ export const drystone: Plan = (k) => {
     });
 };
 export const telegraph: Plan = (k) => {
-  k.rod([0, -0.6, 0], [0, 7.6, 0], 0.13, P('bark', '#8d7a68'), k.lod ? 6 : 10, true);
+  k.rod([0, -0.6, 0], [0, 7.6, 0], 0.13, P('bark', '#8d7a68'), 10, true);
   for (const y of [6.5, 7.2]) {
     k.box([1.9, 0.12, 0.1], [0, y, 0.12], worn, { cut: false });
     if (k.lod < 2)
@@ -470,7 +470,7 @@ export const telegraph: Plan = (k) => {
 // ------------------------------------------------------------------ farm
 export const haybale: Plan = (k) => {
   const p = P('thatch', '#f2d79a', { u: 0.6 }),
-    n = k.lod === 0 ? 24 : 12;
+    n = 24;
   k.lathe(
     [
       [0.72, -0.6],
@@ -515,7 +515,7 @@ const wheel = (k: Kit, x: number, y: number, z: number, r: number, p: Paint) => 
     ],
     [x, y, z],
     p,
-    k.lod ? 12 : 22,
+    22,
     { rx: 90 },
   );
   k.cyl(0.09, 0.2, [x, y, z], p, 8, { rx: 90 });

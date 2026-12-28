@@ -511,7 +511,7 @@ export class Campaign extends Field {
       me.hp = me.maxHp;
       this.settle();
       const w = AT_CAMP[h];
-      me.pos.set(w.at[0], sim.world.physics.ground(w.at[0], w.at[1]), w.at[1]);
+      sim.world.physics.place(me.pos, w.at[0], w.at[1]);
       me.yaw = rig.yaw = w.yaw * RAD;
       rig.snap(me);
       banner(HERO[h].sign, HERO[h].name);
@@ -865,7 +865,7 @@ export class Campaign extends Field {
     const { nav, world, rig } = this.g;
     [this.me, ...this.mates].forEach((a, i) => {
       const p = nav.nearest(x + (i ? Math.sin(i * 2.1) * 3 : 0), z + (i ? Math.cos(i * 2.1) * 3 : 0), 14) ?? { x, z };
-      a.pos.set(p.x, world.physics.ground(p.x, p.z), p.z);
+      world.physics.place(a.pos, p.x, p.z);
       a.vel.set(0, 0, 0);
       a.fallFrom = a.pos.y;
     });
