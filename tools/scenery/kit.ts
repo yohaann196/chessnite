@@ -4,9 +4,11 @@
  * the browser (dev/kit.html, to look at the result while editing).
  */
 import * as THREE from 'three';
+import { gunzipSync } from 'three/addons/libs/fflate.module.js';
 import { MeshBVH, SAH } from 'three-mesh-bvh';
 import SURF from '../../src/data/surfaces.json' with { type: 'json' };
 import SCANS from './scans.json' with { type: 'json' };
+import VEHICLES from './vehicles.json' with { type: 'json' };
 
 export interface Paint {
   /** surface id from surfaces.json */
@@ -237,6 +239,84 @@ export class Kit {
         this.cbox([(b[0] - a[0]) * k, (b[1] - a[1]) * k, (b[2] - a[2]) * k], [((a[0] + b[0]) / 2) * k, ((a[1] + b[1]) / 2) * k, ((a[2] + b[2]) / 2) * k]);
       }
     }, o.rx, o.rz);
+  }
+
+  /**
+   * A finished body from tools/vehicles, dressed by the part each surface plays (body, dark, glass …). The pattern lies on it
+   * from the side each triangle faces.
+   */
+  body(id: string, paint: Record<string, Paint>) {
+    const lod = vehicle(id)[this.lod],
+      flip = this.m.determinant() < 0;
+    for (const [role, { p, n, i: ix }] of Object.entries(lod)) {
+      const w = paint[role];
+      if (!w) throw new Error(`${id}: no paint for ${role}`);
+      const l = LAYER.get(w.s)!,
+        s = 1 / (SIZE[l] * (w.u ?? 1) * 1000),
+        rgb = new THREE.Color(w.c).convertLinearToSRGB(),
+        made = new Map<number, number>();
+      for (let i = 0; i < ix.length; i += 3) {
+        const [a, b, c] = [ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3],
+          e = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]],
+          f = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]],
+          g = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]],
+          h = g.map(Math.abs),
+          side = h[1] > h[0] && h[1] > h[2] ? 1 : h[0] > h[2] ? 0 : 2,
+          key = side * 2 + (g[side] > 0 ? 1 : 0);
+        const v = [ix[i], ix[i + 1], ix[i + 2]].map((k) => {
+          let t = made.get(k * 6 + key);
+          if (t === undefined) {
+            const [x, y, z] = [p[k * 3], p[k * 3 + 1], p[k * 3 + 2]],
+              d = key & 1 ? 1 : -1,
+              [u, o] = side === 1 ? [x, -z] : side === 0 ? [-z * d, y] : [x * d, y];
+            t = this.vert([x / 1000, y / 1000, z / 1000], [n[k * 3], n[k * 3 + 1], n[k * 3 + 2]], (w.t ? o : u) * s, (w.t ? u : o) * s, w, rgb, l);
+            made.set(k * 6 + key, t);
+          }
+          return t;
+        });
+        this.push(v[0], v[1], v[2], 1, flip);
+      }
+    }
+  }
+
+  /**
+   * Paint flat shapes (convex, counter-clockwise, in metres) on whatever stands there already. They are thrown from x, y, z against
+   * the direction `ry` looks in and follow the surface with every corner.
+   */
+  stamp(shapes: [number, number][][], x: number, y: number, z: number, ry: number, paint: Paint) {
+    const a = ry * RAD,
+      dir = new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a)),
+      side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)),
+      ray = new THREE.Ray(new THREE.Vector3(), dir),
+      t = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()],
+      hit = new THREE.Vector3(),
+      far = Math.max(...shapes.flat().map(([u, v]) => Math.hypot(u, v))) + 0.1,
+      near: number[] = [];
+    for (let i = 0; i < this.tri.length; i += 4) {
+      t.forEach((q, k) => q.fromArray(this.p, this.tri[i + k] * 3));
+      if (Math.min(t[0].y, t[1].y, t[2].y) < y + far && Math.max(t[0].y, t[1].y, t[2].y) > y - far) near.push(i);
+    }
+    for (const shape of shapes) {
+      const v: { p: V3; n: V3; u: number; v: number }[] = [];
+      for (const [u, w] of shape) {
+        ray.origin.set(x, y + w, z).addScaledVector(side, u);
+        let best = 1.5,
+          n: THREE.Vector3 | null = null;
+        for (const i of near) {
+          t.forEach((q, k) => q.fromArray(this.p, this.tri[i + k] * 3));
+          if (!ray.intersectTriangle(t[0], t[1], t[2], true, hit)) continue;
+          const d = hit.distanceTo(ray.origin);
+          if (d < best) {
+            best = d;
+            n = new THREE.Vector3().subVectors(t[1], t[0]).cross(t[2].sub(t[0])).normalize();
+          }
+        }
+        if (!n) break;
+        const q = ray.origin.clone().addScaledVector(dir, best).addScaledVector(n, 0.004);
+        v.push({ p: [q.x, q.y, q.z], n: [n.x, n.y, n.z], u, v: w });
+      }
+      if (v.length === shape.length) this.mesh(v, Array.from({ length: v.length - 2 }, (_, i) => [0, i + 1, i + 2]).flat(), paint);
+    }
   }
 
   // ------------------------------------------------------------------ solids
@@ -681,11 +761,41 @@ interface Scan {
   lods: { p: Int16Array; n: Int8Array; t: Uint16Array; m: Uint8Array; i: Uint16Array }[];
 }
 const scans = new Map<string, Scan>();
+const bytes = (q: string) => Uint8Array.from(atob(q), (c) => c.charCodeAt(0)).buffer;
+type Part = { p: Int16Array; n: Int8Array; i: Uint16Array };
+const vehicles = new Map<string, Record<string, Part>[]>();
+/** Reads what tools/vehicles/shop.py has packed; x, y and z are stored one after the other. */
+function vehicle(id: string) {
+  const have = vehicles.get(id);
+  if (have) return have;
+  const s = (VEHICLES as unknown as Record<string, { lods: Record<string, [number, number]>[]; z: string }>)[id];
+  if (!s) throw new Error(`no vehicle ${id}`);
+  const raw = gunzipSync(new Uint8Array(bytes(s.z))),
+    buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer;
+  let at = 0;
+  const made = s.lods.map((h) =>
+    Object.fromEntries(
+      Object.entries(h).map(([role, [v, t]]) => {
+        const p = new Int16Array(buf, at, v * 3),
+          n = new Int8Array(buf, (at += v * 6), v * 3),
+          i = new Uint16Array(buf, (at += v * 3 + (v & 1)), t * 3),
+          weave = <T extends Int16Array | Int8Array>(a: T, o: T) => {
+            for (let k = 0; k < v; k++) for (let c = 0; c < 3; c++) o[k * 3 + c] = a[c * v + k];
+            return o;
+          };
+        at += t * 6;
+        return [role, { p: weave(p, new Int16Array(v * 3)), n: weave(n, new Int8Array(v * 3)), i }];
+      }),
+    ),
+  );
+  vehicles.set(id, made);
+  return made;
+}
 function unpack(id: string): Scan {
   const s = (SCANS as unknown as Record<string, { page: number; lo: number[]; hi: number[]; lods: Record<'p' | 'n' | 't' | 'm' | 'i', string>[] }>)[id];
   if (!s) throw new Error(`no scan ${id}`);
-  const b = (q: string) => Uint8Array.from(atob(q), (c) => c.charCodeAt(0)).buffer;
-  const o: Scan = { ...s, lods: s.lods.map((l) => ({ p: new Int16Array(b(l.p)), n: new Int8Array(b(l.n)), t: new Uint16Array(b(l.t)), m: new Uint8Array(b(l.m)), i: new Uint16Array(b(l.i)) })) };
+  const b = bytes,
+    o: Scan = { ...s, lods: s.lods.map((l) => ({ p: new Int16Array(b(l.p)), n: new Int8Array(b(l.n)), t: new Uint16Array(b(l.t)), m: new Uint8Array(b(l.m)), i: new Uint16Array(b(l.i)) })) };
   scans.set(id, o);
   return o;
 }

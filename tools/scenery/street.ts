@@ -1,7 +1,7 @@
 /** Things that stand about: lamps, signs, fences, graves, barrows, and the photo-scanned props. */
 import { ammoCrate, packingCase } from './crates.ts';
 import { type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
-import { beam, IRON } from './parts.ts';
+import { IRON } from './parts.ts';
 import { sign, text } from './shell.ts';
 import { OAKEN } from './village.ts';
 
@@ -219,22 +219,16 @@ export const wheelbarrow: Plan = (k) => {
   }
   if (k.lod < 2) k.lathe([[0.4, 0], [0.3, 0.1], [0, 0.16]], [0.05, 0.66, 0], P('soil', '#a08a78'), 8);
 };
-/** Archery butt: straw boss on an easel. */
+/** A card figure for the shooting range. */
 export const target: Plan = (k) => {
-  k.at(0, 0, 0, 0, () => {
-    for (const s of [-1, 1]) beam(k, [s * 0.62, 0, 0.12], [s * 0.12, 1.95, -0.2], 0.08, 0.08, worn);
-    beam(k, [0, 0, -0.95], [0, 1.8, -0.22], 0.08, 0.08, worn);
-    k.at(0, 1.12, 0.06, 0, () => {
-      const rs = ['#e9e4d6', '#22211f', '#2f5f8f', '#a8332a', '#d9b13c'];
-      k.lathe([[0.62, -0.12], [0.62, 0]], [0, 0, 0], P('thatch', '#e0c07c', { u: 0.4 }), 24, { rx: 90 });
-      rs.forEach((c, i) => k.lathe([[0.6 - i * 0.12, 0.004 + i * 0.002], [0, 0.004 + i * 0.002]], [0, 0, 0], P('cloth', c, { u: 0.6 }), 24, { rx: 90 }));
-      k.lathe([[0, -0.12], [0.62, -0.12]], [0, 0, 0], P('thatch', '#e0c07c', { u: 0.4 }), 24, { rx: 90 });
-      if (k.lod < 2) for (const [x, y] of [[0.05, 0.03], [-0.12, 0.1], [0.1, -0.16]]) {
-        k.rod([x, y, 0], [x + 0.01, y + 0.03, 0.55], 0.005, P('timber', '#e3c396'), 4);
-        k.box([0.004, 0.05, 0.1], [x + 0.01, y + 0.03, 0.5], P('flat', '#e9e4d6'), { cut: false });
-        k.box([0.05, 0.004, 0.1], [x + 0.01, y + 0.03, 0.5], P('flat', '#b03a2c'), { cut: false });
-      }
-    }, -9);
+  k.body('target', {
+    wood: P('timber', '#a78b66'),
+    dark: P('paint', IRON),
+    card: P('cloth', '#8a7a58', { u: 0.7 }),
+    line: P('flat', '#d8d2bf'),
+    patch: P('flat', '#b3a37c'),
+    black: P('flat', '#121312'),
+    canvas: P('cloth', '#9a8a68', { u: 0.8 }),
   });
 };
 

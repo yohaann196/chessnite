@@ -11,8 +11,7 @@ const TYRE = P('flat', '#1b1b1a'),
   glass = P('glass', '#1a2222'),
   OD = '#5d614a',
   TAN = '#a3906e',
-  GREY = '#4d5355',
-  soot = P('rust', '#6b5247');
+  GREY = '#4d5355';
 
 type Out = [number, number][];
 /**
@@ -116,80 +115,64 @@ export function wheel(k: Kit, x: number, y: number, z: number, r: number, w: num
     void o;
   });
 }
-const lampAt = (k: Kit, x: number, y: number, z: number, r = 0.09, c = '#8f9794', back = false) => {
-  const o = { rx: back ? -90 : 90 };
-  if (k.lod < 2) k.lathe([[r * 1.14, -0.02], [r * 1.14, 0.045], [r * 1.02, 0.055], [r * 0.96, 0.03]], [x, y, z], dark, k.lod ? 8 : 16, o);
-  if (k.lod === 0 && !back) k.lathe([[r * 0.42, 0.036], [0, 0.046]], [x, y, z + 0.012], P('glass', '#dfe3dc', { g: 0.2 }), 10, o);
-  k.lathe([[r, 0.02], [r * 0.8, 0.036], [0, 0.046]], [x, y, z], P('glass', c, { g: back ? 0.15 : 0.05 }), k.lod ? 7 : 14, o);
-};
-/** Machine gun on a pintle, pointing to +z, with a shield if wanted. */
-function gun(k: Kit, x: number, y: number, z: number, o: { shield?: string; belt?: boolean; ry?: number } = {}) {
-  k.at(x, y, z, o.ry ?? 0, () => {
-    k.rod([0, -0.4, 0], [0, 0, 0], 0.035, dark, 7);
-    k.box([0.12, 0.16, 0.62], [0, 0.08, -0.05], dark, { cut: false });
-    k.rod([0, 0.1, 0.25], [0, 0.1, 1.2], 0.024, dark, 7);
-    if (k.lod < 2) {
-      k.rod([0, 0.1, 0.27], [0, 0.1, 0.68], 0.042, dark, 8);
-      k.rod([0, 0.1, 1.16], [0, 0.1, 1.28], 0.034, dark, 8);
-      for (const s of [-1, 1]) k.rod([s * 0.07, 0.04, -0.36], [s * 0.07, 0.17, -0.42], 0.016, dark, 5);
-      k.box([0.2, 0.18, 0.28], [-0.2, 0.02, 0.02], P('paint', '#5a5e45'), { cut: false });
-    }
-    if (o.shield) for (const s of [-1, 1]) k.box([0.42, 0.62, 0.03], [s * 0.3, 0.14, 0.32], P('paint', o.shield), { cut: false, ry: s * 16 });
-  });
-}
-const cylZ = (k: Kit, r: number, z0: number, z1: number, x: number, y: number, p: Paint, seg = 12) => k.rod([x, y, z0], [x, y, z1], r, p, seg, true);
-
 // ------------------------------------------------------------------ trucks and cars
-function truckBody(k: Kit, c: string, load: 'cover' | 'open' | 'crates') {
+/** What the parts of a modelled vehicle are made of. */
+const dress = (c: string, o: Partial<Record<string, Paint>> = {}): Record<string, Paint> => ({
+  body: P('paint', c),
+  body2: P('paint', shadeOf(c, 0.84)),
+  dark,
+  black,
+  steel,
+  glass,
+  rubber: P('flat', '#161615'),
+  tyre: P('flat', '#201f1e'),
+  gun: P('paint', '#232425'),
+  brass: P('flat', '#8a6a30'),
+  lamp: P('glass', '#cfd3cc', { g: 0.04 }),
+  lamp_red: P('glass', '#8e1f16', { g: 0.05 }),
+  lamp_amber: P('glass', '#b8641a', { g: 0.05 }),
+  mirror: P('glass', '#79878d'),
+  plate: P('flat', '#c6c2b4'),
+  grid: P('plating', '#6f706c'),
+  planks: P('planks', '#7d705d'),
+  wood: P('timber', '#a08058'),
+  rope: P('cloth', '#8d8064', { u: 0.4 }),
+  canvas: P('cloth', shadeOf(c, 1.08), { u: 1.4 }),
+  canvas2: P('cloth', shadeOf(c, 0.8), { u: 0.8 }),
+  ...(o as Record<string, Paint>),
+});
+/** Our vehicles carry a chevron, the others two bars. */
+const CHEVRON: Out[] = [
+    [[-0.5, -0.42], [-0.27, -0.42], [0, 0.1], [0, 0.46]],
+    [[0, 0.46], [0, 0.1], [0.27, -0.42], [0.5, -0.42]],
+  ],
+  BARS: Out[] = [-0.24, 0.24].map((x): Out => [[x - 0.09, -0.45], [x + 0.09, -0.45], [x + 0.09, 0.45], [x - 0.09, 0.45]]);
+/**
+ * Recognition signs. Both are always there, the one that does not apply in the colour of the vehicle, so that the two sides'
+ * vehicles stay one shape in the file.
+ */
+function signs(k: Kit, c: string, size: number, at: [number, number, number, number][]) {
+  if (k.lod > 1) return;
+  const paint = P('flat', '#c3bfae'),
+    none = P('paint', c);
+  for (const [x, y, z, ry] of at)
+    for (const [shape, on] of [[CHEVRON, c !== GREY], [BARS, c === GREY]] as const)
+      k.stamp(shape.map((o) => o.map(([a, b]): [number, number] => [a * size, b * size])), x, y, z, ry, on ? paint : none);
+}
+function truckBody(k: Kit, c: string, load: 'cover' | 'crates') {
   k.dirty(1.5);
-  const p = P('paint', c),
-    p2 = P('paint', shadeOf(c, 0.82));
-  // frame, axles
-  for (const s of [-1, 1]) k.box([0.12, 0.22, 7.2], [s * 0.45, 0.95, -0.1], dark, { cut: false });
-  for (const z of [2.55, -1.35, -2.75]) {
-    k.rod([-1.0, 0.62, z], [1.0, 0.62, z], 0.09, dark, 7);
-    for (const s of [-1, 1]) wheel(k, s * 1.04, 0.62, z, 0.62, 0.42, c);
-  }
-  // cab: bonnet, slanted screen, roof
-  loft(k, [[1.0, [[0, 1.05], [1.12, 1.05], [1.18, 1.9], [1.1, 2.0], [0.98, 2.85], [0, 2.92]]], [1.95, [[0, 1.05], [1.12, 1.05], [1.18, 1.9], [1.1, 2.0], [0.96, 2.8], [0, 2.87]]], [2.4, [[0, 1.05], [1.12, 1.05], [1.18, 1.75], [1.08, 1.9], [1.06, 1.94], [0, 2.02]]], [3.75, [[0, 1.05], [0.98, 1.05], [1.0, 1.45], [0.94, 1.66], [0.92, 1.7], [0, 1.76]]]], (i, j) => (i === 1 && j === 4 ? glass : i === 0 && j === 3 ? glass : p));
-  k.box([0.05, 0.9, 0.06], [0, 2.4, 2.18], p, { cut: false, rx: -29 });
-  for (const s of [-1, 1]) {
-    // door, mudguards, steps, mirror
-    if (k.lod < 2) {
-      k.box([0.02, 1.65, 0.03], [s * 1.17, 1.65, 1.92], p2, { cut: false });
-      k.box([0.02, 1.65, 0.03], [s * 1.17, 1.65, 1.02], p2, { cut: false });
-      k.box([0.03, 0.05, 0.16], [s * 1.19, 1.72, 1.2], dark, { cut: false });
-      k.box([0.06, 0.34, 0.2], [s * 1.42, 2.25, 2.06], dark, { cut: false });
-      k.rod([s * 1.12, 2.3, 2.04], [s * 1.42, 2.3, 2.06], 0.015, dark, 4);
-      k.box([0.34, 0.05, 0.5], [s * 1.05, 0.62, 1.5], dark, { cut: false });
-    }
-    k.box([0.5, 0.07, 1.6], [s * 1.02, 1.36, 2.6], p2, { cut: false });
-    k.box([0.5, 0.5, 0.06], [s * 1.02, 1.12, 1.86], p2, { cut: false });
-    lampAt(k, s * 0.82, 1.32, 3.78, 0.11);
-    k.box([0.3, 0.5, 0.7], [s * 1.0, 0.98, 0.4], p2, { cut: false });
-  }
-  k.box([2.3, 0.3, 0.18], [0, 0.86, 3.86], dark, { cut: false });
-  for (let i = 0; i < 7; i++) if (k.lod < 2) k.box([0.05, 0.42, 0.04], [-0.42 + i * 0.14, 1.36, 3.78], dark, { cut: false });
-  k.cbox([2.4, 1.9, 1.2], [0, 1.95, 1.5]);
-  k.cbox([2.3, 1.4, 1.8], [0, 1.1, 2.95]);
-  // bed
-  k.box([2.44, 0.14, 4.7], [0, 1.2, -1.5], p2, { fix: true });
-  k.cbox([2.44, 0.9, 4.7], [0, 0.85, -1.5]);
-  for (const s of [-1, 1]) k.box([0.06, 0.62, 4.7], [s * 1.2, 1.55, -1.5], p, { fix: true, col: true });
-  k.box([2.44, 0.75, 0.06], [0, 1.6, 0.86], p, { fix: true, col: true });
-  k.box([2.44, 0.62, 0.06], [0, 1.55, -3.84], p, { fix: true, col: true });
-  if (k.lod < 2) for (const s of [-1, 1]) for (let i = 0; i < 6; i++) k.box([0.05, 0.62, 0.07], [s * 1.245, 1.55, -3.6 + i * 0.86], p2, { cut: false });
-  for (const s of [-1, 1]) lampAt(k, s * 1.0, 1.06, -3.87, 0.06, '#a0261c', true);
-  if (load === 'cover') {
-    const cv = P('cloth', shadeOf(c, 1.12), { u: 2.2 }),
-      sec = (z: number, b: number): [number, Out] => [z, [[1.23, 1.6], [1.25 + b, 2.2], [1.12 + b, 2.82], [0.7, 3.12 + b], [0, 3.2 + b]]];
-    loft(k, [sec(-3.8, 0), sec(-2.7, -0.03), sec(-1.55, 0.02), sec(-0.4, -0.03), sec(0.82, 0)], cv, { caps: false, smooth: true });
-    k.poly([[-1.23, 1.6, 0.83], [1.23, 1.6, 0.83], [1.12, 2.82, 0.83], [0.7, 3.12, 0.83], [0, 3.2, 0.83], [-0.7, 3.12, 0.83], [-1.12, 2.82, 0.83]], cv, { cut: false });
-    k.poly([[1.23, 1.6, -3.81], [-1.23, 1.6, -3.81], [-1.12, 2.82, -3.81], [-0.7, 3.12, -3.81], [0, 3.2, -3.81], [0.7, 3.12, -3.81], [1.12, 2.82, -3.81]], P('cloth', shadeOf(c, 0.4), { u: 2 }), { cut: false });
-    k.cbox([2.46, 1.6, 4.65], [0, 2.4, -1.5]);
-  } else if (load === 'crates') {
-    for (const [x, z, r] of [[-0.5, 0.1, 90], [0.5, 0.0, 88], [-0.5, -1.2, 92], [0.45, -1.4, 90], [0, -2.9, 2]]) ammoCrate(k, x, 1.28, z, r, { col: false });
-    k.cbox([2.2, 0.5, 4.2], [0, 1.5, -1.5]);
+  k.body(load === 'cover' ? 'truck' : 'crates', dress(c));
+  signs(k, c, 0.26, [[1.5, 1.76, 2.1, 90], [-1.5, 1.76, 2.1, -90], [0.24, 1.7, -4.3, 180]]);
+  k.cbox([2.4, 1.95, 1.95], [0, 2.03, 2.47]);
+  k.cbox([2.5, 0.5, 0.5], [0, 0.9, 3.5]);
+  k.cbox([2.46, 0.95, 7.0], [0, 0.93, -0.5]);
+  k.cbox([1.4, 1.6, 0.4], [0.5, 2.0, 1.2]);
+  if (load === 'cover') k.cbox([2.46, 1.78, 4.86], [0, 2.27, -1.58]);
+  else {
+    for (const s of [-1, 1]) k.cbox([0.08, 0.64, 4.88], [s * 1.22, 1.72, -1.58]);
+    for (const z of [-4.0, 0.84]) k.cbox([2.46, 0.64, 0.08], [0, 1.72, z]);
+    for (const [x, z, r] of [[-0.52, 0.0, 90], [0.52, -0.1, 88], [-0.52, -1.3, 92], [0.46, -1.5, 90], [0, -3.1, 2]]) ammoCrate(k, x, 1.4, z, r, { col: false });
+    k.cbox([2.2, 0.5, 4.2], [0, 1.62, -1.58]);
   }
 }
 export const truck: Plan = (k) => truckBody(k, OD, 'cover'),
@@ -199,188 +182,63 @@ export const truck: Plan = (k) => truckBody(k, OD, 'cover'),
 /** Mine-resistant patrol vehicle. */
 function mrapBody(k: Kit, c: string) {
   k.dirty(1.5);
-  const p = P('paint', c),
-    p2 = P('paint', shadeOf(c, 0.8)),
-    thick = P('glass', '#26332f');
-  for (const z of [2.05, -1.75]) {
-    k.rod([-1.0, 0.62, z], [1.0, 0.62, z], 0.1, dark, 7);
-    for (const s of [-1, 1]) wheel(k, s * 1.08, 0.63, z, 0.63, 0.42, c);
-  }
-  // hull: V below, box above
-  loft(k, [
-    [-2.95, [[0, 0.95], [0.5, 1.02], [1.16, 1.42], [1.2, 1.7], [1.1, 2.72], [0.98, 2.84], [0, 2.86]]],
-    [1.1, [[0, 0.75], [0.5, 0.85], [1.16, 1.42], [1.2, 1.7], [1.1, 2.72], [0.98, 2.84], [0, 2.86]]],
-    [1.62, [[0, 0.78], [0.5, 0.88], [1.14, 1.42], [1.16, 1.68], [1.08, 1.92], [1.0, 1.98], [0, 2.0]]],
-    [3.05, [[0, 0.98], [0.5, 1.0], [0.92, 1.2], [0.96, 1.42], [0.9, 1.6], [0.82, 1.66], [0, 1.7]]],
-  ], (i, j) => (i === 1 && j === 5 ? thick : p));
-  k.cbox([2.4, 1.6, 4.1], [0, 2.05, -0.9]);
-  k.cbox([2.2, 1.2, 2.0], [0, 1.25, 2.1]);
-  k.box([0.09, 1.0, 0.1], [0, 2.43, 1.4], p, { cut: false, rx: -31 });
-  for (const s of [-1, 1]) {
-    for (const [z, w] of [[0.7, 0.62], [-0.35, 0.5], [-1.2, 0.5], [-2.05, 0.5]]) {
-      k.at(s * 1.152, 2.28, z, s * 90, () => {
-        k.box([w + 0.14, 0.56, 0.04], [0, 0, 0.0], p2, { cut: false });
-        k.box([w, 0.42, 0.03], [0, 0, 0.022], thick, { cut: false });
-      }, -5.5);
-    }
-    if (k.lod < 2) {
-      k.box([0.02, 1.7, 0.03], [s * 1.19, 1.85, 1.08], p2, { cut: false });
-      k.box([0.02, 1.7, 0.03], [s * 1.19, 1.85, 0.2], p2, { cut: false });
-      k.box([0.05, 0.05, 0.2], [s * 1.2, 1.72, 0.36], dark, { cut: false });
-      k.box([0.5, 0.05, 0.9], [s * 1.1, 0.78, 0.35], dark, { cut: false });
-      k.box([0.28, 0.42, 0.62], [s * 1.22, 1.62, -2.3], p2, { cut: false });
-      k.rod([s * 0.9, 2.86, -2.7], [s * 0.95, 4.6, -2.9], 0.012, dark, 4);
-      k.box([0.08, 0.3, 0.2], [s * 1.42, 2.1, 1.3], dark, { cut: false });
-      k.rod([s * 1.1, 2.15, 1.2], [s * 1.42, 2.15, 1.3], 0.016, dark, 4);
-    }
-    k.box([0.46, 0.06, 1.5], [s * 1.06, 1.4, 2.1], p2, { cut: false });
-    lampAt(k, s * 0.74, 1.4, 3.05, 0.1);
-    lampAt(k, s * 0.95, 1.6, -2.97, 0.06, '#a0261c', true);
-  }
-  k.box([2.2, 0.34, 0.2], [0, 0.98, 3.2], dark, { cut: false });
-  for (const s of [-1, 1]) k.box([0.1, 0.9, 0.12], [s * 0.62, 1.3, 3.22], dark, { cut: false });
-  for (let i = 0; i < 5; i++) if (k.lod < 2) k.box([1.1, 0.04, 0.05], [0, 1.12 + i * 0.1, 3.08], dark, { cut: false });
-  k.box([1.2, 1.4, 0.05], [0, 1.95, -2.97], p2, { cut: false });
-  wheel(k, 0.02, 2.0, -3.18, 0.5, 0.26, c);
-  // turret ring
-  k.lathe([[0.66, 2.84], [0.66, 3.0], [0.5, 3.0]], [0, 0, -0.5], p2, 18);
-  for (let i = 0; i < 6; i++) k.at(0, 3.24, -0.5, i * 60, () => i !== 0 && k.box([0.66, 0.5, 0.05], [0, 0, 0.64], p, { cut: false }));
-  gun(k, 0, 3.24, -0.1, { shield: c });
+  k.body('mrap', dress(c, { glass: P('glass', '#1c2623') }));
+  signs(k, c, 0.28, [[1.5, 1.72, 0.78, 90], [-1.5, 1.72, 0.78, -90]]);
+  k.cbox([2.4, 1.55, 4.0], [0, 2.1, -0.98]);
+  k.cbox([2.2, 0.9, 3.9], [0, 1.0, -1.0]);
+  k.cbox([2.4, 1.1, 2.3], [0, 1.4, 2.15]);
+  k.cbox([1.3, 0.75, 1.3], [0, 3.2, -0.62]);
 }
 export const mrap: Plan = (k) => mrapBody(k, TAN),
   mrap_grey: Plan = (k) => mrapBody(k, GREY);
 
-/** Open-topped field car with a gun on its roll bar. */
-function jeepBody(k: Kit, c: string, armed: boolean) {
-  k.dirty(1.5);
-  const p = P('paint', c),
-    p2 = P('paint', shadeOf(c, 0.82)),
-    seat = P('cloth', '#3f4034', { u: 1 });
-  for (const z of [1.35, -1.25]) for (const s of [-1, 1]) wheel(k, s * 0.76, 0.4, z, 0.4, 0.26, c);
-  loft(k, [[-2.05, [[0, 0.5], [0.78, 0.5], [0.8, 0.7], [0.8, 1.08], [0, 1.08]]], [0.62, [[0, 0.5], [0.78, 0.5], [0.8, 0.7], [0.8, 1.08], [0, 1.08]]]], (_, j) => (j === 3 ? null : p));
-  loft(k, [[0.62, [[0, 0.5], [0.78, 0.5], [0.8, 0.7], [0.79, 1.12], [0.6, 1.16], [0, 1.2]]], [2.02, [[0, 0.52], [0.7, 0.52], [0.72, 0.7], [0.7, 0.98], [0.55, 1.02], [0, 1.05]]]], p);
-  k.box([1.5, 0.06, 2.6], [0, 0.56, -0.72], dark, { cut: false });
-  k.cbox([1.6, 0.75, 4.1], [0, 0.75, 0]);
-  for (const s of [-1, 1]) {
-    k.box([0.05, 0.5, 2.6], [s * 0.79, 0.85, -0.72], p, { cut: false });
-    k.box([0.34, 0.05, 0.95], [s * 0.82, 0.92, 1.36], p2, { cut: false });
-    k.box([0.34, 0.05, 0.9], [s * 0.82, 0.92, -1.25], p2, { cut: false });
-    lampAt(k, s * 0.5, 0.82, 2.03, 0.09);
-    // seats
-    k.box([0.5, 0.14, 0.5], [s * 0.38, 0.78, -0.05], seat, { cut: false });
-    k.box([0.5, 0.6, 0.12], [s * 0.38, 1.08, -0.34], seat, { cut: false, rx: -10 });
-    k.rod([s * 0.72, 0.6, -0.62], [s * 0.62, 1.9, -0.62], 0.032, dark, 7);
-    k.rod([s * 0.62, 1.9, -0.62], [s * 0.72, 0.9, -1.9], 0.028, dark, 7);
-    k.box([0.3, 0.5, 0.18], [s * 0.6, 0.9, -2.16], P('paint', '#4a4d38'), { cut: false });
-  }
-  k.rod([-0.62, 1.9, -0.62], [0.62, 1.9, -0.62], 0.032, dark, 7);
-  // windscreen
-  k.at(0, 1.14, 0.66, 0, () => {
-    for (const x of [-0.74, 0, 0.74]) k.box([0.04, 0.6, 0.04], [x, 0.3, 0], p2, { cut: false });
-    for (const y of [0.02, 0.6]) k.box([1.5, 0.05, 0.04], [0, y, 0], p2, { cut: false });
-    for (const s of [-1, 1]) k.box([0.68, 0.52, 0.01], [s * 0.37, 0.31, 0], glass, { cut: false });
-  }, -14);
-  k.lathe([[0.17, -0.012], [0.185, 0], [0.17, 0.012], [0.155, 0], [0.17, -0.012]], [-0.38, 1.1, 0.36], dark, 14, { rx: 62 });
-  k.box([1.5, 0.16, 0.12], [0, 0.6, 2.12], dark, { cut: false });
-  for (let i = 0; i < 6; i++) if (k.lod < 2) k.box([0.045, 0.3, 0.03], [-0.25 + i * 0.1, 0.8, 2.03], dark, { cut: false });
-  wheel(k, 0.05, 1.0, -2.2, 0.38, 0.22, c);
-  if (armed) gun(k, 0, 2.2, -0.75, {});
+/** Four-door field car with a gun on its roof. */
+function jeepBody(k: Kit, c: string) {
+  k.dirty(1.3);
+  k.body('jeep', dress(c, { dark: P('paint', '#242422') }));
+  signs(k, c, 0.24, [[1.4, 1.0, 0.28, 90], [-1.4, 1.0, 0.28, -90]]);
+  k.cbox([1.9, 0.75, 4.0], [0, 0.78, 0]);
+  k.cbox([1.72, 0.9, 2.5], [0, 1.55, -0.72]);
+  k.cbox([0.7, 0.55, 0.9], [0, 2.3, -0.2]);
 }
-export const jeep: Plan = (k) => jeepBody(k, OD, true),
-  jeep_grey: Plan = (k) => jeepBody(k, GREY, true);
+export const jeep: Plan = (k) => jeepBody(k, OD),
+  jeep_grey: Plan = (k) => jeepBody(k, GREY);
 
 /** Eight wheels, a wedge of a bow, a small turret. */
 export const apc: Plan = (k) => {
   k.dirty(1.5);
-  const p = P('paint', GREY),
-    p2 = P('paint', shadeOf(GREY, 0.8));
-  for (const z of [2.5, 1.1, -0.75, -2.1]) for (const s of [-1, 1]) wheel(k, s * 1.12, 0.58, z, 0.58, 0.4, GREY);
-  loft(k, [
-    [-3.55, [[0, 0.75], [0.95, 0.75], [1.36, 1.35], [1.38, 1.5], [1.16, 2.1], [0, 2.14]]],
-    [-3.3, [[0, 0.6], [0.95, 0.6], [1.4, 1.3], [1.42, 1.5], [1.16, 2.2], [0, 2.24]]],
-    [1.6, [[0, 0.6], [0.95, 0.6], [1.4, 1.3], [1.42, 1.5], [1.14, 2.16], [0, 2.2]]],
-    [3.0, [[0, 0.7], [0.92, 0.7], [1.36, 1.25], [1.36, 1.38], [1.1, 1.72], [0, 1.78]]],
-    [3.75, [[0, 1.02], [0.86, 1.02], [1.22, 1.18], [1.22, 1.24], [1.02, 1.32], [0, 1.36]]],
-  ], p);
+  k.body('apc', dress(GREY));
+  signs(k, GREY, 0.3, [[1.9, 1.68, 2.05, 90], [-1.9, 1.68, 2.05, -90]]);
   k.cbox([2.8, 1.7, 5.4], [0, 1.35, -0.8]);
   k.cbox([2.5, 1.0, 1.9], [0, 1.15, 2.8]);
-  for (const s of [-1, 1]) {
-    k.box([0.07, 0.6, 5.6], [s * 1.36, 1.1, -0.3], p2, { cut: false });
-    if (k.lod < 2) {
-      for (let i = 0; i < 3; i++) k.box([0.34, 0.3, 0.8], [s * 1.38, 1.72, -2.6 + i * 1.0], p2, { cut: false, rz: s * 22 });
-      k.rod([s * 1.32, 1.9, -0.1], [s * 1.32, 1.9, 1.6], 0.09, dark, 8, true);
-      for (let i = 0; i < 3; i++) k.box([0.22, 0.1, 0.08], [s * 0.5 - 0.1 + i * 0.1, 1.98, 2.35 - Math.abs(i - 1) * 0.08], glass, { cut: false });
-      k.box([0.5, 0.05, 0.5], [s * 0.55, 2.2, 1.2], p2, { cut: false });
-    }
-    lampAt(k, s * 0.95, 1.4, 3.5, 0.09);
-  }
-  k.box([1.9, 0.5, 0.05], [0, 1.4, 3.66], p2, { cut: false, rx: -58 });
-  // turret
-  k.at(0, 2.2, -0.4, 0, () => {
-    loft(k, [[-1.1, [[0, 0], [0.7, 0], [0.62, 0.5], [0, 0.56]]], [0.35, [[0, 0], [0.92, 0], [0.74, 0.56], [0, 0.6]]], [1.0, [[0, 0], [0.5, 0], [0.36, 0.4], [0, 0.42]]]], p);
-    cylZ(k, 0.055, 0.8, 3.1, 0, 0.26, dark, 9);
-    cylZ(k, 0.09, 0.8, 1.5, 0, 0.26, p2, 9);
-    cylZ(k, 0.075, 3.0, 3.25, 0, 0.26, dark, 9);
-    k.box([0.3, 0.34, 0.4], [-0.45, 0.74, 0.25], p2, { cut: false });
-    k.box([0.22, 0.2, 0.02], [-0.45, 0.76, 0.46], glass, { cut: false });
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.rod([s * (0.72 + i * 0.02), 0.32, 0.35 - i * 0.14], [s * (0.92 + i * 0.02), 0.46, 0.5 - i * 0.14], 0.045, dark, 7, true);
-    k.rod([-0.5, 0.5, -0.9], [-0.55, 2.3, -1.1], 0.011, dark, 4);
-    k.cbox([1.5, 0.7, 2], [0, 0.3, 0]);
-  });
+  k.cbox([1.6, 0.75, 2.2], [0, 2.55, -0.6]);
+};
+/** After a fire: rust, scale and ash. */
+const burnt: Record<string, Paint> = {
+  plate: P('rust', '#d6bfae'),
+  turret: P('rust', '#e2cfc0'),
+  thin: P('rust', '#cdb1a0'),
+  soot: P('rust', '#7d6a60'),
+  wheel: P('rust', '#ab9384'),
+  track: P('rust', '#a08d80'),
+  steel,
+  dark,
+  black,
+  rubber: P('flat', '#161615'),
 };
 /** Burnt out where it was hit. */
 export const tankwreck: Plan = (k) => {
-  const p = P('rust', '#8f7060'),
-    p2 = P('rust', '#5c4a42');
-  loft(k, [[-3.3, [[0, 0.6], [1.0, 0.6], [1.05, 1.25], [1.0, 1.35], [0, 1.4]]], [2.2, [[0, 0.5], [1.0, 0.5], [1.05, 1.2], [1.0, 1.32], [0, 1.36]]], [3.4, [[0, 0.75], [1.0, 0.75], [1.0, 0.85], [0.98, 0.9], [0, 0.94]]]], p);
-  for (const s of [-1, 1]) {
-    k.box([0.66, 0.08, 6.3], [s * 1.36, 1.24, -0.1], p2, { cut: false });
-    if (s < 0) k.box([0.05, 0.4, 3.4], [s * 1.7, 1.05, -1.2], p, { cut: false, rz: -6 });
-    for (let i = 0; i < 6; i++) k.lathe([[0.4, -0.24], [0.42, -0.2], [0.42, 0.2], [0.4, 0.24], [0.16, 0.2], [0, 0.24]], [s * 1.36, 0.46, -2.35 + i * 0.95], p2, 14, { rz: s > 0 ? -90 : 90 });
-    for (const [z, y, r] of [[3.0, 0.72, 0.34], [-3.1, 0.7, 0.34]]) k.lathe([[r, -0.24], [r, 0.24], [0, 0.2]], [s * 1.36, y, z], p2, 12, { rz: s > 0 ? -90 : 90 });
-    // track: thrown on the right
-    const n = 44;
-    for (let i = 0; i < (k.lod === 2 ? 0 : n); i++) {
-      const t = i / n,
-        q: [number, number, number] = t < 0.45 ? [0.03, -3.1 + (t / 0.45) * 6, 0] : t < 0.52 ? [0.1 + ((t - 0.45) / 0.07) * 0.6, 3.05 + ((t - 0.45) / 0.07) * 0.3, 60] : t < 0.95 ? [1.08, 3.2 - ((t - 0.52) / 0.43) * 6.3, 0] : [0.9 - ((t - 0.95) / 0.05) * 0.8, -3.3, 110];
-      if (s > 0 && t > 0.5) continue;
-      k.box([0.56, 0.05, 0.15], [s * 1.36, q[0], q[1]], p2, { cut: false, rx: q[2], skip: 'y' });
-    }
-    if (s > 0) for (let i = 0; i < 16; i++) if (k.lod < 2) k.box([0.56, 0.05, 0.15], [1.5 + Math.sin(i * 0.4) * 0.12, 0.05 + (i % 2) * 0.01, 3.2 + i * 0.16], p2, { cut: false, ry: Math.sin(i * 0.5) * 14 });
-  }
-  k.cbox([3.3, 1.3, 6.4], [0, 0.65, 0]);
-  k.at(0.25, 1.36, 0.1, 24, () => {
-    k.lathe([[1.32, 0], [1.25, 0.3], [0.85, 0.7], [0.4, 0.82], [0, 0.84]], [0, 0, 0], p, 18, { cut: false });
-    k.at(0, 0.36, 1.0, 0, () => {
-      cylZ(k, 0.1, 0, 3.9, 0, 0, p2, 10);
-      cylZ(k, 0.15, 1.7, 2.4, 0, 0, p, 10);
-    }, 9);
-    k.lathe([[0.34, 0], [0.34, 0.12], [0.3, 0.12], [0.3, 0.02], [0, 0.02]], [0.45, 0.72, -0.2], p2, 12);
-    k.lathe([[0.34, 0], [0.34, 0.06], [0, 0.07]], [0.45, 1.08, -0.62], p2, 12, { rx: -78 });
-    k.cbox([2.2, 0.8, 2.2], [0, 0.4, 0]);
-    k.cbox([0.2, 0.3, 3.6], [0, 0.7, 2.8]);
-  }, -5, 6);
-  k.box([1.2, 0.02, 1.4], [0.3, 1.39, -2.2], black, { cut: false });
+  k.body('tankwreck', burnt);
+  k.cbox([3.3, 1.3, 6.6], [0, 0.65, 0]);
+  k.at(0.06, 1.36, 0.05, 22, () => {
+    k.cbox([2.0, 0.7, 2.6], [0, 0.35, -0.2]);
+    k.cbox([0.3, 0.4, 3.6], [0, 0.2, 2.9]);
+  });
 };
 export const carwreck: Plan = (k) => {
-  const p = P('rust', '#9c8474');
-  for (const [x, z] of [[-0.75, 1.3], [0.75, 1.3], [-0.75, -1.3], [0.75, -1.3]]) k.lathe([[0.2, -0.08], [0.21, 0.08], [0, 0.05]], [x, 0.2, z], soot, 11, { rz: x > 0 ? -90 : 90 });
-  loft(k, [
-    [-2.1, [[0, 0.28], [0.74, 0.28], [0.8, 0.5], [0.78, 0.82], [0, 0.88]]],
-    [-1.3, [[0, 0.2], [0.78, 0.2], [0.84, 0.5], [0.82, 0.86], [0, 0.93]]],
-    [0.95, [[0, 0.2], [0.78, 0.2], [0.84, 0.5], [0.8, 0.82], [0, 0.88]]],
-    [2.05, [[0, 0.28], [0.72, 0.28], [0.76, 0.46], [0.7, 0.62], [0, 0.68]]],
-  ], (i, j) => (i === 1 && j === 3 ? null : p));
-  k.poly([[-0.76, 0.4, 0.9], [0.76, 0.4, 0.9], [0.76, 0.4, -1.3], [-0.76, 0.4, -1.3]], black, { cut: false });
-  for (const s of [-1, 1]) {
-    for (const [a, b] of [[[0.8, 0.84, 0.92], [0.6, 1.36, 0.12]], [[0.82, 0.88, -0.3], [0.6, 1.36, -0.32]], [[0.8, 0.9, -1.75], [0.58, 1.34, -1.05]]] as [V3, V3][]) k.rod([a[0] * s, a[1], a[2]], [b[0] * s, b[1], b[2]], 0.035, p, 5);
-    k.box([0.05, 0.6, 1.0], [s * 0.82, 0.55, 0.3], p, { cut: false, ry: s > 0 ? 24 : 0 });
-    k.box([0.42, 0.42, 0.1], [s * 0.36, 0.75, -0.35], soot, { cut: false, rx: -14 });
-  }
-  k.box([1.22, 0.035, 1.22], [0, 1.37, -0.46], p, { cut: false, rx: 2 });
-  k.box([1.3, 0.03, 0.9], [0.05, 0.86, 1.45], p, { cut: false, rx: -16, ry: 4 });
-  k.cbox([1.66, 0.9, 4.1], [0, 0.45, 0]);
-  k.cbox([1.3, 0.6, 1.4], [0, 1.1, -0.45]);
+  k.body('carwreck', burnt);
+  k.cbox([1.62, 0.9, 4.2], [0, 0.45, 0]);
+  k.cbox([1.24, 0.6, 1.5], [0, 1.08, -0.42]);
 };
 
 // ------------------------------------------------------------------ in the air
@@ -789,162 +647,110 @@ export const airlifter: Plan = (k) => {
 };
 /** Unmanned reconnaissance aircraft, propeller at the back. */
 export const uav: Plan = (k) => {
-  const p = P('paint', '#b9beba'),
-    n = k.lod ? 2 : 3;
-  loft(k, [[-3.9, round(0.12, 1.2, 1.5, 0.12, n)], [-3.2, round(0.34, 1.0, 1.66, 0.3, n)], [1.6, round(0.38, 0.95, 1.7, 0.3, n)], [2.9, round(0.42, 0.95, 1.95, 0.4, n)], [3.7, round(0.32, 1.05, 1.86, 0.32, n)], [4.2, round(0.1, 1.3, 1.6, 0.1, n)]], p, { smooth: true });
-  for (const s of [-1, 1]) {
-    const q: V3[] = [[s * 0.3, 1.55, 0.7], [s * 8, 1.8, 0.35], [s * 8, 1.8, -0.15], [s * 0.3, 1.55, -0.55]];
-    for (const u of [1, -1]) {
-      const e = q.map(([x, y, z], i): V3 => [x, y + u * (i % 3 ? 0.025 : 0.06), z]);
-      k.poly(u * s > 0 ? e.reverse() : e, p, { cut: false, nor: [0, u, 0] });
-    }
-    k.at(0, 1.4, -3.5, 0, () => k.box([0.05, 1.5, 0.62], [0, 0.8, 0], p, { cut: false }), 0, s * 48);
-    k.rod([s * 0.3, 1.05, -0.6], [s * 1.2, 0.3, -0.7], 0.035, steel, 6);
-    wheel(k, s * 1.28, 0.24, -0.7, 0.24, 0.13, '#8d918b');
-    if (k.lod < 2) {
-      k.box([0.08, 0.2, 0.7], [s * 2.3, 1.5, 0.1], p, { cut: false });
-      cylZ(k, 0.09, -0.6, 0.95, s * 2.3, 1.34, P('paint', '#6d7268'), 9);
-    }
-  }
-  wheel(k, 0.02, 0.22, 2.7, 0.22, 0.12, '#8d918b');
-  k.rod([0, 0.3, 2.7], [0, 1.0, 2.6], 0.035, steel, 6);
-  k.lathe([[0, -0.24], [0.17, -0.16], [0.22, 0], [0.2, 0.08]], [0, 0.88, 3.1], dark, 12);
-  k.box([0.1, 0.1, 0.02], [0, 0.82, 3.3], glass, { cut: false });
-  for (let i = 0; i < 2; i++) k.at(0, 1.35, -4.0, 0, () => k.box([0.12, 1.6, 0.03], [0, 0, 0], dark, { cut: false, rz: 70 + i * 90 }));
+  k.body('uav', dress('#a9afae'));
   k.cbox([0.9, 1.1, 8], [0, 1.4, 0]);
-  k.cbox([15, 0.16, 1.1], [0, 1.68, 0.1]);
+  k.cbox([15.8, 0.2, 1.2], [0, 1.7, 0.1]);
 };
 
 // ------------------------------------------------------------------ guns
 export const howitzer: Plan = (k) => {
-  k.dirty(1.5);
-  const p = P('paint', OD),
-    p2 = P('paint', shadeOf(OD, 0.8));
-  for (const s of [-1, 1]) {
-    wheel(k, s * 1.05, 0.55, 0, 0.55, 0.32, OD);
-    beam(k, [s * 0.35, 0.55, -0.2], [s * 1.5, 0.12, -4.4], 0.24, 0.26, p);
-    k.box([0.8, 0.5, 0.12], [s * 1.55, 0.05, -4.5], p2, { cut: false, rx: 24 });
-    k.box([0.8, 1.15, 0.04], [s * 0.78, 1.25, 0.35], p, { cut: false, ry: s * 8 });
-  }
-  k.box([1.3, 0.3, 0.9], [0, 0.62, 0], p2, { cut: false });
-  k.lathe([[0.5, 0], [0.55, 0.06], [0.5, 0.14]], [0, 0.0, 0.1], p2, 14);
-  k.at(0, 1.35, -0.25, 0, () => {
-    cylZ(k, 0.11, 0.6, 5.2, 0, 0.1, p2, 12);
-    cylZ(k, 0.16, -0.7, 1.8, 0, 0.1, p, 12);
-    k.box([0.24, 0.24, 0.42], [0, 0.1, 5.25], p2, { cut: false });
-    k.box([0.42, 0.44, 0.5], [0, 0.08, -0.85], p2, { cut: false });
-    for (const s of [-1, 1]) cylZ(k, 0.08, -0.4, 2.3, s * 0.2, 0.34, p, 9);
-    k.box([0.5, 0.2, 2.4], [0, -0.14, 0.6], p2, { cut: false });
-    k.cbox([0.4, 0.5, 6], [0, 0.1, 2.2]);
+  k.dirty(1.2);
+  k.body('howitzer', dress(OD));
+  k.at(0, 1.45, -0.16, 0, () => {
+    k.cbox([0.44, 0.6, 3.6], [0, 0.05, 0.4]);
+    k.cbox([0.32, 0.32, 3.6], [0, 0.06, 3.8]);
   }, -24);
-  for (const s of [-1, 1]) k.rod([s * 0.3, 0.7, 0.1], [s * 0.26, 1.5, 0.7], 0.06, steel, 7);
-  k.lathe([[0.15, -0.014], [0.17, 0], [0.15, 0.014], [0.13, 0], [0.15, -0.014]], [-0.62, 1.2, -0.45], dark, 12, { rz: 90 });
-  k.cbox([2.4, 1.1, 1.3], [0, 0.55, 0]);
-  k.cbox([2.6, 0.4, 0.6], [0, 0.2, -4.3]);
+  k.cbox([2.5, 1.1, 1.2], [0, 0.55, 0]);
+  k.cbox([1.9, 1.0, 0.16], [0, 1.4, 0.4]);
+  for (const s of [-1, 1]) k.at(s * 0.4, 0.62, -0.42, 180 - s * 15.5, () => k.cbox([0.24, 0.6, 4.4], [0, -0.3, 2.2]));
 };
+const CAN = P('paint', '#565a41');
 export const mortar: Plan = (k) => {
-  k.lathe([[0.26, 0], [0.24, 0.05], [0.08, 0.1]], [0, 0, -0.35], dark, 14);
-  k.rod([0, 0.08, -0.35], [0, 1.25, 0.35], 0.055, dark, 10);
-  k.rod([0, 1.0, 0.2], [0, 1.32, 0.39], 0.066, dark, 10);
-  for (const s of [-1, 1]) k.rod([0, 0.95, 0.2], [s * 0.36, 0, 0.62], 0.018, dark, 6);
-  if (k.lod === 0) for (let i = 0; i < 4; i++) k.lathe([[0.01, 0], [0.03, 0.1], [0.04, 0.12], [0.041, 0.26], [0.01, 0.38], [0, 0.39]], [0.6 + i * 0.12, 0, -0.3 + (i % 2) * 0.1], P('paint', '#5a5e45'), 9);
-  k.cbox([0.7, 1.0, 1.0], [0, 0.5, 0]);
+  k.body('mortar', dress(OD, { can: CAN, yellow: P('flat', '#b08f34'), canvas: P('cloth', '#6b6a52') }));
+  k.cbox([0.7, 1.1, 1.1], [0, 0.55, 0.1]);
 };
 /** Air defence: four tubes on a trailer. */
 export const sam: Plan = (k) => {
-  k.dirty(1.5);
-  const p = P('paint', GREY),
-    p2 = P('paint', shadeOf(GREY, 0.8));
-  for (const z of [-0.6, -1.7]) for (const s of [-1, 1]) wheel(k, s * 1.0, 0.45, z, 0.45, 0.3, GREY);
-  k.box([2.2, 0.26, 5.2], [0, 0.9, 0], p, { fix: true, col: true });
-  k.cbox([2.2, 0.9, 5.2], [0, 0.45, 0]);
-  k.box([0.2, 0.18, 2.0], [0, 0.85, 3.4], p2, { cut: false });
-  for (const s of [-1, 1]) for (const z of [-2.3, 2.3]) {
-    k.box([1.0, 0.12, 0.16], [s * 1.5, 0.86, z], p2, { cut: false });
-    k.rod([s * 1.95, 0.9, z], [s * 1.95, 0.06, z], 0.05, steel, 7);
-    k.lathe([[0.2, 0], [0.18, 0.05], [0, 0.06]], [s * 1.95, 0, z], p2, 10);
-  }
-  k.lathe([[0.75, 1.02], [0.7, 1.2], [0.5, 1.3]], [0, 0, -0.6], p2, 16);
-  k.at(0, 1.55, -0.9, 0, () => {
-    k.box([1.9, 0.2, 3.0], [0, 0, 0.6], p2, { cut: false });
-    for (const [x, y] of [[-0.45, 0.42], [0.45, 0.42], [-0.45, 1.2], [0.45, 1.2]]) {
-      k.box([0.74, 0.7, 4.3], [x, y, 0.8], p, { fix: true });
-      k.box([0.62, 0.58, 0.04], [x, y, 2.97], P('paint', '#a59a7c'), { cut: false });
-      if (k.lod < 2) for (const z of [-0.7, 0.9, 2.4]) k.box([0.78, 0.74, 0.08], [x, y, z], p2, { cut: false });
-    }
-    k.cbox([1.8, 1.7, 4.3], [0, 0.8, 0.8]);
-  }, -38);
-  for (const s of [-1, 1]) k.rod([s * 0.6, 1.1, 0.9], [s * 0.6, 2.4, 0.5], 0.07, steel, 8);
-  k.box([1.6, 0.9, 0.8], [0, 1.45, 2.1], p, { cut: false, col: true });
-  k.at(0, 1.5, 2.52, 0, () => text(k, 'HV 480', 0.2, P('flat', '#c9a43a'), 'sans'));
+  k.dirty(1.4);
+  k.body('sam', dress(GREY, { cover: P('paint', '#8f8872') }));
+  k.cbox([2.3, 1.05, 5.3], [0, 0.52, 0]);
+  k.cbox([1.7, 1.0, 0.9], [0, 1.5, 2.02]);
+  k.at(0, 1.58, -1.22, 0, () => k.cbox([1.8, 1.75, 4.2], [0, 0.88, 1.2]), -38);
+  for (const s of [-1, 1]) for (const z of [-2.32, 2.32]) k.cbox([0.3, 1.3, 0.3], [s * 1.92, 0.65, z]);
 };
 export const mg: Plan = (k) => {
-  for (let i = 0; i < 3; i++) k.rod([0, 0.75, 0], [Math.sin(i * 2.094 + Math.PI) * 0.62, 0, Math.cos(i * 2.094 + Math.PI) * 0.62], 0.022, dark, 6);
-  gun(k, 0, 0.95, 0);
-  if (k.lod < 2) k.box([0.32, 0.2, 0.16], [0.5, 0.1, -0.3], P('paint', '#5a5e45'), { cut: false });
+  k.body('mg', dress(OD, { can: CAN }));
   k.cbox([0.5, 0.95, 0.5], [0, 0.47, 0]);
 };
 
 // ------------------------------------------------------------------ rails
-function bogie(k: Kit, z: number) {
-  for (const a of [-0.85, 0.85])
-    for (const s of [-1, 1]) {
-      k.lathe([[0.46, -0.06], [0.46, 0.0], [0.42, 0.02], [0.42, 0.07], [0.1, 0.08], [0, 0.1]], [s * 0.72, 0.84, z + a], P('rust', '#8d7a70'), 18, { rz: s > 0 ? -90 : 90 });
-      k.box([0.12, 0.24, 0.3], [s * 0.95, 0.84, z + a], dark, { cut: false });
-    }
-  for (const s of [-1, 1]) k.box([0.12, 0.18, 2.3], [s * 0.95, 0.98, z], dark, { cut: false });
-  k.box([1.9, 0.2, 0.5], [0, 1.05, z], dark, { cut: false });
-}
-const under = (k: Kit, L: number) => {
-  bogie(k, L / 2 - 1.9);
-  bogie(k, -L / 2 + 1.9);
-  for (const s of [-1, 1]) {
-    k.box([0.14, 0.3, L], [s * 1.2, 1.28, 0], dark, { cut: false });
-    for (const e of [-1, 1]) k.lathe([[0.06, 0], [0.06, 0.4], [0.2, 0.42], [0.2, 0.48], [0, 0.5]], [s * 0.88, 1.28, e * (L / 2)], dark, 12, { rx: e > 0 ? 90 : -90 });
-  }
-  k.cbox([2.6, 0.7, L], [0, 1.05, 0]);
-};
+const RAIL: Record<string, Paint> = {
+    ...dress('#6b6f6a'),
+    frame: P('paint', '#33322f'),
+    rust: P('rust', '#8b7568'),
+    steelwork: P('paint', '#59402f'),
+    siding: P('planks', '#8a5f4e', { u: 0.8 }),
+    roof: P('paint', '#6f716c'),
+    tank: P('paint', '#8d918d', { u: 1.4 }),
+    red: P('paint', '#7e2f26'),
+    yellow: P('paint', '#b39440'),
+    planks: P('planks', '#8a7a66'),
+  },
+  L = 10.6;
 export const boxcar: Plan = (k) => {
-    const L = 10.6,
-      c = P('siding', '#a6503a'),
+    const c = P('planks', '#8a5f4e', { u: 0.8 }),
+      inside = P('planks', '#a18c74'),
       X = 1.38;
-    under(k, L);
-    k.box([2.76, 0.14, L], [0, 1.48, 0], P('planks', '#7d6a56'), { fix: true });
+    k.dirty(1.5, '#6b5b4c');
+    k.body('boxcar', RAIL);
+    k.cbox([2.6, 0.9, L], [0, 1.0, 0]);
+    k.box([2.74, 0.1, L - 0.04], [0, 1.47, 0], P('planks', '#7d6a56'), { fix: true, col: true });
     for (const s of [-1, 1]) {
-      for (const [a, b] of [[-L / 2, -1.3], [1.3, L / 2]]) k.at(0, 0, 0, 0, () => k.wall(s > 0 ? [X, b] : [-X, a], s > 0 ? [X, a] : [-X, b], 1.5, 3.95, 0.08, c, P('planks', '#a18c74')));
-      k.at(s * (X + 0.09), 2.75, s > 0 ? 1.45 : -1.45, 0, () => k.box([0.07, 2.4, 2.6], [0, 0, 0], P('siding', '#94452f'), { fix: true, col: true }));
-      k.box([0.08, 0.08, L], [s * (X + 0.05), 4.0, 0], dark, { cut: false });
-      if (k.lod < 2) for (let i = 0; i < 8; i++) k.box([0.06, 2.45, 0.09], [s * (X + 0.03), 2.72, -L / 2 + 0.05 + i * ((L - 0.1) / 7)], P('paint', '#6d3a2a'), { cut: false });
+      for (const [a, b] of [[-L / 2, -1.3], [1.3, L / 2]]) k.wall(s > 0 ? [X, b] : [-X, a], s > 0 ? [X, a] : [-X, b], 1.5, 3.95, 0.08, c, inside);
+      k.cbox([0.08, 2.3, 2.62], [s * (X + 0.13), 2.72, s * 1.42]);
     }
-    k.wall([-X, L / 2], [X, L / 2], 1.5, 3.95, 0.08, c, P('planks', '#a18c74'));
-    k.wall([X, -L / 2], [-X, -L / 2], 1.5, 3.95, 0.08, c, P('planks', '#a18c74'));
-    loft(k, [[-L / 2 - 0.1, [[1.46, 3.92], [1.2, 4.18], [0.6, 4.34], [0, 4.38]]], [L / 2 + 0.1, [[1.46, 3.92], [1.2, 4.18], [0.6, 4.34], [0, 4.38]]]], P('corrugated', '#8d8881'), { caps: false, col: true });
-    for (const e of [-1, 1]) k.poly((e > 0 ? [[1.46, 3.92], [1.2, 4.18], [0.6, 4.34], [-0.6, 4.34], [-1.2, 4.18], [-1.46, 3.92]] : [[-1.46, 3.92], [-1.2, 4.18], [-0.6, 4.34], [0.6, 4.34], [1.2, 4.18], [1.46, 3.92]]).map(([x, y]): V3 => [x, y, e * (L / 2 + 0.06)]), c, { cut: false });
-    ammoCrate(k, 0.6, 1.55, 3.6, 4);
-    packingCase(k, -0.6, 1.55, 3.8, 20, { w: 0.7, h: 0.5, d: 0.5, col: false });
-    k.spot(0.1, 1.56, -3.6, 0);
+    k.wall([-X, L / 2], [X, L / 2], 1.5, 3.95, 0.08, c, inside);
+    k.wall([X, -L / 2], [-X, -L / 2], 1.5, 3.95, 0.08, c, inside);
+    const eaves: Out = [[1.46, 3.92], [1.2, 4.18], [0.6, 4.32], [0, 4.36]];
+    for (const s of [1, -1]) for (let i = 0; i < 3; i++) {
+      const [a, b] = [eaves[i], eaves[i + 1]],
+        q: V3[] = [[a[0] * s, a[1], -L / 2], [a[0] * s, a[1], L / 2], [b[0] * s, b[1], L / 2], [b[0] * s, b[1], -L / 2]];
+      k.poly(s > 0 ? q : [...q].reverse(), P('planks', '#8d7b67'), { cut: false });
+      k.cpoly(s > 0 ? [...q].reverse() : q);
+    }
+    for (const e of [-1, 1]) {
+      const up = [...eaves, ...eaves.slice(0, 3).reverse().map(([x, y]): [number, number] => [-x, y])].map(([x, y]): V3 => [x, y, e * (L / 2)]);
+      k.poly(e > 0 ? up : [...up].reverse(), c, { cut: false });
+    }
+    ammoCrate(k, 0.6, 1.53, 3.6, 4);
+    packingCase(k, -0.6, 1.53, 3.8, 20, { w: 0.7, h: 0.5, d: 0.5, col: false });
+    k.spot(0.1, 1.54, -3.6, 0);
     k.lamp(0, 3.3, 0, 4);
   },
   tanker: Plan = (k) => {
-    const L = 10.6;
-    under(k, L);
-    k.box([1.6, 0.16, L], [0, 1.5, 0], dark, { cut: false });
-    k.lathe([[0, -L / 2 + 0.35], [0.9, -L / 2 + 0.5], [1.3, -L / 2 + 1.0], [1.3, L / 2 - 1.0], [0.9, L / 2 - 0.5], [0, L / 2 - 0.35]], [0, 2.85, 0], P('paint', '#8f9390', { u: 1.4 }), 26, { rx: 90, cut: true });
-    for (const z of [-3.4, 0, 3.4]) k.lathe([[1.315, -0.06], [1.33, 0], [1.315, 0.06]], [0, 2.85, z], dark, 26, { rx: 90 });
-    k.lathe([[0.42, 0], [0.42, 0.42], [0.46, 0.44], [0.46, 0.52], [0, 0.56]], [0, 4.0, 0], P('paint', '#8f9390'), 14);
-    for (const s of [-1, 1]) {
-      for (const x of [-0.16, 0.16]) k.rod([s * 1.36, 1.5, x], [s * 0.6, 4.2, x], 0.018, dark, 4);
-      if (k.lod === 0) for (let i = 1; i < 9; i++) k.rod([s * (1.36 - i * 0.084), 1.5 + i * 0.3, -0.16], [s * (1.36 - i * 0.084), 1.5 + i * 0.3, 0.16], 0.014, dark, 4);
-      k.box([0.4, 0.05, L - 2.4], [s * 0.5, 4.18, 0], P('plating', '#8f918c'), { cut: false });
-    }
-    if (k.lod === 0) for (const s of [-1, 1]) k.at(s * 1.31, 2.9, s * 2.6, s * 90, () => text(k, 'DIESEL', 0.42, P('flat', '#dcdad2'), 'sans'));
-    k.cbox([2.4, 2.6, L - 0.8], [0, 2.8, 0]);
+    k.dirty(1.5, '#6b5b4c');
+    k.body('tanker', RAIL);
+    k.cbox([2.6, 0.9, L], [0, 1.0, 0]);
+    k.cbox([2.3, 2.5, L - 1.2], [0, 2.75, 0]);
+    if (k.lod === 0)
+      for (const s of [-1, 1]) {
+        const ink = P('flat', '#2c2d2b');
+        k.at(s * 1.205, 3.0, s * 3.0, s * 90, () => text(k, 'DIESEL', 0.3, ink, 'sans'), -5);
+        // the orange plate every fuel wagon carries
+        k.at(s * 1.21, 2.62, -s * 2.3, s * 90, () => {
+          k.box([0.42, 0.32, 0.012], [0, 0, 0], ink, { cut: false });
+          k.box([0.39, 0.29, 0.014], [0, 0, 0.002], P('flat', '#c06a24'), { cut: false });
+          k.box([0.4, 0.012, 0.016], [0, 0, 0.002], ink, { cut: false });
+          k.at(0, 0.035, 0.0105, 0, () => text(k, '30', 0.085, ink, 'sans'));
+          k.at(0, -0.115, 0.0105, 0, () => text(k, '1202', 0.085, ink, 'sans'));
+        });
+      }
   },
   flatcar: Plan = (k) => {
-    const L = 10.6;
-    under(k, L);
-    k.box([2.7, 0.14, L], [0, 1.5, 0], P('planks', '#8a7763'), { fix: true, col: true });
-    if (k.lod < 2) for (const s of [-1, 1]) for (let i = 0; i < 6; i++) k.box([0.07, 0.7, 0.1], [s * 1.38, 1.85, -4.6 + i * 1.84], dark, { cut: false });
+    k.dirty(1.5, '#6b5b4c');
+    k.body('flatcar', RAIL);
+    k.cbox([2.6, 0.9, L], [0, 1.0, 0]);
+    k.cbox([2.74, 0.12, L], [0, 1.45, 0]);
   };
 /** Colour light signal. */
 export const signal: Plan = (k) => {
@@ -965,35 +771,12 @@ export const platform: Plan = (k) => {
 };
 /** Diesel shunter. */
 export const shunter: Plan = (k) => {
-  const c = '#8a6a2c',
-    p = P('paint', c),
-    p2 = P('paint', shadeOf(c, 0.75)),
-    L = 9.2;
-  under(k, L);
-  k.box([2.7, 0.16, L], [0, 1.5, 0], dark, { cut: false });
-  loft(k, [[-0.6, round(0.92, 1.56, 3.2, 0.18, 2)], [4.2, round(0.92, 1.56, 3.2, 0.18, 2)], [4.35, round(0.86, 1.62, 3.1, 0.18, 2)]], p);
-  loft(k, [[-4.35, round(0.86, 1.62, 2.8, 0.18, 2)], [-4.2, round(0.92, 1.56, 2.9, 0.18, 2)], [-2.7, round(0.92, 1.56, 2.9, 0.18, 2)]], p);
-  // cab
-  k.box([2.6, 1.5, 2.2], [0, 2.3, -1.65], p, { fix: true });
-  k.box([2.86, 0.14, 2.7], [0, 4.1, -1.65], p2, { cut: false });
-  for (const s of [-1, 1]) {
-    for (const z of [-2.7, -1.65, -0.6]) k.box([0.08, 1.05, 0.08], [s * 1.26, 3.55, z], p, { cut: false });
-    k.box([0.03, 0.98, 2.0], [s * 1.25, 3.55, -1.65], glass, { cut: false });
-    for (const e of [-1, 1]) k.box([0.78, 0.7, 0.03], [s * 0.75, 3.6, -1.65 + e * 1.09], glass, { cut: false });
-    if (k.lod < 2) {
-      for (let i = 0; i < 9; i++) k.box([0.03, 1.0, 0.06], [s * 0.925, 2.3, 0.2 + i * 0.42], p2, { cut: false });
-      k.rod([s * 1.3, 2.5, -0.4], [s * 1.3, 2.5, 4.4], 0.022, P('paint', '#d9d6cc'), 5);
-      for (const z of [-0.4, 1.2, 2.8, 4.4]) k.rod([s * 1.3, 1.55, z], [s * 1.3, 2.5, z], 0.022, P('paint', '#d9d6cc'), 5);
-      lampAt(k, s * 0.55, 2.7, 4.35, 0.12);
-    }
-    for (let i = 0; i < 6; i++) if (k.lod < 2) k.box([0.22, 0.5, 0.02], [s * (0.2 + i * 0.22 - (i > 2 ? 0 : 0)), 1.3, L / 2 + 0.02], P('flat', i % 2 ? '#1b1b1a' : '#c9a43a'), { cut: false, rz: s * 24 });
-  }
-  k.box([2.6, 1.05, 0.06], [0, 3.55, -2.74], p, { cut: false });
-  k.cyl(0.12, 0.7, [0.4, 3.45, 2.2], dark, 9);
-  k.box([0.9, 0.2, 1.2], [0, 3.26, 1.0], p2, { cut: false });
-  k.cbox([2.7, 2.7, 2.7], [0, 2.8, -1.65]);
-  k.cbox([1.9, 1.8, 8.6], [0, 2.3, 0]);
-  if (k.lod === 0) for (const s of [-1, 1]) k.at(s * 1.31, 2.1, -1.65, s * 90, () => text(k, '08 413', 0.34, P('flat', '#e6e3da'), 'sans'));
+  k.dirty(1.5, '#6b5b4c');
+  k.body('shunter', { ...RAIL, body: P('paint', '#6f3a30'), body2: P('paint', '#4a4945'), yellow: P('paint', '#c0a04a') });
+  k.cbox([2.7, 1.1, 9.2], [0, 1.0, 0]);
+  k.cbox([1.9, 1.7, 8.6], [0, 2.35, 0]);
+  k.cbox([2.6, 2.7, 2.2], [0, 2.8, -1.66]);
+  for (const s of [-1, 1]) k.at(s * 1.283, 2.02, -1.12, s * 90, () => text(k, '08 413', 0.22, P('flat', '#d9d6cc'), 'sans'));
 };
 /** Buffer stop at the end of a line. */
 export const buffer: Plan = (k) => {
