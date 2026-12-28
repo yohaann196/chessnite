@@ -1,7 +1,8 @@
 /// <reference types="node" />
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { SPRITE } from '../../src/audio/sprite';
 import { GARRISON, GARRISONS } from '../../src/data/garrisons';
 import { HERO } from '../../src/data/heroes';
 import { LAYOUT } from '../../src/data/layout';
@@ -329,5 +330,33 @@ describe('plants', () => {
         expect(Math.abs(far!.radius / near.radius - 1), name).toBeLessThan(0.35);
       }
     }
+  });
+});
+
+describe('sounds', () => {
+  const src = new URL('../../src/', import.meta.url),
+    code = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((f) => /\.tsx?$/.test(f) && !f.endsWith('sprite.ts'))
+      .map((f) => readFileSync(new URL(f.replaceAll('\\', '/'), src), 'utf8'))
+      .join('\n'),
+    /** names that are put together, e.g. from the material that was hit */
+    heads = new Set([...code.matchAll(/`([a-z]+_)\$\{/g)].map((m) => m[1]).filter((h) => h !== 'gun_' && h !== 'reload_')),
+    named = new Set([...code.matchAll(/['"`]([a-z][a-z_0-9]*)['"`]/g)].map((m) => m[1]));
+  for (const w of Object.values(WEAPONS)) named.add(`gun_${w.sound}`).add(`reload_${w.sound}`);
+
+  it('every weapon can be heard, up close and from far away', () => {
+    for (const w of Object.values(WEAPONS)) expect(SPRITE, w.id).toHaveProperty(w.round === 'flame' ? 'flamer' : `gun_${w.sound}`);
+  });
+  it('whatever the game plays has been recorded', () => {
+    const once = /(?:sfx|audio\.play|click)\(\s*'([a-z_0-9]+)'/g,
+      on = /(?:emit\('hum'|audio\.loop\([^,\n]+), (?:[^,\n]+, )?'([a-z_0-9]+)'/g;
+    for (const [, id] of [...code.matchAll(once), ...code.matchAll(on)]) expect(SPRITE, id).toHaveProperty(id);
+  });
+  it('whatever has been recorded is played somewhere', () => {
+    const idle = Object.keys(SPRITE).filter((id) => {
+      const near = id.replace(/_far$/, '');
+      return !named.has(id) && !named.has(near) && ![...heads].some((h) => id.startsWith(h));
+    });
+    expect(idle).toEqual([]);
   });
 });

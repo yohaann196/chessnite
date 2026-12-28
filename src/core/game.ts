@@ -62,6 +62,7 @@ export interface Mode {
   /** somebody else the camera is following */ watched?: Actor | null;
   bossId?: number;
   markers?(): Marker[];
+  /** what the map opens on, if that is not the player */ ahead?(): { x: number; z: number } | null;
   key?(k: 'map' | 'quests' | 'pause'): boolean;
   /** what a case holds here */ table?(c: Chest): Drop[];
 }

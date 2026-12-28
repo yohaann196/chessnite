@@ -85,6 +85,8 @@ export class Operation extends Field {
     g.audio.music('ride', 0.5);
     this.calm = 'ride';
     banner(op.name, `${op.place}, ${clock(op.hour)}`, 5200);
+    // to be read on the way
+    this.task({ title: op.name, steps: op.steps.flatMap(({ text }) => (text ? [{ text, done: false, now: false }] : [])) });
     const { device } = g.input;
     ui.hint.value = { text: 'Skip', keys: device === 'touch' ? undefined : [keyLabel(device, 'jump')] };
     const w = VOICE.control;
@@ -201,6 +203,16 @@ export class Operation extends Field {
   }
   protected override ways() {
     return this.state === 'on' ? super.ways() : [];
+  }
+  ahead() {
+    const [x, z] = this.op.lz.at;
+    return this.state === 'ride' ? { x, z } : null;
+  }
+  override markers() {
+    const m = super.markers(),
+      to = this.ahead();
+    if (to) m.push({ ...to, icon: 'exfil', label: 'Drop-off' });
+    return m;
   }
   /** Everybody is in: off it goes. */
   private home() {

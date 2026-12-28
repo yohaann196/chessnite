@@ -110,8 +110,8 @@ export function FieldMap() {
   useEffect(() => {
     const k = (ch.current = new Chart(el.current!)),
       size = () => k.size(),
-      wide = ui.mode.value === 'squad';
-    k.show({ x: wide ? 0 : (me?.pos.x ?? 0), z: wide ? 0 : (me?.pos.z ?? 0), span: wide ? 820 : 360 });
+      at = g.mode?.ahead?.() ?? me?.pos ?? { x: 0, z: 0 };
+    k.show(ui.mode.value === 'squad' ? { x: 0, z: 0, span: 820 } : { x: at.x, z: at.z, span: 360 });
     addEventListener('resize', size);
     return () => {
       removeEventListener('resize', size);

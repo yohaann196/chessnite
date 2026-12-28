@@ -416,6 +416,7 @@ export class Abilities {
             m.vel.copy(w).setLength(Math.min(sp, 6 + m.t * 90));
             a.centre(hand);
             sim.fx.ribbons.add(hand, at, 0.012, 0.012, '#1b1d1c', 0.05, 1, 1, true);
+            sim.on.emit('hum', `line_${a.id}`, 'zip', hand, 0.6, 0.7 + (m.vel.length() / sp) * 0.45);
             // there, or stuck on something
             if (l < 1.1 || (m.t > 0.25 && Math.hypot(a.vel.x, a.vel.y, a.vel.z) < 1)) m.dur = 0;
           },
