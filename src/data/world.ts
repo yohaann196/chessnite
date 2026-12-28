@@ -61,7 +61,7 @@ export const STRIP = { x: 120, z: -332, w: 256, d: 72, h: 43 };
 
 type P2 = [number, number];
 /** The foot of the mountains, clockwise from the north-west, before noise. */
-const OUTLINE: P2[] = [
+export const OUTLINE: P2[] = [
   [-366, -376],
   [-262, -392],
   [-186, -372],
@@ -564,16 +564,6 @@ const mountainFoot: P2[] = (() => {
   }
   return out;
 })();
-/** How high the mountains stand above the glen, `c` metres behind their foot; also far beyond the map. */
-export function mountain(x: number, z: number, c: number) {
-  const ridge = 1 - Math.abs(fbm(n3, x * 0.0046 + 4, z * 0.0046 - 2, 2, 0.4)),
-    side = 1 - Math.abs(fbm(n4, x * 0.0105, z * 0.0105 + 6, 2, 0.4)),
-    fine = fbm(n2, x * 0.034, z * 0.034, 3),
-    lift = smooth(20, -112, c);
-  // a band of rock where the slope begins, broken by gullies full of trees
-  const wall = smooth(2, -10, c + fine * 6) * 17 * smooth(0.6, 0.86, side);
-  return wall + Math.pow(lift, 1.12) * (44 + 62 * ridge * ridge * ridge + 20 * side) + smooth(0, 0.4, lift) * fine * 4.5;
-}
 const terrace = (h: number, step: number, sharp: number) => {
   const i = Math.floor(h / step),
     f = h / step - i;
@@ -598,7 +588,7 @@ export function along(x: number, z: number, line: [number, number, number][]) {
   return { d, y };
 }
 
-/** Height before roads are cut. */
+/** Height before the mountains rise round the glen and roads are cut. */
 export function rawHeight(x: number, z: number) {
   const north = smooth(330, -340, z);
   let h = 7 + 25 * north;
@@ -676,12 +666,6 @@ export function rawHeight(x: number, z: number) {
     // the airfield
     const d = Math.hypot(Math.max(0, Math.abs(x - STRIP.x) - STRIP.w / 2), Math.max(0, Math.abs(z - STRIP.z) - STRIP.d / 2));
     if (d < 34) h = lerp(STRIP.h, h, smooth(0, 34, d + fbm(n2, x * 0.03, z * 0.03, 2) * 3 * smooth(0, 6, d)));
-  }
-  // the mountains
-  const c = rim(x, z);
-  if (c < 24) {
-    const near = smooth(150, 60, pk);
-    h += mountain(x, z, c) * (1 - near * 0.8);
   }
   // the loch, from the islet to the dam
   const lk = Math.min(

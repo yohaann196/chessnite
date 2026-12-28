@@ -16,11 +16,14 @@ export const farU = {
   /** middle and half size of the finer part */ uFarNear: { value: new THREE.Vector4(0, 0, 1e-6, 1e-6) },
   /** how much lower than a thing its shadow starts, within the finer part and outside; size of a texel */
   uFarBias: { value: new THREE.Vector3(0.01, 0.001, 1 / 2048) },
+  /** which slopes of the mountains the sun reaches, and how to find a place in that picture */
+  uRange: { value: null as THREE.Texture | null },
+  uRangeAt: { value: new THREE.Vector2(1, 0.5) },
 };
 export const FAR_SUN = /* glsl */ `
-uniform highp sampler2DShadow uFarMap; uniform mat4 uFarMat; uniform vec4 uFarNear; uniform vec3 uFarBias;
+uniform highp sampler2DShadow uFarMap; uniform mat4 uFarMat; uniform vec4 uFarNear; uniform vec3 uFarBias; uniform sampler2D uRange; uniform vec2 uRangeAt;
 float farSun(vec3 w) {
-  vec3 p = (uFarMat * vec4(w, 1.)).xyz; if (max(abs(p.x - .5), abs(p.y - .5)) > .499) return 1.;
+  vec3 p = (uFarMat * vec4(w, 1.)).xyz; if (max(abs(w.x), abs(w.z)) > 419.) return textureLod(uRange, w.xz * uRangeAt.x + uRangeAt.y, 0.).r; if (max(abs(p.x - .5), abs(p.y - .5)) > .499) return 1.;
   vec2 q = abs(p.xy - uFarNear.xy) / uFarNear.zw; float z = min(p.z, 1.) - (max(q.x, q.y) < .985 ? uFarBias.x : uFarBias.y), e = uFarBias.z;
   return .25 * (texture(uFarMap, vec3(p.xy + e * vec2(-.9, -.4), z)) + texture(uFarMap, vec3(p.xy + e * vec2(.4, -.9), z)) + texture(uFarMap, vec3(p.xy + e * vec2(.9, .4), z)) + texture(uFarMap, vec3(p.xy + e * vec2(-.4, .9), z)));
 }`;

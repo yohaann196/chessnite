@@ -27,9 +27,9 @@ interface Phase {
   ground: string;
 }
 const PHASE: Record<SkyId, Phase> = {
-  morning: { az: 32, el: 27, sun: '#ffdcae', power: 4.2, gain: 0.8, tint: '#fff6ea', fog: '#b9c3c8', glow: '#4a3820', view: 720, lamp: 0.2, exposure: 1.3, env: 1.5, ground: '#6d6a55' },
-  day: { az: 72, el: 47, sun: '#fff0d8', power: 4.6, gain: 0.95, tint: '#ffffff', fog: '#a9bccd', glow: '#2c2a22', view: 980, lamp: 0.12, exposure: 1.22, env: 1.55, ground: '#77745c' },
-  evening: { az: 158, el: 15, sun: '#ffab66', power: 4.0, gain: 0.78, tint: '#ffe4cc', fog: '#c0aa9a', glow: '#8a4f22', view: 700, lamp: 0.55, exposure: 1.55, env: 1.7, ground: '#6b5c48' },
+  morning: { az: 32, el: 27, sun: '#ffdcae', power: 4.2, gain: 0.8, tint: '#fff6ea', fog: '#b9c3c8', glow: '#4a3820', view: 940, lamp: 0.2, exposure: 1.3, env: 1.5, ground: '#6d6a55' },
+  day: { az: 72, el: 47, sun: '#fff0d8', power: 4.6, gain: 0.95, tint: '#ffffff', fog: '#a9bccd', glow: '#2c2a22', view: 1350, lamp: 0.12, exposure: 1.22, env: 1.55, ground: '#77745c' },
+  evening: { az: 158, el: 15, sun: '#ffab66', power: 4.0, gain: 0.78, tint: '#ffe4cc', fog: '#c0aa9a', glow: '#8a4f22', view: 920, lamp: 0.55, exposure: 1.55, env: 1.7, ground: '#6b5c48' },
   night: { az: 60, el: 34, sun: '#b6c6ea', power: 1.15, gain: 0.12, tint: '#b2c6ec', fog: '#242c38', glow: '#1a2028', view: 620, lamp: 1, exposure: 1.75, env: 1.6, ground: '#25282a' },
   storm: { az: 100, el: 50, sun: '#d9dde2', power: 1.1, gain: 1.05, tint: '#e6ecf2', fog: '#8b9399', glow: '#000000', view: 420, lamp: 0.6, exposure: 1.08, env: 1.05, ground: '#54554c' },
 };

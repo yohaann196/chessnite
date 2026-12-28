@@ -9,7 +9,7 @@ import { leafDepthMaterial, leafMaterial, worldU } from './materials';
 import type { PackEntry } from './meshpack';
 import { noiseTexture } from './noise';
 import { Physics } from './physics';
-import { farRing } from './ring';
+import { Range } from './range';
 import { Scenery } from './scenery';
 import { Sky, SKY_IDS, type SkyId } from './sky';
 import { loadSurfaces, surfaceMaterial } from './surfaces';
@@ -18,20 +18,22 @@ import { makeWater } from './water';
 
 export interface WorldAssets {
   island: Island;
+  range: ArrayBuffer;
   packs: Map<string, PackEntry>;
   /** places for chests, by building */ spots: Record<string, number[][]>;
   leaves: THREE.DataArrayTexture;
   skies: Record<SkyId, THREE.Texture>;
 }
-export const WORLD_STEPS = 5 + SKY_IDS.length;
+export const WORLD_STEPS = 6 + SKY_IDS.length;
 export async function loadWorldAssets(onStep: () => void): Promise<WorldAssets> {
   const s = <T>(p: Promise<T>) =>
     p.then((v) => {
       onStep();
       return v;
     });
-  const [island, st, na, leaves, , ...skies] = await Promise.all([
+  const [island, range, st, na, leaves, , ...skies] = await Promise.all([
     s(fetchBin('world/island.bin').then(decodeIsland)),
+    s(fetchBin('world/range.bin')),
     s(loadPack('world/structures.bin')),
     s(loadPack('world/nature.bin')),
     s(loadLeaves()),
@@ -46,6 +48,7 @@ export async function loadWorldAssets(onStep: () => void): Promise<WorldAssets> 
   }
   return {
     island,
+    range,
     packs,
     spots: st.spots,
     leaves,
@@ -60,6 +63,7 @@ export class World {
   readonly physics: Physics;
   readonly sky: Sky;
   readonly terrain: Terrain;
+  readonly range: Range;
   readonly scenery: Scenery;
   readonly noise: THREE.DataTexture;
   readonly solidMat: THREE.MeshStandardMaterial;
@@ -85,6 +89,7 @@ export class World {
     this.solidMat = surfaceMaterial(this.noise);
     this.leafMat = leafMaterial(assets.leaves);
     this.terrain = new Terrain(this.island, this.tx, this.noise);
+    this.range = new Range(assets.range, this.island.field, this.noise);
     const distant = leafDepthMaterial(assets.leaves);
     distant.colorWrite = false;
     this.scenery = new Scenery(this.island, assets.packs, this.solidMat, this.leafMat, leafDepthMaterial(assets.leaves), distant, this.physics);
@@ -95,7 +100,7 @@ export class World {
       this.sky.sun,
       this.sky.sun.target,
       this.terrain.mesh,
-      farRing(this.island.field),
+      this.range.group,
       this.scenery.solid,
       this.scenery.leaf,
       this.scenery.blades,
@@ -134,6 +139,7 @@ export class World {
       this.far = new FarShadow(this.island.field, this.farSize);
     }
     if (this.far.update(gl, worldU.uSunDir.value, this.scenery)) this.scenery.update(eye, true);
+    this.range.light(worldU.uSunDir.value);
     const s = this.sky;
     this.far.finer(s.sun.target.position, s.sun.castShadow ? s.shadowRadius : 0);
     s.environment(gl, this.scene);

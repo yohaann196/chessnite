@@ -91,15 +91,15 @@ export class Grass {
       root: number[] = [],
       ix: number[] = [],
       segs = 3;
-    for (let b = 0; b < 6; b++) {
-      const a = (b / 6) * 6.283 + r() * 1.2,
-        d = 0.03 + r() * 0.2,
+    for (let b = 0; b < 9; b++) {
+      const a = (b / 9) * 6.283 + r() * 1.2,
+        d = 0.02 + r() * 0.24,
         rx = Math.cos(a) * d,
         rz = Math.sin(a) * d,
         face = a + 1.57 + (r() - 0.5) * 1.4,
-        w = 0.013 + r() * 0.011,
-        h = 0.55 + r() * 0.6,
-        lean = 0.12 + r() * 0.34,
+        w = 0.0062 + r() * 0.0058,
+        h = 0.45 + r() * 0.75,
+        lean = 0.1 + r() * 0.42,
         base = pos.length / 3,
         cx = Math.cos(face),
         cz = Math.sin(face),
@@ -126,7 +126,7 @@ export class Grass {
         float ht = (.13 + .5 * t0.a) * (.55 + .7 * aInst.w) * (.6 + .8 * nz.r) * k, t = aRoot.y; vec3 p = position; p.xz = mat2(cs, sn, -sn, cs) * p.xz; vec3 off = vec3(p.x, p.y * ht, p.z); off.xz *= mix(1., ht * 2.4, .6) * step(.001, k);
         ${BEND}
         float dry = smoothstep(.62, .95, fract(aInst.w * 7.31 + aRoot.y * .02)) * (.35 + .5 * nf.r);
-        vCol = mix(t0.rgb * vec3(.92, 1.06, .8), vec3(.36, .28, .14), dry) * mix(.34, 1.22, t) * (.84 + .34 * nf.g);`,
+        vCol = mix(t0.rgb * vec3(.92, 1.06, .8), vec3(.36, .28, .14), dry) * mix(mix(.4, 1.24, t), 1., smoothstep(8., 26., R) * .7) * (.84 + .34 * nf.g);`,
       pars: '',
       color: 'diffuseColor.rgb = vCol;',
     });
@@ -152,11 +152,11 @@ export class Grass {
       place: /* glsl */ `
         k *= smoothstep(.34, .55, t0.a + (aInst.z - .5) * .12); float ht = (.16 + .62 * t0.a) * (.6 + .6 * aInst.w) * (.6 + .8 * nz.r) * k, t = aRoot.y; vec3 p = position; p.xz = mat2(cs, sn, -sn, cs) * p.xz; vec3 off = vec3(p.x, p.y * ht, p.z); off.xz *= (.55 + .75 * aInst.w) * step(.001, k);
         ${BEND}
-        float dry = smoothstep(.45, .8, nf.r + (aInst.w - .5) * .5); vPick = dry > .5 ? 1 : 0; vCard = vec2(fract(aInst.w * 13.7) > .5 ? aRoot.x : 1. - aRoot.x, aRoot.y);
-        vCol = (dry > .5 ? mix(t0.rgb, vec3(.42, .33, .17), .55) : t0.rgb * vec3(.95, 1.05, .85)) * mix(.42, 1.12, t) * (.84 + .34 * nf.g);`,
-      pars: 'flat VARY int vPick; VARY vec2 vCard;',
+        float dry = smoothstep(.45, .8, nf.r + (aInst.w - .5) * .5); vPick = dry > .5 ? 1 : 0; vCard = vec2(fract(aInst.w * 13.7) > .5 ? aRoot.x : 1. - aRoot.x, aRoot.y); vFlat = max(smoothstep(4., 30., R), .3 * smoothstep(.4, .0, t));
+        vCol = (dry > .5 ? mix(t0.rgb, vec3(.42, .33, .17), .55) : t0.rgb * vec3(.95, 1.05, .85)) * mix(mix(.46, 1.14, t), .97, vFlat) * (.84 + .34 * nf.g);`,
+      pars: 'flat VARY int vPick; VARY vec2 vCard; VARY float vFlat;',
       color: `const int TL[2] = int[2](${TUFTS.map(layer).join(', ')}); const vec3 TM[2] = vec3[2](${TUFTS.map((n) => `vec3(${mean(n).map((v) => (1 / v).toFixed(2)).join(', ')})`).join(', ')});
-        vec4 lf = texture(uLeaves, vec3(vCard, float(TL[vPick]))); vec2 dq = fwidth(vCard) * 512.; if (lf.a * (1. + log2(max(max(dq.x, dq.y), 1.)) * .22) < .42) discard; diffuseColor.rgb = vCol * min(lf.rgb * TM[vPick], vec3(2.4));`,
+        vec4 lf = texture(uLeaves, vec3(vCard, float(TL[vPick]))); vec2 dq = fwidth(vCard) * 512.; if (lf.a * (1. + log2(max(max(dq.x, dq.y), 1.)) * .22) < .42) discard; diffuseColor.rgb = vCol * mix(min(lf.rgb * TM[vPick], vec3(2.4)), vec3(1.), vFlat * .75);`,
     });
   }
   private add(

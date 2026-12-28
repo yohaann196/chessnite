@@ -208,12 +208,13 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         if (W[2] > .012) { q = lay(${G('cobble', 2.2)}, P, X, Y, nn[2]); C[2] = vec3(.225, .205, .18) * q.rgb; hh[2] = LUM(q.rgb) * 1.1; ro[2] = q.a * .92; }
         if (W[3] > .012) { q = lay(${G('sand', 4)}, P, X, Y, nn[3]); C[3] = t1.rgb * mix(vec3(1.), q.rgb, .8) * .92; hh[3] = LUM(q.rgb) * .7; ro[3] = q.a; }
         if (W[4] > .012) {
-          vec3 an = pow(abs(tN), vec3(4.)); an /= an.x + an.y + an.z; q = vec4(0.); float far = 1. - tNear, sz = 1. + far * 2.2;
-          if (an.x > .04) { q += lay(${G('cliff', 6)}, vWPos.zy / sz, tDx.zy / sz, tDy.zy / sz, n1) * an.x; nn[4] += n1 * an.x; }
-          if (an.y > .04) { q += lay(${G('cliff', 6)}, vWPos.xz / sz, tDx.xz / sz, tDy.xz / sz, n2) * an.y; nn[4] += n2 * an.y; }
-          if (an.z > .04) { q += lay(${G('cliff', 6)}, vWPos.xy / sz, tDx.xy / sz, tDy.xy / sz, n3) * an.z; nn[4] += n3 * an.z; }
-          float strata = texture(uNoise, vec2(vWPos.y * .035 + big * .5, big * .3)).g;
-          C[4] = tR * q.rgb * (.68 + .5 * strata); hh[4] = LUM(q.rgb) * 1.1; ro[4] = q.a;
+          // sandstone in beds round the quarry, old grey rock everywhere else
+          bool beds = tR.r - tR.b + (mid - .5) * .08 > .22; int L = beds ? ${SURFACE.cliff} : ${SURFACE.rock}; vec3 inv = beds ? ${mean('cliff')} : ${mean('rock')};
+          vec3 an = pow(abs(tN), vec3(4.)); an /= an.x + an.y + an.z; q = vec4(0.); float far = 1. - tNear, sz = 1. + far * 2.2, wide = 0.;
+          if (an.x > .04) { q += lay(L, 5.5, inv, vWPos.zy / sz, tDx.zy / sz, tDy.zy / sz, n1) * an.x; nn[4] += n1 * an.x; wide += texture(uSurfC, vec3(vWPos.zy / 41., ${SURFACE.rock}.)).r * an.x; }
+          if (an.y > .04) { q += lay(L, 5.5, inv, vWPos.xz / sz, tDx.xz / sz, tDy.xz / sz, n2) * an.y; nn[4] += n2 * an.y; wide += texture(uSurfC, vec3(vWPos.xz / 41., ${SURFACE.rock}.)).r * an.y; }
+          if (an.z > .04) { q += lay(L, 5.5, inv, vWPos.xy / sz, tDx.xy / sz, tDy.xy / sz, n3) * an.z; nn[4] += n3 * an.z; wide += texture(uSurfC, vec3(vWPos.xy / 41., ${SURFACE.rock}.)).r * an.z; }
+          C[4] = tR * q.rgb * (.5 + 1.7 * wide); hh[4] = LUM(q.rgb) * 1.1; ro[4] = q.a;
         }
         if (W[5] > .012) { q = lay(${G('snow', 3.4)}, P, X, Y, nn[5]); C[5] = vec3(.74, .78, .84) * mix(vec3(1.), q.rgb, .5); hh[5] = LUM(q.rgb) * .9 + .25; ro[5] = .7; }
         if (W[6] > .012) { q = lay(${G('soil', 2.6)}, P, X, Y, nn[6]); C[6] = mix(vec3(.125, .082, .05), vec3(.062, .05, .034), t1.a) * q.rgb; hh[6] = LUM(q.rgb); ro[6] = q.a; }

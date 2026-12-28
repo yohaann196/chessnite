@@ -17,6 +17,7 @@ import { Physics, newBody } from '../../src/world/physics.ts';
 import { isAbsolute, placeMatrix } from '../../src/world/place.ts';
 import { parsePack } from '../../src/world/meshpack.ts';
 import { addPropShape } from '../../src/world/propshape.ts';
+import { CELL, HALF, RN, kept, range, rangeAt } from './range.ts';
 
 const t0 = performance.now();
 const log = (s: string) => console.log(`${((performance.now() - t0) / 1000).toFixed(1)}s ${s}`);
@@ -50,6 +51,17 @@ const field = new Heightfield(H, N, H2);
 /** metres to the runway's level ground, negative on it */
 const inStrip = (x: number, z: number) => Math.max(Math.abs(x - W.STRIP.x) - W.STRIP.w / 2, Math.abs(z - W.STRIP.z) - W.STRIP.d / 2);
 log('raw heights');
+const mountains = range();
+/** metres into the mountains, negative in the glen */
+const wild = (x: number, z: number) => kept(x, z, W.rim(x, z));
+for (let j = 0; j < N; j++)
+  for (let i = 0; i < N; i++) {
+    const x = i - H2,
+      z = j - H2,
+      k = wild(x, z);
+    if (k > 0) H[j * N + i] = lerp(H[j * N + i], rangeAt(mountains.h, x, z), smooth(0, 16, k));
+  }
+log('mountains');
 
 // ---------------------------------------------------------------- 2. weather: rain cuts gullies and washes them out below
 {
@@ -66,7 +78,8 @@ log('raw heights');
       m = Math.min(m, smooth(20, 34, Math.hypot(x - W.FALLS.x, z - W.FALLS.z)), smooth(W.PEAK.r + 1, W.PEAK.r + 18, Math.hypot(x - W.PEAK.x, z - W.PEAK.z)));
       m = Math.min(m, smooth(1, 16, inStrip(x, z)), smooth(56, 76, Math.hypot(x - W.DAM.x, z - W.DAM.z)));
       if (x < -264 && Math.abs(z - W.TUNNEL.z) < 16) m = 0;
-      free[q] = m;
+      // the mountains have been rained on already
+      free[q] = m * (1 - 0.8 * smooth(-4, 14, wild(x, z)));
     }
   const rnd = W.mulberry(4711),
     R = 3,
@@ -135,12 +148,31 @@ log('raw heights');
   let most = 0;
   for (let q = 0; q < H.length; q++) {
     // much more in the mountains than in the glen
-    const wild = smooth(6, -30, W.rim((q % N) - H2, Math.floor(q / N) - H2)),
-      d = Math.max(-4 - 9 * wild, Math.min(3 + 3 * wild, (H[q] - before[q]) * (1 + wild * 0.6)));
+    const far = smooth(-4, 30, wild((q % N) - H2, Math.floor(q / N) - H2)),
+      d = Math.max(-4 - 5 * far, Math.min(3 + 2 * far, H[q] - before[q]));
     H[q] = before[q] + d;
     most = Math.max(most, Math.abs(d));
   }
   log(`weather, at most ${most.toFixed(1)} m`);
+  // steep ground breaks into ledges and faces along its beds
+  const was = H.slice();
+  for (let j = 1; j < N - 1; j++)
+    for (let i = 1; i < N - 1; i++) {
+      const q = j * N + i,
+        x = i - H2,
+        z = j - H2,
+        s = Math.hypot(was[Math.min(N * N - 1, q + 2)] - was[Math.max(0, q - 2)], was[Math.min(N * N - 1, q + 2 * N)] - was[Math.max(0, q - 2 * N)]) / 4,
+        k = smooth(0.56, 0.86, s) * Math.min(1, free[q] * (1 + 1.8 * smooth(4, 14, wild(x, z))));
+      if (k <= 0) continue;
+      const bed = lerp(7, 13, smooth(-0.5, 0.5, fbm(noise.patch, x * 0.006 + 20, z * 0.006, 2))),
+        up = smooth(4, 20, wild(x, z)),
+        v = was[q] / bed + fbm(noise.warp, x * 0.013, z * 0.013, 4) * lerp(1.5, 2.6, up) + x * 0.016 + z * 0.009,
+        f = v - Math.floor(v),
+        d = (smooth(0.3, 0.7, f) - f) * bed,
+        rough = fbm(noise.detail, x * 0.11, z * 0.11, 3) * 1.1;
+      H[q] += k * (d * lerp(0.3, 0.95, smooth(0.3, 0.7, fbm(noise.patch, x * 0.02 + 8, z * 0.02, 2) * 0.5 + 0.5)) * lerp(1, 0.6 * smooth(0.45, 0.7, fbm(noise.patch, x * 0.009 - 3, z * 0.009, 3) * 0.5 + 0.5), up) + rough * (1 + up));
+    }
+  log('ledges');
 }
 
 // ---------------------------------------------------------------- 3. roads
@@ -372,7 +404,7 @@ const T = 256,
 const GT = ['#69743f', '#7a723f', '#93824e', '#596739', '#62663e', '#978155', '#716743'].map(hex),
   G2 = ['#7d7b45', '#8c7742', '#a5925c', '#6a6e41', '#545e37', '#a48b5d', '#6d5750'].map(hex),
   GH = [0.72, 0.5, 0.8, 0.55, 0.9, 0.3, 0.42],
-  RT = ['#a09a8c', '#9a9284', '#a89c86', '#92928e', '#85836f', '#bd9572', '#807a74'].map(hex);
+  RT = ['#89847a', '#847d72', '#94897a', '#7d7d7a', '#747161', '#b08a69', '#736e69'].map(hex);
 for (let j = 0; j < M; j++)
   for (let i = 0; i < M; i++) {
     const x = (i + 0.5) * S - H2,
@@ -399,12 +431,16 @@ for (let j = 0; j < M; j++)
     const shore = h > -8 ? 1 : 0;
     over(SAND, smooth(1.7 + pb * 0.9, 0.7 + pb * 0.4, h) * (1 - b[4] * 0.9) * 0.9 * shore);
     if (h < 0.4) over(SOIL, smooth(0.4, -0.6, h) * 0.7 * shore);
-    const steep = smooth(lerp(0.62, 0.5, b[5]) + (pb - 0.5) * 0.35, lerp(0.95, 0.78, b[5]) + (pb - 0.5) * 0.35, sl);
-    over(ROCK, steep);
+    const k = wild(x, z),
+      deep = smooth(-6, 26, k),
+      // crests are bare, hollows hold the soil
+      curl = (field.at(x + 7, z) + field.at(x - 7, z) + field.at(x, z + 7) + field.at(x, z - 7)) / 4 - h,
+      from = lerp(lerp(0.76, 0.54, b[5]), 0.72, deep) + (pb - 0.5) * 0.4 + (pc - 0.5) * 0.25 * deep + Math.max(-0.2, Math.min(0.25, curl * 0.09)) * deep;
+    over(ROCK, smooth(from, from + 0.3, sl));
     const pk = Math.hypot(x - W.PEAK.x, z - W.PEAK.z);
-    const high = Math.max(smooth(190, 150, pk), smooth(0, -30, W.rim(x, z)));
-    over(ROCK, high * smooth(58, 88, h + (pb - 0.5) * 34) * 0.85);
-    over(SNOW, high * smooth(90, 110, h + (pa - 0.5) * 26) * smooth(1.45, 0.9, sl));
+    over(ROCK, smooth(120, 60, pk) * smooth(72, 100, h + (pb - 0.5) * 34) * 0.7);
+    // old snow in the hollows round the listening post
+    over(SNOW, smooth(110, 50, pk) * smooth(84, 112, h) * smooth(0.5, 0.64, pa + Math.max(-0.1, Math.min(0.12, curl * 0.05))) * smooth(1.1, 0.7, sl));
     over(PATH, smooth(3.1, 1.5, d + (pb - 0.5) * 1.6 + (pc - 0.5) * 1.2));
     for (let n = 0; n < 8; n++) wt[n][q] = a[n];
   }
@@ -741,6 +777,8 @@ for (let j = 0; j < G; j++)
     const x = (i + 0.5) * 2 - 400,
       z = (j + 0.5) * 2 - 400,
       h = field.at(x, z);
+    // nobody has business in the mountains
+    if (wild(x, z) > 5) continue;
     if (h < -0.85 || slopeAt(x, z) > 0.86) {
       // decks above water: bridges, the quay, jetties
       const y = phys.floor(x, 9, z, 0.5, 12);
@@ -958,6 +996,99 @@ const gz = gzipSync(raw, { level: 9 });
 writeFileSync(path.join(ROOT, 'public/assets/world/island.bin'), gz);
 log(`height ${mn}..${mx.toFixed(1)}  chests ${chestSpots(pack.spots).length}  island.bin ${(gz.length / 1024).toFixed(0)} KB`);
 console.log(' ', Object.entries(secs).map(([k, v]) => `${k} ${(gzipSync(v).length / 1024).toFixed(0)}`).join(', '), 'KB');
+
+// ---------------------------------------------------------------- 10. the ranges beyond the map
+{
+  const h = mountains.h.slice(),
+    tile = RN - 1,
+    err = new Float32Array(RN * RN);
+  for (let j = 0, q = 0; j < RN; j++)
+    for (let i = 0; i < RN; i++, q++) {
+      const x = i * CELL - HALF,
+        z = j * CELL - HALF;
+      if (Math.max(Math.abs(x), Math.abs(z)) <= H2) h[q] = field.at(x, z);
+    }
+  let top = 0;
+  for (const v of h) top = Math.max(top, v);
+  /** how far the mesh may miss the ground: more where nobody comes near */
+  const allowed = (i: number, j: number) => {
+    const x = Math.abs(i * CELL - HALF),
+      z = Math.abs(j * CELL - HALF),
+      d = Math.max(x, z);
+    return d < H2 - CELL * 3 ? 1e6 : d < H2 + CELL * 1.5 ? 1e-6 : lerp(1.8, 11, smooth(0, 2300, d - H2));
+  };
+  const total = tile * tile * 2 - 2,
+    parents = total - tile * tile;
+  for (let t = total - 1; t >= 0; t--) {
+    let id = t + 2,
+      ax = 0,
+      ay = 0,
+      bx = 0,
+      by = 0,
+      cx = 0,
+      cy = 0;
+    if (id & 1) bx = by = cx = tile;
+    else ax = ay = cy = tile;
+    while ((id >>= 1) > 1) {
+      const mx = (ax + bx) >> 1,
+        my = (ay + by) >> 1;
+      if (id & 1) {
+        bx = ax;
+        by = ay;
+        ax = cx;
+        ay = cy;
+      } else {
+        ax = bx;
+        ay = by;
+        bx = cx;
+        by = cy;
+      }
+      cx = mx;
+      cy = my;
+    }
+    const mx = (ax + bx) >> 1,
+      my = (ay + by) >> 1,
+      m = my * RN + mx;
+    let e = Math.max(err[m], Math.abs((h[ay * RN + ax] + h[by * RN + bx]) / 2 - h[m] + 1e-3) / allowed(mx, my));
+    if (t < parents) e = Math.max(e, err[((ay + cy) >> 1) * RN + ((ax + cx) >> 1)], err[((by + cy) >> 1) * RN + ((bx + cx) >> 1)]);
+    err[m] = e;
+  }
+  const bits: number[] = [];
+  let leaves = 0;
+  const visit = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+    const mx = (ax + bx) >> 1,
+      my = (ay + by) >> 1,
+      split = Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && err[my * RN + mx] > 1;
+    bits.push(split ? 1 : 0);
+    if (!split) return void leaves++;
+    visit(cx, cy, ax, ay, mx, my);
+    visit(bx, by, cx, cy, mx, my);
+  };
+  visit(0, 0, tile, tile, tile, 0);
+  visit(tile, tile, 0, 0, 0, tile);
+  const flags = new Uint8Array(Math.ceil(bits.length / 8));
+  bits.forEach((b, i) => (flags[i >> 3] |= b << (i & 7)));
+  const q = new Int32Array(RN * RN),
+    lo = new Uint8Array(RN * RN),
+    hi = new Uint8Array(RN * RN);
+  for (let j = 0, k = 0; j < RN; j++)
+    for (let i = 0; i < RN; i++, k++) {
+      const inside = Math.max(Math.abs(i * CELL - HALF), Math.abs(j * CELL - HALF)) < H2 - CELL,
+        guess = (i ? q[k - 1] : 0) + (j ? q[k - RN] : 0) - (i && j ? q[k - RN - 1] : 0);
+      // the game knows the ground inside the map better
+      q[k] = inside ? guess : Math.round((h[k] + 64) * 5);
+      const r = q[k] - guess,
+        z = (r << 1) ^ (r >> 31);
+      lo[k] = z & 255;
+      hi[k] = z >> 8;
+    }
+  const hd = Buffer.from(JSON.stringify({ n: RN, cell: CELL, step: 0.2, base: -64, bits: bits.length, leaves })),
+    l4 = Buffer.alloc(4);
+  l4.writeUInt32LE(hd.length);
+  const out = gzipSync(Buffer.concat([l4, hd, lo, hi, flags]), { level: 9 });
+  writeFileSync(path.join(ROOT, 'public/assets/world/range.bin'), out);
+  log(`ranges: highest ${top.toFixed(0)} m, ${leaves} triangles, range.bin ${(out.length / 1024).toFixed(0)} KB`);
+}
 
 const pi = process.argv.indexOf('--preview');
 if (pi > 0) {
