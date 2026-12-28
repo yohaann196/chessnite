@@ -1714,15 +1714,16 @@ html.field #still {
   display: flex;
   gap: 0.8rem;
   padding: 0.32rem 0;
+  color: var(--text);
+}
+/* what comes later steps back behind what is to be done now */
+.steps:has(.now) li:not(.now) {
   color: rgba(232, 232, 227, 0.5);
 }
 .steps .icon {
   width: 0.95rem;
   height: 0.95rem;
   margin-top: 0.26rem;
-}
-.steps .now {
-  color: var(--text);
 }
 .steps .now .icon {
   color: var(--task);
@@ -2449,6 +2450,7 @@ html.field #still {
     grid-template-columns: 19rem 26rem;
     gap: 0.6rem 3rem;
     padding-bottom: 1.4rem;
+    background: linear-gradient(90deg, rgba(10, 11, 10, 0.94), rgba(10, 11, 10, 0.86) 62%, rgba(10, 11, 10, 0.3) 96%);
   }
   .pause > header h2 {
     font-size: 2rem;

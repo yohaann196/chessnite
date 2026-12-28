@@ -394,6 +394,12 @@ const cases = {
     await p.started();
     p.check('it begins in the helicopter', (await p.state()).film);
     await p.shot('flight');
+    await p.tap('m', 1);
+    await p.page.waitForTimeout(700);
+    const orders = await p.page.locator('.fieldmap .steps li').count();
+    p.check('the map has the orders on the way in', orders === 5, orders);
+    await p.shot('flight-map');
+    await p.tap('m', 0.3);
     p.check('the film can be skipped', await p.skip());
     await p.wait(1);
     const s = await p.state();
