@@ -138,20 +138,28 @@ def look(s, thick, fire=None, wide=None):
 
 
 def blast(N, V=dict()):
-    s = Gas(N, N, N, 3); c = N / 2; R = N * V.get('R', .105); q0 = N / 64
-    d = np.sqrt((s.gx - c) ** 2 + (s.gy - R * .7) ** 2 + (s.gz - c) ** 2)
-    k = s.noise(5 * q0, 1) * .45 + s.noise(10 * q0, 2) * .35 + s.noise(2.4 * q0, 5) * .25
-    s.fuel = (np.clip((R * (1 + k * .6) - d) / 2 + .5, 0, 1) * 3.4).astype(F); s.T = np.clip((R - d) / 2 + .5, 0, 1).astype(F) * 1.5
-    # jets in many directions
-    dx, dy, dz = (s.gx - c) / (d + 1), (s.gy - R * .5) / (d + 1), (s.gz - c) / (d + 1)
-    f = np.exp(-(d / (R * 1.4)) ** 2) * np.maximum(1 + 1.9 * k, -.3) * N * V.get('jet', 2.2); s.u += dx * f; s.v += np.maximum(dy, -.1) * f * 1.15; s.w += dz * f
+    """a charge on the ground: a ragged star after a hundredth of a second, fire for a moment, then smoke that hardly rises"""
+    s = Gas(N, N, N, 3); c = N / 2; q0 = N / 64; g = V.get
+    X, Y, Z = s.gx - c, s.gy + N * .02, s.gz - c; d = np.sqrt(X * X + Y * Y + Z * Z)
+    # how far it is thrown depends on the direction alone
+    rays = np.random.default_rng(g('seed', 17)); far = np.zeros(s.n, F)
+    for i in range(g('jets', 44)):
+        h = rays.uniform(.0, 1) ** g('flat', .55); a = rays.uniform(0, 2 * np.pi); r = math.sqrt(max(0, 1 - h * h)); cos = (X * r * math.cos(a) + Y * h + Z * r * math.sin(a)) / (d + .5)
+        far = np.maximum(far, (np.exp((cos - 1) * rays.uniform(*g('thin', (12, 60)))) * rays.uniform(.25, 1) * (.7 + .5 * h)).astype(F))
+    k = s.noise(4 * q0, 1) * .5 + s.noise(1.7 * q0, 2) * .6
+    reach_ = N * (g('R', .09) + g('spike', .26) * far) * (1 + g('rough', .28) * k); q = d / reach_
+    core = np.clip((reach_ - d) / (2.2 * q0) + .5, 0, 1)
+    s.T = (core * np.clip(1.5 - 1.1 * q, .1, 1.5)).astype(F) * g('hot', 1.2); s.fuel = (core * np.clip(1.2 - q, 0, 1)).astype(F) * g('fuel', 1.6); s.rho = (core * (.35 + .65 * np.minimum(q, 1))).astype(F) * g('dirt', 1.6)
+    f = np.exp(-(d / (N * .24)) ** 2) * N * g('jet', 11.) * (.2 + far); m = g('mess', 1.4)
+    mix = lambda i: s.noise(2.2 * q0, i) * .7 * m + s.noise(5 * q0, i + 9) * m
+    s.u += (X / (d + 1) + mix(11)) * f; s.v += (Y / (d + 1) + mix(12) * .7) * f; s.w += (Z / (d + 1) + mix(13)) * f; s.v[:, 0] = 0
     t, times, out = 0., np.concatenate([np.linspace(.012, .34, 26), np.linspace(.39, 3.4, 38)]), []
-    for q in times[::V.get('ev', 1)]:
+    for q in times[:g('stop', 64)][::g('ev', 1)]:
         while t < q - 1e-6:
-            dt = min(q - t, .010 if t < .12 else .02 if t < .4 else .045)
-            s.step(dt, N * V.get('lift', .62), N * .04, V.get('cool', 1.1) if t < .6 else 1.6, V.get('burn', 15), V.get('grow', 26) if t < .22 else 6, V.get('eps', .8), .10 if t > .8 else 0, 1.6 if t < .3 else .5, soot=V.get('soot', 1.5))
-            t += dt
-        out.append(look(s, V.get('thick', 14.) / N * 6, (.10, 1.2, 8. / N * 7)))
+            dt = min(q - t, .006 if t < .06 else .010 if t < .16 else .02 if t < .5 else .045)
+            s.step(dt, N * (g('lift', .22) if t < .5 else g('rise', .8)), 0, g('cool', 4.) if t < .6 else .5, g('burn', 18), g('grow', 2.2) / dt, max(g('late', 2.2), g('eps', 9.) * math.exp(-t / .5)), g('fade', .2) if t > .7 else 0, g('drag', 5.) if t < .22 else 1.2, heat=g('heat', .8), soot=g('soot', 1.))
+            s.rho *= 1 - np.minimum(1, (1 - s.calm) * dt * 6); s.T = np.maximum(s.T, np.minimum(s.rho, 1) * .1 * (t > .5)); t += dt
+        out.append(look(s, g('thick', 9.) / N * 6, (g('lo', .16), g('hi', 1.3), g('gain', 7.) / N * 7)))
         if len(out) % 8 == 0: print('blast', len(out), round(time.time() - T0), 's', flush=True)
     return out
 
@@ -180,13 +188,13 @@ def flame(N, V=dict()):
     Y = N * 3 // 2; s = Gas(N, Y, N, 7); c = N / 2; out = []; q0 = N / 64
     d = np.sqrt((s.gx - c) ** 2 + (s.gz - c) ** 2); lid = np.clip((Y * .98 - s.gy) / (N * .2), 0, 1).astype(F); low = SimpleNamespace()
     for i in range(190):
-        k = s.noise(V.get('grain', 4.) * q0, 100 + i // 2); base = np.clip((N * V.get('r', .17) * (1 + .7 * k) - d) / (3 * q0) + .5, 0, 1) * (s.gy < N * .045) * np.clip(.75 + .8 * k, 0, 2)
-        s.fuel = np.maximum(s.fuel, (base * V.get('fuel', 1.)).astype(F)); s.T = np.maximum(s.T, (base * .5).astype(F))
+        k = s.noise(V.get('grain', 4.5) * q0, 100 + i // 2); base = np.clip((N * V.get('r', .21) * (1 + .7 * k) - d) / (3 * q0) + .5, 0, 1) * (s.gy < N * .045) * np.clip(.75 + .8 * k, 0, 2)
+        s.fuel = np.maximum(s.fuel, (base * V.get('fuel', 1.9)).astype(F)); s.T = np.maximum(s.T, (base * .5).astype(F))
         for _ in range(2):
-            s.step(V.get('dt', .016), N * V.get('lift', 2.6), 0, V.get('cool', 7.), V.get('burn', 4.5), V.get('grow', 4), 1., V.get('eps', 3.), .25, heat=V.get('heat', 1.3), soot=V.get('soot', .35))
+            s.step(V.get('dt', .016), N * V.get('lift', 2.5), 0, V.get('cool', 4.3), V.get('burn', 3.), V.get('grow', 4), 1., V.get('eps', 4.5), .25, heat=V.get('heat', 1.28), soot=V.get('soot', .35))
             s.T *= lid; s.rho *= lid; s.fuel *= lid; s.v *= .3 + .7 * lid
         if i >= 90 and (i - 90) % V.get('ev', 1) == 0:
-            low.rho, low.T = s.rho[:, :N], s.T[:, :N]; out.append(look(low, 5. / N * 6, (V.get('lo', .22), V.get('hi', 1.3), V.get('gain', 3.2) / N * 7)))
+            low.rho, low.T = s.rho[:, :N], s.T[:, :N]; out.append(look(low, 5. / N * 6, (V.get('lo', .22), V.get('hi', 1.5), V.get('gain', 2.2) / N * 7)))
         if i % 16 == 0: print('flame', i, round(time.time() - T0), 's', flush=True)
     if len(out) < 100: return out
     # end where it began

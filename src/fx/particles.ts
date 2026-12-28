@@ -33,7 +33,7 @@ export interface Emit {
   /** height it bounces off */ floor?: number;
 }
 const MAX = 2600,
-  K = 30,
+  K = 31,
   c1 = new THREE.Color(),
   c2 = new THREE.Color();
 const rnd = () => Math.random() * 2 - 1;
@@ -53,7 +53,8 @@ export class Particles {
   private g = new THREE.InstancedBufferGeometry();
   readonly mat: THREE.ShaderMaterial;
   budget = 1;
-  constructor(sheets: THREE.DataArrayTexture, height16: THREE.Texture) {
+  /** `fine`: smoke and fire get structure smaller than the pixels of their films */
+  constructor(sheets: THREE.DataArrayTexture, height16: THREE.Texture, noise: THREE.Texture, fine: boolean) {
     const q = new THREE.PlaneGeometry(1, 1);
     this.g.index = q.index;
     this.g.setAttribute('position', q.attributes.position);
@@ -71,12 +72,13 @@ export class Particles {
       transparent: true,
       depthWrite: false,
       fog: true,
+      defines: fine ? { FINE: '' } : {},
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
       blendEquation: THREE.AddEquation,
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMap: { value: sheets }, uH: { value: height16 }, ...airU, ...farU },
-      vertexShader: /* glsl */ `attribute vec4 aPos, aCol, aMisc, aVel; uniform vec3 uSunDir, uSun; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain, vGlim; varying vec2 vEnd; varying float vZ;
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMap: { value: sheets }, uH: { value: height16 }, uNoise: { value: noise }, ...airU, ...farU },
+      vertexShader: /* glsl */ `attribute vec4 aPos, aCol, aMisc, aVel; uniform vec3 uSunDir, uSun; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain, vGlim; varying vec4 vEnd; varying float vZ;
         #ifndef SOFT
         varying vec3 vAt;
         #endif
@@ -91,7 +93,7 @@ export class Particles {
           #endif
           gl_Position = projectionMatrix * mvPosition; vZ = mvPosition.z;
           float sheet = floor(aMisc.y / 64.), f = aMisc.y - sheet * 64., f0 = floor(f); vec2 u = vec2(position.x * flip + .5, position.y + .5);
-          vUvs = vec4(cell(f0, u), cell(min(f0 + 1., 63.), u)); vLay = vec3(sheet, sheet < 2.5 ? f - f0 : 0., aMisc.z); vEnd = vec2(max(abs(aVel.w), .02), 0.);
+          vUvs = vec4(cell(f0, u), cell(min(f0 + 1., 63.), u)); vLay = vec3(sheet, sheet < 2.5 ? f - f0 : 0., aMisc.z); vEnd = vec4(max(abs(aVel.w), .02), aMisc.w, u);
           // light from each side of the picture
           vec3 L = (viewMatrix * vec4(uSunDir, 0.)).xyz; L.xy = vec2(L.x * c + L.y * s, -L.x * s + L.y * c); L.x *= flip; vec3 L2 = L * L;
           vSide = vec4(L.y > 0. ? L2.y : 0., L.x > 0. ? L2.x : 0., L.x > 0. ? 0. : L2.x, L.y > 0. ? 0. : L2.y); vPlain = vec3(L.z > 0. ? L2.z : 0., L.z > 0. ? 0. : L2.z, farSun(aPos.xyz + vec3(0., size * .2, 0.))); vec3 lampL; vGlim = lampAt(aPos.xyz, vec3(0.), lampL);
@@ -101,7 +103,7 @@ export class Particles {
           vFogView = mvPosition.xyz;
           #endif
         }`.replace('void main()', '#include <fog_pars_vertex>\n        void main()'),
-      fragmentShader: /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uMap; uniform vec3 uSun, uSkyLight, uGroundLight; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain, vGlim; varying vec2 vEnd; varying float vZ;
+      fragmentShader: /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uMap; uniform vec3 uSun, uSkyLight, uGroundLight; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain, vGlim; varying vec4 vEnd; varying float vZ; uniform sampler2D uNoise;
         #include <common>
         #include <fog_pars_fragment>
         ${IN_FRONT}
@@ -112,7 +114,14 @@ export class Particles {
         #define TOUCH(s) clamp((vAt.y - texture2D(uH, (vAt.xz + 512.5) / 1025.).r) / s + .15, 0., 1.)
         #endif
         void main() {
-          vec4 t = texture(uMap, vec3(vUvs.xy, vLay.x)); if (vLay.y > .004) t = mix(t, texture(uMap, vec3(vUvs.zw, vLay.x)), vLay.y);
+          vec2 bend = vec2(0.);
+          #ifdef FINE
+          vec2 coarse = vec2(.5), grain = vec2(.5); if (vLay.x < 2.5) { coarse = texture(uNoise, vEnd.zw * 1.3 + vEnd.y).rg; grain = texture(uNoise, vEnd.zw * 3.1 - vEnd.y * 3.).gr; vec2 rim = min(vEnd.zw, 1. - vEnd.zw); bend = ((coarse - .5) * .007 + (grain - .5) * .0035) * smoothstep(.01, .09, min(rim.x, rim.y)); }
+          #endif
+          vec4 t = texture(uMap, vec3(vUvs.xy + bend, vLay.x)); if (vLay.y > .004) t = mix(t, texture(uMap, vec3(vUvs.zw + bend, vLay.x)), vLay.y);
+          #ifdef FINE
+          if (vLay.x < 2.5) { float n = grain.x + coarse.y - 1.; t.a = clamp(t.a + n * 3.4 * t.a * (1. - t.a), 0., 1.); t.g *= 1. + n * .5; t.rb *= 1. + n * .45; }
+          #endif
           float seen = TOUCH(vEnd.x) * vCol.a; if (seen * max(t.a, t.g) < .003) discard;
           bool puff = vLay.x > .5 && vLay.x < 1.5; float up = t.r, right = puff ? t.g : t.b, left = puff ? t.b : mix(up, 1. - right, .35), all = (up + right + left) / 3.;
           float lit = dot(vec4(up, right, left, (right + left) * .28), vSide) + all * 1.1 * vPlain.x + (all * .5 + (1. - t.a) * .75) * vPlain.y;
@@ -189,6 +198,7 @@ export class Particles {
       d[o + 27] = c2.b;
       d[o + 28] = (e.soft ?? Math.min(1.2, size * 0.35)) * (sheet !== 3 && Math.random() < 0.5 ? -1 : 1);
       d[o + 29] = e.floor ?? -1e9;
+      d[o + 30] = Math.random();
     }
   }
   update(dt: number, eye: THREE.Vector3, look: THREE.Vector3) {
@@ -258,12 +268,13 @@ export class Particles {
       C[j + 3] = d[o + 10] * a;
       M[j] = d[o + 14];
       let f = d[o + 17];
-      if (sheet === 0) f = blastFrame(t * 3.4);
+      // the film ends before the cloud is gone; its last picture thins out
+      if (sheet === 0) f = blastFrame(t * 4.8);
       else if (sheet === 1) f = (f + (d[o + 18] - f) * t) * 63;
       else if (sheet === 2) f = (f * 64 + d[o + 6] * 28) % 63;
       M[j + 1] = sheet * 64 + Math.min(62.99, f);
       M[j + 2] = d[o + 13];
-      M[j + 3] = 0;
+      M[j + 3] = d[o + 30];
       V[j] = d[o + 3] * st;
       V[j + 1] = d[o + 4] * st;
       V[j + 2] = d[o + 5] * st;

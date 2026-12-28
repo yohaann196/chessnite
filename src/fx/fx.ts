@@ -64,7 +64,7 @@ export class Fx {
     const [sheets, holes] = await Promise.all([loadSheets(detail), new THREE.TextureLoader().loadAsync(`${BASE}fx/holes.webp`)]);
     holes.colorSpace = THREE.NoColorSpace;
     holes.anisotropy = 4;
-    this.particles = new Particles(sheets, height16);
+    this.particles = new Particles(sheets, height16, noise, detail === 1024);
     this.marks = new Marks(height16, noise);
     this.decals = new Decals(holes);
     this.flying = new Flying(gear);
@@ -300,16 +300,16 @@ export class Fx {
       p.emit({ sprite: 'puff', n: 3, at: base, box: r * 0.12, spray: r * 0.9, life: 1.8 * k, size: r * 0.55, grow: 2.3, color: '#3c3833', color2: '#6f6a62', alpha: 0.75, drag: 3.4, spin: 0.4, fadeOut: 0.85, to: 0.8 });
       p.emit({ sprite: 'flame', n: 3, at: base, box: r * 0.1, life: 0.16, size: r * 0.8, grow: 1.4, glow: 1.6, fadeOut: 0.9 });
     } else {
-      p.emit({ sprite: 'blast', at: w.set(base.x, base.y + r * 1.06, base.z), life: 3.4 * k, size: r * 2.3, grow: 1.12, color: wet ? '#b9c3c6' : '#5d5349', color2: wet ? '#d5dde0' : '#857a6b', glow: wet ? 0.25 : 1.2, rot: (Math.random() - 0.5) * 0.24, vary: 0.12, fadeOut: 0.5, soft: r * 0.25 });
+      p.emit({ sprite: 'blast', at: w.set(base.x, base.y + r * 1.06, base.z), life: 4.8 * k, size: r * 2.3, grow: 1.22, color: wet ? '#b9c3c6' : '#5d5349', color2: wet ? '#d5dde0' : '#857a6b', glow: wet ? 0.25 : 1.2, rot: (Math.random() - 0.5) * 0.24, vary: 0.12, fadeOut: 0.72, soft: r * 0.25 });
       // earth in the air
       if (d < 220)
         p.emit({ sprite: 'spray', n: 4, at: w.set(base.x, base.y + r * 0.3, base.z), box: r * 0.34, vel: UP.clone().multiplyScalar(r * 1.7), spray: r * 1.5, life: 0.95 * k, size: r * 0.8, grow: 1.6, color: dust, alpha: 0.6, fadeIn: 0.25, drag: 2.4, gravity: 4, stretch: 0.03, fadeOut: 0.8 });
       // the ring of dust that runs outwards along the ground
-      const n = Math.max(4, Math.round(9 * p.budget));
+      const n = Math.max(5, Math.round(13 * p.budget));
       for (let i = 0; i < n; i++) {
         const a = ((i + Math.random() * 0.7) / n) * 6.283;
         w.set(Math.sin(a), 0.05, Math.cos(a));
-        p.emit({ sprite: 'puff', at: v.copy(base).addScaledVector(w, r * 0.35).setY(base.y + r * 0.1), vel: w.clone().multiplyScalar(r * (2.6 + Math.random())), life: 1.9 * k, size: r * 0.42, grow: 2.4, color: dust, alpha: 0.5, drag: 3.6, fadeOut: 0.9, to: 0.85 });
+        p.emit({ sprite: 'puff', at: v.copy(base).addScaledVector(w, r * 0.35).setY(base.y + r * 0.1), vel: w.clone().multiplyScalar(r * (2.6 + Math.random())), life: 2.2 * k, size: r * 0.5, grow: 2.7, color: dust, alpha: 0.36, drag: 3.4, fadeOut: 0.92, from: 0.1, to: 0.9 });
       }
     }
     if (d < 240) {

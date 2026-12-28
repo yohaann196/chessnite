@@ -11,7 +11,7 @@ const conc = P('concrete', '#cfcabf'),
   dark = P('paint', IRON),
   drab = P('paint', '#5f624a'),
   galv = P('paint', '#a9aca6'),
-  soil = P('gravel', '#b3a283'),
+  soil = P('gravel', '#dcdcc8'),
   canvas = P('cloth', '#8b8768', { u: 2.4 }),
   canvasIn = P('cloth', '#6f6c57', { u: 2.4 }),
   bagC = ['#b0a383', '#a89a78', '#b9ad8f', '#a39776'],
@@ -962,15 +962,68 @@ export const bladder: Plan = (k) => {
   k.cbox([W, 0.95, D], [0, 0.45, 0]);
   k.cyl(0.16, 0.12, [0.8, 1.02, 0.4], P('plating', '#8f918c'), 10);
   k.rod([0.8, 1.02, 0.4], [3.4, 0.2, 2.6], 0.05, dark, 6);
-  for (let s = 0; s < 4; s++)
-    k.at(0, 0, 0, s * 90, () => {
-      const L = s % 2 ? D + 3 : W + 3,
-        z = (s % 2 ? W : D) / 2 + 1.1;
-      k.poly([[-L / 2 - 0.5, -0.1, z + 0.9], [L / 2 + 0.5, -0.1, z + 0.9], [L / 2, 0.62, z], [-L / 2, 0.62, z]], soil);
-      k.poly([[L / 2, 0.62, z], [L / 2 - 0.6, 0.0, z - 0.7], [-L / 2 + 0.6, 0.0, z - 0.7], [-L / 2, 0.62, z]], soil);
-      k.cpoly([[-L / 2 - 0.5, -0.1, z + 0.9], [L / 2 + 0.5, -0.1, z + 0.9], [L / 2, 0.62, z], [-L / 2, 0.62, z]]);
-      k.cpoly([[L / 2, 0.62, z], [L / 2 - 0.6, 0.0, z - 0.7], [-L / 2 + 0.6, 0.0, z - 0.7], [-L / 2, 0.62, z]]);
-    });
+  // the bank: a rounded heap, never quite even, with a sheet of rubber on the inside
+  const A = W / 2 + 1.35,
+    B = D / 2 + 1.35,
+    // away from the crest, and how high there
+    cut: [number, number][] = [
+      [1.25, -0.12],
+      [0.8, 0.14],
+      [0.42, 0.46],
+      [0.12, 0.64],
+      [-0.14, 0.64],
+      [-0.4, 0.46],
+      [-0.95, 0.04],
+    ],
+    use = k.lod === 0 ? cut : k.lod === 1 ? [cut[0], cut[2], cut[3], cut[4], cut[6]] : [cut[0], cut[3], cut[4], cut[6]],
+    rough = (x: number, z: number) => 0.05 * Math.sin(x * 2.1 + z * 1.3) + 0.035 * Math.sin(x * 4.7 - z * 3.6 + 1) + 0.03 * Math.sin(x * 0.9 - z * 7.1);
+  k.poly([[-A, 0.045, B], [A, 0.045, B], [A, 0.045, -B], [-A, 0.045, -B]], P('cloth', '#2f322d'), { cut: false });
+  for (const [dx, dz, half, off] of [
+    [0, 1, A, B],
+    [1, 0, B, A],
+    [0, -1, A, B],
+    [-1, 0, B, A],
+  ]) {
+    const m = k.lod === 0 ? 12 : k.lod === 1 ? 5 : 1,
+      at = (i: number, [o, y]: [number, number]): V3 => {
+        const t0 = ((i / m) * 2 - 1) * (half + o),
+          x = dx * (off + o) + dz * t0,
+          z = dz * (off + o) - dx * t0,
+          r = y > 0.1 ? rough(x, z) : 0;
+        // sideways only between the corners, where two banks meet
+        const w = r * Math.sin((i / m) * Math.PI);
+        return [x + dx * w, y + r, z + dz * w];
+      },
+      sheet = (row: [number, number][], paint: Paint) => {
+        const v2: { p: V3; n: V3; u: number; v: number }[] = [],
+          t2: number[] = [];
+        row.forEach((c, j) => {
+          for (let i = 0; i <= m; i++) {
+            const p0 = at(i, c),
+              a0 = at(Math.max(0, i - 1), c),
+              a1 = at(Math.min(m, i + 1), c),
+              b0 = at(i, row[Math.max(0, j - 1)]),
+              b1 = at(i, row[Math.min(row.length - 1, j + 1)]),
+              e = [a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]],
+              f = [b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]],
+              q: V3 = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]],
+              l = Math.hypot(...q) * (q[1] < 0 ? -1 : 1);
+            v2.push({ p: p0, n: [q[0] / l, q[1] / l, q[2] / l], u: (i / m) * half * 0.8, v: j * 0.22 });
+            if (i < m && j < row.length - 1) {
+              const g = j * (m + 1) + i;
+              t2.push(g, g + 1, g + m + 2, g, g + m + 2, g + m + 1);
+            }
+          }
+        });
+        k.mesh(v2, t2, paint);
+      },
+      inner = use.findIndex(([o]) => o < 0);
+    sheet(use.slice(0, inner + 1), soil);
+    sheet(use.slice(inner), P('cloth', '#363a34'));
+    const c4 = (o: number, y: number, e: number): V3 => [dx * (off + o) + dz * e * (half + o), y, dz * (off + o) - dx * e * (half + o)];
+    k.cpoly([c4(1.25, -0.1, -1), c4(1.25, -0.1, 1), c4(0, 0.64, 1), c4(0, 0.64, -1)]);
+    k.cpoly([c4(0, 0.64, -1), c4(0, 0.64, 1), c4(-0.95, 0.02, 1), c4(-0.95, 0.02, -1)]);
+  }
 };
 const TAR = P('asphalt', '#b9b8b4'),
   PAD = P('slab', '#b4b1a8'),
@@ -989,7 +1042,7 @@ function tarmac(k: Kit, w: number, d: number, p: Paint, soft = [true, true, true
   ];
   edge.forEach((q, i) => {
     if (soft[i]) {
-      k.poly(q, P('gravel', '#a79c8a'), { cut: false });
+      k.poly(q, P('gravel', '#bac6c4'), { cut: false });
       k.cpoly(q);
     }
   });
