@@ -51,7 +51,7 @@ export function installFog() {
       if (dot(lampC, lampC) > 0.) { directLight.direction = normalize((viewMatrix * vec4(lampL, 0.)).xyz); directLight.color = lampC;
         // wrinkles on the far side of a wall or a tent do not catch the lamp inside
         #ifdef LAMP_FACE
-        directLight.color *= smoothstep(0., .15, dot(LAMP_FACE, directLight.direction));
+        float lampR = length(lampL) - 1.; directLight.color *= smoothstep(.1 * lampR, .15 + .15 * lampR, dot(LAMP_FACE, directLight.direction));
         #endif
         RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); directLight = sunLight; }
     }

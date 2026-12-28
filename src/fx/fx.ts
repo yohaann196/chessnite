@@ -12,6 +12,7 @@ import { airU, loadSheets } from './sheets';
 
 const v = new THREE.Vector3(),
   w = new THREE.Vector3(),
+  drift = new THREE.Vector3(),
   look = new THREE.Vector3(),
   UP = new THREE.Vector3(0, 1, 0),
   c = new THREE.Color();
@@ -106,7 +107,9 @@ export class Fx {
     o.life = life;
     o.i = intensity;
   }
+  private dt = 1 / 60;
   update(dt: number, cam: THREE.Camera) {
+    if (dt > 0) this.dt = Math.min(dt, 0.05);
     this.eye.setFromMatrixPosition(cam.matrixWorld);
     cam.getWorldDirection(look);
     for (const o of this.lt) {
@@ -319,9 +322,15 @@ export class Fx {
   }
   /** Smoke behind a rocket or a flare. */
   exhaust(at: THREE.Vector3, vel: THREE.Vector3, size = 1) {
-    const p = this.particles;
-    p.emit({ sprite: 'glow', at, life: 0.06, size: 0.34 * size, glow: 2.6, color: '#ffc07a', soft: 0.02 });
-    p.emit({ sprite: 'puff', at, vel: w.copy(vel).multiplyScalar(-0.04).add(WIND), spray: 0.25 * size, life: 1.5, size: 0.17 * size, grow: 4.4, color: '#b9b5ae', alpha: 0.42, drag: 1.8, fadeOut: 0.9, to: 0.7 });
+    const p = this.particles,
+      l = vel.length() || 1,
+      // close enough together to make one trail, however fast it goes
+      n = Math.min(6, Math.ceil((l * this.dt) / (0.24 * size)));
+    w.copy(vel).divideScalar(-l);
+    p.emit({ sprite: 'glow', at: v.copy(at).addScaledVector(w, 0.1 * size), life: 0.04, size: 0.3 * size, glow: 1.9, color: '#ffc07a', vary: 0.1, soft: 0.02 });
+    p.emit({ sprite: 'jet', at: v.copy(at).addScaledVector(w, 0.42 * size), vel: w, life: 0.04, size: 0.15 * size, glow: 2.6, stretch: 0.6 * size, vary: 0.25, soft: 0.02 });
+    for (let i = 0; i < n; i++)
+      p.emit({ sprite: 'puff', at: v.copy(at).addScaledVector(w, 0.7 * size + (l * this.dt * i) / n), vel: drift.copy(w).multiplyScalar(l * 0.05).add(WIND), spray: 0.22 * size, life: 2, size: 0.26 * size, grow: 3.6, color: '#b9b5ae', color2: '#c9c6c0', alpha: 0.3, drag: 1.8, spin: 0.4, fadeOut: 0.95, from: 0.25, to: 0.95 });
   }
   dust(at: THREE.Vector3, surface: string, n = 3, power = 1) {
     if (this.far(at) > 90) return;
@@ -343,13 +352,14 @@ export class Fx {
       p.emit({ sprite: 'leaf', n: 16, at, box: size * 0.3, spray: 2, up: 1.4, life: 1.8, size: 0.085, color: '#46522f', color2: '#575333', gravity: 3, drag: 2.2, spin: 6, floor });
       return;
     }
-    p.emit({ sprite: 'puff', n: 4, at, box: size * 0.25, vel: WIND, spray: 0.9, life: 1.7, size: 0.4 + size * 0.28, grow: 2.3, color: dust, alpha: 0.5, drag: 2.6, fadeOut: 0.9, to: 0.8 });
-    p.emit({ sprite: mat === 'wood' ? 'splinter' : 'stone', n: 16, at, box: size * 0.3, spray: 3.2, up: 1.8, life: 1.7, size: mat === 'wood' ? 0.24 : 0.12, color: dust, gravity: 9.8, spin: 10, vary: 0.65, fadeOut: 0.2, soft: 0.02, floor });
+    p.emit({ sprite: 'spray', n: 3, at: v.copy(at).setY(at.y + size * 0.2), box: size * 0.2, vel: UP.clone().multiplyScalar(1.6), spray: 1.6, life: 0.5, size: 0.6 + size * 0.35, grow: 1.7, color: dust, alpha: 0.5, drag: 3, gravity: 3, stretch: 0.04, fadeOut: 0.85, soft: 0.1 });
+    p.emit({ sprite: 'puff', n: 5, at, box: size * 0.3, vel: WIND, spray: 1.1, life: 2.2, size: 0.55 + size * 0.35, grow: 2.1, color: dust, alpha: 0.36, drag: 2.6, spin: 0.4, fadeOut: 0.95, from: 0.4, to: 1 });
+    p.emit({ sprite: mat === 'wood' ? 'splinter' : 'stone', n: 18, at, box: size * 0.3, spray: 3.4, up: 2.2, life: 1.9, size: mat === 'wood' ? 0.24 : mat === 'metal' ? 0.07 : 0.12, color: dust, gravity: 9.8, spin: 10, vary: 0.7, fadeOut: 0.2, soft: 0.02, floor });
     if (mat === 'metal') p.emit({ sprite: 'spark', n: 12, at, spray: 5, up: 1.5, life: 0.5, size: 0.025, glow: 5, color: '#ffd9a0', gravity: 10, stretch: 0.04, soft: 0.01 });
   }
   /** Small flames, wherever something burns. */
   burn(at: THREE.Vector3, size: number) {
-    this.particles.emit({ sprite: 'flame', at: v.copy(at).setY(at.y + size * 0.42), life: 0.75, size, grow: 1.1, glow: 1.25, rot: 0, fadeIn: 0.18, fadeOut: 0.4, vary: 0.3, soft: size * 0.12 });
+    this.particles.emit({ sprite: 'flame', at: v.copy(at).setY(at.y + size * 0.45), life: 1.1, size, grow: 1.06, glow: 1.15, color: '#4a4540', rot: 0, fadeIn: 0.2, fadeOut: 0.45, vary: 0.35, soft: size * 0.1 });
     if (Math.random() < 0.18) this.smoke(v.copy(at).setY(at.y + size * 0.9), size * 0.7, '#3b3733', 0.34);
   }
   smoke(at: THREE.Vector3, size: number, color = '#5b554d', alpha = 0.4) {

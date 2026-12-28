@@ -955,16 +955,16 @@ const passes = (q: number, k: number) => !(k === 0 ? shut[q] & 1 : k === 1 ? shu
       }
     });
   }
-  const reach = (x: number, z: number, r = 5) => {
+  const reach = (x: number, z: number, r: number) => {
     for (let a = -r; a <= r; a++)
       for (let b = -r; b <= r; b++) if (seen[(Math.floor((z + 400) / 2) + a) * G + Math.floor((x + 400) / 2) + b]) return true;
     return false;
   };
   const bad = [
-    ...W.POIS.map((p) => [p.name, p.x, p.z] as const),
-    ...W.CAMPS.map((p) => [p.id, p.x, p.z] as const),
-    ...W.RELAYS.map((p) => [p.id, p.x, p.z] as const),
-  ].filter(([, x, z]) => !reach(x, z));
+    ...W.POIS.map((p) => [p.name, p.x, p.z, 5] as const),
+    ...W.CAMPS.map((p) => [p.id, p.x, p.z, 1] as const),
+    ...W.RELAYS.map((p) => [p.id, p.x, p.z, 1] as const),
+  ].filter(([, x, z, r]) => !reach(x, z, r));
   console.log('unreachable on foot:', bad.map((b) => b[0]).join(', ') || 'none');
   let lost = 0;
   for (let q = 0; q < nav.length; q++)

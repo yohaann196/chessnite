@@ -1,146 +1,279 @@
 /// <reference types="node" />
-import { existsSync } from 'node:fs';
-import { Chess } from 'chess.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { levelOf, PERK_MAX, PERKS, titleOf } from '../../src/data/perks';
-import { PIECE } from '../../src/data/pieces';
-import { PUZZLES } from '../../src/data/puzzles';
-import { DEFAULT_SKIN, SKIN, SKINS, skinsFor } from '../../src/data/skins';
-import { BOSSES, FAVOUR_LINES, FAVOURS, NPCS, QUESTS, SHOP } from '../../src/data/story';
-import { PIECES } from '../../src/data/types';
-import { CAMPS, coast, HALF, placeName, POI, POIS, rawHeight, SHRINES, squareCentre, squareName } from '../../src/data/world';
+import { GARRISON, GARRISONS } from '../../src/data/garrisons';
+import { HERO } from '../../src/data/heroes';
+import { LAYOUT } from '../../src/data/layout';
+import { GRADES_OF, OPS, payFor } from '../../src/data/operations';
+import { DEFAULT_OUTFIT, OUTFITS, outfitsOf } from '../../src/data/outfits';
+import { levelOf, PERK_MAX, PERKS, rankOf, xpFor } from '../../src/data/perks';
+import { AT_CAMP, BANTER, CHAT, INTERCEPTS, JOBS, LANDINGS, SOLDIERS, STAFF, STORY } from '../../src/data/story';
+import { HEROES } from '../../src/data/types';
+import { LEADERS, UNIT } from '../../src/data/units';
+import { BARKS, VOICE } from '../../src/data/voices';
+import { falloff, WEAPONS } from '../../src/data/weapons';
+import { BRIDGES, CAMPS, dry, HALF, POI, POIS, RELAYS } from '../../src/data/world';
+import type { At, Step } from '../../src/modes/mission';
+import { Nav } from '../../src/ai/nav';
+import { decodeIsland } from '../../src/world/island';
+import { parsePack } from '../../src/world/meshpack';
 
-const uci = (m: string) => ({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m[4] });
+const file = (p: string) => new URL(`../../public/assets/${p}`, import.meta.url),
+  open = (p: string) => {
+    const b = gunzipSync(readFileSync(file(p)));
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+  },
+  island = decodeIsland(open('world/island.bin')),
+  pack = await parsePack(open('world/structures.bin')),
+  nav = new Nav(island.nav, island.shut),
+  ground = ([x, z]: At) => island.field.at(x, z),
+  onBridge = ([x, z]: At) =>
+    BRIDGES.some((b) => {
+      const a = (b.ry * Math.PI) / 180,
+        dx = x - b.x,
+        dz = z - b.z;
+      return Math.abs(Math.sin(a) * dx + Math.cos(a) * dz) < (b.half ?? 17) && Math.abs(Math.cos(a) * dx - Math.sin(a) * dz) < 4;
+    }),
+  /** how far from the goal a walk ends, in metres */
+  short = (a: At, b: At) => {
+    nav.budget = 9;
+    const way = nav.path(a[0], a[1], b[0], b[1], 1e6),
+      end = way.at(-1);
+    return end ? Math.hypot(end.x - b[0], end.z - b[1]) : 999;
+  };
+const ALL: { id: string; name: string; steps: Step[]; from?: At }[] = [
+  ...STORY.map((m) => ({ ...m, id: `campaign/${m.id}` })),
+  ...JOBS.map((j) => ({ id: `job/${j.id}`, name: j.name, steps: j.steps })),
+  ...OPS.map((o) => ({ ...o, id: `operation/${o.id}`, from: o.lz.at })),
+];
+/** Every place a step sends somebody to. */
+const spots = (s: Step): At[] => (s.do === 'use' ? s.on.map((u) => u.at) : 'at' in s ? [s.at] : []);
 
-describe('puzzle shrines', () => {
-  it('there are plenty of each length', () => {
-    for (const n of [1, 2, 3]) expect(PUZZLES.filter((p) => p.n === n).length, `mate in ${n}`).toBeGreaterThanOrEqual(SHRINES.length);
-    expect(new Set(PUZZLES.map((p) => p.id)).size).toBe(PUZZLES.length);
-  });
-  it('every solution is legal and ends in checkmate, in the promised number of moves', () => {
-    for (const p of PUZZLES) {
-      const c = new Chess(p.fen),
-        moves = p.solution.split(' ');
-      expect(moves.length, p.id).toBe(p.n * 2 - 1);
-      for (const m of moves) c.move(uci(m));
-      expect(c.isCheckmate(), p.id).toBe(true);
+describe('operators', () => {
+  it('nine of them, each with an own weapon, role and kit', () => {
+    expect(HEROES).toHaveLength(9);
+    for (const k of ['sign', 'name', 'role', 'weapon', 'line', 'bio'] as const) expect(new Set(HEROES.map((h) => HERO[h][k])).size, k).toBe(9);
+    const kit = HEROES.flatMap((h) => [HERO[h].q, HERO[h].f, HERO[h].x]);
+    expect(new Set(kit.map((a) => a.id)).size).toBe(27);
+    expect(new Set(kit.map((a) => a.name)).size).toBe(27);
+    for (const h of HEROES) {
+      expect(HERO[h].q.cd, h).toBeGreaterThan(0);
+      expect(HERO[h].f.cd, h).toBeGreaterThan(0);
+      expect(HERO[h].x.cd, `${h}: support is earned, not waited for`).toBe(0);
+      expect(BARKS[h].seen).toContain('@');
     }
   });
-});
-
-describe('the story points at things that exist', () => {
-  const people = new Set(NPCS.map((n) => n.id));
-  const all = [...QUESTS, ...FAVOURS];
-  it('people, places, camps, shrines and bosses', () => {
-    for (const q of all) {
-      expect(people.has(q.giver), q.id).toBe(true);
-      for (const s of q.steps) {
-        if (s.do === 'talk') expect(people.has(s.who), `${q.id}: ${s.who}`).toBe(true);
-        if (s.do === 'camp')
-          expect(
-            CAMPS.some((c) => c.id === s.id),
-            `${q.id}: ${s.id}`,
-          ).toBe(true);
-        if (s.do === 'shrine')
-          expect(
-            SHRINES.some((c) => c.id === s.id),
-            `${q.id}: ${s.id}`,
-          ).toBe(true);
-        if (s.do === 'boss')
-          expect(
-            BOSSES.some((b) => b.id === s.id),
-            `${q.id}: ${s.id}`,
-          ).toBe(true);
-        if (s.do === 'reach') expect(POI[s.place], `${q.id}: ${s.place}`).toBeDefined();
+  it('three outfits each, one of them free, every one with a weapon of its own', () => {
+    expect(OUTFITS).toHaveLength(27);
+    expect(new Set(OUTFITS.map((o) => o.name)).size).toBe(27);
+    expect(new Set(OUTFITS.map((o) => o.weapon)).size).toBe(27);
+    for (const h of HEROES) {
+      const own = outfitsOf(h);
+      expect(own, h).toHaveLength(3);
+      expect(own.filter((o) => !o.price && !o.unlock).map((o) => o.id)).toEqual([DEFAULT_OUTFIT[h]]);
+      for (const o of own) {
+        const w = WEAPONS[o.weapon];
+        expect(w?.hero, o.id).toBe(h);
+        expect(w.cls).toBe(WEAPONS[HERO[h].weapon].cls);
+        expect(!!o.price && !!o.unlock, `${o.id} is either for sale or a reward`).toBe(false);
+      }
+      // the same gun in another colour would be a costume
+      const { id: _a, name: _b, text: _c, hero: _d, ...first } = WEAPONS[own[0].weapon];
+      for (const o of own.slice(1)) {
+        const { id: _e, name: _f, text: _g, hero: _h, ...w } = WEAPONS[o.weapon];
+        expect(w, `${o.id} shoots differently`).not.toEqual(first);
       }
     }
-    for (const b of BOSSES) expect(POI[b.place], b.id).toBeDefined();
   });
-  it('a square named in the text is the square it happens on', () => {
-    for (const q of all)
-      for (const s of q.steps) {
-        const named = / on ([a-h][1-8])\b/.exec(s.text)?.[1];
-        const at = s.do === 'camp' ? CAMPS.find((c) => c.id === s.id) : s.do === 'shrine' ? SHRINES.find((c) => c.id === s.id) : null;
-        if (named && at) expect(squareName(at.x, at.z), `${q.id}: “${s.text}”`).toBe(named);
+  it('what unlocks an outfit exists', () => {
+    for (const { unlock: u, id } of OUTFITS) {
+      if (u?.kind === 'boss') expect(LEADERS, id).toContain(u.value);
+      if (u?.kind === 'relays') expect(u.value, id).toBeLessThanOrEqual(RELAYS.length);
+      if (u?.kind === 'level') expect(u.value, id).toBeLessThanOrEqual(60);
+    }
+  });
+});
+
+describe('files', () => {
+  it('everybody has a model and a portrait, every outfit a photograph', () => {
+    for (const id of [...OUTFITS.map((o) => o.id), ...Object.keys(UNIT)])
+      for (const f of [`people/${id}.glb`, `people/${id}_c.webp`, `people/${id}_n.webp`]) expect(existsSync(file(f)), f).toBe(true);
+    for (const id of [...OUTFITS.map((o) => o.id), ...new Set(Object.values(VOICE).map((v) => v.look))]) expect(existsSync(file(`ui/people/${id}.webp`)), id).toBe(true);
+    for (const { id } of OUTFITS) expect(existsSync(file(`ui/stills/${id}.webp`)), id).toBe(true);
+  });
+  it('every weapon has a model and an icon', () => {
+    const icons = JSON.parse(readFileSync(file('ui/icons.json'), 'utf8')) as Record<string, unknown>;
+    // the machine gun on a stand is part of the scenery
+    for (const id of Object.keys(WEAPONS).filter((w) => w !== 'mg')) {
+      expect(existsSync(file(`gear/${id}.glb`)), id).toBe(true);
+      expect(icons, id).toHaveProperty(id);
+    }
+  });
+  it('everything that stands in the valley has been built, in all three levels of detail', () => {
+    for (const p of new Set(LAYOUT.map((l) => l.p))) {
+      const e = pack.entries.get(p);
+      expect(e, p).toBeDefined();
+      if (e!.meshes.length) expect(e!.meshes.filter(Boolean), p).toHaveLength(3);
+    }
+  });
+});
+
+describe('weapons', () => {
+  it('have sensible numbers', () => {
+    for (const w of Object.values(WEAPONS)) {
+      expect(w.dmg * w.pellets + (w.blast?.dmg ?? 0), w.id).toBeGreaterThanOrEqual(5);
+      expect(w.far, w.id).toBeGreaterThan(w.near);
+      expect(w.spread[1], w.id).toBeLessThanOrEqual(w.spread[0]);
+      expect(w.mag, w.id).toBeGreaterThan(0);
+      expect(w.reload, w.id).toBeGreaterThan(0.5);
+      expect(w.zoom, w.id).toBeLessThanOrEqual(1);
+    }
+  });
+  it('hurt less from far away, never more', () => {
+    for (const w of Object.values(WEAPONS)) {
+      let last = falloff(w, 0);
+      expect(last, w.id).toBeCloseTo(1);
+      for (let d = 5; d < 400; d += 5) {
+        const f = falloff(w, d);
+        expect(f, `${w.id} at ${d} m`).toBeLessThanOrEqual(last + 1e-9);
+        expect(f).toBeGreaterThan(0);
+        last = f;
+      }
+    }
+  });
+});
+
+describe('missions, jobs and operations', () => {
+  it('twelve, eight and nine, with names of their own', () => {
+    expect([STORY.length, JOBS.length, OPS.length]).toEqual([12, 8, 9]);
+    expect(new Set(ALL.map((m) => m.id)).size).toBe(29);
+    // the last mission may share its name with the game
+    expect(new Set(ALL.map((m) => m.name)).size).toBe(29);
+  });
+  it('only send people to places that exist and can be reached on foot', () => {
+    const wrong: string[] = [];
+    for (const m of ALL) {
+      let from: At = m.from ?? [50, 236];
+      for (const [i, s] of m.steps.entries()) {
+        const what = `${m.id} step ${i} (${s.do})`;
+        if (s.do === 'clear') expect(GARRISON[s.id], what).toBeDefined();
+        for (const at of [...spots(s), ...(s.do === 'clear' ? [[GARRISON[s.id].x, GARRISON[s.id].z] as At] : [])]) {
+          if (Math.max(Math.abs(at[0]), Math.abs(at[1])) > HALF) wrong.push(`${what}: ${at} is outside`);
+          if (ground(at) < -0.6 && !dry(at[0], at[1]) && !onBridge(at)) wrong.push(`${what}: ${at} lies ${-ground(at)} m under water`);
+          const d = short(from, at);
+          if (d > (s.do === 'clear' ? 20 : 9)) wrong.push(`${what}: one gets no nearer to ${at} than ${d} m`);
+          else from = at;
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+  it('things to blow up stand where the orders say, and enough of them', () => {
+    for (const m of ALL)
+      for (const s of m.steps)
+        if (s.do === 'plant') {
+          const n = LAYOUT.filter((l) => l.p === s.what && Math.hypot(l.x - s.at[0], l.z - s.at[1]) < s.r).length;
+          expect(n, `${m.id}: ${s.what}`).toBeGreaterThanOrEqual(s.n ?? 1);
+        }
+  });
+  it('everybody who fights, waits or speaks is somebody we know', () => {
+    const speak = (who: string, m: string) => expect(VOICE[who], `${m}: ${who}`).toBeDefined();
+    for (const m of ALL)
+      for (const s of m.steps) {
+        for (const [who, text] of [...(s.say ?? []), ...(s.then ?? [])]) {
+          speak(who, m.id);
+          expect(text.length, `${m.id}: “${text}” fits on two lines`).toBeLessThanOrEqual(150);
+        }
+        if (s.do === 'talk') for (const l of s.lines) speak(l.who, m.id);
+        if (s.do === 'leader') expect(LEADERS, m.id).toContain(s.unit);
+        for (const w of 'waves' in s ? (s.waves ?? []) : []) for (const u of w.units) expect(UNIT[u], `${m.id}: ${u}`).toBeDefined();
+        if (s.do === 'leader') for (const u of s.guards ?? []) expect(UNIT[u], `${m.id}: ${u}`).toBeDefined();
       }
   });
-  it('every favour has something to say, and every boss is met by the main story', () => {
-    for (const f of FAVOURS) {
-      const l = FAVOUR_LINES[f.id];
-      expect(l?.ask.length, f.id).toBeGreaterThan(0);
-      expect(l.done.length, f.id).toBeGreaterThan(0);
-      expect(l.yes.length, f.id).toBeLessThan(24);
+  it('operations begin at the helicopter and end with it', () => {
+    for (const o of OPS) {
+      expect(o.steps.at(-1)!.do, o.id).toBe('out');
+      expect(o.brief.length, o.id).toBeGreaterThan(0);
+      expect(o.papers, o.id).toHaveLength(3);
+      for (let g = 1; g < GRADES_OF.length; g++) expect(payFor(o, g).cash).toBeGreaterThan(payFor(o, g - 1).cash);
     }
-    const met = QUESTS.flatMap((q) => q.steps.flatMap((s) => (s.do === 'boss' ? [s.id] : [])));
-    expect(new Set(met).size).toBe(BOSSES.length);
+    const tiers = OPS.map((o) => o.tier);
+    expect(tiers).toEqual([...tiers].sort());
   });
-  it('the way from beginner to the last boss gets steadily harder', () => {
-    const l = BOSSES.map((b) => b.level);
-    expect([...l].sort((a, b) => a - b)).toEqual(l);
+  it('the campaign finds all nine agents and meets all five leaders, and gets harder', () => {
+    const found = STORY.flatMap((m) => m.steps).flatMap((s) => (s.do === 'free' && s.hero ? [s.hero] : [])),
+      met = STORY.flatMap((m) => m.steps).flatMap((s) => (s.do === 'leader' ? [s.unit] : []));
+    expect(new Set(['nemo', ...found]).size).toBe(9);
+    expect([...new Set(met)].sort()).toEqual([...LEADERS].sort());
+    const tough = STORY.map((m) => m.tough);
+    expect(tough).toEqual([...tough].sort((a, b) => a - b));
+    for (const j of JOBS) expect(j.after, j.id).toBeLessThan(STORY.length);
   });
 });
 
-describe('the island', () => {
-  it('places, shrines and camps stand on dry land inside the board', () => {
-    for (const p of [...POIS, ...SHRINES, ...CAMPS]) {
-      expect(Math.max(Math.abs(p.x), Math.abs(p.z)), p.id).toBeLessThan(HALF);
-      // the lake and the swamp village are built over water
-      if (p.id !== 'lake' && p.id !== 'swamp') expect(rawHeight(p.x, p.z), p.id).toBeGreaterThan(0.5);
+describe('the valley', () => {
+  it('sixteen places, eight relays and twelve outposts, within reach of the camp', () => {
+    expect([POIS.length, RELAYS.length, CAMPS.length]).toEqual([16, 8, 12]);
+    for (const p of [...CAMPS, ...RELAYS]) {
+      expect(ground([p.x, p.z]), p.id).toBeGreaterThan(-0.6);
+      expect(short([50, 236], [p.x, p.z]), p.id).toBeLessThan(9);
+    }
+    // the middle of a place can be a pit or a wall
+    for (const p of POIS) expect(short([50, 236], [p.x, p.z]), p.id).toBeLessThan(26);
+    for (const r of RELAYS) expect(INTERCEPTS[r.id]?.length, r.id).toBeGreaterThan(0);
+  });
+  it('the helicopter has somewhere to set down at every place', () => {
+    for (const [id, at] of Object.entries(LANDINGS)) {
+      expect(POI[id], id).toBeDefined();
+      const h = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ground([at[0] + 5 * Math.cos((i * Math.PI) / 4), at[1] + 5 * Math.sin((i * Math.PI) / 4)]));
+      expect(Math.max(...h) - Math.min(...h), `${id} is flat enough`).toBeLessThan(3.2);
+      expect(Math.min(...h), id).toBeGreaterThan(0);
     }
   });
-  it('the sea is all around', () => {
-    for (let i = 0; i < 64; i++) {
-      const a = (i / 64) * Math.PI * 2,
-        k = 500 / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a)));
-      expect(rawHeight(Math.sin(a) * k, Math.cos(a) * k)).toBeLessThan(0);
-    }
-    expect(Number.isFinite(coast(0, 0))).toBe(true);
+  it('soldiers hold places that exist', () => {
+    for (const g of GARRISONS) for (const u of g.units) expect(UNIT[u], `${g.id}: ${u}`).toBeDefined();
+    expect(new Set(GARRISONS.map((g) => g.id)).size).toBe(GARRISONS.length);
   });
-  it('square names and centres agree', () => {
-    for (const f of 'abcdefgh')
-      for (let r = 1; r <= 8; r++) {
-        const c = squareCentre(`${f}${r}`);
-        expect(squareName(c.x, c.z)).toBe(`${f}${r}`);
-      }
-    expect(placeName(POI.tilted.x, POI.tilted.z)).toBe(POI.tilted.name);
+  it('everybody at the camp has room to stand', () => {
+    const all = [...Object.values(AT_CAMP), ...Object.values(STAFF), ...SOLDIERS];
+    for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]), `${a.at} and ${b.at}`).toBeGreaterThan(1);
   });
 });
 
-describe('pieces, skins and prices', () => {
-  it('six pieces with four skins each, one of them free', () => {
-    for (const p of PIECES) {
-      const l = skinsFor(p);
-      expect(l, p).toHaveLength(4);
-      expect(
-        l.filter((s) => s.price === 0).map((s) => s.id),
-        p,
-      ).toEqual([DEFAULT_SKIN[p]]);
-      expect(PIECE[p].hp, p).toBeGreaterThan(50);
+describe('levels and training', () => {
+  it('experience turns into levels without gaps', () => {
+    for (let l = 2; l < 60; l++) {
+      expect(levelOf(xpFor(l))).toBe(l);
+      expect(levelOf(xpFor(l) - 1)).toBe(l - 1);
     }
-    expect(Object.keys(SKIN)).toHaveLength(SKINS.length);
+    expect(rankOf(1)).toBeTruthy();
+    expect(rankOf(60)).not.toBe(rankOf(1));
   });
-  it('every skin has its own shot, words and picture', () => {
-    expect(new Set(SKINS.map((s) => s.shot.name)).size).toBe(SKINS.length);
-    for (const s of SKINS) {
-      expect(s.shot.text.length, s.id).toBeGreaterThan(20);
-      expect(existsSync(`public/assets/ui/skins/${s.id}.webp`), s.id).toBe(true);
-    }
-  });
-  it('better arms cost more', () => {
-    const a = SHOP.filter((w) => w.arms).map((w) => w.price);
-    expect([...a].sort((x, y) => x - y)).toEqual(a);
+  it('ten things to learn, and enough levels to learn them all', () => {
+    expect(new Set(PERKS.map((p) => p.name)).size).toBe(10);
+    expect(PERKS.length * PERK_MAX).toBeLessThan(60);
   });
 });
 
-describe('levels', () => {
-  it('Elo turns into levels and titles without gaps', () => {
-    expect(levelOf(0)).toBe(1);
-    expect(levelOf(800)).toBe(1);
-    expect(levelOf(900)).toBe(2);
-    for (let e = 0; e < 3500; e += 50) expect(titleOf(e), `${e}`).toBeTruthy();
-  });
-  it('perks have distinct names and room to grow', () => {
-    expect(new Set(PERKS.map((p) => p.id)).size).toBe(PERKS.length);
-    expect(PERK_MAX).toBeGreaterThan(1);
+describe('words', () => {
+  it('are written the same way everywhere', () => {
+    const words = [
+      ...HEROES.flatMap((h) => [HERO[h].line, HERO[h].bio, HERO[h].q.text, HERO[h].f.text, HERO[h].x.text]),
+      ...OUTFITS.map((o) => o.line),
+      ...Object.values(WEAPONS).map((w) => w.text),
+      ...Object.values(CHAT).flat(),
+      ...BANTER.flat().map((b) => b[1]),
+      ...Object.values(INTERCEPTS).flat(),
+      ...ALL.flatMap((m) => m.steps.flatMap((s) => [s.text, ...(s.say ?? []).map((w) => w[1]), ...(s.then ?? []).map((w) => w[1])])),
+      ...OPS.flatMap((o) => o.brief),
+      ...STORY.map((m) => m.line),
+      ...JOBS.map((m) => m.line),
+    ];
+    for (const w of words) {
+      expect(w, 'typographic apostrophes').not.toMatch(/['"]/);
+      expect(w, 'no pictures in text, no dashes as decoration').not.toMatch(/[\u2014\u{1f000}-\u{1ffff}]/u);
+      expect(w, 'no double spaces').not.toMatch(/ {2}/);
+    }
   });
 });

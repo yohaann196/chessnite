@@ -1,85 +1,76 @@
-# Chessnite: design
+# Grid North: how it is put together
 
-An open-world RPG played like a third-person battle royale, where every hero is a living chess piece and
-**every piece shoots the way it moves**.
+## What the game wants to be
 
-## Pillars
+1. **Present day, in one place.** A mountain valley called the glen, eight hundred metres across, that a private army has
+   taken over. Everything in it could stand in a real valley: a forward base, a town, a rail yard, a dam, an airfield.
+2. **People you can tell apart from their silhouette.** Nine operators, each with a weapon of their own, two pieces of
+   kit and one kind of support. Their call signs come from old stories; the people behind them do not.
+3. **An outfit is a choice, not a costume.** Each of the 27 outfits carries its own version of the weapon.
+4. **Cover decides fights.** Shots have a flight time, walls stop them, light cover can be built and shot to pieces.
+5. **Quiet screens.** Few words, one accent colour at a time, nothing that glows or bounces. If a line of text can be
+   left out, it is.
+6. **Do not make by hand what somebody has already given away in better quality.** People are photo-scanned, surfaces and
+   skies photographed, guns recorded. See [CREDITS.md](../CREDITS.md).
 
-1. **Chess rules are the combat rules.** Shot geometry comes from how the piece moves, not from gun stats.
-2. **The island is a chessboard.** 8 × 8 squares of 100 m with algebraic coordinates. South is White, north is Black.
-   You start on rank 2 and finish on rank 8, and it gets harder on the way.
-3. **Skins change how you play.** Every skin swaps look _and_ shot style.
-4. **Don't hand-roll what open source already does well.** Rendering, collision trees, post-processing, chess rules,
-   audio and UI use libraries. Models, animation, textures, sound and music are CC0 and CC BY packs. See
-   [CREDITS.md](../CREDITS.md).
+## Space
 
-## World frame
-
-- +x east, +y up, +z south. The board covers x and z from -400 to 400; the terrain is 1024 m wide; sea level is y = 0.
-- Files a to h run west to east, ranks 1 to 8 south to north. The first village is on `e2`.
-- Every square is split into 8 × 8 tiles of 12.5 m that are light or dark, visible as mown stripes. The bishop's bonus
-  depends on them.
-
-## Pieces
-
-| Piece | Role | Shot rule | Q | F | Always on |
-|---|---|---|---|---|---|
-| Pawn | skirmisher | flies straight, then **captures diagonally** in the last step | Double Step, a dash with two charges | En Passant, a strike that passes through | Promotion: six captures in one life make a Queen |
-| Knight | flanker | **L-shape**: two parts forward, one part sideways; aimed shots go up and over cover | Leap and stomp | Fork, up to three targets | double jump, fastest |
-| Bishop | marksman | twin bolts on **diagonals**, weaving and ricocheting | Fianchetto, a diagonal blink | Consecrate, a square that heals and burns | bonus against targets on your colour |
-| Rook | tank | **straight line** through everything on the file | Castle: charge and leave a tower | Rampart wall | armour, no knock-back |
-| Queen | carry | rook line **plus** bishop diagonals | Royal Dash in eight ways | Starburst in eight directions | every third hit in a row is critical |
-| King | commander | **one square**, every direction: a short heavy shockwave | Rally two pawns | Check! Mark and slow | castles away instead of dying, once every two minutes |
-
-Bosses follow the same rules as everyone else and add telegraphed board attacks: squares light up before they are hit.
-Each has three phases and is winded after its big attacks. That is the moment to shoot back.
-
-## Modes
-
-- **Adventure**: an island that stays open, with quests, camps, bosses, townsfolk, puzzle shrines, Elo levels, coins and
-  chess openings as perks. Everything is saved in the browser.
-- **Royale**: 32 pieces drop, the storm closes, last piece standing. The rivals loot, build, heal and have different
-  skill. They go easy on a newcomer, a little less with every game, until the first win or the sixth game.
-
-Both share chests and rarities, shields, potions, harvesting, building, gliding, emotes and skins.
+- +x east, +y up, +z south; metres. The glen covers x and z from -400 to 400, the ground is 1024 m wide, and mountains
+  stand around it up to 2.5 km away. The loch lies at y = 0.
+- Characters, weapons and vehicles look along +z, so **+x is their left**.
+- A yaw of 0 faces south. Compass degrees are 180 minus the yaw in degrees.
 
 ## Architecture
 
-```
-src/core     loop, input, camera, renderer, quality governor, save, assets
-src/data     pure data: pieces, skins, quests, puzzles, credits, world layout
-src/combat   patterns.ts  the shape of every shot, pure geometry
-             shots.ts     what each skin adds to its piece's shape
-             shotsim.ts   shots in flight: walls, hits, ricochets, effects
-             sim.ts       actors, damage, status effects
-             abilities.ts, items.ts, zones.ts
-src/actors   characters: rig, animation, movement, gear, materials
-src/ai       camp soldiers and bosses, royale rivals, townsfolk, walking routes
-src/build    walls, floors and ramps on a four-metre grid
-src/world    terrain, grass, water, sky, plants and buildings, collision
-src/fx       particles, ribbons, ground marks, celebrations
-src/audio    sounds, music, ambience
-src/modes    lobby, adventure, royale, shrines, loot
-src/ui       Preact components and signals; overlay.ts draws the crosshair, names and damage numbers
-tools/       asset pipeline and world baking
-```
+- `src/data` holds plain data and never touches the renderer, so it runs in Node: tests, and the tools that bake the
+  valley, read the same files as the game.
+- One frame, in order: input, keys, player, mode, simulation (minds, bodies, models), items, building, loot, camera,
+  world, effects, sound, interface, picture. `Game.frame(dt)` does all of it; `game.halt()` and `game.step(dt, n, draw)`
+  let tests run it by hand.
+- A **mode** (`src/modes`) says what is going on: `Lobby`, `Operation`, `LastSquad`, `Campaign`. It brings its own film
+  camera, markers, people and rules, and names the files it needs, which are loaded and prepared behind the loading page.
+- `Sim` (`src/combat/sim.ts`) knows every person, shot and thing that can break. Kit is in `abilities.ts`, support in
+  `support.ts`, whatever is thrown in `throw.ts`, clouds and fires in `zones.ts`.
+- Minds (`src/ai`) see, hear and remember. They walk on a grid that `tools/world/bake.ts` works out together with the
+  heights, plants and lights.
+- The interface (`src/ui`) is Preact with signals. It starts on its own, before the 3D part has loaded, and every button
+  works from the first moment; the two only talk through `src/ui/control.ts`.
 
-- `src/data`, `patterns.ts` and `shots.ts` never touch the renderer, so they run in Node tests.
-- One frame, in order: input, menu keys, player, mode (story or match), simulation, items, buildings, loot, camera,
-  world, effects, sound, interface, picture. `Game.frame(dt)` does all of it, and the tests call it directly.
-- The world is baked by `tools/world/bake.ts`: heights, roads, ground, plants, ambient occlusion and the grid that
-  walkers use. The game only loads the result.
-- In the build, models and world data are compressed and stored as JSON, because some hosts refuse file types they do not
-  know. `vite.config.ts` writes them and `fetchBin` in `src/core/assets.ts` reads them.
-- The quality governor in `src/core/governor.ts` watches the frame time and lowers the resolution first, then the quality
-  level.
+## Picture
 
-## Adding a skin
+- Ground, walls and objects share one stack of photographed surfaces (`src/data/surfaces.json`). Buildings and objects
+  are drawn as two batches, whatever their number.
+- The sun has two shadow maps: a sharp one near the camera, and one of the whole valley that is drawn once per time of
+  day. Lamps are added up into a single map; which places a lamp can see was worked out beforehand.
+- `src/core/quality.ts` has four levels. `governor.ts` watches the frame time and first lowers the resolution, then the
+  level. A machine that draws in software is found out at the start and gets the lowest level.
+- Shaders are compiled behind the loading page (`Renderer.warm`), so that nothing stops the game later.
 
-1. Add an entry to `SKINS` in `src/data/skins.ts`: piece, rarity, price, colours and patterns for the eight parts of the
-   costume, eye shape, and the name and text of its shot. One model per piece serves all skins, so this needs no 3D work.
-2. Say what its shot does in `planShot` in `src/combat/shots.ts`. Mix the effects that exist (`burst`, `icepatch`,
-   `chain`, `firetrail`, `cloud`, `hole`, `split8` and more), or add one there and in `src/combat/shotsim.ts`.
-3. Run `npm run dev` and draw its card with `node tools/assets/render_ui.mjs skins <address> <skin id>`.
-4. Run `npm test`. It checks that ids, texts, prices and shots fit together. Then try the skin on the firing range in the
-   locker.
+## Files
+
+In the build, models and world data are compressed and stored as JSON, because some hosts refuse file types they do not
+know. `vite.config.ts` writes them, and `fetchBin` in `src/core/assets.ts` reads them.
+
+## Adding an outfit
+
+1. Describe the look in `tools/people/looks.py`: whose scan, what is worn on top, how it is painted. Build it as
+   described in [tools/README.md](../tools/README.md).
+2. Add the weapon to `src/data/weapons.ts`: copy the operator's weapon and change what is different (`pellets`, `burn`,
+   `bounce`, `split`, `slow`, `leech` and others are there already).
+3. Add the outfit to `src/data/outfits.ts` with its price or how it is unlocked.
+4. Take its pictures: `node tools/ui/pictures.mjs <address> <outfit>` and `node tools/ui/stills.mjs <address> <outfit>`.
+5. Run `npm test`, then try it on the range from the operators page.
+
+## Adding an operation
+
+An operation is a list of steps in `src/data/operations.ts`: go somewhere, clear a place, set a charge on something, take
+something, hold out, get to the helicopter. Things are named by what they are and roughly where they stand
+(`what: 'tanker', at: [x, z]`), and the test checks that they exist. Look at `freight`, the shortest one, and try yours
+with `/dev/play.html?mode=operation&op=<id>&grade=1`.
+
+## Pages for working on one thing
+
+With `npm run dev` running: `/dev/play.html` starts any mode, mission or place directly, `/dev/island.html` shows the
+valley from anywhere at any hour, `/dev/kit.html` one building or object, `/dev/people.html`, `/dev/hold.html` and
+`/dev/squad.html` people, `/dev/gear.html` weapons, `/dev/fx.html` effects. Each says at the top of its script what can
+be put into the address.

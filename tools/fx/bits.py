@@ -41,7 +41,9 @@ def lump(scale, planes, seed, rough=.25, spin=None, fit=True):
     front, back, f_n = np.full((N, N), 9.), np.full((N, N), -9.), np.zeros((N, N, 3))
     k = (noise(9, seed + 50) - .5) * rough * min(scale)
     for q, e in zip(n, w):
-        z = (e + k * .3 - q[0] * u - q[1] * v) / (q[2] if abs(q[2]) > 1e-3 else 1e-3)
+        z = e + k * .3 - q[0] * u - q[1] * v
+        if abs(q[2]) < 1e-3: front[z < 0] = -9; continue
+        z = z / q[2]
         if q[2] > 0: m = z < front; front[m] = z[m]; f_n[m] = q
         else: back = np.maximum(back, z)
     gx, gy = np.gradient(noise(14, seed + 9), axis=1) * 9, -np.gradient(noise(14, seed + 9), axis=0) * 9
@@ -74,7 +76,7 @@ def jet(seed, wide):
     for i in range(3):  # tongues to the sides from the brake
         a = r.normal() * .4 + (1 if i % 2 else -1) * (.95 + .3 * r.random()); u, v = x * np.cos(a) - (y + .9) * np.sin(a), x * np.sin(a) + (y + .9) * np.cos(a)
         g += np.clip(1 - np.abs(u) / (.055 + .05 * n), 0, 1) * ss(.0, .06, v) * ss(.34 + .3 * r.random(), .05, v) * .9
-    g *= ss(1.0, .8, np.abs(x)) * ss(1.0, .92, t)
+    g *= ss(1.0, .8, np.abs(x)) * ss(top, top * .84, t)
     return cell(.5, np.clip(g, 0, 1), .5, np.clip(g * 1.2, 0, 1) * .5)
 
 

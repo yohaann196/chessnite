@@ -681,6 +681,7 @@ export class Kit {
    * seen, it was made inside out and is turned round.
    */
   heal(ground: boolean) {
+    const crossed = this.uncross();
     const eye = new Backs(this.geometry(), ground),
       { p, tri } = this,
       t = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()],
@@ -744,7 +745,30 @@ export class Kit {
         two++;
       }
     }
-    return [two, turned];
+    return [two, turned, crossed];
+  }
+  /**
+   * Where the corners go round one way and the normals point the other, the normals are what was meant; unless both sides
+   * are there already, like the strips of a net that are lit from above on either side.
+   */
+  private uncross() {
+    const { p, n, tri } = this,
+      mid = (i: number) => [0, 1, 2].map((c) => Math.round((p[tri[i] * 3 + c] + p[tri[i + 1] * 3 + c] + p[tri[i + 2] * 3 + c]) * 2000)).join(),
+      many = new Map<string, number>();
+    for (let i = 0; i < tri.length; i += 4) many.set(mid(i), (many.get(mid(i)) ?? 0) + 1);
+    let k = 0;
+    for (let i = 0; i < tri.length; i += 4) {
+      const [a, b, c] = [tri[i] * 3, tri[i + 1] * 3, tri[i + 2] * 3],
+        [ux, uy, uz, vx, vy, vz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2], p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]],
+        [gx, gy, gz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx],
+        l = Math.hypot(gx, gy, gz);
+      if (l < 4e-5) continue;
+      const d = gx * (n[a] + n[b] + n[c]) + gy * (n[a + 1] + n[b + 1] + n[c + 1]) + gz * (n[a + 2] + n[b + 2] + n[c + 2]);
+      if (d / l > -0.9 || many.get(mid(i))! > 1) continue;
+      [tri[i + 1], tri[i + 2]] = [tri[i + 2], tri[i + 1]];
+      k++;
+    }
+    return k;
   }
   /** Bake how much sky every corner sees and how much lamp light reaches it, then weld. */
   finish(limit: number, shade: Shade, rays: number): Mesh {

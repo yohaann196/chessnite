@@ -179,13 +179,13 @@ def flame(N, V=dict()):
     """an open fire; the box is half as high again as the picture, so that nothing gathers under its lid"""
     Y = N * 3 // 2; s = Gas(N, Y, N, 7); c = N / 2; out = []; q0 = N / 64
     d = np.sqrt((s.gx - c) ** 2 + (s.gz - c) ** 2); lid = np.clip((Y * .98 - s.gy) / (N * .2), 0, 1).astype(F); low = SimpleNamespace()
-    for i in range(150):
+    for i in range(190):
         k = s.noise(V.get('grain', 4.) * q0, 100 + i // 2); base = np.clip((N * V.get('r', .17) * (1 + .7 * k) - d) / (3 * q0) + .5, 0, 1) * (s.gy < N * .045) * np.clip(.75 + .8 * k, 0, 2)
         s.fuel = np.maximum(s.fuel, (base * V.get('fuel', 1.)).astype(F)); s.T = np.maximum(s.T, (base * .5).astype(F))
         for _ in range(2):
             s.step(V.get('dt', .016), N * V.get('lift', 2.6), 0, V.get('cool', 7.), V.get('burn', 4.5), V.get('grow', 4), 1., V.get('eps', 3.), .25, heat=V.get('heat', 1.3), soot=V.get('soot', .35))
             s.T *= lid; s.rho *= lid; s.fuel *= lid; s.v *= .3 + .7 * lid
-        if i >= 50 and (i - 50) % V.get('ev', 1) == 0:
+        if i >= 90 and (i - 90) % V.get('ev', 1) == 0:
             low.rho, low.T = s.rho[:, :N], s.T[:, :N]; out.append(look(low, 5. / N * 6, (V.get('lo', .22), V.get('hi', 1.3), V.get('gain', 3.2) / N * 7)))
         if i % 16 == 0: print('flame', i, round(time.time() - T0), 's', flush=True)
     if len(out) < 100: return out

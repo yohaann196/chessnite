@@ -2,9 +2,9 @@
  * Plays the built game in a real browser, through real clicks, keys and touches.
  *
  *   npm run build
- *   npm run test:e2e                      every case
- *   npm run test:e2e -- adventure phone   only some
- *   npm run test:e2e -- --shots out       keep a picture of every step
+ *   npm run test:e2e                       every case
+ *   npm run test:e2e -- operation phone    only some
+ *   npm run test:e2e -- --shots out        keep a picture of every step
  *
  * Needs Playwright with Chromium: npm i -D playwright && npx playwright install chromium
  */
@@ -17,7 +17,8 @@ import { preview } from 'vite';
 const args = process.argv.slice(2),
   at = args.indexOf('--shots'),
   shots = at >= 0 ? args.splice(at, 2)[1] : null,
-  only = args.filter((a) => !a.startsWith('--'));
+  only = args.filter((a) => !a.startsWith('--')),
+  KEY = 'grid-north.save.v1';
 if (shots) mkdirSync(shots, { recursive: true });
 if (!existsSync('dist/index.html')) {
   console.error('There is no build to test yet. Run `npm run build` first.');
@@ -58,22 +59,23 @@ class Player {
     else this.failed.push(seen === undefined ? what : `${what} (saw ${JSON.stringify(seen)})`);
     return !!ok;
   }
-  /** Load the game, wait for the lobby, then take over its clock so slow computers get the same result as fast ones. */
   async open() {
     await this.page.goto(this.url);
-    await this.page.waitForSelector('.lobby nav', { timeout: 60000 });
-    await this.eval(() => chessnite.app.game.halt());
-    await this.wait(0.5);
+    await this.page.waitForSelector('.home .go', { timeout: 30000 });
+  }
+  /** Wait until the 3D part has arrived as well. The menus do not need it. */
+  engine() {
+    return this.page.waitForFunction(() => game.app.game?.mode, null, { timeout: 60000 });
   }
   eval(f, a) {
     return this.page.evaluate(f, a);
   }
   /** Let game time pass. */
   async wait(seconds) {
-    await this.eval((n) => chessnite.app.game.step(1 / 30, n, false), Math.max(1, Math.round(seconds * 30)));
+    await this.eval((n) => game.app.game.step(1 / 30, n, false), Math.max(1, Math.round(seconds * 30)));
   }
   async shot(label) {
-    await this.eval(() => chessnite.app.game.step(1 / 60, 1, true));
+    await this.eval(() => game.app.game?.mode && game.app.game.step(1 / 60, 1, true));
     if (shots) await this.page.screenshot({ path: join(shots, `${this.name}-${label}.png`) });
   }
   async tap(key, seconds = 0.1) {
@@ -82,38 +84,48 @@ class Player {
     await this.page.keyboard.up(key);
     await this.wait(0.1);
   }
+  /** Click, or tap on a touch screen. */
+  press(l) {
+    const e = typeof l === 'string' ? this.page.locator(l).first() : l.first();
+    return this.touch ? e.tap() : e.click();
+  }
   tab(name) {
-    return this.press(this.page.locator('.lobby nav button', { hasText: name }));
+    return this.press(this.page.locator('.top nav button', { hasText: name }));
+  }
+  button(text) {
+    return this.page.locator('button', { hasText: text });
   }
   state() {
     return this.eval(() => {
-      const { app, ui } = chessnite,
+      const { app, ui } = game,
         g = app.game,
         p = g.sim.player;
       return {
         mode: g.mode.id,
         screen: ui.screen.value,
         overlay: ui.overlay.value,
+        film: !!ui.film.value,
+        tool: ui.tool.value,
         x: p?.pos.x,
         y: p?.pos.y,
         z: p?.pos.z,
         move: p?.moveMode,
         ground: p?.body.grounded,
         hp: p?.hp,
-        tool: ui.tool.value,
       };
     });
   }
-  /** Click, or tap on a touch screen. */
-  press(l) {
-    return this.touch ? l.tap() : l.click();
+  /** After one press on a button that starts something. Takes over the clock, so slow computers get the same result as fast ones. */
+  async started() {
+    await this.page.waitForFunction(() => game.ui.screen.value === 'game' && !game.ui.starting.value, null, { timeout: 60000 });
+    await this.eval(() => game.app.game.halt());
+    await this.page.waitForTimeout(150);
   }
-  /** One press on a mode's card has to be enough. Wait until the world is there. */
-  async start(mode) {
-    await this.press(this.page.locator(`.mode.${mode}`));
-    await this.page.waitForFunction(() => chessnite.ui.screen.value === 'game' && !chessnite.ui.loadingMode.value, null, {
-      timeout: 20000,
-    });
+  /** Whatever film is running: press through it. */
+  async skip() {
+    for (let i = 0; i < 40 && (await this.state()).film; i++) await this.tap('Space', 0.5);
+    await this.wait(0.4);
+    return !(await this.state()).film;
   }
   /** Hold W and steer until close to a point; step aside when something is in the way. */
   async walk(x, z, near = 2.2, seconds = 25) {
@@ -125,7 +137,7 @@ class Player {
       const was = d;
       d = await this.eval(
         ([x, z, near]) => {
-          const g = chessnite.app.game,
+          const g = game.app.game,
             p = g.sim.player.pos,
             far = () => Math.hypot(x - p.x, z - p.z);
           for (let i = 0; i < 30 && far() > near; i++) {
@@ -147,47 +159,380 @@ class Player {
     await this.wait(0.2);
     return d;
   }
-  /** Fall, open the glider, land. */
-  async land() {
-    await this.wait(1.2);
-    await this.tap('Space');
-    const glide = (await this.state()).move;
-    for (let i = 0; i < 60 && !(await this.state()).ground; i++) await this.wait(1);
-    await this.wait(0.5);
-    return { glide, ...(await this.state()) };
+  /**
+   * Does what the orders say, the short way: goes there at once, uses what there is to use, and nobody on the other side
+   * survives it. Returns the steps that were finished, until `stop` or the results.
+   */
+  orders(limit = 260, stop = null) {
+    return this.eval(
+      ([limit, stop]) => {
+        const { app, ui } = game,
+          g = app.game,
+          m = g.mode,
+          name = m.runner?.title,
+          done = [];
+        let last = m.runner?.i ?? 0;
+        for (let k = 0; k < limit * 30; k++) {
+          g.step(1 / 30, 1, false);
+          if (ui.overlay.value === 'results') break;
+          const t = ui.talk.value;
+          if (t) {
+            if (k % 6 === 0) t.options ? t.options.at(-1).go() : t.next();
+            continue;
+          }
+          const r = m.runner;
+          if (!r || r.title !== name) break;
+          if (r.i !== last) {
+            done.push(r.steps[last].do);
+            last = r.i;
+            if (stop !== null && r.i >= stop) break;
+          }
+          if (r.done || k % 15 || !m.me.alive) continue;
+          const me = m.me,
+            put = (x, z, y) => {
+              const p = g.nav.nearest(x, z, 12) ?? { x, z };
+              me.pos.set(p.x, g.world.physics.floor(p.x, (y ?? Math.max(0, g.world.island.field.at(p.x, p.z))) + 1.2, p.z, 0.4, 30), p.z);
+              me.vel.set(0, 0, 0);
+            },
+            thing = r.things()[0],
+            found = r.step.do === 'take' && g.loot.pickups.find((x) => x.drop.kind === 'thing' && x.drop.id === r.step.id);
+          me.invulnerable = true;
+          if (thing) {
+            if (Math.hypot(thing.pos.x - me.pos.x, thing.pos.z - me.pos.z) > thing.r) put(thing.pos.x, thing.pos.z, thing.pos.y);
+            else thing.use();
+          } else if (found) {
+            if (me.dist(found.pos) > 2) put(found.pos.x, found.pos.z, found.pos.y);
+            else g.loot.take(me, found);
+          } else {
+            const w = r.ways()[0];
+            if (w && r.step.do !== 'out' && me.dist(w) > 6) put(w.x, w.z);
+            for (const a of [...g.sim.actors])
+              if (a.alive && a.team === 2 && a.dist(me.pos) < 90) g.sim.damage(a, a.kind === 'boss' ? a.maxHp * 0.2 : 9999, { src: me, kind: 'shot' });
+          }
+        }
+        return done;
+      },
+      [limit, stop],
+    );
   }
 }
 
+/** Everything that can be pressed has a name, and nothing sticks out sideways. */
+const tidy = async (p, what) => {
+  const bad = await p.eval(() => {
+    const W = innerWidth + 1,
+      seen = (e) => e.getClientRects().length > 0,
+      name = (e) => (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 24);
+    return [
+      document.documentElement.scrollWidth > W ? 'the page is wider than the screen' : '',
+      ...[...document.querySelectorAll('#ui button')].filter((b) => seen(b) && !name(b)).map((b) => `no name: ${b.className}`),
+      ...[...document.querySelectorAll('#ui button, #ui h1, #ui h2, #ui h3, #ui p')]
+        .filter((e) => {
+          const r = e.getBoundingClientRect();
+          return seen(e) && r.width && !e.closest('.scroll') && (r.right > W || r.left < -1);
+        })
+        .map((e) => `sticks out: ${name(e)}`),
+    ].filter(Boolean);
+  });
+  p.check(`${what} is tidy`, !bad.length, bad.slice(0, 4));
+};
+
 const cases = {
-  /** What a new visitor sees: words at once, a lobby without errors, every page of it. */
-  async lobby(p) {
+  /** What a new visitor sees: words at once, buttons that work before the 3D part is there, every page without errors. */
+  async menus(p) {
     const html = await (await fetch(p.url)).text();
-    p.check('the name shows before any script runs', /<div id="ui">[\s\S]*Chessnite/.test(html));
+    p.check('the name shows before any script runs', /<h1>[\s\S]*Grid North/.test(html.replace(/<svg[\s\S]*?<\/svg>/g, '')));
+    // the 3D part arrives late here, as on a slow line
+    let hold = true;
+    await p.page.route('**/engine-*.js', async (r) => {
+      while (hold) await new Promise((f) => setTimeout(f, 50));
+      await r.continue();
+    });
     await p.open();
-    p.check('a new player starts as a pawn', (await p.page.locator('.pieces button.on').textContent()) === 'Pawn');
-    for (const t of ['Locker', 'Shop', 'Career', 'Settings', 'Play']) {
+    const t0 = Date.now();
+    for (const [t, sel] of [
+      ['Operators', '.operators'],
+      ['Record', '.record'],
+      ['Settings', '.settings'],
+      ['Play', '.home'],
+    ]) {
       await p.tab(t);
-      await p.wait(0.6);
-      p.check(`${t} opens`, (await p.page.locator('.lobby nav button.on').textContent()) === t);
+      p.check(`${t} opens`, (await p.page.locator(`#ui ${sel}`).count()) === 1);
+      await tidy(p, t);
+      await p.page.waitForTimeout(250);
       await p.shot(t.toLowerCase());
     }
-    const nameless = await p.eval(
-      () => [...document.querySelectorAll('button')].filter((b) => !(b.textContent.trim() || b.getAttribute('aria-label'))).length,
-    );
-    p.check('every button has a name', nameless === 0, nameless);
+    for (const t of ['Operations', 'Campaign', 'Last Squad']) {
+      await p.press(p.page.locator('.modes .row', { hasText: t }));
+      p.check(`${t} opens`, (await p.page.locator('.plan h2', { hasText: t }).count()) >= 1);
+      await tidy(p, t);
+      await p.page.waitForTimeout(400);
+      await p.shot(t.toLowerCase().replace(' ', '-'));
+      await p.press('.plan .back');
+    }
+    p.check('all of it before the 3D part is there', await p.eval(() => !game.app.game));
+    p.check('and quickly', Date.now() - t0 < 12000, Date.now() - t0);
+    hold = false;
+    await p.engine();
     // a slider that is rebuilt while it moves would let go of the mouse after one step
     await p.tab('Settings');
-    await p.wait(0.2);
     const { mouse } = p.page,
-      s = p.page.locator('.slide input').first(),
+      s = p.page.locator('.settings input[type=range]').first(),
       b = await s.boundingBox(),
       y = b.y + b.height / 2;
     await mouse.move(b.x + b.width * 0.65, y);
     await mouse.down();
     for (const k of [0.5, 0.35, 0.2]) await mouse.move(b.x + b.width * k, y, { steps: 2 });
     await mouse.up();
-    const v = Number(await s.inputValue());
-    p.check('a slider follows the mouse all the way', v < 0.3, v);
+    const [v, min, max] = await s.evaluate((e) => [Number(e.value), Number(e.min), Number(e.max)]);
+    p.check('a slider follows the mouse all the way', (v - min) / (max - min) < 0.3, v);
+  },
+
+  /** Try an outfit on, buy it, choose who comes along, and find all of it again after a reload. */
+  async outfits(p) {
+    await p.open();
+    await p.eval(() => {
+      game.save.data.cash = 1000;
+      game.ui.save.value++;
+    });
+    await p.tab('Operators');
+    await p.press('.roster [aria-label=Hood]');
+    p.check('somebody else can be looked at', (await p.page.locator('.file h2').textContent()) === 'Hood');
+    await p.press(p.page.locator('.wardrobe .row').nth(1));
+    await p.press(p.button('Buy Nightfall'));
+    const got = await p.eval(() => ({ cash: game.save.data.cash, outfit: game.save.data.outfits.hood }));
+    p.check('buying costs money and puts it on', got.cash === 100 && got.outfit === 'hood_2', got);
+    await p.press(p.button('Play as Hood'));
+    p.check('and one plays as the new one', await p.eval(() => game.save.data.hero === 'hood' && !game.save.data.team.includes('hood')));
+    await p.press('.roster [aria-label=Drac]');
+    await p.press(p.page.locator('.wardrobe .row').nth(2));
+    await p.press(p.button('Buy Crimson'));
+    p.check('too expensive stays in the shop', await p.eval(() => game.save.data.cash === 100 && !game.save.owns('drac_3')));
+    await p.tab('Play');
+    await p.press(p.page.locator('.modes .row', { hasText: 'Operations' }));
+    await p.press(p.page.locator('.pair button').nth(1));
+    await p.press(p.page.locator('.picks button', { hasText: 'Frost' }));
+    p.check('the team changes', await p.eval(() => game.save.data.team[1] === 'frost'));
+    await p.press(p.page.locator('.brief button', { hasText: 'Veteran' }));
+    await p.eval(() => game.save.write());
+    await p.open();
+    const again = await p.eval(() => ({ hero: game.save.data.hero, o: game.save.data.outfits.hood, team: game.save.data.team, level: game.save.data.settings.level }));
+    p.check('everything is still there after a reload', again.hero === 'hood' && again.o === 'hood_2' && again.team[1] === 'frost' && again.level === 2, again);
+  },
+
+  /** All 27 outfits on the range: every weapon fires, and what it fires hits. */
+  async range(p) {
+    await p.open();
+    await p.engine();
+    await p.tab('Operators');
+    await p.press(p.button('Try it on the range'));
+    await p.page.waitForFunction(() => game.app.game.mode.demo, null, { timeout: 60000 });
+    await p.eval(() => game.app.game.halt());
+    await p.wait(1.5);
+    await p.shot('range');
+    const all = await p.eval(async () => {
+      const g = game.app.game,
+        out = [];
+      for (const h of ['mulan', 'hood', 'red', 'nemo', 'drac', 'frost', 'henry', 'bunyan', 'icarus'])
+        for (const o of [h, `${h}_2`, `${h}_3`]) {
+          await g.mode.show(h, o);
+          for (let i = 0; i < 100 && g.mode.actor?.outfit !== o; i++) await new Promise((r) => setTimeout(r, 40));
+          g.step(1 / 30, 170, false);
+          const a = g.mode.actor;
+          out.push([o, a.outfit === o, a.shots, Math.round(a.damageDone)]);
+        }
+      return out;
+    });
+    p.check('27 outfits', all.length === 27, all.length);
+    for (const [o, there, fired, dealt] of all) p.check(`${o} fires and hits`, there && fired > 0 && dealt > 0, { there, fired, dealt });
+    await p.press('.range .go');
+    p.check('and back to the menus', (await p.page.locator('.operators').count()) === 1);
+  },
+
+  /** One click on the first page, and one is on the way. A whole operation, from the helicopter to the results. */
+  async operation(p) {
+    await p.open();
+    await p.press('.home .go');
+    p.check('one press is enough', (await p.page.locator('.loading').count()) === 1);
+    await p.started();
+    p.check('it begins in the helicopter', (await p.state()).film);
+    await p.shot('flight');
+    p.check('the film can be skipped', await p.skip());
+    await p.wait(1);
+    const s = await p.state();
+    p.check('and ends on firm ground', s.ground && s.hp > 0 && s.mode === 'operation', s);
+    p.check('two others are there', await p.eval(() => game.ui.mates.value.length === 2));
+    p.check('the orders are on screen', (await p.page.locator('.hud .task').count()) === 1);
+    await p.shot('landed');
+    // the keys, one after another
+    const from = await p.state();
+    await p.page.keyboard.down('w');
+    await p.wait(1.5);
+    await p.page.keyboard.up('w');
+    const to = await p.state();
+    p.check('W walks', Math.hypot(to.x - from.x, to.z - from.z) > 3, [from.x, from.z, to.x, to.z]);
+    await p.page.mouse.move(640, 360);
+    const mag = await p.eval(() => game.app.game.sim.player.gun.mag);
+    await p.page.mouse.down();
+    await p.wait(0.8);
+    await p.page.mouse.up();
+    p.check('the left button fires', (await p.eval(() => game.app.game.sim.player.gun.mag)) < mag);
+    await p.tap('r', 0.1);
+    await p.wait(4);
+    p.check('R reloads', (await p.eval(() => game.app.game.sim.player.gun.mag)) === mag);
+    await p.tap('3');
+    p.check('3 takes out the spade', (await p.state()).tool === 'spade', (await p.state()).tool);
+    await p.tap('b');
+    p.check('B starts building', (await p.state()).tool === 'build', (await p.state()).tool);
+    await p.shot('build');
+    const built = async () => p.eval(() => ({ n: game.app.game.build.pieces.length, wood: game.app.game.sim.player.inv.wood }));
+    await p.eval(() => Object.assign(game.app.game.sim.player.inv, { wood: 60 }));
+    const none = await built();
+    for (let i = 0; i < 8 && (await built()).n === none.n; i++) {
+      await p.page.mouse.down();
+      await p.wait(0.25);
+      await p.page.mouse.up();
+      await p.eval(() => (game.app.game.rig.yaw += 0.8));
+      await p.wait(0.3);
+    }
+    const one = await built();
+    p.check('something goes up and costs material', one.n > none.n && one.wood < 60, one);
+    await p.tap('b');
+    for (const [key, name] of [
+      ['m', 'map'],
+      ['h', 'help'],
+      ['p', 'pause'],
+    ]) {
+      await p.tap(key);
+      p.check(`${key.toUpperCase()} opens: ${name}`, (await p.state()).overlay === name, (await p.state()).overlay);
+      await p.page.waitForTimeout(200);
+      await p.shot(name);
+      const still = await p.eval(() => {
+        const g = game.app.game,
+          t = g.time;
+        g.step(1 / 30, 30, false);
+        return g.time === t;
+      });
+      p.check(`the world stands still behind it: ${name}`, still);
+      await p.tap('Escape');
+      p.check(`Escape goes back: ${name}`, (await p.state()).overlay === null, (await p.state()).overlay);
+    }
+    // quicker than the browser lets go of the mouse and takes it again
+    const quick = async (n) => {
+      for (let i = 0; i < n; i++) await p.tap('m', 0.04);
+      await p.page.waitForTimeout(300);
+      return p.eval(() => ({ overlay: game.ui.overlay.value, mouse: !!document.pointerLockElement }));
+    };
+    const shut = await quick(2);
+    p.check('opening and closing the map at once goes back to the game', shut.overlay === null && shut.mouse, shut);
+    const open = await quick(3);
+    p.check('the mouse is free when a menu wins the race', open.overlay === 'map' && !open.mouse, open);
+    await p.tap('m');
+    const done = await p.orders(300);
+    const r = await p.eval(() => ({ over: game.ui.overlay.value, win: game.ui.results.value?.win, cash: game.save.data.cash, op: Object.keys(game.save.data.ops) }));
+    p.check('the orders can be carried out, all of them', r.over === 'results' && r.win, { done, ...r });
+    p.check('it pays, and it is on the record', r.cash > 1200 && r.op.length === 1, r);
+    await tidy(p, 'the result page');
+    await p.page.waitForTimeout(300);
+    await p.shot('results');
+    await p.press(p.button('Back to base'));
+    await p.page.waitForSelector('.plan', { timeout: 20000 });
+    p.check('and one is back at the planning table', (await p.page.locator('.plan [aria-label^="Done"]').count()) === 1);
+  },
+
+  /** The first night of the campaign, and that it goes on where one left it. */
+  async campaign(p) {
+    await p.open();
+    await p.press(p.page.locator('.modes .row', { hasText: 'Campaign' }));
+    await p.press('.brief .go');
+    await p.started();
+    p.check('it begins with a film', (await p.state()).film);
+    p.check('which can be skipped', await p.skip());
+    await p.wait(1);
+    await p.shot('loch');
+    const s = await p.state();
+    p.check('one comes out of the water', s.mode === 'campaign' && s.hp > 0 && s.move === 'swim', s);
+    const goal = await p.eval(() => {
+      const w = game.app.game.mode.runner.ways()[0];
+      return { x: w.x, z: w.z };
+    });
+    const d = await p.walk(goal.x, goal.z, 12, 60);
+    p.check('swimming and walking gets to the shore', d < 13, d);
+    const done = await p.orders(200, 4);
+    p.check('the first orders can be carried out', done.length > 1, done);
+    await p.shot('shore');
+    await p.tap('Tab');
+    p.check('Tab opens the orders', ['quests', 'map'].includes((await p.state()).overlay), (await p.state()).overlay);
+    await p.page.waitForTimeout(300);
+    await p.shot('orders');
+    await p.tap('Escape');
+    await p.tap('p');
+    await p.press(p.button('Save and leave'));
+    await p.page.waitForSelector('.plan', { timeout: 20000 });
+    const kept = await p.eval(() => game.save.data.campaign);
+    await p.open();
+    const after = await p.eval(() => game.save.data.campaign);
+    p.check('the place in the story is kept', after.step >= 2 && after.step === kept.step && after.pos.join() === kept.pos.join(), after);
+    p.check('and the first page offers to go on', /Continue/.test(await p.page.locator('.home .go').textContent()));
+    await p.press('.home .go');
+    await p.started();
+    await p.skip();
+    const back = await p.state();
+    p.check('one goes on where one was', Math.hypot(back.x - kept.pos[0], back.z - kept.pos[2]) < 25, [back.x, back.z, kept.pos]);
+  },
+
+  /** A whole round: out of the aeroplane, onto the ground, and on to the last squad. */
+  async squad(p) {
+    await p.open();
+    await p.press(p.page.locator('.modes .row', { hasText: 'Last Squad' }));
+    await p.press('.brief .go');
+    await p.started();
+    for (let i = 0; i < 12 && (await p.state()).film; i++) await p.wait(1);
+    p.check('it starts above the valley', (await p.state()).y > 60, (await p.state()).y);
+    await p.shot('aeroplane');
+    await p.wait(3);
+    await p.tap('Space');
+    await p.wait(2.5);
+    await p.tap('Space');
+    await p.shot('air');
+    for (let i = 0; i < 70 && !(await p.state()).ground; i++) await p.wait(1);
+    await p.wait(1);
+    const l = await p.state();
+    p.check('jumping out and landing works', l.ground && l.hp > 0, l);
+    await p.shot('landed');
+    const a = await p.eval(() => ({ people: game.ui.alive.value, squads: game.ui.squads.value, cases: game.app.game.loot.chests.length }));
+    p.check('eight squads and plenty of cases', a.people > 18 && a.squads === 8 && a.cases > 60, a);
+    const end = await p.eval(async () => {
+      const { app, ui } = game,
+        g = app.game,
+        me = g.sim.player;
+      for (let i = 0; i < 1500 && ui.squads.value > 2 && !ui.results.value; i++) {
+        me.hp = me.maxHp;
+        g.step(1 / 30, 15, false);
+        if (i % 20 === 0) await new Promise((r) => setTimeout(r));
+      }
+      return { squads: ui.squads.value, minutes: g.mode.time / 60 };
+    });
+    p.check('the others and the artillery thin out the field', end.squads <= 2, end);
+    p.check('a round takes a few minutes', end.minutes > 2 && end.minutes < 13, end);
+    await p.eval(() => {
+      const g = game.app.game,
+        me = g.sim.player;
+      for (const x of [...g.sim.actors]) if (x.team === me.team && x.alive) g.sim.damage(x, 99999, { src: null, kind: 'fall' });
+      for (const x of [...g.sim.actors]) if (x.team === me.team && x.alive) g.sim.damage(x, 99999, { src: null, kind: 'fall' });
+    });
+    for (let i = 0; i < 80 && !(await p.page.locator('.results').count()); i++) await p.wait(0.5);
+    p.check('the result page comes up', (await p.page.locator('.results').count()) === 1);
+    await p.page.waitForTimeout(300);
+    await tidy(p, 'the result page');
+    await p.shot('results');
+    if (await p.button('Watch the rest').count()) {
+      await p.press(p.button('Watch the rest'));
+      await p.wait(0.6);
+      p.check('somebody else can be watched', (await p.page.locator('.watch').count()) === 1);
+      await p.shot('watching');
+    }
+    p.check('the round is on the record', await p.eval(() => game.save.data.stats.rounds === 1));
   },
 
   /** No mouse at all: menus, map and moves from a gamepad. */
@@ -206,276 +551,49 @@ const cases = {
     });
     await p.open();
     const B = { a: 0, b: 1, lb: 4, rb: 5, view: 8, menu: 9, up: 12, down: 13, left: 14 };
-    const push = async (name, seconds = 0.08) => {
+    /** in the menus real time counts, in the field the game's own */
+    const push = async (name, seconds = 0) => {
+      const playing = await p.eval(() => game.ui.screen.value === 'game');
       await p.eval((i) => (testPad.buttons[i].pressed = true), B[name]);
-      await p.wait(seconds);
+      await p.page.waitForTimeout(90);
+      if (playing) await p.wait(seconds || 0.1);
       await p.eval((i) => (testPad.buttons[i].pressed = false), B[name]);
-      await p.wait(0.08);
-      await p.page.waitForTimeout(40);
+      await p.page.waitForTimeout(90);
+      if (playing) await p.wait(0.1);
     };
-    const over = async () => (await p.state()).overlay;
+    const over = async () => (await p.state()).overlay,
+      focus = () => p.eval(() => document.activeElement?.textContent?.slice(0, 30) ?? '');
     await push('down');
-    p.check('the mode played last has the focus', await p.eval(() => document.activeElement?.matches('.mode.adventure')));
+    p.check('the first press puts the focus on Deploy', /Deploy/.test(await focus()), await focus());
     await push('rb');
-    p.check('RB turns the page', (await p.page.locator('.lobby nav button.on').textContent()) === 'Locker');
-    await p.shot('locker');
+    p.check('RB turns the page', (await p.page.locator('.top nav .on').textContent()) === 'Operators');
     await push('lb');
-    for (let i = 0; i < 8 && !(await p.eval(() => document.activeElement?.matches('.mode.adventure'))); i++) await push('down');
+    p.check('LB turns it back', (await p.page.locator('.top nav .on').textContent()) === 'Play');
+    for (let i = 0; i < 8 && !/^Deploy/.test(await focus()); i++) await push('down');
     await push('a');
-    await p.page.waitForFunction(() => chessnite.ui.screen.value === 'game' && !chessnite.ui.loadingMode.value, null, { timeout: 20000 });
-    await p.wait(1.5);
-    await push('a');
-    for (let i = 0; i < 60 && !(await p.state()).ground; i++) await p.wait(1);
+    await p.started();
+    for (let i = 0; i < 40 && (await p.state()).film; i++) await push('a', 0.5);
+    await p.wait(1);
     const from = await p.state();
     await p.eval(() => (testPad.axes[1] = -1));
     await p.wait(1.5);
     await p.eval(() => (testPad.axes[1] = 0));
     const to = await p.state();
     p.check('the left stick walks', Math.hypot(to.x - from.x, to.z - from.z) > 2, [from.x, from.z, to.x, to.z]);
-    const side = await p.eval(() => document.querySelector('.hud .tr').getBoundingClientRect().right / innerWidth);
-    p.check('the minimap sits on the right', side > 0.9, side);
     await p.shot('hud');
     await push('view');
     p.check('View opens the map', (await over()) === 'map', await over());
-    for (const d of ['down', 'left']) await push(d);
-    await push('a');
-    p.check('a place on the map can be chosen', (await p.page.locator('.poi.on').count()) === 1);
-    await p.shot('map');
     await push('b');
     p.check('B closes it', (await over()) === null, await over());
-    await push('view', 0.5);
-    p.check('holding View opens the quests', (await over()) === 'quests', await over());
-    await push('b');
     await push('menu');
     p.check('Menu pauses', (await over()) === 'pause', await over());
+    await push('down');
+    await push('down');
+    p.check('the cross moves through the list', !/Carry on/.test(await focus()), await focus());
     await p.shot('pause');
     await push('b');
     await push('left');
-    p.check('D-pad left starts building', (await p.state()).tool === 'build', (await p.state()).tool);
-  },
-
-  /** Try a skin on, watch it shoot, buy it, and find it equipped after a reload. */
-  async skins(p) {
-    await p.open();
-    await p.eval(() => {
-      chessnite.save.data.coins = 1000;
-      chessnite.ui.save.value++;
-    });
-    await p.tab('Locker');
-    await p.page.locator('.pieces button', { hasText: 'Rook' }).click();
-    await p.page.locator('.skins .skin').nth(1).click();
-    await p.page.locator('button', { hasText: 'Watch it shoot' }).click();
-    await p.wait(3);
-    const range = await p.eval(() => {
-      const m = chessnite.app.game.mode;
-      return { hits: m.actor.damageDone, targets: m.dummies.length };
-    });
-    p.check('the demo hits its targets', range.hits > 0 && range.targets === 3, range);
-    await p.shot('range');
-    await p.page.locator('.range button', { hasText: 'Buy' }).click();
-    const got = await p.eval(() => ({
-      coins: chessnite.save.data.coins,
-      skin: chessnite.save.data.skins.rook,
-      piece: chessnite.save.data.piece,
-    }));
-    p.check('buying costs coins and equips the skin', got.coins === 200 && got.skin !== 'bulwark' && got.piece === 'rook', got);
-    await p.page.locator('.range button', { hasText: 'Stop' }).click();
-    await p.eval(() => chessnite.save.write());
-    await p.open();
-    const again = await p.eval(() => ({ piece: chessnite.save.data.piece, skin: chessnite.save.data.skins.rook }));
-    p.check('it is still equipped after a reload', again.piece === 'rook' && again.skin === got.skin, again);
-  },
-
-  /** Every skin of every piece fires, and its shots reach something. */
-  async shots(p) {
-    await p.open();
-    await p.tab('Locker');
-    for (let i = 0; i < 6; i++) {
-      await p.page.locator('.pieces button').nth(i).click();
-      await p.page.locator('button', { hasText: 'Watch it shoot' }).click();
-      const n = await p.page.locator('.range .picks button').count();
-      p.check(`piece ${i + 1} has four skins`, n === 4, n);
-      for (let k = 0; k < n; k++) {
-        await p.page.locator('.range .picks button').nth(k).click();
-        const before = await p.eval(() => chessnite.app.game.mode.actor.damageDone);
-        await p.wait(3.4);
-        const r = await p.eval(() => ({ skin: chessnite.app.game.mode.actor.skin.id, dealt: chessnite.app.game.mode.actor.damageDone }));
-        p.check(`${r.skin} hits`, r.dealt > before, r);
-      }
-      await p.page.locator('.range button', { hasText: 'Stop' }).click();
-      await p.wait(0.2);
-    }
-  },
-
-  /** The first minutes of the story. */
-  async adventure(p) {
-    await p.open();
-    await p.start('adventure');
-    const l = await p.land();
-    p.check('the glider opens', l.glide === 'glide', l.glide);
-    p.check('the player lands safely', l.ground && l.hp > 0, l);
-    await p.shot('landed');
-    p.check('a quest is on screen', (await p.page.locator('.tracker').count()) === 1);
-    p.check('the landing place counts as visited', await p.eval(() => chessnite.app.game.mode.s.places.includes('landing')));
-    const who = await p.eval(() => {
-      const m = chessnite.app.game.mode,
-        t = m.target(m.step);
-      return { do: m.step.do, x: t.x, z: t.z };
-    });
-    const d = await p.walk(who.x, who.z, 2.4, 60);
-    p.check('walking gets there', d < 3, d);
-    await p.tap('e');
-    p.check('talking opens a conversation', (await p.page.locator('.talk').count()) === 1);
-    await p.shot('talk');
-    for (let i = 0; i < 14 && (await p.page.locator('.talk').count()); i++) {
-      await p.wait(0.5);
-      await p.tap('e');
-    }
-    const q = await p.eval(() => ({ quest: chessnite.app.game.mode.s.quest, step: chessnite.app.game.mode.s.step }));
-    p.check('the quest moves on', q.quest + q.step > 0, q);
-
-    // follow the marker to the training dummies and shoot one with the mouse
-    const range = await p.eval(() => chessnite.app.game.mode.target(chessnite.app.game.mode.step));
-    await p.walk(range.x, range.z, 12, 40);
-    await p.wait(0.5);
-    const dummy = await p.eval(() => {
-      const g = chessnite.app.game,
-        p = g.sim.player,
-        eye = p.pos.clone().setY(p.pos.y + 1.4),
-        seen = (a) => g.world.physics.clear(eye, a.pos.clone().setY(a.pos.y + 1.1)),
-        a = g.sim.actors.filter((a) => a.data.dummy && a.alive).sort((a, b) => seen(b) - seen(a) || a.dist(p.pos) - b.dist(p.pos))[0];
-      return a && { x: a.pos.x, z: a.pos.z, id: a.id };
-    });
-    if (p.check('there are training dummies', !!dummy)) {
-      await p.walk(dummy.x, dummy.z, 5);
-      await p.eval((id) => {
-        const g = chessnite.app.game,
-          a = g.sim.actors.find((a) => a.id === id);
-        // the camera swings while turning, so aim again a few times
-        for (let i = 0; i < 12; i++) {
-          const c = g.rig.cam.position,
-            y = a.pos.y + 1.1;
-          g.rig.yaw = Math.atan2(a.pos.x - c.x, a.pos.z - c.z);
-          g.rig.pitch = Math.atan2(y - c.y, Math.hypot(a.pos.x - c.x, a.pos.z - c.z));
-          g.step(1 / 30, 2, false);
-        }
-      }, dummy.id);
-      await p.page.mouse.move(640, 360);
-      await p.wait(0.2);
-      await p.page.mouse.down();
-      await p.wait(2);
-      await p.page.mouse.up();
-      const dealt = await p.eval(() => chessnite.app.game.sim.player.damageDone);
-      p.check('holding the mouse button does damage', dealt > 0, dealt);
-      await p.shot('shooting');
-    }
-    await p.tap('g');
-    p.check('G takes out the pickaxe', (await p.state()).tool === 'pickaxe', (await p.state()).tool);
-    await p.tap('b');
-    p.check('B starts building', (await p.state()).tool === 'build', (await p.state()).tool);
-    const wood = await p.eval(() => {
-      const g = chessnite.app.game;
-      g.sim.player.inv.wood = 60;
-      g.rig.pitch = -0.1;
-      return g.build.pieces.length;
-    });
-    await p.page.mouse.down();
-    await p.wait(0.3);
-    await p.page.mouse.up();
-    const built = await p.eval(() => ({ n: chessnite.app.game.build.pieces.length, wood: chessnite.app.game.sim.player.inv.wood }));
-    p.check('a wall goes up and costs wood', built.n > wood && built.wood < 60, built);
-    await p.shot('building');
-    await p.tap('b');
-
-    await p.tap('m');
-    p.check('M opens the map', (await p.page.locator('.mapview').count()) === 1);
-    await p.shot('map');
-    await p.tap('m');
-    // quicker than the browser lets go of the mouse and takes it again
-    const quick = async (n) => {
-      for (let i = 0; i < n; i++) await p.tap('m', 0.04);
-      await p.page.waitForTimeout(300);
-      return p.eval(() => ({ overlay: chessnite.ui.overlay.value, mouse: !!document.pointerLockElement }));
-    };
-    const shut = await quick(2);
-    p.check('opening and closing the map at once goes back to the game', shut.overlay === null && shut.mouse, shut);
-    const open = await quick(3);
-    p.check('the mouse is free when a menu wins the race', open.overlay === 'map' && !open.mouse, open);
-    await p.tap('m');
-    await p.tap('Tab');
-    p.check('Tab opens the quests', (await p.state()).overlay === 'quests', (await p.state()).overlay);
-    await p.shot('quests');
-    await p.tap('Escape');
-    p.check('Escape goes back', (await p.state()).overlay === null, (await p.state()).overlay);
-    await p.tap('p');
-    await p.shot('pause');
-    p.check('P pauses', (await p.state()).overlay === 'pause', (await p.state()).overlay);
-    const still = await p.eval(() => {
-      const g = chessnite.app.game,
-        t = g.time;
-      g.step(1 / 30, 30, false);
-      return g.time === t;
-    });
-    p.check('the world stands still while paused', still);
-    await p.page.locator('.pause button', { hasText: /leave/i }).click();
-    await p.page.waitForSelector('.lobby nav');
-    await p.open();
-    const kept = await p.eval(() => chessnite.save.data.adv);
-    p.check('progress is there after a reload', kept && kept.quest + kept.step > 0, kept && { quest: kept.quest, step: kept.step });
-  },
-
-  /** A whole match: out of the balloon, onto the ground, and on to the result page. */
-  async royale(p) {
-    await p.open();
-    await p.start('royale');
-    p.check('the match starts above the island', (await p.state()).y > 60, (await p.state()).y);
-    const skill = () =>
-      p.eval(() => {
-        const s = chessnite.app.game.mode.riders.map((r) => r.skill);
-        return s.reduce((a, b) => a + b, 0) / s.length;
-      });
-    const first = await skill();
-    await p.wait(6);
-    await p.tap('Space');
-    await p.wait(1);
-    const l = await p.land();
-    p.check('jumping out and landing works', l.ground && l.hp > 0, l);
-    await p.shot('landed');
-    const a = await p.eval(() => ({ alive: chessnite.app.game.mode.alive, chests: chessnite.app.game.loot.chests.length }));
-    p.check('the island is full of rivals and chests', a.alive > 10 && a.chests > 20, a);
-    const end = await p.eval(async () => {
-      const g = chessnite.app.game,
-        me = g.sim.player;
-      for (let i = 0; i < 900 && g.mode.alive > 4; i++) {
-        me.hp = me.maxHp;
-        g.step(1 / 30, 15, false);
-        if (i % 20 === 0) await new Promise((r) => setTimeout(r));
-      }
-      return { alive: g.mode.alive, minutes: g.mode.time / 60 };
-    });
-    p.check('rivals and the storm thin out the field', end.alive <= 6, end);
-    p.check('a match takes a few minutes', end.minutes > 2 && end.minutes < 9, end);
-    await p.eval(() => {
-      const g = chessnite.app.game,
-        me = g.sim.player;
-      g.sim.damage(me, 9999, { src: null, kind: 'fall' });
-    });
-    for (let i = 0; i < 30 && !(await p.page.locator('.results').count()); i++) await p.wait(0.5);
-    p.check('the result page comes up', (await p.page.locator('.results').count()) === 1);
-    await p.shot('results');
-    await p.page.getByRole('button', { name: 'Keep watching' }).click();
-    await p.wait(0.6);
-    p.check('someone else can be watched', (await p.page.locator('.watch').count()) === 1);
-    await p.shot('watching');
-    await p.tap('e');
-    p.check('and the results are still there afterwards', (await p.page.locator('.results h2').count()) === 1);
-    await p.eval(() => (chessnite.save.data.stats.games = 9));
-    await p.page.locator('.results button', { hasText: /again/i }).click();
-    await p.page.waitForFunction(
-      () => chessnite.app.game.mode.id === 'royale' && !chessnite.app.game.mode.over && !chessnite.ui.overlay.value,
-    );
-    const later = await skill();
-    p.check('rivals go easy on a newcomer', first < later * 0.65, { first, later });
+    p.check('left on the cross starts building', (await p.state()).tool === 'build', (await p.state()).tool);
   },
 
   /** Held upright and sideways: nothing sticks out, and the thumbs can play. */
@@ -483,43 +601,39 @@ const cases = {
     await p.open();
     for (const [w, h] of [
       [390, 844],
-      [320, 640],
+      [360, 640],
       [844, 390],
     ]) {
       await p.page.setViewportSize({ width: w, height: h });
-      await p.page.waitForTimeout(80);
-      for (const t of ['Locker', 'Shop', 'Settings', 'Play']) {
+      await p.page.waitForTimeout(120);
+      for (const t of ['Operators', 'Record', 'Settings', 'Play']) {
         await p.tab(t);
-        await p.wait(0.3);
-        const out = await p.eval(() => {
-          const W = innerWidth + 1;
-          return [
-            document.documentElement.scrollWidth > W ? 'page' : '',
-            ...[...document.querySelectorAll('.lobby button, .lobby h1, .lobby h2, .lobby p')]
-              .filter((e) => {
-                const r = e.getBoundingClientRect();
-                return r.width && (r.right > W || r.left < -1);
-              })
-              .map((e) => e.textContent.slice(0, 20)),
-          ].filter(Boolean);
-        });
-        p.check(`${t} fits ${w} × ${h}`, !out.length, out.slice(0, 4));
+        await p.page.waitForTimeout(80);
+        await tidy(p, `${t} at ${w} × ${h}`);
         await p.shot(`${t.toLowerCase()}-${w}`);
       }
+      for (const t of ['Operations', 'Campaign', 'Last Squad']) {
+        await p.press(p.page.locator('.modes .row', { hasText: t }));
+        await p.page.waitForTimeout(80);
+        await tidy(p, `${t} at ${w} × ${h}`);
+        const go = await p.eval(() => {
+          const r = document.querySelector('.brief .go').getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight + 1;
+        });
+        p.check(`the button to start ${t} is in sight at ${w} × ${h}`, go);
+        await p.press('.plan .back');
+      }
     }
-    await p.start('adventure');
-    await p.wait(0.5);
-    p.check(
-      'touch controls appear',
-      await p.page.waitForSelector('.touch').then(
-        () => true,
-        () => false,
-      ),
-    );
-    const jump = p.page.locator('.touch .jump, .touch [aria-label="Jump"]').first();
-    await jump.tap();
-    await p.wait(0.3);
-    for (let i = 0; i < 60 && !(await p.state()).ground; i++) await p.wait(1);
+    await p.press('.home .go');
+    await p.started();
+    const wide = p.page.viewportSize();
+    for (let i = 0; i < 40 && (await p.state()).film; i++) {
+      await p.page.touchscreen.tap(wide.width / 2, wide.height / 2);
+      await p.wait(0.5);
+    }
+    await p.wait(1);
+    p.check('touch controls appear', (await p.page.locator('.touch').count()) === 1);
+    await tidy(p, 'the field on a phone');
     // drag the left thumb up, through real touch points
     const cdp = await p.page.context().newCDPSession(p.page),
       touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
@@ -538,18 +652,17 @@ const cases = {
     };
     const moved = await thumb('touch');
     p.check('the thumb stick walks', moved > 2, moved);
-    await p.page.locator('.touch .sys button').nth(1).tap();
-    await p.wait(0.2);
-    p.check('the map button opens the map', (await p.state()).overlay === 'map', (await p.state()).overlay);
+    await p.press('.touch .sys [aria-label="Map"], .touch .sys button:nth-child(2)');
+    await p.page.waitForTimeout(200);
+    const o = (await p.state()).overlay;
+    p.check('a button opens the map', o === 'map', o);
     await p.shot('map');
-    await p.page.locator('.mapview button', { hasText: 'Close' }).tap();
-    await p.wait(0.2);
+    await p.press(p.button('Close'));
+    await p.page.waitForTimeout(200);
     // back where there is room to walk
-    await p.eval(() => {
-      chessnite.app.game.rig.yaw += Math.PI;
-    });
+    await p.eval(() => void (game.app.game.rig.yaw += Math.PI));
     const again = await thumb('touch-again');
-    p.check('and still walks after a menu', again > 2, again);
+    p.check('and one still walks after a menu', again > 2, again);
   },
 
   /** Blocked storage must not stop the game. */
@@ -562,14 +675,15 @@ const cases = {
       }),
     );
     await p.open();
-    p.check('the lobby opens without storage', (await p.state()).mode === 'lobby');
-    await p.start('adventure');
-    p.check('and a game starts', (await p.state()).mode === 'adventure');
+    p.check('the menus open without storage', (await p.page.locator('.home .go').count()) === 1);
+    await p.press('.home .go');
+    await p.started();
+    p.check('and a game starts', (await p.state()).mode === 'operation');
   },
 
   /**
-   * When the lobby shows, the buttons work: whatever keeps a graphics driver busy is over by then. Here it needs a while
-   * for each shader, as real ones do.
+   * On a graphics driver that needs a while for each shader, as real ones do: clicks count at once in the menus, and
+   * nothing is left to be prepared once the game begins.
    */
   async ready(p) {
     await p.page.addInitScript(() => {
@@ -587,24 +701,33 @@ const cases = {
         while (performance.now() < t); // everything else waits for the driver
         return getProgramParameter.call(this, x, what);
       };
-      globalThis.shaders = () => chessnite.app.game.renderer.gl.info.programs.map((x) => x.id);
+      globalThis.shaders = () => game.app.game.renderer.gl.info.programs.map((x) => x.id);
     });
-    await p.page.goto(p.url);
-    await p.page.waitForSelector('.lobby nav', { timeout: 60000 });
-    const before = await p.eval(() => shaders()),
-      t0 = Date.now();
-    await p.press(p.page.locator('.pieces button').nth(2));
-    p.check('the first click counts', (await p.page.locator('.who h2').textContent()) === 'Bishop');
-    p.check('and at once', Date.now() - t0 < 1500, Date.now() - t0);
-    for (let i = 5; i >= 0; i--) {
-      await p.press(p.page.locator('.pieces button').nth(i));
-      await p.page.waitForTimeout(60);
+    await p.open();
+    const slow = [];
+    for (let i = 0; i < 24; i++) {
+      const t0 = Date.now(),
+        t = ['Operators', 'Record', 'Settings', 'Play'][i % 4];
+      await p.tab(t);
+      slow.push(Date.now() - t0);
+      await p.page.waitForTimeout(120);
     }
-    await p.eval(() => chessnite.app.game.halt());
-    await p.shot('lobby');
-    const late = async () => (await p.eval(() => shaders())).filter((x) => !before.includes(x)).length;
-    p.check('no shader is made while the lobby is on screen', (await late()) === 0, await late());
-    p.check('the quality was measured', (await p.eval(() => chessnite.app.game.pace.ms)) !== 16);
+    p.check('every click counts at once while the game is still loading', Math.max(...slow) < 1500, slow);
+    await p.engine();
+    await p.press('.home .go');
+    await p.started();
+    const before = await p.eval(() => shaders());
+    await p.skip();
+    await p.shot('field');
+    await p.eval(() => {
+      const g = game.app.game;
+      for (let i = 0; i < 12; i++) {
+        g.rig.yaw += 0.52;
+        g.step(1 / 30, 2, true);
+      }
+    });
+    const late = (await p.eval(() => shaders())).filter((x) => !before.includes(x)).length;
+    p.check('no shader is made once the game has begun', late === 0, late);
   },
 
   /** Opened in the middle of an update, when the script the page asks for is not there yet. */
@@ -612,11 +735,12 @@ const cases = {
     let there = false;
     await p.page.route('**/assets/index-*.js', (r) => (there ? r.continue() : r.fulfill({ status: 404, body: '' })));
     await p.page.goto(p.url);
-    const t = await p.page.locator('.boot').textContent();
-    p.check('it says that the game is not ready', /Trying again/.test(t), t);
+    await p.page.waitForFunction(() => /again/i.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
+    const t = await p.page.locator('body').innerText();
+    p.check('it says that it tries again', /again/i.test(t), t.slice(0, 200));
     there = true;
-    await p.page.waitForSelector('.lobby nav', { timeout: 60000 });
-    p.check('and opens by itself once it is', (await p.state()).mode === 'lobby');
+    await p.page.waitForSelector('.home .go', { timeout: 60000 });
+    p.check('and opens by itself once it is there', (await p.page.locator('.modes .row').count()) === 3);
     p.problems = p.problems.filter((x) => !/404/.test(x));
   },
 
@@ -629,11 +753,9 @@ const cases = {
       };
     });
     await p.page.goto(p.url);
-    await p.page
-      .waitForFunction(() => /WebGL/.test(document.querySelector('.boot')?.textContent ?? ''), null, { timeout: 30000 })
-      .catch(() => {});
-    const t = await p.page.locator('.boot').textContent();
-    p.check('it explains what is missing', /hardware acceleration/.test(t), t);
+    await p.page.waitForFunction(() => /WebGL/.test(document.body.innerText), null, { timeout: 40000 }).catch(() => {});
+    const t = await p.page.locator('body').innerText();
+    p.check('it explains what is missing', /hardware acceleration/.test(t), t.slice(0, 300));
     p.problems = p.problems.filter((x) => !/webgl/i.test(x));
   },
 };
@@ -657,12 +779,11 @@ await Promise.all(
         p = new Player(n, page, url);
       p.touch = !!VIEW[n]?.hasTouch;
       // software rendering is slow, so the picture is kept simple
-      await page.addInitScript(() => {
+      await page.addInitScript((key) => {
         try {
-          if (!localStorage.getItem('chessnite.save.v1'))
-            localStorage.setItem('chessnite.save.v1', JSON.stringify({ settings: { quality: 'low' } }));
+          if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ settings: { quality: 'low' } }));
         } catch {}
-      });
+      }, KEY);
       try {
         await cases[n](p);
       } catch (e) {

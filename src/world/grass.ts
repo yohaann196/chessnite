@@ -43,7 +43,7 @@ float yaw = aInst.z * 6.283, cs = cos(yaw), sn = sin(yaw); vec3 objectNormal = n
 const BEND = /* glsl */ `
 float gust = textureLod(uNoise, c * .009 - uWind.xy * uTime * .055, 0.).r; vec2 wd = uWind.xy * ((gust - .35) * 1.0 + sin(uTime * 2.6 + c.x * .8 + c.y * .6) * .08) * uWind.z; off.xz += wd * t * t * ht;
 for (int i = 0; i < 6; i++) { vec2 dv = c - uPush[i].xz; float dd = length(dv); float f = smoothstep(uPush[i].w, 0., dd) * step(abs(hy - uPush[i].y), 1.6); off.xz += dv / max(dd, .05) * f * t * .5; off.y *= 1. - f * .62 * t; }
-vec3 transformed = vec3(c.x, hy - .02, c.y) + off; vSun = farSun(vec3(c.x, hy + .5, c.y)); vAO = mix(1., na.b, .8); vec3 lampL; vLamp = lampAt(vec3(c.x, hy + .3, c.y), vec3(0., 1., 0.), lampL); vLamp *= .25 + .75 * max(0., lampL.y);`;
+vec3 transformed = vec3(c.x, hy - .02, c.y) + off; vSun = farSun(vec3(c.x, hy + .5, c.y)); vAO = mix(1., na.b, .8); vec3 lampL; vLamp = lampAt(vec3(c.x, hy + .3, c.y), vec3(0., 1., 0.), lampL); vLamp *= .25 + .75 * max(0., normalize(lampL).y);`;
 
 /** Grass in a square that wraps around the camera, so the same blades stay put as you walk. */
 export class Grass {

@@ -1,125 +1,139 @@
 # Tools
 
-Everything under `public/assets` is made by these scripts from free source packs. The results are in the repository, so
-you only need this if you want to change them. [CREDITS.md](../CREDITS.md) links every pack.
+Everything under `public/assets` is made by these programs from material that others gave away. The results are in the
+repository, so you only need this to change them. [CREDITS.md](../CREDITS.md) links every source.
 
 ## What you need
 
 - Node.js 22 or newer and `npm install` in the project
-- Python 3 with `numpy` and `pillow`, and for the models Blender as a module: `pip install bpy numpy pillow`
+- Python 3.11 with Blender as a module for people, weapons and vehicles: `pip install bpy numpy pillow scipy numba`
 - [ffmpeg](https://ffmpeg.org) for the audio
-- Playwright for the interface pictures (see the main README)
+- Playwright for the pictures of the interface (see the main README)
 
-## Source packs
+`python` below means the one that has `bpy`.
 
-Unpack them into one folder and tell the scripts where it is. `CHESSNITE_TMP` is where half-finished files go.
+## Sources
 
-```bash
-export CHESSNITE_RAW=~/chessnite-raw CHESSNITE_TMP=~/chessnite-tmp
-```
-
-| Folder in `CHESSNITE_RAW` | Pack |
+| Variable | What it points to |
 |---|---|
-| `outfits` | Modular Character Outfits: Fantasy |
-| `chess_styl/x` | Stylized Chess Pieces |
-| `village/x` | Medieval Village MegaKit |
-| `props/x` | Fantasy Props MegaKit |
-| `nature/x` | Stylized Nature MegaKit |
-| `tex/kp` | Kenney's Particle Pack |
-| `ground/grass`, `ground/style`, `ground/hp4` | rubberduck's hand-painted grass, style and rock textures |
-| `ual1`, `ual2` | Universal Animation Library 1 and 2 |
+| `ROCKETBOX` | a clone of [microsoft/Microsoft-Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) |
+| `POLYHAVEN` | a folder with Poly Haven surfaces as `<name>_{diff,nor,arm}.webp` |
+| `PH_MODELS` | a folder with Poly Haven models as `.glb` |
+| `OFFROAD` | the `.fbx` file of the off-road vehicle |
+| `GEAR_FONT` | a condensed bold font for name tapes |
 
-## Characters, weapons and animations
+## The valley
+
+`src/data/world.ts` describes the land (places, roads, water), `src/data/layout.ts` what stands on it. After changing
+one of them, bake the valley and draw its map sheet again:
 
 ```bash
-python tools/assets/outfit_textures.py
+node tools/world/bake.ts --preview valley.png
 ```
 
 ```bash
-python tools/assets/build_characters.py && node tools/assets/pack_characters.mjs "$CHESSNITE_TMP"
+node tools/world/sheet.ts
+```
+
+The first works out heights with weathering, ground, plants, the mountains around, what each lamp can see and the grid
+that soldiers walk on.
+
+## Buildings, vehicles and plants
+
+Houses and objects are built by the plans in `tools/scenery/*.ts` with the kit in `kit.ts`: walls with openings, roofs,
+stairs, lathes, letters. The kit makes three levels of detail, closes faces that could be seen from behind, and bakes how
+much sky and lamp light reaches every corner. Name the pieces you changed, or `all`:
+
+```bash
+node tools/scenery/pack.ts cottage barn
+```
+
+Vehicles, guns, rolling stock and wrecks are modelled in Blender first and then painted by the kit:
+
+```bash
+python tools/vehicles/build.py truck jeep
+```
+
+Surfaces, scanned objects, skies and plants:
+
+```bash
+node tools/scenery/scans.mjs "$PH_MODELS" scans
 ```
 
 ```bash
-python tools/assets/build_weapons.py && node tools/assets/pack_gear.mjs "$CHESSNITE_TMP"
+node tools/scenery/surfaces.mjs "$POLYHAVEN" scans
 ```
 
 ```bash
-node tools/assets/build_anims.mjs <library 1>.glb <library 2>.glb
-```
-
-The heads are real chess pieces on modular clothes. Every vertex knows which of eight parts it belongs to (skin, head,
-two cloths, leather, metal, cape, accent), and the game colours the parts from `src/data/skins.ts`.
-
-## The island
-
-```bash
-python tools/assets/build_layers.py && python tools/assets/build_ground.py
+node tools/scenery/sky.mjs <folder with the .hdr files>
 ```
 
 ```bash
-python tools/assets/build_structures.py && node tools/assets/pack_structures.mjs "$CHESSNITE_TMP/structures.glb"
+node tools/scenery/nature.mjs <ez-tree package> <folder with the plant packs>
+```
+
+Bake the valley again after any of these. `/dev/kit.html?name=cottage` shows a single piece while `npm run dev` runs.
+
+## People
+
+`looks.py` lists everybody: whose scan, what is worn on top (`gear.py`), how it is painted (`paint.py`).
+
+```bash
+python tools/people/assemble.py "$ROCKETBOX" out mulan hood
 ```
 
 ```bash
-node tools/assets/build_nature.mjs "$CHESSNITE_RAW/nature/x/glTF"
+node tools/people/pack.mjs out mulan hood
+```
+
+## Weapons and kit
+
+```bash
+python tools/gear/build.py out rifle grenade
 ```
 
 ```bash
-node tools/world/bake.ts --preview island.png
+node tools/gear/pack.mjs out rifle grenade
 ```
 
-The last one reads `src/data/world.ts` (biomes, places, roads) and `src/data/layout.ts` (buildings and props) and works
-out heights, ground, plants, shadows and the walking grid. Run it after changing either file, or after rebuilding the
-structures or the plants.
+## Fire, smoke and small things
 
-## Effects and interface
-
-```bash
-python tools/assets/build_fx.py
-```
+`fluid.py` is a small gas simulation; one film takes about a quarter of an hour. `bits.py` draws splinters, sparks and
+bullet holes, and `pack.py` puts all of it into pictures.
 
 ```bash
-npm install --no-save @iconify-json/game-icons
+python tools/fx/fluid.py out flame 128
 ```
 
 ```bash
-node tools/assets/build_icons.mjs node_modules/@iconify-json/game-icons/icons.json
+python tools/fx/bits.py out && python tools/fx/pack.py out public/assets/fx
 ```
 
-The map, the skin cards and the pictures in the lobby are photographed in the game itself, with `npm run dev` running.
-Give the address it prints:
+## Interface
+
+The weapon silhouettes, portraits and menu photographs are taken in the game itself. Give the address that
+`npm run dev` prints:
 
 ```bash
-node tools/assets/render_ui.mjs map http://localhost:5173
-```
-
-```bash
-node tools/assets/render_ui.mjs skins http://localhost:5173
+node tools/ui/icons.mjs http://localhost:5173
 ```
 
 ```bash
-node tools/assets/render_ui.mjs cards http://localhost:5173
+node tools/ui/pictures.mjs http://localhost:5173
+```
+
+```bash
+node tools/ui/stills.mjs http://localhost:5173
 ```
 
 ## Sound
 
 ```bash
-python tools/audio/build_sfx.py <folder with one folder for each sound pack>
+python tools/audio/build_sfx.py <folder with the sound packs> <folder of the firearm library>
 ```
 
 ```bash
 python tools/audio/build_music.py <folder with the music> <folder with the ambience>
 ```
 
-`build_sfx.py` cuts, layers and levels nearly 150 clips into one file. `build_music.py` levels the tracks and gives them
-seamless loops.
-
-## Puzzles
-
-```bash
-node tools/data/build_puzzles.mjs <folder>
-```
-
-The folder holds `mateIn1.json`, `mateIn2.json` and `mateIn3.json` from
-`https://lichess.org/api/puzzle/batch/mateIn1?nb=40` and so on. Every solution is played through with
-chess.js and has to end in mate.
+The first cuts, layers and levels the effects into one file. The second levels the music and gives it seamless loops.

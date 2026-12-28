@@ -249,7 +249,7 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
     k.at(0, 0, e * Z, e > 0 ? 0 : 180, () => {
       for (const s of [-1, 1]) {
         const p: V3[] = [[s * X6, 0, 0], [s * X6, H, 0], [s * 0.75, R - 0.42, 0], [s * 0.75, 0, 0]],
-          top: V3[] = [[s * 0.75, R - 0.42, 0], [s * 0.75, 2.05, 0], [0, 2.05, 0], [0, R, 0]];
+          top: V3[] = [[0, R, 0], [0, 2.05, 0], [s * 0.75, 2.05, 0], [s * 0.75, R - 0.42, 0]];
         for (const q of [p, top]) {
           k.poly(s < 0 ? [...q].reverse() : q, canvas, { nor: [0, 0, 1] });
           k.poly((s < 0 ? q : [...q].reverse()).map(([x, y]): V3 => [x, y, -0.03]), canvasIn, { nor: [0, 0, -1] });
@@ -1403,7 +1403,7 @@ export const camonet: Plan = (k) => {
       }
       const tone = k.pick(['#6f7549', '#7d7752', '#5c6440', '#8a8160', '#656b45']);
       k.poly(q, P('cloth', shadeOf(tone, 0.92), { u: 1.2 }), { cut: false, nor: [0.35, 0.8, 0.48] });
-      k.poly([...q].reverse(), P('cloth', tone, { u: 1.2 }), { cut: false, nor: [0, 1, 0] });
+      k.poly([q[0], ...q.slice(1).reverse()], P('cloth', tone, { u: 1.2 }), { cut: false, nor: [0, 1, 0] });
     }
 };
 /** Goods shed by the line: brick, big doors to the platform and to the yard. */
