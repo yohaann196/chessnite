@@ -95,8 +95,10 @@ export class Sky {
     this.u.uNoise.value = noise;
     for (const t of Object.values(photos)) {
       t.wrapS = THREE.RepeatWrapping;
-      t.minFilter = t.magFilter = THREE.LinearFilter;
-      t.generateMipmaps = false;
+      // the dome itself reads the sharpest level only; water mirrors a softer one
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.magFilter = THREE.LinearFilter;
+      t.generateMipmaps = true;
     }
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide,

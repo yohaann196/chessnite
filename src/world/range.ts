@@ -126,6 +126,13 @@ export class Range {
     this.group.name = 'range';
   }
 
+  /** Height of the land, the mountains included; 0 outside. */
+  at(x: number, z: number) {
+    const { n, cell, h } = this,
+      i = Math.round(x / cell + (n - 1) / 2),
+      j = Math.round(z / cell + (n - 1) / 2);
+    return i < 0 || j < 0 || i >= n || j >= n ? 0 : h[j * n + i];
+  }
   /** Normals (x, z), how much sky a point sees, and whether it lies in a hollow or on a ridge. */
   private relief() {
     const { n, cell, h } = this,

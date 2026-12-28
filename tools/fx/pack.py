@@ -14,7 +14,7 @@ for name in ('blast', 'puff', 'flame', 'bits'):
     a = f[..., 3]
     # fade towards the edge of each picture, so that nothing is cut off
     e = np.minimum(np.arange(w), w - 1 - np.arange(w)) / (w * .07); e = np.clip(e, 0, 1); side = np.minimum(e[None, :], 1)
-    up = np.clip(np.arange(h) / (h * .06), 0, 1)[:, None] * (1 if name in ('blast', 'flame') else np.clip((h - 1 - np.arange(h)) / (h * .06), 0, 1)[:, None])
+    up = np.clip(np.arange(h) / (h * .06), 0, 1)[:, None] * (1 if name == 'blast' else np.clip((h - 1 - np.arange(h)) / (h * .06), 0, 1)[:, None])
     if name != 'bits': f = f * 1.; f[..., 3] = a * side * up; f[..., 1] = f[..., 1] * side * up if name != 'puff' else f[..., 1]
     g = np.zeros((8 * h, 8 * w, 4), np.float32)
     for i in range(64): g[(i // 8) * h:(i // 8 + 1) * h, (i % 8) * w:(i % 8 + 1) * w] = f[i]

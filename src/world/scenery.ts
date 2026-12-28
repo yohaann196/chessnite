@@ -33,6 +33,7 @@ export interface Item {
   shape: Shape | null;
   dead: boolean;
   tint: THREE.Color;
+  /** its leaves as one sees them, photograph and tint together */ look?: THREE.Color;
   layout: number;
 }
 
@@ -205,6 +206,7 @@ export class Scenery {
         [mr, mg, mb] = (LEAFMEAN.mean as Record<string, number[]>)[LEAFMEAN.list[e]],
         k = 0.9 + bright * 0.22;
       this.c.set(l[Math.floor(pick * l.length * 0.999)]);
+      if (it.kind === 'tree') it.look = this.c.clone();
       this.c.setRGB((this.c.r / mr) * k, (this.c.g / mg) * k, (this.c.b / mb) * k);
     } else this.c.setScalar(name === 'wheat' ? 0.92 + bright * 0.16 : 1);
     it.tint.copy(this.c);

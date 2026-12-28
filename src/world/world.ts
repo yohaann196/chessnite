@@ -15,6 +15,7 @@ import { Scenery } from './scenery';
 import { Sky, SKY_IDS, type SkyId } from './sky';
 import { loadSurfaces, surfaceMaterial } from './surfaces';
 import { Terrain, terrainTextures, type TerrainTextures } from './terrain';
+import { Mirror } from './mirror';
 import { makeWater } from './water';
 
 export interface WorldAssets {
@@ -97,7 +98,7 @@ export class World {
     this.scenery = new Scenery(this.island, assets.packs, this.solidMat, this.leafMat, leafDepthMaterial(assets.leaves), distant, this.physics);
     this.lamps = this.island.lamps ? new Lamps(this.island.lamps, this.island.head.lamps ?? 0) : null;
     this.scenery.onToggle = (it, on) => it.layout >= 0 && this.lamps?.set(it.layout, on);
-    this.water = makeWater(this.tx.height, this.island.field, this.noise, this.sky);
+    this.water = makeWater(this.tx.height, this.island.field, this.noise, this.sky, new Mirror(this.island, this.scenery.items, this.physics, this.range));
     this.grass = new Grass(this.tx, this.noise, assets.leaves, this.mown, 0, 0);
     this.scene.add(
       this.sky.dome,
@@ -117,6 +118,7 @@ export class World {
     this.scenery.lodScale = q.lod;
     this.terrain.detail = q.terrain;
     this.sky.shadowRadius = q.shadowR;
+    this.water.mirror(q.mirror);
     const s = this.sky.sun;
     s.castShadow = q.shadow > 0;
     if (q.shadow && s.shadow.mapSize.x !== q.shadow) {

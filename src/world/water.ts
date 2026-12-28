@@ -3,18 +3,47 @@ import { DAM, FALLS, GORGE, TERRAIN } from '../data/world';
 import { withFog } from './fog';
 import type { Heightfield } from './heightfield';
 import { worldU } from './light';
+import type { Mirror } from './mirror';
 import type { Sky } from './sky';
 
-const HEAD = /* glsl */ `uniform highp sampler2D uH; uniform sampler2D uNoise, uSkyA, uSkyB; uniform float uTime, uMix; uniform vec3 uSunDir, uSunColor, uZenith, uHorizon, uMapA, uMapB, uTintA, uTintB;
+const HEAD = /* glsl */ `uniform highp sampler2D uH; uniform highp sampler2D uPlan, uRim; uniform sampler2D uNoise, uSkyA, uSkyB; uniform float uTime, uMix; uniform vec3 uSunDir, uSunColor, uZenith, uHorizon, uMapA, uMapB, uTintA, uTintB;
 #include <common>
 #include <fog_pars_fragment>
-vec3 photo(sampler2D t, vec3 m, vec3 d) { return pow(max(textureLod(t, vec2(atan(d.z, d.x) * .15915494 + .5 + m.x, min(.99, (.5 - asin(clamp(d.y, -1., 1.)) * .31830989) / m.y)), 0.).rgb, 0.), vec3(2.4)) * 8. * m.z; }
-vec3 skyAt(vec3 d) { d.y = max(d.y, .02); vec3 c = photo(uSkyA, uMapA, d) * uTintA; if (uMix > .01) c = mix(c, photo(uSkyB, uMapB, d) * uTintB, uMix); return min(c, vec3(6.)); }
+vec3 photo(sampler2D t, vec3 m, vec3 d, float soft) { return pow(max(textureLod(t, vec2(atan(d.z, d.x) * .15915494 + .5 + m.x, min(.99, (.5 - asin(clamp(d.y, -1., 1.)) * .31830989) / m.y)), soft).rgb, 0.), vec3(2.4)) * 8. * m.z; }
+vec3 skyAt(vec3 d, float soft) { d.y = max(d.y, .02); vec3 c = photo(uSkyA, uMapA, d, soft) * uTintA; if (uMix > .01) c = mix(c, photo(uSkyB, uMapB, d, soft) * uTintB, uMix); return min(c, vec3(6.)); }
+/** a hillside, a wood or a wall as the sun and the sky light it, seen against the way the ray goes */
+vec3 shoreLit(vec3 albedo, vec2 dir, float d, vec3 R) {
+  float sun = max(.12, dot(normalize(vec3(-dir.x * .55, .8, -dir.y * .55)), uSunDir)) * smoothstep(-.02, .1, uSunDir.y);
+  return applyFog(albedo * (uSunColor * sun * 1.15 + mix(uZenith, uHorizon, .4) * .75), (viewMatrix * vec4(R, 0.)).xyz * d);
+}
+/** what a ray from the water meets: shore, woods and houses near by, then the mountains, then the sky */
+vec3 mirrored(vec3 at, vec3 R, float soft) {
+  R.y = max(abs(R.y), .004); vec3 c = skyAt(R, soft); vec2 dir = normalize(R.xz + 1e-5); float up = R.y / max(length(R.xz), .001), az = atan(R.z, R.x) * .15915494 + .5; vec4 rim = textureLod(uRim, vec2(az, .5), 0.);
+  #if STEPS > 0
+    c = mix(c, shoreLit(vec3(.105, .115, .062), dir, 950., R), smoothstep(-.012, .012, rim.r - R.y));
+    vec3 near = vec3(0.); float a = 0., d = 0., len = 2.;
+    for (int i = 0; i < STEPS; i++) {
+      // is there anything as high as the ray on the next stretch? Then look closer
+      float lod = max(0., log2(len * .5));
+      if (textureLod(uPlan, (at.xz + dir * (d + len * .5) + 512.) / 1024., lod + .5).a > at.y + d * up - .3) {
+        for (int j = 0; j < 4; j++) {
+          float e = d + len * (float(j) + .5) * .25, wide = .2 + e * .011; vec2 q = at.xz + dir * e; vec4 m = textureLod(uPlan, (q + 512.) / 1024., max(0., lod - 1.6));
+          float k = smoothstep(-wide, wide, m.a - at.y - e * up) * (1. - a) * step(max(abs(q.x), abs(q.y)), 510.); if (k > .004) { near += shoreLit(m.rgb, dir, e, R) * k; a += k; }
+        }
+        if (a > .97) break;
+      }
+      d += len; len = d * (GROW - 1.) + 1.2;
+    }
+    return c * (1. - a) + near;
+  #else
+    return mix(c, shoreLit(vec3(.105, .12, .055), dir, 420., R), smoothstep(-.02, .02, rim.g - R.y));
+  #endif
+}
 `;
 const VERTEX = `varying vec3 vW; varying vec2 vU;\n#include <fog_pars_vertex>\nvoid main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vU = uv; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; vFogView = mvPosition.xyz; }`;
 
 /** Loch and river: a surface that knows how deep the ground lies below it, and mirrors the photographed sky. */
-export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: THREE.Texture, sky: Sky) {
+export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: THREE.Texture, sky: Sky, mirror: Mirror) {
   const src = height.image.data as unknown as Float32Array,
     half = new Uint16Array(src.length);
   for (let i = 0; i < src.length; i++) half[i] = THREE.DataUtils.toHalfFloat(src[i]);
@@ -28,6 +57,7 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
       fog: true,
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) },
       vertexShader: VERTEX,
+      defines: { STEPS: 0, GROW: '1.3' },
       fragmentShader: `varying vec3 vW; varying vec2 vU;\n${HEAD}${fragment}`,
       ...more,
     });
@@ -35,6 +65,8 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
     const { uSkyA, uSkyB, uMapA, uMapB, uTintA, uTintB, uMix, uZenith, uHorizon } = sky.u;
     Object.assign(m.uniforms, {
       uH: { value: h16 },
+      uPlan: { value: mirror.plan },
+      uRim: { value: mirror.rim },
       uNoise: { value: noise },
       uTime: worldU.uTime,
       uSunDir: worldU.uSunDir,
@@ -51,33 +83,34 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
     });
     return m;
   };
-  const still = make(/* glsl */ `
+  const still = make(
+      /* glsl */ `
       void main() {
-        vec2 uv = (vW.xz + 512.5) / 1025.; float inside = step(max(abs(vW.x), abs(vW.z)), 511.), depth = mix(15., max(0., vW.y - texture(uH, uv).r), inside), dist = distance(vW, cameraPosition), t = uTime;
-        const float inland = 1.;
-        vec2 p = vW.xz, w1 = vec2(.8, .6) * t, w2 = vec2(-.5, .86) * t;
-        vec2 s = (texture(uNoise, p * .011 + w1 * .008).rg - .5) * 1.1 + (texture(uNoise, p.yx * .029 - w2 * .013).gr - .5) * .9;
+        vec2 p = vW.xz, uv = (p + 512.5) / 1025.; float inside = step(max(abs(p.x), abs(p.y)), 511.), depth = mix(15., max(0., vW.y - texture(uH, uv).r), inside), dist = distance(vW, cameraPosition), t = uTime;
+        // wind passes over in gusts; between them the loch lies almost still
+        float wind = smoothstep(.36, .64, texture(uNoise, p * .0043 + vec2(t * .0026, -t * .0017)).r * .7 + texture(uNoise, p.yx * .013 - vec2(t * .004, 0.)).g * .3);
+        vec2 w1 = vec2(.8, .6) * t, w2 = vec2(-.5, .86) * t;
+        vec2 s = (texture(uNoise, p * .011 + w1 * .008).rg - .5) * .5 + (texture(uNoise, p.yx * .029 - w2 * .013).gr - .5) * .55;
         float f1 = exp(-dist / 190.), f2 = exp(-dist / 48.);
-        s += (texture(uNoise, p * .097 + w2 * .031).rg - .5) * (.18 + .72 * f1) + (texture(uNoise, p.yx * .27 - w1 * .07).gr - .5) * .62 * f2;
-        s *= mix(.2, .075, inland) * smoothstep(.0, 1.2, depth + .25);
-        vec3 N = normalize(vec3(s.x, 1., s.y)), V = normalize(cameraPosition - vW); float nv = max(dot(N, V), .015), F = .02 + .98 * pow(1. - nv, 5.) * mix(1., .72, 1. - f1);
+        s += (texture(uNoise, p * .097 + w2 * .031).rg - .5) * (.25 + .75 * f1) * (.55 + .8 * wind) + (texture(uNoise, p.yx * .27 - w1 * .07).gr - .5) * .8 * f2 * (.35 + wind);
+        s *= .075 * smoothstep(.0, 1.2, depth + .25);
+        vec3 N = normalize(vec3(s.x, 1., s.y)), V = normalize(cameraPosition - vW); float nv = max(dot(N, V), .015), F = .02 + .98 * pow(1. - nv, 5.) * mix(.72, 1., f1);
         vec3 light = uSunColor * max(.08, uSunDir.y) * .95 + uZenith * .55;
-        vec3 tr = exp(-depth * mix(vec3(1.35, .8, .82), vec3(1.9, 1.25, 1.45), inland)), body = mix(vec3(.016, .046, .046), mix(vec3(.022, .036, .02), vec3(.045, .075, .066), step(.5, vW.y)), inland) * light * (1. - tr.g);
-        vec3 R = reflect(-V, N); vec3 col = body * (1. - F) + skyAt(R) * F;
+        vec3 tr = exp(-depth * vec3(1.9, 1.25, 1.45)), body = mix(vec3(.022, .036, .02), vec3(.045, .075, .066), step(.5, vW.y)) * light * (1. - tr.g);
+        vec3 R = reflect(-V, N); vec3 col = body * (1. - F) + mirrored(vW, R, 1.6 + 2.2 * wind) * F;
         float a = 1. - (1. - F) * tr.g; col /= max(a, .02);
         float g = max(dot(R, uSunDir), 0.); col += uSunColor * (pow(g, mix(260., 900., f2)) * 9. + pow(g, 60.) * .1) * F * 6.;
         // a thin line of foam where it laps against the shore
         float cells = texture(uNoise, p * .085 + s * .5 + vec2(t * .008, 0.)).b, fine = texture(uNoise, p * .24 - vec2(0., t * .02)).g, far = texture(uNoise, p * .02).r;
-        float swash = depth + sin(t * .55 + far * 14.) * .16 * (1. - inland), lace = smoothstep(.32, .75, fine * .6 + (1. - cells) * .55);
-        float foam = (smoothstep(.34, .05, swash + (fine - .5) * .25) + smoothstep(1.5, .3, depth) * smoothstep(.72, .98, sin(depth * 4.6 - t * .8 + far * 9.) * .5 + .5) * .6) * lace * mix(1., .16, inland);
-        foam += smoothstep(.78, .93, far * .45 + fine * .6) * smoothstep(3., 8., depth) * .3 * f1 * (1. - inland); 
+        float lace = smoothstep(.32, .75, fine * .6 + (1. - cells) * .55), foam = (smoothstep(.34, .05, depth + (fine - .5) * .25) + smoothstep(1.5, .3, depth) * smoothstep(.72, .98, sin(depth * 4.6 - t * .8 + far * 9.) * .5 + .5) * .6) * lace * .16;
         float churn = smoothstep(10., .5, distance(vW.xz, vec2(${(FALLS.x + FALLS.ux * 11.5).toFixed(1)}, ${(FALLS.z + FALLS.uz * 11.5).toFixed(1)}))) * step(.5, vW.y); foam += churn * smoothstep(.75 - churn * .6, .95 - churn * .4, texture(uNoise, p * .13 - vec2(t * .05, -t * .04)).g * .7 + texture(uNoise, p * .33 + vec2(t * .07, t * .03)).g * .5);
         foam = clamp(foam * inside, 0., 1.);
         col = mix(col, vec3(.72, .75, .74) * light * 1.05, foam); a = max(a, foam) * smoothstep(0., .1, depth);
         gl_FragColor = vec4(applyFog(col, vFogView), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-      }`),
+      }`,
+    ),
     /** water on its way down: u across, v metres along, w how white and torn it is */
     running = make(
       /* glsl */ `
@@ -86,7 +119,7 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
         float t = uTime, wild = vWild, v = vU.y, u = vU.x, side = 1. - abs(u * 2. - 1.);
         float a = texture(uNoise, vec2(u * mix(1.1, .55, wild) + v * .004, v * mix(.09, .022, wild) - t * mix(.16, .3, wild))).g, b = texture(uNoise, vec2(u * mix(2.4, 1.6, wild) + .37, v * mix(.2, .05, wild) - t * mix(.3, .52, wild))).g, c = texture(uNoise, vec2(u * 5.1 + .7, v * mix(.4, .06, wild) - t * mix(.4, .8, wild))).r;
         vec3 light = uSunColor * max(.1, uSunDir.y) * .8 + uZenith * .62, N = normalize(vec3((a - .5) * .7, 1., (b - .5) * .7)), V = normalize(cameraPosition - vW);
-        float F = .03 + .97 * pow(1. - max(dot(N, V), .02), 5.); vec3 col = mix(vec3(.03, .045, .038) * light, skyAt(reflect(-V, N)), F * .7);
+        float F = .03 + .97 * pow(1. - max(dot(N, V), .02), 5.); vec3 col = mix(vec3(.03, .045, .038) * light, skyAt(reflect(-V, N), 3.), F * .7);
         float torn = a * .5 + b * .34 + c * .3, white = mix(smoothstep(.62, .82, torn) * .6, smoothstep(.3, .62, torn), wild);
         col = mix(col, vec3(.66, .7, .71) * light * (.72 + .5 * c), white);
         float edge = smoothstep(0., mix(.3, .55, wild), side + (b - .5) * mix(.3, .9, wild)), al = mix(.72, .1 + .9 * smoothstep(.24, .5, torn), wild) * edge;
@@ -222,5 +255,17 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
     q.scale.setScalar(9 + (i % 3) * 3);
     spray.push(q);
   }
-  return { mesh: group, material: still, height16: h16 };
+  return {
+    mesh: group,
+    material: still,
+    height16: h16,
+    /** how finely a ray looks for the shore */
+    mirror(steps: number) {
+      if (still.defines.STEPS === steps) return;
+      still.defines.STEPS = steps;
+      // always as far as four hundred metres
+      still.defines.GROW = (steps > 20 ? 1.2 : steps > 12 ? 1.33 : 1.6).toFixed(2);
+      still.needsUpdate = true;
+    },
+  };
 }
