@@ -26,11 +26,14 @@ export interface CampaignSave {
   /** progress inside the step: things already done */ marks: string[];
   heroes: HeroId[];
   hero: HeroId;
+  /** agents who go along */ team: HeroId[];
+  /** agents just found, on their way to the camp with you */ found: HeroId[];
   relays: string[];
   /** cleared places, and when, in seconds played */ camps: Record<string, number>;
   cases: number[];
   places: string[];
-  jobs: Record<string, number>;
+  /** step of each job that was taken on, -1 when it is over */ jobs: Record<string, number>;
+  /** the job one follows now, instead of the mission */ job: string | null;
   pos: [number, number, number] | null;
   inv: Partial<Inventory>;
   gun: { id: string; grade: Grade } | null;
@@ -61,7 +64,10 @@ export interface Save {
     time: number;
   };
   leaders: string[];
-  /** operations that went well: the hardest grade, and the best time on it in seconds */ ops: Record<string, { grade: 0 | 1 | 2; t: number }>;
+  /** operations that went well: the hardest grade, and the best time on it in seconds */ ops: Record<
+    string,
+    { grade: 0 | 1 | 2; t: number }
+  >;
   /** who goes along on operations */ team: HeroId[];
   relays: number;
   /** hints that have been read, places that have been shown */ seen: string[];
@@ -72,11 +78,14 @@ export const newCampaign = (): CampaignSave => ({
   marks: [],
   heroes: ['nemo'],
   hero: 'nemo',
+  team: [],
+  found: [],
   relays: [],
   camps: {},
   cases: [],
   places: [],
   jobs: {},
+  job: null,
   pos: null,
   inv: { mini: 2, med: 1, bomb: 1, wood: 40, stone: 20 },
   gun: null,
@@ -129,7 +138,8 @@ export function fromOld(d: OldSave): Save {
   const f = fresh(),
     s = d.settings ?? {},
     t = d.stats ?? {};
-  for (const k of ['quality', 'sensitivity', 'invertY', 'fov', 'music', 'sfx', 'shake', 'assist', 'fps'] as const) if (s[k] !== undefined) (f.settings as unknown as Record<string, unknown>)[k] = s[k];
+  for (const k of ['quality', 'sensitivity', 'invertY', 'fov', 'music', 'sfx', 'shake', 'assist', 'fps'] as const)
+    if (s[k] !== undefined) (f.settings as unknown as Record<string, unknown>)[k] = s[k];
   f.cash = Math.max(f.cash, d.coins ?? 0) + Math.max(0, (d.owned?.length ?? 0) - 6) * 400;
   Object.assign(f.stats, { rounds: t.games ?? 0, wins: t.wins ?? 0, best: t.best ?? 0, kills: t.captures ?? 0, time: t.time ?? 0 });
   return f;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
 import type { Interactable } from '../core/player';
+import type { Game } from '../core/game';
 import { HERO } from '../data/heroes';
 import type { HeroId } from '../data/types';
 import { UNIT } from '../data/units';
@@ -17,6 +18,12 @@ import { clockText } from './shared';
 export type At = [x: number, z: number];
 /** What is said, one after the other: voice and words. */
 export type Words = [who: string, text: string][];
+/** Said face to face. One may ask back before it goes on. */
+export interface Say {
+  who: string;
+  text: string;
+  ask?: [question: string, answer: string][];
+}
 export interface Wave {
   /** seconds after the beginning */ t: number;
   units: string[];
@@ -57,15 +64,22 @@ export type Step = Base &
     | { do: 'plant'; what: string; at: At; r: number; n?: number; label: string }
     | { do: 'hold'; at: At; r: number; t: number; waves: Wave[] }
     | { do: 'leader'; unit: string; at: At; yaw?: number; guards?: string[]; hp?: number }
-    /** an agent, or one of ours */ | { do: 'free'; hero?: HeroId; unit?: string; name?: string; at: At; yaw?: number; clip?: string; label?: string }
-    | { do: 'take'; id: string; name: string; model: string; at: At; up?: number }
-    | { do: 'talk'; to: string; at?: At }
+    /** an agent, or one of ours */
+    | { do: 'free'; hero?: HeroId; unit?: string; name?: string; at: At; up?: number; yaw?: number; clip?: string; label?: string }
+    /** `up`: how high the desk or crate it lies on can be */
+    | { do: 'take'; id: string; name: string; model: string; at: At; up?: number; ry?: number }
+    | { do: 'talk'; to: string; lines: Say[] }
     | { do: 'out'; at: At; yaw?: number; from?: number; t: number; waves?: Wave[] }
     | { do: 'film'; shots: Shot[] }
   );
 
+/** The highest thing one could put something on, at most `up` metres above the ground: a desk, a crate, the floor of a house. */
+export function rest(g: Game, [x, z]: At, up = 0.3) {
+  const y = Math.max(0, g.world.island.field.at(x, z));
+  return new THREE.Vector3(x, g.world.physics.floor(x, y + up, z, 0, up + 1), z);
+}
 /** A step while it is going on. */
-interface Live {
+export interface Live {
   /** true when it is done */ update(dt: number): boolean;
   things?(): Interactable[];
   ways(): Waypoint[];
@@ -116,7 +130,13 @@ export class Runner {
   /** What the current step is about, without its enemies. */
   get place(): At | null {
     const s = this.step;
-    return 'at' in s && s.at ? s.at : s.do === 'use' ? s.on[0].at : s.do === 'clear' ? [this.f.garrison(s.id).x, this.f.garrison(s.id).z] : null;
+    return 'at' in s && s.at
+      ? s.at
+      : s.do === 'use'
+        ? s.on[0].at
+        : s.do === 'clear'
+          ? [this.f.garrison(s.id).x, this.f.garrison(s.id).z]
+          : null;
   }
   /** On to the next one, whatever is missing. For tests, and for a step that the world has already settled. */
   skip() {
@@ -170,7 +190,12 @@ export class Runner {
         : {
             title: this.title,
             steps: this.steps
-              .map((s, i) => ({ text: s.text, done: i < this.i, now: i === this.i, count: i === this.i ? this.live?.count?.() || undefined : undefined }))
+              .map((s, i) => ({
+                text: s.text,
+                done: i < this.i,
+                now: i === this.i,
+                count: i === this.i ? this.live?.count?.() || undefined : undefined,
+              }))
               // films have nothing one could do
               .filter((s) => s.text),
           },
@@ -198,12 +223,18 @@ function make(f: Field, s: Step): Live {
     spot = ([x, z]: At, up = 0) => new THREE.Vector3(x, Math.max(0, ground(x, z)) + up, z),
     // somebody else has arrived, not only you
     near = (a: At, r: number) => f.me.alive && Math.hypot(f.me.pos.x - a[0], f.me.pos.z - a[1]) < r,
-    way = (a: At, label?: string, up = 1.8): Waypoint => ({ x: a[0], y: Math.max(0, ground(a[0], a[1])) + up, z: a[1], tone: 'task', label });
+    way = (a: At, label?: string, up = 1.8): Waypoint => ({
+      x: a[0],
+      y: Math.max(0, ground(a[0], a[1])) + up,
+      z: a[1],
+      tone: 'task',
+      label,
+    });
   switch (s.do) {
     case 'go':
       return { update: () => near(s.at, s.r ?? 10), ways: () => [way(s.at)] };
     case 'talk':
-      return f.talkStep(s.to, s.at);
+      return f.talkStep(s);
     case 'clear': {
       const d = f.garrison(s.id);
       let left = f.garrisons.left(s.id);
@@ -264,7 +295,12 @@ function make(f: Field, s: Step): Live {
       const on = standing(f, s.what, s.at, s.r)
         .filter((i) => !i.dead)
         .slice(0, s.n ?? 9)
-        .map((it) => ({ it, p: new THREE.Vector3(it.x, it.y, it.z), at: null as THREE.Vector3 | null, mesh: null as THREE.Object3D | null }));
+        .map((it) => ({
+          it,
+          p: new THREE.Vector3(it.x, it.y, it.z),
+          at: null as THREE.Vector3 | null,
+          mesh: null as THREE.Object3D | null,
+        }));
       let t = -1,
         beep = 0,
         next = 0,
@@ -353,7 +389,14 @@ function make(f: Field, s: Step): Live {
           if (out < 1) t += dt;
           while (n < s.waves.length && s.waves[n].t <= t) {
             const w = s.waves[n++];
-            men.push(...wave(g, w.units, { x: s.at[0], z: s.at[1] }, { level: f.tough, from: w.from === undefined ? undefined : w.from * RAD, hunt: f.me }));
+            men.push(
+              ...wave(
+                g,
+                w.units,
+                { x: s.at[0], z: s.at[1] },
+                { level: f.tough, from: w.from === undefined ? undefined : w.from * RAD, hunt: f.me },
+              ),
+            );
           }
           return t >= s.t;
         },
@@ -404,7 +447,8 @@ function make(f: Field, s: Step): Live {
           return false;
         },
         ways: () => {
-          if (l?.a.alive && (l.b.active || near([l.a.pos.x, l.a.pos.z], 40))) return [{ x: l.a.pos.x, y: l.a.pos.y + 2.3, z: l.a.pos.z, tone: 'foe', label: info.name }];
+          if (l?.a.alive && (l.b.active || near([l.a.pos.x, l.a.pos.z], 40)))
+            return [{ x: l.a.pos.x, y: l.a.pos.y + 2.3, z: l.a.pos.z, tone: 'foe', label: info.name }];
           return dead ? [] : [way(s.at)];
         },
         stop: () => {
@@ -422,7 +466,12 @@ function make(f: Field, s: Step): Live {
       return {
         update: () => {
           if (!a && !done && near(s.at, 130)) {
-            a = g.sim.spawn({ kind: 'npc', hero: s.hero, outfit: s.hero, unit: s.unit, name, team: 0 }, s.at[0], s.at[1]);
+            a = g.sim.spawn(
+              { kind: 'npc', hero: s.hero, outfit: s.hero && f.dress(s.hero), unit: s.unit, name, team: 0 },
+              s.at[0],
+              s.at[1],
+              rest(g, s.at, s.up ?? 0.9).y,
+            );
             a.invulnerable = a.stow = true;
             a.yaw = (s.yaw ?? 0) * RAD;
             a.talk = s.clip ?? 'sittalk';
@@ -458,7 +507,12 @@ function make(f: Field, s: Step): Live {
     }
     case 'take': {
       let got = false,
-        p: Pickup | null = g.loot.drop({ kind: 'thing', id: s.id, name: s.name, model: s.model }, spot(s.at, s.up ?? 0.05), 0, Math.random() * 6);
+        p: Pickup | null = g.loot.drop(
+          { kind: 'thing', id: s.id, name: s.name, model: s.model },
+          rest(g, s.at, s.up).setY(rest(g, s.at, s.up).y + 0.02),
+          0,
+          s.ry === undefined ? Math.random() * 6 : s.ry * RAD,
+        );
       return {
         update: () => got,
         ways: () => [way(s.at, undefined, (s.up ?? 0) + 1)],
@@ -494,7 +548,12 @@ function make(f: Field, s: Step): Live {
           }
           while (s.waves && n < s.waves.length && s.waves[n].t <= t) {
             const w = s.waves[n++];
-            wave(g, w.units, { x: s.at[0], z: s.at[1] }, { level: f.tough, from: w.from === undefined ? undefined : w.from * RAD, hunt: f.me });
+            wave(
+              g,
+              w.units,
+              { x: s.at[0], z: s.at[1] },
+              { level: f.tough, from: w.from === undefined ? undefined : w.from * RAD, hunt: f.me },
+            );
           }
           if (!c && t >= s.t - lead) {
             c = f.chopper = new Chopper(g, { x: s.at[0], z: s.at[1], yaw: s.yaw === undefined ? undefined : s.yaw * RAD }, from);
@@ -507,7 +566,12 @@ function make(f: Field, s: Step): Live {
           return done;
         },
         count: () => (phase === 'wait' ? clockText(Math.max(0, Math.ceil(s.t - t))) : ''),
-        ways: () => (phase === 'board' && c ? [{ x: c.at.x, y: c.at.y + 2.4, z: c.at.z, tone: 'own', label: 'Helicopter' }] : near(s.at, 7) ? [] : [way(s.at, 'Landing zone')]),
+        ways: () =>
+          phase === 'board' && c
+            ? [{ x: c.at.x, y: c.at.y + 2.4, z: c.at.z, tone: 'own', label: 'Helicopter' }]
+            : near(s.at, 7)
+              ? []
+              : [way(s.at, 'Landing zone')],
         things: () =>
           phase === 'mark'
             ? [

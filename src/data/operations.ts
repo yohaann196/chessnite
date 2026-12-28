@@ -1,4 +1,5 @@
 import type { Step } from '../modes/mission';
+import { by } from './layout';
 
 /** One job for a team of three: in by helicopter, a few things to do, and out again. */
 export interface Op {
@@ -9,9 +10,13 @@ export interface Op {
   hour: number;
   /** 0 clear, 1 heavy cloud */ cloud: number;
   /** what one is told beforehand */ brief: string[];
-  /** where the helicopter sets down, which way it comes from in degrees, and where one looks when getting out */ lz: { at: [number, number]; from: number; face: number };
+  /** where the helicopter sets down, which way it comes from in degrees, and where one looks when getting out */ lz: {
+    at: [number, number];
+    from: number;
+    face: number;
+  };
   /** minutes a good team needs */ par: number;
-  /** papers that may be brought along */ papers: [number, number][];
+  /** papers that may be brought along: where, and how high the thing they lie on can be */ papers: [x: number, z: number, up?: number][];
   steps: Step[];
 }
 export const OPS: Op[] = [
@@ -28,13 +33,15 @@ export const OPS: Op[] = [
     ],
     lz: { at: [-166, 297], from: 80, face: 270 },
     par: 8,
-    papers: [
-      [-257, 303],
-      [-212, 301],
-      [-190, 316],
-    ],
+    papers: [by('cabin', -257, 299, 1.3, -0.75), by('depot', -241, 307, -8, -2.8), by('iso_open', -204, 301)],
     steps: [
-      { do: 'go', at: [-200, 304], r: 16, text: 'Get to the freight yard', say: [['control', 'The yard is straight ahead of you, behind the containers. Six or seven of them, bored.']] },
+      {
+        do: 'go',
+        at: [-200, 304],
+        r: 16,
+        text: 'Get to the freight yard',
+        say: [['control', 'The yard is straight ahead of you, behind the containers. Six or seven of them, bored.']],
+      },
       { do: 'clear', id: 'sidings', text: 'Clear the yard' },
       {
         do: 'plant',
@@ -47,7 +54,15 @@ export const OPS: Op[] = [
         say: [['control', 'Yard is yours. Now the wagons.']],
         then: [['control', 'I heard that from here.']],
       },
-      { do: 'take', id: 'waybills', name: 'Waybills', model: 'folder', at: [-240, 302], text: 'Take the waybills from the station building' },
+      {
+        do: 'take',
+        id: 'waybills',
+        name: 'Waybills',
+        model: 'folder',
+        at: by('depot', -241, 307, 0.2, 0.1),
+        up: 1.4,
+        text: 'Take the waybills from the goods shed',
+      },
       {
         do: 'out',
         at: [-223, 270],
@@ -70,20 +85,30 @@ export const OPS: Op[] = [
     hour: 8.6,
     cloud: 0.2,
     brief: [
-      'Meridian runs its radio traffic for the whole glen out of the clock tower in Harrow. The code sheets change every morning at nine.',
+      'Meridian runs its radio traffic for the whole glen from a table under the clock tower in Harrow. The code sheets change every morning at nine.',
       'Be there at half past eight. Take the square, take the sheets, and be gone before anybody misses them.',
     ],
     lz: { at: [69, 72], from: 70, face: 215 },
     par: 10,
-    papers: [
-      [-20, -11],
-      [40, 5],
-      [-3, 44],
-    ],
+    papers: [by('terrace_set', -11, -7), by('cottage2', 48, 34, 1.3, -1.1), by('ammobox', -5, 15)],
     steps: [
-      { do: 'go', at: [30, 6], r: 14, text: 'Enter the town from the east', say: [['control', 'Main street runs straight to the square. They have a gun at the fountain, so don’t use it for the scenery.']] },
+      {
+        do: 'go',
+        at: [30, 6],
+        r: 14,
+        text: 'Enter the town from the east',
+        say: [['control', 'Main street runs straight to the square. They have a gun at the fountain, so don’t use it for the scenery.']],
+      },
       { do: 'clear', id: 'harrow', text: 'Take the square' },
-      { do: 'take', id: 'codes', name: 'Code sheets', model: 'folder', at: [17.5, 16.5], text: 'Take the code sheets from the clock tower' },
+      {
+        do: 'take',
+        id: 'codes',
+        name: 'Code sheets',
+        model: 'folder',
+        at: by('radioset', 14, 12, 0.56, 0.24),
+        up: 1,
+        text: 'Take the code sheets from the radio table',
+      },
       {
         do: 'hold',
         at: [2, 4],
@@ -98,7 +123,14 @@ export const OPS: Op[] = [
         ],
         then: [['control', 'That is all of it. Leave the sheets where they were, with my compliments.']],
       },
-      { do: 'out', at: [-48, 63], from: 300, t: 40, text: 'Get out to the south-west', waves: [{ t: 8, units: ['rifleman', 'scout', 'rifleman'], from: 90 }] },
+      {
+        do: 'out',
+        at: [-48, 63],
+        from: 300,
+        t: 40,
+        text: 'Get out to the south-west',
+        waves: [{ t: 8, units: ['rifleman', 'scout', 'rifleman'], from: 90 }],
+      },
     ],
   },
   {
@@ -114,15 +146,25 @@ export const OPS: Op[] = [
     ],
     lz: { at: [-99, 252], from: 110, face: 205 },
     par: 9,
-    papers: [
-      [-146, 134],
-      [-196, 140],
-      [-152, 100],
-    ],
+    papers: [by('church', -169, 116, 0.5, -6.7), by('colonial', -186, 158, -3, -1.5), by('radioset', -165, 130, 0.56, 0.24)],
     steps: [
-      { do: 'go', at: [-150, 164], r: 15, text: 'Reach the village', say: [['control', 'Village is over the rise. Marksman somewhere up high, I would guess the tower.']] },
+      {
+        do: 'go',
+        at: [-150, 164],
+        r: 15,
+        text: 'Reach the village',
+        say: [['control', 'Village is over the rise. Marksman somewhere up high, I would guess the tower.']],
+      },
       { do: 'clear', id: 'brannoc', text: 'Clear the churchyard' },
-      { do: 'free', unit: 'crew', name: 'Salonen', at: [-169, 113], text: 'Find the engineer in the church', say: [['control', 'She will be in the church. Knock.']], then: [['crew', 'About time. Which one of you brought coffee?']] },
+      {
+        do: 'free',
+        unit: 'crew',
+        name: 'Salonen',
+        at: by('church', -169, 116, -2.3, 2.3),
+        text: 'Find the engineer in the church',
+        say: [['control', 'She will be in the church. Knock.']],
+        then: [['crew', 'About time. Which one of you brought coffee?']],
+      },
       { do: 'plant', what: 'mortar', at: [-179, 131], r: 16, n: 1, label: 'Set a charge on the mortar', text: 'Destroy the mortar' },
       {
         do: 'out',
@@ -151,16 +193,35 @@ export const OPS: Op[] = [
     ],
     lz: { at: [173, -65], from: 300, face: 120 },
     par: 11,
-    papers: [
-      [272, -137],
-      [297, -112],
-      [283, -103],
-    ],
+    papers: [by('quonset', 265, -139, 1.9, 1.4), by('pillbox', 255, -124, 0.6, 0.6), by('gp_tent', 280, -105, 2.2, -2.5)],
     steps: [
-      { do: 'go', at: [246, -112], r: 14, text: 'Approach the quarry from the west', say: [['control', 'It is five minutes to six. They will be looking at their coffee.']] },
+      {
+        do: 'go',
+        at: [246, -112],
+        r: 14,
+        text: 'Approach the quarry from the west',
+        say: [['control', 'It is five minutes to six. They will be looking at their coffee.']],
+      },
       { do: 'clear', id: 'quarry', text: 'Clear the quarry' },
-      { do: 'plant', what: 'howitzer', at: [267, -114], r: 16, n: 2, label: 'Set a charge on the gun', text: 'Destroy both howitzers', then: [['control', 'Lovely. The cook sends his regards.']] },
-      { do: 'take', id: 'tables', name: 'Firing tables', model: 'folder', at: [288.6, -104.4], text: 'Take the firing tables from the site office' },
+      {
+        do: 'plant',
+        what: 'howitzer',
+        at: [267, -114],
+        r: 16,
+        n: 2,
+        label: 'Set a charge on the gun',
+        text: 'Destroy both howitzers',
+        then: [['control', 'Lovely. The cook sends his regards.']],
+      },
+      {
+        do: 'take',
+        id: 'tables',
+        name: 'Firing tables',
+        model: 'folder',
+        at: by('cabin', 290, -107, 1.4, -0.7),
+        up: 1.4,
+        text: 'Take the firing tables from the site office',
+      },
       {
         do: 'out',
         at: [248, -107],
@@ -187,17 +248,26 @@ export const OPS: Op[] = [
     ],
     lz: { at: [245, 163], from: 40, face: 135 },
     par: 11,
-    papers: [
-      [212, 58],
-      [318, 48],
-      [333, 108],
-    ],
+    papers: [by('radioset', 212, 67, 0.56, 0.24), by('intake', 205, 62, 2.4, 1.4), by('pillbox', 334, 137, 0.6, 0.6)],
     steps: [
-      { do: 'go', at: [324, 118], r: 14, text: 'Reach the south end of the dam', say: [['control', 'Keep left of the outpost if you want it quiet. The crest is a hundred metres of nothing to hide behind.']] },
+      {
+        do: 'go',
+        at: [324, 118],
+        r: 14,
+        text: 'Reach the south end of the dam',
+        say: [['control', 'Keep left of the outpost if you want it quiet. The crest is a hundred metres of nothing to hide behind.']],
+      },
       {
         do: 'use',
         on: [
-          { at: [325.6, 104], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel', sub: 'Red, then green. Not the other way round' },
+          {
+            at: [325.6, 104],
+            label: 'Cut the wires',
+            hold: 2.4,
+            sound: 'switch',
+            model: 'satchel',
+            sub: 'Red, then green. Not the other way round',
+          },
           { at: [326.4, 88], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
           { at: [325.6, 64], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
           { at: [326.4, 46], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
@@ -205,7 +275,16 @@ export const OPS: Op[] = [
         text: 'Cut all four charges on the crest',
         then: [['control', 'Four dead charges. The loch stays where it is.']],
       },
-      { do: 'leader', unit: 'bluebeard', at: [324, 30], yaw: 0, guards: ['rifleman', 'heavy'], hp: 0.8, text: 'Deal with Bluebeard', say: [['control', 'He is at the north end, and he has just noticed that nothing is exploding.']] },
+      {
+        do: 'leader',
+        unit: 'bluebeard',
+        at: [324, 30],
+        yaw: 0,
+        guards: ['rifleman', 'heavy'],
+        hp: 0.8,
+        text: 'Deal with Bluebeard',
+        say: [['control', 'He is at the north end, and he has just noticed that nothing is exploding.']],
+      },
       {
         do: 'out',
         at: [296, 157],
@@ -232,18 +311,41 @@ export const OPS: Op[] = [
     ],
     lz: { at: [-251, -251], from: 60, face: 225 },
     par: 13,
-    papers: [
-      [-331, -310],
-      [-312, -300],
-      [-306, -320],
-    ],
+    papers: [by('radioset', -311, -312, 0.56, 0.24), by('quonset', -333, -313, 1.9, 1.4), by('iso_open', -310, -302)],
     steps: [
-      { do: 'go', at: [-296, -302], r: 12, text: 'Climb to the station', say: [['control', 'One path up, and they know it too. It is dark. Let it stay dark.']] },
+      {
+        do: 'go',
+        at: [-296, -302],
+        r: 12,
+        text: 'Climb to the station',
+        say: [['control', 'One path up, and they know it too. It is dark. Let it stay dark.']],
+      },
       { do: 'clear', id: 'station', text: 'Clear the summit' },
-      { do: 'use', on: [{ at: [-326.6, -303.6], label: 'Switch off the generators', hold: 1.6, sound: 'lever' }], text: 'Cut the power', then: [['control', 'And there goes their evening.']] },
+      {
+        do: 'use',
+        on: [{ at: [-326.6, -303.6], label: 'Switch off the generators', hold: 1.6, sound: 'lever' }],
+        text: 'Cut the power',
+        then: [['control', 'And there goes their evening.']],
+      },
       { do: 'plant', what: 'dish', at: [-312, -316], r: 30, n: 2, label: 'Set a charge on the dish', text: 'Destroy both dishes' },
-      { do: 'leader', unit: 'ahab', at: [-289, -297], yaw: 230, guards: ['marksman'], hp: 0.85, text: 'Deal with Ahab', say: [['control', 'Single shot, from below you. That will be him.']] },
-      { do: 'out', at: [-251, -251], from: 60, t: 40, text: 'Go down to the landing zone', waves: [{ t: 6, units: ['rifleman', 'scout', 'rifleman', 'heavy'], from: 180 }] },
+      {
+        do: 'leader',
+        unit: 'ahab',
+        at: [-289, -297],
+        yaw: 230,
+        guards: ['marksman'],
+        hp: 0.85,
+        text: 'Deal with Ahab',
+        say: [['control', 'Single shot, from below you. That will be him.']],
+      },
+      {
+        do: 'out',
+        at: [-251, -251],
+        from: 60,
+        t: 40,
+        text: 'Go down to the landing zone',
+        waves: [{ t: 6, units: ['rifleman', 'scout', 'rifleman', 'heavy'], from: 180 }],
+      },
     ],
   },
   {
@@ -254,20 +356,30 @@ export const OPS: Op[] = [
     hour: 19.4,
     cloud: 0.15,
     brief: [
-      'Ardlair House has forty rooms and one ledger. The ledger says who has been paid, how much, and what for. It lives on the desk in the study.',
+      'Ardlair House has forty rooms and one ledger. The ledger says who has been paid, how much, and what for. It lives on the desk in the library.',
       'Dinner is at half past seven. That leaves you the front door.',
     ],
     lz: { at: [-96, -200], from: 20, face: 195 },
     par: 12,
-    papers: [
-      [-90, -302],
-      [-36, -331],
-      [-58, -330],
-    ],
+    papers: [by('radioset', -83, -301, 0.56, 0.24), by('cottage2', -37, -284, 1.3, -1.1), by('manor', -70, -332, 11.3, -0.88)],
     steps: [
-      { do: 'go', at: [-70, -266], r: 13, text: 'Reach the gates', say: [['control', 'Lights are on. They are expecting company, just not yours.']] },
+      {
+        do: 'go',
+        at: [-70, -266],
+        r: 13,
+        text: 'Reach the gates',
+        say: [['control', 'Lights are on. They are expecting company, just not yours.']],
+      },
       { do: 'clear', id: 'ardlair', text: 'Clear the grounds' },
-      { do: 'take', id: 'ledger', name: 'The ledger', model: 'folder', at: [-70, -331], text: 'Find the ledger inside the house' },
+      {
+        do: 'take',
+        id: 'ledger',
+        name: 'The ledger',
+        model: 'folder',
+        at: by('manor', -70, -332, -11.7, 0.1),
+        up: 1.4,
+        text: 'Find the ledger in the library, west wing',
+      },
       {
         do: 'hold',
         at: [-70, -322],
@@ -281,7 +393,14 @@ export const OPS: Op[] = [
           { t: 50, units: ['officer', 'rifleman', 'rifleman', 'marksman'], from: 270 },
         ],
       },
-      { do: 'out', at: [-141, -308], from: 30, t: 40, text: 'Leave by the west lawn', waves: [{ t: 8, units: ['rifleman', 'scout', 'rifleman'], from: 90 }] },
+      {
+        do: 'out',
+        at: [-141, -308],
+        from: 30,
+        t: 40,
+        text: 'Leave by the west lawn',
+        waves: [{ t: 8, units: ['rifleman', 'scout', 'rifleman'], from: 90 }],
+      },
     ],
   },
   {
@@ -292,21 +411,34 @@ export const OPS: Op[] = [
     hour: 11.3,
     cloud: 0.55,
     brief: [
-      'Fort Gair was built to keep people out. Meridian uses it the other way round: one of our pilots is in the north-west tower.',
+      'Fort Gair was built to keep people out. Meridian uses it the other way round: one of our pilots has been a guest in the keep since October.',
       'The commander is Mordred. He used to wear our badge. Don’t let him talk.',
     ],
     lz: { at: [226, -203], from: 315, face: 120 },
     par: 13,
-    papers: [
-      [300, -294],
-      [337, -286],
-      [331, -321],
-    ],
+    papers: [by('quonset', 300, -289, 1.9, 1.4), by('keep', 318, -314, 1.5, -1.2), by('radioset', 328, -307, 0.56, 0.24)],
     steps: [
       { do: 'go', at: [317, -248], r: 14, text: 'Get to the gate', say: [['control', 'One gate, facing south. Subtlety is optional.']] },
       { do: 'clear', id: 'gair', text: 'Take the courtyard' },
-      { do: 'free', unit: 'crew', name: 'Halloran', at: [288, -270], text: 'Free the pilot from the tower', label: 'Open the cell', then: [['pilot', 'I had the window cleaned specially. Where is my helicopter?']] },
-      { do: 'leader', unit: 'mordred', at: [318, -300], yaw: 0, guards: ['heavy', 'rifleman'], hp: 0.8, text: 'Deal with Mordred', say: [['control', 'Keep doors are open. He is coming down himself.']] },
+      {
+        do: 'free',
+        unit: 'crew',
+        name: 'Halloran',
+        at: by('keep', 318, -314, 0.62, 0.6),
+        yaw: 90,
+        text: 'Find the pilot in the keep',
+        then: [['pilot', 'Not a word about the soup. Where is my helicopter?']],
+      },
+      {
+        do: 'leader',
+        unit: 'mordred',
+        at: [318, -281],
+        yaw: 180,
+        guards: ['heavy', 'rifleman'],
+        hp: 0.8,
+        text: 'Deal with Mordred',
+        say: [['control', 'Somebody just walked in through the gate, very calm. That is him.']],
+      },
       {
         do: 'out',
         at: [226, -203],
@@ -333,16 +465,39 @@ export const OPS: Op[] = [
     ],
     lz: { at: [9, -238], from: 0, face: 160 },
     par: 15,
-    papers: [
-      [61, -302],
-      [131, -302],
-      [155, -298],
-    ],
+    papers: [by('quonset', 78, -304, 1.9, 1.4), by('hangar', 128, -299, 11.4, 2.5), [...by('atc', 154, -302, 1.2, -2.1), 4.8]],
     steps: [
-      { do: 'plant', what: 'sam', at: [4, -350], r: 20, n: 1, label: 'Set a charge on the launcher', text: 'Destroy the western missile site', say: [['control', 'West site first. As long as it stands, I can’t send you so much as a kite.']] },
+      {
+        do: 'plant',
+        what: 'sam',
+        at: [4, -350],
+        r: 20,
+        n: 1,
+        label: 'Set a charge on the launcher',
+        text: 'Destroy the western missile site',
+        say: [['control', 'West site first. As long as it stands, I can’t send you so much as a kite.']],
+      },
       { do: 'clear', id: 'airfield', text: 'Clear the hangars' },
-      { do: 'plant', what: 'airlifter', at: [172, -321], r: 20, n: 1, label: 'Set a charge on the aeroplane', text: 'Destroy the transport aeroplane', then: [['control', 'That was forty tonnes of other people’s furniture.']] },
-      { do: 'plant', what: 'sam', at: [232, -348], r: 20, n: 1, label: 'Set a charge on the launcher', text: 'Destroy the eastern missile site', then: [['pilot', 'Sky’s open. Pick a spot.']] },
+      {
+        do: 'plant',
+        what: 'airlifter',
+        at: [172, -321],
+        r: 20,
+        n: 1,
+        label: 'Set a charge on the aeroplane',
+        text: 'Destroy the transport aeroplane',
+        then: [['control', 'That was forty tonnes of other people’s furniture.']],
+      },
+      {
+        do: 'plant',
+        what: 'sam',
+        at: [232, -348],
+        r: 20,
+        n: 1,
+        label: 'Set a charge on the launcher',
+        text: 'Destroy the eastern missile site',
+        then: [['pilot', 'Sky’s open. Pick a spot.']],
+      },
       {
         do: 'out',
         at: [141, -337],

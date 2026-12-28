@@ -505,6 +505,15 @@ export class Sim {
     }
     for (const a of [...this.actors]) if (!a.alive && a.deadT > FADE_AFTER + 1.2 && a !== this.player && !a.data.keep) this.despawn(a);
     for (const a of this.actors) {
+      if (a.seat) {
+        const { on, at, yaw } = a.seat;
+        on.updateMatrixWorld();
+        on.localToWorld(a.pos.copy(at));
+        a.vel.set(0, 0, 0);
+        a.yaw = on.rotation.y + yaw;
+        a.fallFrom = a.pos.y;
+        continue;
+      }
       a.brain?.tick(dt);
       this.think(a, dt);
       stepActor(a, dt, this.mw);

@@ -15,7 +15,7 @@ import type { Item } from '../world/scenery';
 import type { Chopper } from './chopper';
 import { Garrisons } from './garrison';
 import { caseTable, supplyTable, type Chest, type Drop } from './loot';
-import type { At, Runner, Step } from './mission';
+import type { Live, Runner, Step } from './mission';
 import { COMMON, earn, gearOf, outfitGear, ownerOf, raiseHandler, unitGear, upkeep } from './shared';
 
 const R = Math.random,
@@ -66,7 +66,12 @@ export abstract class Field implements Mode {
       units = [...this.foes(), 'trooper'];
     return {
       people: [...c.outfits, ...c.people, ...units],
-      gear: [...outfitGear(c.outfits), ...unitGear(units), ...gearOf(c.people.filter((p) => UNIT[p]).map((p) => UNIT[p].weapon)), ...COMMON],
+      gear: [
+        ...outfitGear(c.outfits),
+        ...unitGear(units),
+        ...gearOf(c.people.filter((p) => UNIT[p]).map((p) => UNIT[p].weapon)),
+        ...COMMON,
+      ],
     };
   }
   garrison(id: string) {
@@ -133,11 +138,8 @@ export abstract class Field implements Mode {
 
   // ---------------------------------------------------------------- what missions need
   /** Overridden where there is somebody to talk to. */
-  talkStep(_to: string, _at?: At): ReturnType<Field['none']> {
-    return this.none();
-  }
-  private none() {
-    return { update: (_dt: number) => true, ways: () => [] as never[] };
+  talkStep(_s: Extract<Step, { do: 'talk' }>): Live {
+    return { update: () => true, ways: () => [] };
   }
   leaderMeets(unit: string, a: Actor) {
     radio(VOICE[unit].name, VOICE[unit].look, LEADER_WORDS[unit][0], true);
@@ -174,7 +176,7 @@ export abstract class Field implements Mode {
     return a;
   }
   /** What somebody who comes along wears. */
-  protected dress(hero: HeroId) {
+  dress(hero: HeroId) {
     return this.g.save.data.outfits[hero];
   }
   /** A place blows up: what stood there is burnt out and goes on smoking. */
@@ -185,7 +187,9 @@ export abstract class Field implements Mode {
     void at;
     this.char(it);
     sim.explode(this.me, c, r, 170);
-    sim.shots.later(0.35 + R() * 0.3, () => fx.blast(v.copy(c).add(new THREE.Vector3((R() - 0.5) * 2, 0.8, (R() - 0.5) * 2)), r * 0.6, { air: true }));
+    sim.shots.later(0.35 + R() * 0.3, () =>
+      fx.blast(v.copy(c).add(new THREE.Vector3((R() - 0.5) * 2, 0.8, (R() - 0.5) * 2)), r * 0.6, { air: true }),
+    );
     sim.shots.later(0.8 + R() * 0.5, () => {
       fx.blast(v.copy(c).add(new THREE.Vector3((R() - 0.5) * 3, 0.4, (R() - 0.5) * 3)), r * 0.45, { air: true });
       this.g.audio.play('blast', c, 0.7, 1.1);
@@ -205,7 +209,8 @@ export abstract class Field implements Mode {
     sim.breakItem(it, null, v.set(it.x, it.y, it.z));
     sim.root.add(mesh);
     this.wrecks.push(mesh);
-    if (smoke) this.fires.push({ p: new THREE.Vector3(it.x, it.y + 0.6, it.z), size: Math.min(3, 0.8 + it.size * 0.22) * smoke, t: 0, acc: 0 });
+    if (smoke)
+      this.fires.push({ p: new THREE.Vector3(it.x, it.y + 0.6, it.z), size: Math.min(3, 0.8 + it.size * 0.22) * smoke, t: 0, acc: 0 });
   }
   private black: THREE.Material | null = null;
   private burning(dt: number) {
@@ -220,7 +225,8 @@ export abstract class Field implements Mode {
       if (d < 60 && hot > 0) audio.loop(`burning${i}`, 'fire', f.p, 0.5 * Math.min(1, hot * 2));
       if (f.acc > 0) return;
       f.acc = 0.13 + d * 0.0012;
-      if (hot > 0 && d < 90) fx.burn(v.set(f.p.x + (R() - 0.5) * f.size * 1.6, f.p.y, f.p.z + (R() - 0.5) * f.size * 1.6), f.size * (0.4 + hot * 0.5));
+      if (hot > 0 && d < 90)
+        fx.burn(v.set(f.p.x + (R() - 0.5) * f.size * 1.6, f.p.y, f.p.z + (R() - 0.5) * f.size * 1.6), f.size * (0.4 + hot * 0.5));
       if (R() < 0.35 + hot * 0.4) fx.smoke(v.set(f.p.x, f.p.y + 0.8, f.p.z), f.size * 0.9, '#2b2825', 0.3);
     });
   }
@@ -314,7 +320,8 @@ export abstract class Field implements Mode {
       ];
     l.push({ kind: 'cash', n });
     for (const [id, p] of items) if (R() < p * rich) l.push({ kind: 'item', id, n: 1 });
-    if (LOOTABLE.has(t.gun.w.id) && R() < 0.22 * rich) l.push({ kind: 'gun', id: t.gun.w.id, grade: Math.min(3, Math.floor(R() * (1 + t.level * 0.25))) as Grade });
+    if (LOOTABLE.has(t.gun.w.id) && R() < 0.22 * rich)
+      l.push({ kind: 'gun', id: t.gun.w.id, grade: Math.min(3, Math.floor(R() * (1 + t.level * 0.25))) as Grade });
     this.g.loot.burst(t.pos.clone(), l);
   }
 
@@ -384,7 +391,9 @@ export abstract class Field implements Mode {
   private bleeding(dt: number) {
     const p = this.g.player;
     for (const [t, s] of this.down) {
-      const busy = this.mates.some((m) => m.alive && (m.brain as Mate).help === t && (m.brain as Mate).helpT > 0) || (p.prompt?.pos === t.pos && p.hold > 0);
+      const busy =
+        this.mates.some((m) => m.alive && (m.brain as Mate).help === t && (m.brain as Mate).helpT > 0) ||
+        (p.prompt?.pos === t.pos && p.hold > 0);
       if (busy) continue;
       this.down.set(t, s - dt);
       if (s - dt > 0) {
@@ -427,7 +436,12 @@ export abstract class Field implements Mode {
   protected team() {
     const l = this.mates
         .filter((a) => !a.removed)
-        .map((a) => ({ name: a.name, look: a.look, k: a.alive ? Math.max(0.02, Math.round((a.hp / a.maxHp) * 20) / 20) : 0, down: this.down.has(a) })),
+        .map((a) => ({
+          name: a.name,
+          look: a.look,
+          k: a.alive ? Math.max(0.02, Math.round((a.hp / a.maxHp) * 20) / 20) : 0,
+          down: this.down.has(a),
+        })),
       was = ui.team.value;
     if (was.length === l.length && was.every((w, i) => w.name === l[i].name && w.k === l[i].k && w.down === l[i].down)) return;
     ui.team.value = l;
@@ -436,7 +450,9 @@ export abstract class Field implements Mode {
     const { sim, audio } = this.g,
       hot = sim.actors.some((a) => {
         const b = a.brain;
-        return a.alive && (a.kind === 'enemy' || a.kind === 'boss') && b?.target?.team === 1 && (b.lost ?? 9) < 5 && a.dist(this.me.pos) < 80;
+        return (
+          a.alive && (a.kind === 'enemy' || a.kind === 'boss') && b?.target?.team === 1 && (b.lost ?? 9) < 5 && a.dist(this.me.pos) < 80
+        );
       });
     if (hot) this.hot = 9;
     else if (this.hot > 0) {
@@ -478,7 +494,8 @@ export abstract class Field implements Mode {
   }
   protected ways() {
     const l = [...(this.runner?.ways() ?? [])];
-    for (const t of this.down.keys()) if (t !== this.me) l.push({ x: t.pos.x, y: t.pos.y + 1, z: t.pos.z, tone: 'foe', label: `${t.name} is down` });
+    for (const t of this.down.keys())
+      if (t !== this.me) l.push({ x: t.pos.x, y: t.pos.y + 1, z: t.pos.z, tone: 'foe', label: `${t.name} is down` });
     const w = ui.waypoint.value;
     if (w) {
       if (Math.hypot(w.x - this.me.pos.x, w.z - this.me.pos.z) < 8) ui.waypoint.value = null;
@@ -505,9 +522,12 @@ export abstract class Field implements Mode {
   }
   markers(): Marker[] {
     const out: Marker[] = [];
-    for (const w of this.runner?.ways() ?? []) if (w.tone === 'task') out.push({ x: w.x, z: w.z, icon: 'task', near: true, label: this.runner?.step.text });
-    for (const m of this.mates) if (!m.removed && !m.hidden) out.push({ x: m.pos.x, z: m.pos.z, icon: 'friend', label: m.name, near: true, dim: !m.alive });
-    for (const c of this.g.loot.chests) if (c.kind === 'supply' && !c.opened) out.push({ x: c.pos.x, z: c.pos.z, icon: 'drop', label: 'Supplies', near: true });
+    for (const w of this.runner?.ways() ?? [])
+      if (w.tone === 'task') out.push({ x: w.x, z: w.z, icon: 'task', near: true, label: this.runner?.step.text });
+    for (const m of this.mates)
+      if (!m.removed && !m.hidden) out.push({ x: m.pos.x, z: m.pos.z, icon: 'friend', label: m.name, near: true, dim: !m.alive });
+    for (const c of this.g.loot.chests)
+      if (c.kind === 'supply' && !c.opened) out.push({ x: c.pos.x, z: c.pos.z, icon: 'drop', label: 'Supplies', near: true });
     return out;
   }
   table(c: Chest) {
@@ -515,11 +535,27 @@ export abstract class Field implements Mode {
   }
 }
 const LEADER_WORDS: Record<string, [string, string, string]> = {
-  nottingham: ['Toll road. You pay in cash or you pay in teeth.', 'That is going on your bill.', 'Do you have any idea what I charge for this?'],
-  bluebeard: ['There is one door in this place you should not have opened.', 'Burn it. Burn all of it.', 'Nothing leaves here that I cannot carry.'],
+  nottingham: [
+    'Toll road. You pay in cash or you pay in teeth.',
+    'That is going on your bill.',
+    'Do you have any idea what I charge for this?',
+  ],
+  bluebeard: [
+    'There is one door in this place you should not have opened.',
+    'Burn it. Burn all of it.',
+    'Nothing leaves here that I cannot carry.',
+  ],
   ahab: ['I have had you in my glass for an hour.', 'Run. It improves the shot.', 'From here to the edge of the world, I will find you.'],
-  mordred: ['We wore the same badge once. Shall we see who wears it better?', 'You always did leave your left side open.', 'I am not finished. I am never finished.'],
-  moriarty: ['You have been a line in my accounts for a year. Allow me to close it.', 'Every one of your people has a price. I kept a list.', 'Do sit down. The board is not finished with either of us.'],
+  mordred: [
+    'We wore the same badge once. Shall we see who wears it better?',
+    'You always did leave your left side open.',
+    'I am not finished. I am never finished.',
+  ],
+  moriarty: [
+    'You have been a line in my accounts for a year. Allow me to close it.',
+    'Every one of your people has a price. I kept a list.',
+    'Do sit down. The board is not finished with either of us.',
+  ],
 };
 /** The same material, black. */
 function burnt(m: THREE.Material) {

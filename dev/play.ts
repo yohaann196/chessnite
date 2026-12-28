@@ -8,6 +8,9 @@ import { OUTFIT } from '../src/data/outfits';
 import type { HeroId } from '../src/data/types';
 import { UNIT } from '../src/data/units';
 import { OP } from '../src/data/operations';
+import { newCampaign } from '../src/core/save';
+import { JOBS, STORY } from '../src/data/story';
+import { Campaign } from '../src/modes/campaign';
 import { Field } from '../src/modes/field';
 import { Lobby } from '../src/modes/lobby';
 import { caseTable } from '../src/modes/loot';
@@ -19,7 +22,10 @@ import { ui } from '../src/ui/state';
 const q = new URLSearchParams(location.search),
   n = (k: string, d: number) => Number(q.get(k) ?? d),
   outfit = q.get('outfit') ?? q.get('hero') ?? 'mulan',
-  foes = (q.get('foes') ?? '').split(',').filter(Boolean).map((f) => f.split(':'));
+  foes = (q.get('foes') ?? '')
+    .split(',')
+    .filter(Boolean)
+    .map((f) => f.split(':'));
 class Sandbox implements Mode {
   readonly id = 'campaign' as const;
   crosshair = true;
@@ -81,7 +87,7 @@ function auto(g: Game, seconds: number, o: { ads?: boolean; miss?: number; keys?
       bd = 1e9;
     for (const e of g.sim.actors) {
       const d = e.dist(me.pos);
-      if (e.alive && me.hostile(e) && d < bd && g.world.physics.clear(me.eye(v), e.centre(c))) (best = e), (bd = d);
+      if (e.alive && me.hostile(e) && d < bd && g.world.physics.clear(me.eye(v), e.centre(c))) ((best = e), (bd = d));
     }
     if (best) {
       const p = g.rig.cam.position;
@@ -103,20 +109,31 @@ function auto(g: Game, seconds: number, o: { ads?: boolean; miss?: number; keys?
 }
 /** Does what the list says, the short way: goes there at once, and nobody survives being looked at. Says what happened. */
 function walk(g: Game, m: Field, limit = 400) {
-  const log: string[] = [],
-    dt = 1 / 30,
+  const log: string[] & { push(s: string): number } = [],
+    said = new Set<string>(),
+    add = log.push.bind(log);
+  // the same thing twice is no news
+  log.push = (l: string) => (said.has(l) ? 0 : (said.add(l), add(l)));
+  const dt = 1 / 30,
     put = (x: number, z: number, y?: number) => {
       const p = g.nav.nearest(x, z, 12) ?? { x, z };
       m.me.pos.set(p.x, g.world.physics.floor(p.x, (y ?? Math.max(0, g.world.island.field.at(p.x, p.z))) + 1.2, p.z, 0.4, 30), p.z);
       m.me.vel.set(0, 0, 0);
       return Math.hypot(p.x - x, p.z - z);
     };
+  const name = m instanceof Campaign ? m.now?.id : '';
   let last = -1,
     since = 0,
     t = 0;
   for (; t < limit; t += dt) {
     g.frame(dt, false);
     if (ui.overlay.value === 'results') break;
+    const say = ui.talk.value;
+    if (say) {
+      if (Math.floor(t / dt) % 6 === 0) say.options ? say.options[say.options.length - 1].go() : say.next();
+      continue;
+    }
+    if (m instanceof Campaign && m.now?.id !== name) break;
     const r = m.runner;
     if (!r || r.done) continue;
     if (r.i !== last) {
@@ -139,7 +156,8 @@ function walk(g: Game, m: Field, limit = 400) {
       if (off > th.r) {
         const far = put(th.pos.x, th.pos.z, th.pos.y);
         if (far > th.r) log.push(`NOT REACHED ${s.do} ${th.label} ${far.toFixed(1)} m`);
-        if (Math.abs(me.pos.y - th.pos.y) > 2.9) log.push(`HEIGHT ${s.do} ${th.label} me ${me.pos.y.toFixed(1)} thing ${th.pos.y.toFixed(1)}`);
+        if (Math.abs(me.pos.y - th.pos.y) > 2.9)
+          log.push(`HEIGHT ${s.do} ${th.label} me ${me.pos.y.toFixed(1)} thing ${th.pos.y.toFixed(1)}`);
       } else th.use();
     } else if (s.do === 'take') {
       const p = g.loot.pickups.find((x) => x.drop.kind === 'thing' && x.drop.id === s.id);
@@ -152,10 +170,14 @@ function walk(g: Game, m: Field, limit = 400) {
     } else {
       const w = r.ways()[0];
       if (w && s.do !== 'out' && me.dist(w) > 6) put(w.x, w.z);
-      for (const a of [...g.sim.actors]) if (a.alive && a.team === 2 && a.dist(me.pos) < 90) g.sim.damage(a, a.kind === 'boss' ? a.maxHp * 0.2 : 9999, { src: me, kind: 'shot' });
+      for (const a of [...g.sim.actors])
+        if (a.alive && a.team === 2 && a.dist(me.pos) < 90)
+          g.sim.damage(a, a.kind === 'boss' ? a.maxHp * 0.2 : 9999, { src: me, kind: 'shot' });
     }
   }
-  log.push(`end ${t.toFixed(0)}s ${ui.overlay.value} ${ui.results.value?.title ?? ''} cash ${ui.results.value?.cash} xp ${ui.results.value?.xp}`);
+  log.push(
+    `end ${t.toFixed(0)}s ${ui.overlay.value} ${ui.results.value?.title ?? ''} cash ${ui.results.value?.cash} xp ${ui.results.value?.xp}`,
+  );
   return log;
 }
 const w = window as unknown as Record<string, unknown>;
@@ -163,14 +185,61 @@ const save = new SaveFile();
 save.data.hero = OUTFIT[outfit].hero as HeroId;
 save.data.outfits[save.data.hero] = outfit;
 if (!save.owns(outfit)) save.unlock(outfit);
+if (q.get('mode') === 'campaign') {
+  // ?mission=evensong&step=2, or a job by its name
+  const c = (save.data.campaign = newCampaign()),
+    id = q.get('mission') ?? 'ashore',
+    job = JOBS.find((j) => j.id === id);
+  c.mission = job
+    ? Math.max(job.after, STORY.length)
+    : Math.max(
+        0,
+        STORY.findIndex((s) => s.id === id),
+      );
+  c.step = job ? 0 : n('step', 0);
+  c.heroes = ['nemo', ...STORY.slice(0, c.mission).flatMap((s) => s.steps.flatMap((k) => (k.do === 'free' && k.hero ? [k.hero] : [])))];
+  c.team = (q.get('team') ?? '').split(',').filter(Boolean) as HeroId[];
+  if (job) {
+    c.job = id;
+    c.jobs[id] = n('step', 0);
+  }
+  if (q.has('hour')) c.hour = n('hour', 10);
+  if (q.has('x')) c.pos = [n('x', 50), 0, n('z', 240)];
+}
 const t0 = performance.now();
 try {
-  const g = await Game.load(document.getElementById('view') as HTMLCanvasElement, document.getElementById('game')!, save, () => {}, (q.get('q') as QualityId) ?? 'low');
-  const m: Mode = q.get('mode') === 'lobby' ? new Lobby(g) : q.get('mode') === 'squad' ? new LastSquad(g) : q.get('mode') === 'operation' ? new Operation(g, OP[q.get('op') ?? 'freight'], n('grade', 1) as 0 | 1 | 2) : new Sandbox(g);
+  const g = await Game.load(
+    document.getElementById('view') as HTMLCanvasElement,
+    document.getElementById('game')!,
+    save,
+    () => {},
+    (q.get('q') as QualityId) ?? 'low',
+  );
+  const m: Mode =
+    q.get('mode') === 'lobby'
+      ? new Lobby(g)
+      : q.get('mode') === 'squad'
+        ? new LastSquad(g)
+        : q.get('mode') === 'operation'
+          ? new Operation(g, OP[q.get('op') ?? 'freight'], n('grade', 1) as 0 | 1 | 2)
+          : q.get('mode') === 'campaign'
+            ? new Campaign(g)
+            : new Sandbox(g);
   await g.provide(m.needs());
   g.start(m);
   if (q.has('warm')) await g.ready();
-  Object.assign(w, { __game: g, __ui: ui, __mode: m, Fighter, UNIT, caseTable, auto: (s: number, o = {}) => auto(g, s, o), walk: (s?: number) => walk(g, m as Field, s), done: Math.round(performance.now() - t0), ready: true });
+  Object.assign(w, {
+    __game: g,
+    __ui: ui,
+    __mode: m,
+    Fighter,
+    UNIT,
+    caseTable,
+    auto: (s: number, o = {}) => auto(g, s, o),
+    walk: (s?: number) => walk(g, m as Field, s),
+    done: Math.round(performance.now() - t0),
+    ready: true,
+  });
   if (q.has('run')) g.run();
 } catch (e) {
   console.error(e);

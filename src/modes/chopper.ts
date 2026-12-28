@@ -1,6 +1,51 @@
 import * as THREE from 'three';
+import type { Actor } from '../actors/actor';
 import type { Game } from '../core/game';
+import { withFog } from '../world/fog';
 
+/** People sit in the open doors: to the side, above the wheels, forward. */
+const SEATS: [number, number, number][] = [
+  [1.02, 0.36, 0.62],
+  [-1.02, 0.36, 0.62],
+  [1.02, 0.36, -0.55],
+  [-1.02, 0.36, -0.55],
+  [0.5, 0.74, -0.95],
+  [-0.5, 0.74, -0.95],
+];
+let blur: THREE.MeshBasicMaterial | null = null;
+/** Four blades at three hundred turns a minute are a grey disc with a few darker streaks in it. */
+function disc() {
+  if (!blur) {
+    const N = 256,
+      px = new Uint8Array(N * N * 4);
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        const u = ((x + 0.5) / N) * 2 - 1,
+          w = ((y + 0.5) / N) * 2 - 1,
+          r = Math.hypot(u, w),
+          a = Math.atan2(u, w) / (Math.PI / 2),
+          f = a - Math.floor(a),
+          // the blade has just been here
+          smear = Math.exp(-(((f - 0.3) / 0.17) ** 2)) * 0.2 + 0.15,
+          k = r < 0.12 || r > 0.995 ? 0 : smear * Math.min(1, (r - 0.12) * 9) * Math.min(1, (0.995 - r) * 40),
+          tip = r > 0.955 ? 0.5 : 0,
+          i = (y * N + x) * 4;
+        px[i] = 30 + tip * 78;
+        px[i + 1] = 31 + tip * 62;
+        px[i + 2] = 28 + tip * 10;
+        px[i + 3] = k * 255;
+      }
+    const t = new THREE.DataTexture(px, N, N);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    blur = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, name: 'rotor' });
+    blur.onBeforeCompile = withFog;
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(16.3, 16.3).rotateX(-Math.PI / 2), blur);
+  m.renderOrder = 3;
+  return m;
+}
 const v = new THREE.Vector3(),
   d = new THREE.Vector3(),
   turn = (y: number) => Math.atan2(Math.sin(y), Math.cos(y));
@@ -28,8 +73,8 @@ export class Chopper {
   ) {
     const s = g.world.scenery,
       body = new THREE.Mesh(s.geometry('heli').meshes[0], g.world.solidMat);
-    this.rotor = new THREE.Mesh(s.geometry('rotor').meshes[0], g.world.solidMat);
-    this.rotor.position.set(0, 3.66, -0.1);
+    this.rotor = disc();
+    this.rotor.position.set(0, 3.78, -0.1);
     body.castShadow = true;
     this.mesh.add(body, this.rotor);
     this.ground = g.world.physics.floor(lz.x, g.world.island.field.at(lz.x, lz.z) + 2, lz.z, 0, 6);
@@ -56,6 +101,16 @@ export class Chopper {
   door(out = new THREE.Vector3(), side = 1) {
     return out.set(this.at.x + Math.cos(this.yaw) * 2.6 * side, this.ground, this.at.z - Math.sin(this.yaw) * 2.6 * side);
   }
+  /** Somebody takes a place in the door. */
+  board(a: Actor, i: number) {
+    const [x, y, z] = SEATS[i % SEATS.length];
+    a.seat = { on: this.mesh, at: new THREE.Vector3(x, y, z), yaw: x > 0 ? Math.PI / 2 : -Math.PI / 2 };
+    a.hidden = false;
+    a.motion = null;
+    a.moveMode = 'ground';
+    a.tool = 'weapon';
+    if (a.view) a.view.yaw = this.yaw + a.seat.yaw;
+  }
   /** Sit on the ground at once. */
   put(yaw: number) {
     this.at.set(this.lz.x, this.ground, this.lz.z);
@@ -81,7 +136,9 @@ export class Chopper {
   update(dt: number) {
     if (this.state === 'gone') return;
     const { g, at, vel, lz } = this;
-    this.spin += dt * 34;
+    this.spin -= dt * 9.5;
+    // it has no light of its own
+    blur!.color.setScalar(Math.min(1, 0.06 + g.world.sky.sun.intensity * 0.24));
     let face = this.yaw;
     if (this.state === 'fly' || this.state === 'land') {
       const far = Math.hypot(lz.x - at.x, lz.z - at.z);
@@ -109,7 +166,11 @@ export class Chopper {
     } else if (this.state === 'leave') {
       // straight up, nose down, and off between the hills
       const up = this.high < 14;
-      v.set(Math.sin(this.yaw) * (up ? 3 : 48), up ? 7 : Math.max(4, (this.over(at.x, at.z, 42) - at.y) * 0.8), Math.cos(this.yaw) * (up ? 3 : 48));
+      v.set(
+        Math.sin(this.yaw) * (up ? 3 : 48),
+        up ? 7 : Math.max(4, (this.over(at.x, at.z, 42) - at.y) * 0.8),
+        Math.cos(this.yaw) * (up ? 3 : 48),
+      );
       vel.lerp(v, 1 - Math.exp(-dt * 0.8));
       if (Math.hypot(at.x - lz.x, at.z - lz.z) > 420) {
         this.remove();

@@ -42,8 +42,39 @@ export interface Task {
   title: string;
   steps: TaskStep[];
 }
+/** Everything there is to do in the campaign: missions in their order, and what people have asked for. */
+export interface Quest {
+  id: string;
+  kind: 'mission' | 'job';
+  title: string;
+  place: string;
+  text: string;
+  state: 'now' | 'open' | 'done';
+}
+/** Something the quartermaster has on the table. */
+export interface Ware {
+  id: string;
+  name: string;
+  text: string;
+  price: number;
+  /** picture: a weapon, an item or a material */ icon: string;
+  have?: number;
+  max?: number;
+  /** why not, or null */ no: string | null;
+  buy: () => void;
+}
+/** Two waves on a relay's screen, theirs and yours. */
+export interface TunerView {
+  name: string;
+  /** what the knobs stand at, 0–1: frequency, strength, phase */ at: [number, number, number];
+  to: [number, number, number];
+  /** knobs that matter here */ knobs: 2 | 3;
+  /** 0–1: how well they lie on top of each other */ match: number;
+  /** 0–1: how long they have */ held: number;
+  done: boolean;
+}
 export interface Results {
-  mode: 'operation' | 'squad';
+  mode: ModeId;
   win: boolean;
   title: string;
   text: string;
@@ -113,7 +144,9 @@ export const ui = {
   boss: signal<{ name: string; title: string; k: number; phase: number; attack: string; open: boolean } | null>(null),
   team: signal<{ name: string; look: string; k: number; down: boolean }[]>([]),
   task: signal<Task | null>(null),
-  jobs: signal<Task[]>([]),
+  quests: signal<Quest[]>([]),
+  wares: signal<Ware[]>([]),
+  tuner: signal<TunerView | null>(null),
   feed: signal<Feed[]>([]),
   toasts: signal<Toast[]>([]),
   banner: signal<{ title: string; sub: string; id: number } | null>(null),
@@ -179,7 +212,8 @@ let radioT: ReturnType<typeof setTimeout> | 0 = 0;
 export function radio(who: string, look: string, text: string, now = false) {
   if (now) lines.length = 0;
   lines.push({ who, look, text, life: 1500 + text.length * 52 });
-  if (lines.length > 5) lines.shift();
+  // what comes too late to be of interest is dropped, but nobody is cut off in the middle of a report
+  if (lines.length > 8) lines.shift();
   if (now || !radioT) speak();
 }
 function speak() {
@@ -208,7 +242,10 @@ export const resetHud = () => {
   ui.boss.value = null;
   ui.team.value = [];
   ui.task.value = null;
-  ui.jobs.value = [];
+  ui.quests.value = [];
+  ui.wares.value = [];
+  ui.tuner.value = null;
+  ui.fade.value = 0;
   ui.prompt.value = null;
   ui.ring.value = null;
   ui.clock.value = null;

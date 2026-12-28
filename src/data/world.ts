@@ -285,8 +285,8 @@ export const RIVERS: P2[][] = [
     [102, -34],
     [124, -4],
     [146, 26],
-    [178, 50],
-    [205, 62],
+    [164, 38],
+    [178, 44],
   ],
 ];
 /** Stone bridges, 34 m long; the road meets them 3.95 m above y. The last one is the crest of the dam. */

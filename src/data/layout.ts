@@ -1169,6 +1169,21 @@ for (const [x, z] of [
 
 export const LAYOUT: Placed[] = out;
 export const GROUND: Patch[] = patches;
+/** A point on or beside something that stands in the valley: what it is, roughly where, then metres to its left and in front of it. */
+export function by(p: string, x: number, z: number, side = 0, front = 0): [number, number] {
+  let q: Placed | null = null,
+    d = 12;
+  for (const o of out) {
+    const e = o.p === p ? Math.hypot(o.x - x, o.z - z) : 99;
+    if (e < d) {
+      d = e;
+      q = o;
+    }
+  }
+  if (!q) throw new Error(`no ${p} near ${x}, ${z}`);
+  const a = (q.ry * Math.PI) / 180;
+  return [q.x + Math.cos(a) * side + Math.sin(a) * front, q.z - Math.sin(a) * side + Math.cos(a) * front];
+}
 
 export interface Spot {
   x: number;

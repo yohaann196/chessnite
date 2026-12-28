@@ -23,6 +23,8 @@ const WALK = 1.3,
   JOG = 4.6,
   SPRINT = 7.2;
 const ONE = new THREE.Vector3(1, 1, 1),
+  UP = new THREE.Vector3(0, 1, 0),
+  qs = new THREE.Quaternion(),
   gv = new THREE.Vector3(),
   gw = new THREE.Vector3(),
   gm = new THREE.Matrix4(),
@@ -98,7 +100,7 @@ export class ActorView {
   private asset: PersonAsset;
   private lod = -1;
   private acc = 0;
-  private yaw = 0;
+  yaw = 0;
   private stepY = 0;
   private lastY = 0;
   private landT = 0;
@@ -334,7 +336,7 @@ export class ActorView {
         this.sling(h, n++);
         h.pull(-0.137, false);
       }
-      h.mesh.visible = a.kind !== 'npc' && !(a.riding && !hand);
+      h.mesh.visible = a.kind !== 'npc' && !(a.seat && !hand);
       h.mesh.matrixWorldNeedsUpdate = true;
     }
     const chute = a.moveMode === 'glide' ? this.tool('parachute', 0) : this.tools.get('parachute');
@@ -399,7 +401,7 @@ export class ActorView {
     }
     const gl = a.moveMode === 'glide',
       free = a.moveMode === 'dive' || gl || b.swim,
-      armed = a.tool === 'weapon' && !free && !a.emote && a.kind !== 'npc' && !a.riding && !a.stow && !a.has('open') && !!this.inHand;
+      armed = a.tool === 'weapon' && !free && !a.emote && a.kind !== 'npc' && !a.seat && !a.stow && !a.has('open') && !!this.inHand;
     c.hold = H;
     if (this.drawnGun !== gun.w.id) {
       // the other weapon comes up from below
@@ -424,7 +426,11 @@ export class ActorView {
     else if (hs < 0.4 && !aimed && a.kind === 'player')
       target = Math.abs(wrap(a.yaw - this.yaw)) > 1.05 ? a.yaw - Math.sign(wrap(a.yaw - this.yaw)) * 0.9 : this.yaw;
     this.yaw += wrap(target - this.yaw) * (1 - Math.exp(-dt * (a.motion ? 30 : 13)));
-    this.root.rotation.y = this.yaw;
+    this.root.rotation.set(0, this.yaw, 0);
+    if (a.seat) {
+      this.yaw = a.yaw;
+      a.seat.on.getWorldQuaternion(this.root.quaternion).multiply(qs.setFromAxisAngle(UP, a.seat.yaw));
+    }
     const rel = wrap(move - this.yaw);
     let back = false,
       leg = 0;
@@ -462,7 +468,7 @@ export class ActorView {
     c.wantR = H.style === 'bow' && (c.stance === 'run' || c.stance === 'walk') ? 0 : 1;
     if (a.shots !== this.lastShots) this.lastShots = a.shots;
     // full body
-    const mode = a.riding ? 'ride' : (a.motion?.kind ?? a.moveMode);
+    const mode = a.seat ? 'ride' : (a.motion?.kind ?? a.moveMode);
     if (a.has('stun') || a.has('open')) an.play(a.has('open') ? 'zombieidle' : 'zombieidle', 0.15, 1.4);
     else if (mode === 'roll') an.play('roll', 0.05, (an.duration('roll') / a.motion!.dur) * 0.92, {});
     else if (mode === 'slide') an.play('slide', 0.1, 1);
@@ -480,7 +486,7 @@ export class ActorView {
       } else if (this.airT > 0.12) an.play('fall', 0.22);
     } else if (this.actT > 0) {
       if (hs > 1.2) this.actT = 0;
-    } else if (a.riding) an.play('sit', 0.2);
+    } else if (a.seat) an.play('sit', 0.2);
     else if (a.emote) {
       if (hs > 0.8 && a.kind === 'player') a.emote = null;
       else {

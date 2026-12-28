@@ -166,10 +166,10 @@ export function stepActor(a: Actor, dt: number, w: MoveWorld) {
 export function separate(list: Actor[]) {
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
-    if (!a.alive || a.motion?.ghost) continue;
+    if (!a.alive || a.motion?.ghost || a.seat) continue;
     for (let j = i + 1; j < list.length; j++) {
       const b = list[j];
-      if (!b.alive || b.motion?.ghost) continue;
+      if (!b.alive || b.motion?.ghost || b.seat) continue;
       const dx = b.pos.x - a.pos.x,
         dz = b.pos.z - a.pos.z,
         r = a.body.r + b.body.r;

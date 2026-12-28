@@ -30,12 +30,14 @@ import { QUALITY, type Quality, type QualityId } from './quality';
 import { Renderer } from './renderer';
 import type { SaveFile } from './save';
 
-export type MarkIcon = 'task' | 'camp' | 'leader' | 'relay' | 'store' | 'place' | 'friend' | 'foe' | 'talk' | 'drop' | 'exfil' | 'pin' | 'bed';
+export type MarkIcon =
+  'task' | 'camp' | 'leader' | 'relay' | 'store' | 'place' | 'friend' | 'foe' | 'talk' | 'drop' | 'exfil' | 'pin' | 'bed';
 export interface Marker {
   x: number;
   z: number;
   icon: MarkIcon;
   label?: string;
+  /** whose it is, or what it is for */ tone?: 'own' | 'foe' | 'task' | 'neutral';
   dim?: boolean;
   /** shown on the small map and the compass too */ near?: boolean;
 }
@@ -539,8 +541,16 @@ export class Game {
           use: () => loot.take(p, q),
         });
       else if (d.kind === 'kit' && loot.wants(p, d))
-        this.lying.push({ pos: q.pos, r: 1.9, label: `Work on the ${p.gun.w.name}`, sub: 'Armourer’s kit: one grade better', hold: 1.1, use: () => loot.take(p, q) });
-      else if (d.kind === 'thing') this.lying.push({ pos: q.pos, r: 2, label: `Take the ${d.name}`, rank: 1, hold: 0.5, use: () => loot.take(p, q) });
+        this.lying.push({
+          pos: q.pos,
+          r: 1.9,
+          label: `Work on the ${p.gun.w.name}`,
+          sub: 'Armourer’s kit: one grade better',
+          hold: 1.1,
+          use: () => loot.take(p, q),
+        });
+      else if (d.kind === 'thing')
+        this.lying.push({ pos: q.pos, r: 2, label: `Take the ${d.name}`, rank: 1, hold: 0.5, use: () => loot.take(p, q) });
     }
     const c = loot.nearestChest(p.pos, 2.1);
     if (c)
@@ -589,7 +599,8 @@ export class Game {
     const pr = player.prompt,
       was = ui.prompt.value,
       k = pr?.hold ? Math.min(1, q1(player.hold / pr.hold)) : 0;
-    if (pr?.label !== was?.label || pr?.sub !== was?.sub || k !== (was?.k ?? 0)) ui.prompt.value = pr ? { label: pr.label, sub: pr.sub, k, hold: !!pr.hold } : null;
+    if (pr?.label !== was?.label || pr?.sub !== was?.sub || k !== (was?.k ?? 0))
+      ui.prompt.value = pr ? { label: pr.label, sub: pr.sub, k, hold: !!pr.hold } : null;
     this.lootT -= 1;
     if (all || this.lootT <= 0) {
       this.lootT = 6;
