@@ -4,7 +4,7 @@ import { OPS } from '../data/operations';
 import { OUTFIT } from '../data/outfits';
 import { levelOf, rankOf, xpFor } from '../data/perks';
 import { count } from '../data/text';
-import { Bar, closeOverlay, Face, Page, saved } from './bits';
+import { Bar, closeOverlay, Face, Page, saved, Scroll } from './bits';
 import { again, app, campaign, click, leave, play, points, squad } from './control';
 import { Icon, Outline } from './icons';
 import { FieldMap } from './map';
@@ -299,7 +299,7 @@ function Results() {
     left = points();
   return (
     <section class={`results ${r.win ? 'won' : 'lost'}`} role="dialog" aria-label={r.title}>
-      <div class="scroll">
+      <Scroll>
         <h2>{r.title}</h2>
         <p>{r.text}</p>
         <dl>
@@ -368,7 +368,7 @@ function Results() {
             Back to base
           </button>
         </div>
-      </div>
+      </Scroll>
     </section>
   );
 }
@@ -376,7 +376,7 @@ function Store() {
   const d = saved();
   return (
     <Page title="Stores" sub={`${count(d.cash)} cash`} class="store">
-      <ul class="scroll">
+      <Scroll as="ul">
         {ui.wares.value.map((w, i) => (
           <li key={w.id}>
             <button type="button" class="row" aria-disabled={!!w.no} data-first={i === 0 || undefined} onClick={w.buy}>
@@ -392,7 +392,7 @@ function Store() {
             </button>
           </li>
         ))}
-      </ul>
+      </Scroll>
       <Shut />
     </Page>
   );
@@ -410,9 +410,9 @@ export function Overlays() {
       {o === 'store' && <Store />}
       {o === 'training' && (
         <Page class="one">
-          <div class="scroll">
+          <Scroll>
             <Training />
-          </div>
+          </Scroll>
           <Shut />
         </Page>
       )}
@@ -424,9 +424,9 @@ export function Overlays() {
       )}
       {o === 'help' && (
         <Page title="Keys" class="one">
-          <div class="scroll">
+          <Scroll>
             <Keys />
-          </div>
+          </Scroll>
           <Shut />
         </Page>
       )}

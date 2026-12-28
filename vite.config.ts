@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
@@ -14,7 +14,7 @@ const dataAsJson = (): Plugin => {
     name: 'data-as-json',
     apply: 'build',
     configResolved: (c) => {
-      dir = join(c.root, c.build.outDir);
+      dir = resolve(c.root, c.build.outDir);
     },
     closeBundle() {
       for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
@@ -29,10 +29,38 @@ const dataAsJson = (): Plugin => {
   };
 };
 
+/**
+ * What a link to the game shows in a chat. The picture needs its full address, which only the place that puts the game
+ * online knows: it passes it on as SITE_URL (see .github/workflows/pages.yml).
+ */
+const linkPreview = (): Plugin => ({
+  name: 'link-preview',
+  transformIndexHtml(html) {
+    if (!process.env.SITE_URL) return;
+    const site = process.env.SITE_URL.replace(/\/*$/, '/'),
+      about = /name="description"\s+content="([^"]+)"/.exec(html)![1],
+      tags = {
+        'og:type': 'website',
+        'og:site_name': 'Grid North',
+        'og:title': 'Grid North',
+        'og:description': about,
+        'og:url': site,
+        'og:image': `${site}assets/ui/share.jpg`,
+        'og:image:width': '1200',
+        'og:image:height': '630',
+        'og:image:alt': 'Three operators walk up the shelled main street of a mountain town.',
+      };
+    return [
+      ...Object.entries(tags).map(([property, content]) => ({ tag: 'meta', attrs: { property, content } })),
+      { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
+    ];
+  },
+});
+
 export default defineConfig({
   // Relative URLs so the build runs from any folder (GitHub Pages, itch.io, a plain file server).
   base: './',
-  plugins: [preact({ prefreshEnabled: false }), dataAsJson()],
+  plugins: [preact({ prefreshEnabled: false }), dataAsJson(), linkPreview()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1800,

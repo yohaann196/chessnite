@@ -6,7 +6,7 @@ import { clock, clockText, count, nth } from '../data/text';
 import { HEROES, type HeroId } from '../data/types';
 import { CAMPS, POI, RELAYS } from '../data/world';
 import type { Step } from '../modes/mission';
-import { Choice, Face, saved } from './bits';
+import { Choice, Face, saved, Scroll } from './bits';
 import { MapGround, type Drawing, type Look, type Mark } from './chart';
 import { companion, plan, play, setting } from './control';
 import { Icon } from './icons';
@@ -147,7 +147,7 @@ function Operations() {
       <MapGround look={look} drawing={drawing} />
       <section class="list" data-panel>
         <Head title="Operations" />
-        <ul class="scroll">
+        <Scroll as="ul">
           {OPS.map((o) => {
             const b = d.ops[o.id];
             return (
@@ -166,10 +166,10 @@ function Operations() {
               </li>
             );
           })}
-        </ul>
+        </Scroll>
       </section>
       <section class="brief" data-panel>
-        <div class="scroll">
+        <Scroll>
           <h2>{op.name}</h2>
           <p class="sub">
             {op.place}, {clock(op.hour)}, {sky(op.cloud, op.hour)}
@@ -211,7 +211,7 @@ function Operations() {
               </div>
             )}
           </dl>
-        </div>
+        </Scroll>
         <button type="button" class="go" onClick={() => void play({ mode: 'operation', id })}>
           <b>Deploy</b>
         </button>
@@ -247,7 +247,7 @@ function Campaign() {
       <MapGround look={{ x: at[0], z: at[1], span: 330 }} drawing={drawing} />
       <section class="list" data-panel>
         <Head title="Campaign" />
-        <ul class="scroll">
+        <Scroll as="ul">
           {STORY.map((s, i) => {
             const open = i <= now;
             return (
@@ -267,10 +267,10 @@ function Campaign() {
               </li>
             );
           })}
-        </ul>
+        </Scroll>
       </section>
       <section class="brief" data-panel>
-        <div class="scroll">
+        <Scroll>
           <h2>{m.name}</h2>
           <p class="sub">{m.place}</p>
           <p>{m.line}</p>
@@ -312,7 +312,7 @@ function Campaign() {
             onPick={(v) => setting('level', v)}
           />
           <p class="note">{GRADES_OF[d.settings.level].text}</p>
-        </div>
+        </Scroll>
         {sure ? (
           <div class="ask">
             <p>Your place in the campaign will be lost. Cash, training and outfits stay.</p>
@@ -356,7 +356,7 @@ function LastSquad() {
         <Head title="Last Squad" />
       </section>
       <section class="brief" data-panel>
-        <div class="scroll">
+        <Scroll>
           <h2>The last one flies home</h2>
           {RULES.map((r) => (
             <p key={r}>{r}</p>
@@ -376,7 +376,7 @@ function LastSquad() {
               <dd>{s.best ? nth(s.best) : 'none yet'}</dd>
             </div>
           </dl>
-        </div>
+        </Scroll>
         <button type="button" class="go" data-first onClick={() => void play({ mode: 'squad' })}>
           <b>Deploy</b>
         </button>

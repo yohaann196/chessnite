@@ -140,6 +140,10 @@ kbd {
   scrollbar-width: thin;
   scrollbar-color: rgba(232, 232, 227, 0.3) transparent;
 }
+/* there is more below */
+.scroll[data-more] {
+  mask: linear-gradient(0deg, transparent, #000 3.4rem);
+}
 .sub {
   color: var(--dim);
 }
@@ -610,7 +614,6 @@ input[type='range']::-moz-range-thumb {
 .plan .brief > .scroll {
   flex: 1;
   padding: 1.9rem var(--side) 1.5rem 2rem;
-  mask: linear-gradient(0deg, transparent, #000 1.4rem);
 }
 .brief p + p {
   margin-top: 0.8rem;
@@ -761,7 +764,7 @@ input[type='range']::-moz-range-thumb {
   right: 0;
   top: var(--top);
   bottom: 0;
-  width: 33rem;
+  width: 35rem;
   display: flex;
   flex-direction: column;
 }
@@ -777,9 +780,12 @@ input[type='range']::-moz-range-thumb {
   margin: 0.3rem 0 0.9rem;
 }
 .file .arm {
-  margin-top: 1.4rem;
-  padding-top: 1.3rem;
+  margin-top: 1.2rem;
+  padding-top: 1.2rem;
   border-top: 1px solid var(--line);
+}
+.arm .outline {
+  max-height: 5.4rem;
 }
 .arm h3 {
   display: flex;
@@ -804,12 +810,12 @@ input[type='range']::-moz-range-thumb {
   margin-top: 0.7rem;
 }
 .kit {
-  margin-top: 1.2rem;
+  margin-top: 0.9rem;
 }
 .kit li {
   display: flex;
   gap: 1rem;
-  padding: 0.55rem 0;
+  padding: 0.5rem 0;
 }
 .kit .icon {
   width: 2.1rem;
@@ -826,7 +832,14 @@ input[type='range']::-moz-range-thumb {
   font-size: 1rem;
 }
 .file .ask {
+  flex-direction: row;
   padding: 1rem var(--side) 2.2rem 2rem;
+}
+.file .ask > :first-child {
+  flex: 1;
+}
+.file .ask > .quiet {
+  white-space: nowrap;
 }
 .lock {
   display: flex;
@@ -2217,18 +2230,63 @@ html.field #still {
 }
 
 /* ------------------------------------------------------------------ low windows */
+@media (max-height: 860px) {
+  .file > .scroll {
+    padding-top: 1rem;
+  }
+  .file h2 {
+    font-size: 2.5rem;
+  }
+  .file .arm {
+    margin-top: 0.9rem;
+    padding-top: 0.9rem;
+  }
+  .arm .outline {
+    max-height: 3.8rem;
+  }
+  .arm h3 {
+    margin-top: 0.6rem;
+  }
+  .arm dl {
+    margin-top: 0.4rem;
+  }
+  .arm dl > div {
+    padding: 0.24rem 0;
+  }
+  .kit {
+    margin-top: 0.6rem;
+  }
+  .kit li {
+    padding: 0.34rem 0;
+  }
+}
 @media (max-height: 800px) {
+  .file > .scroll {
+    padding: 0.8rem var(--side) 0.5rem 2rem;
+  }
+  .arm .outline {
+    max-height: 3.1rem;
+  }
+  .file .ask {
+    padding: 0.7rem var(--side) 1.4rem 2rem;
+  }
+  .page {
+    padding: 1.4rem var(--side);
+  }
   .plan .brief > .scroll {
-    padding-top: 1.4rem;
+    padding: 1rem var(--side) 0.5rem 2rem;
+  }
+  .brief > .go {
+    margin: 0.5rem var(--side) 1.4rem 2rem;
   }
   .brief h3 {
-    margin: 1.05rem 0 0.45rem;
+    margin: 0.95rem 0 0.4rem;
   }
   .brief ol {
-    margin-top: 0.8rem;
+    margin-top: 0.7rem;
   }
   .brief ol li {
-    padding: 0.12rem 0;
+    padding: 0.08rem 0;
   }
   .brief dl {
     display: grid;
@@ -2328,12 +2386,7 @@ html.field #still {
     font-size: 2.2rem;
   }
   .file .ask {
-    flex-direction: row;
-    align-items: center;
     padding: 0.7rem var(--side) 1.2rem 1.3rem;
-  }
-  .file .ask > * {
-    flex: 1;
   }
   .range {
     bottom: 1.4rem;
@@ -2749,6 +2802,9 @@ html.field #still {
   .try.move {
     left: 3rem;
     bottom: 7.9rem;
+  }
+  .try.look {
+    top: 23rem;
   }
   .touch .hud .compass {
     display: none;

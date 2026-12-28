@@ -7,6 +7,7 @@ import type { QualityId } from './quality';
 
 export interface Settings {
   quality: QualityId | 'auto';
+  /** the whole screen while playing; as long as nobody chose, phones get it and computers do not */ full?: boolean;
   sensitivity: number;
   invertY: boolean;
   fov: number;

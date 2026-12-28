@@ -5,8 +5,8 @@ import type { Settings } from '../core/save';
 import { CREDITS, LICENCES } from '../data/credits';
 import { GRADES_OF } from '../data/operations';
 import { EMOTES } from '../data/signals';
-import { Choice, Key, saved, Slide } from './bits';
-import { app, click, forget, setting, sign } from './control';
+import { Choice, Key, saved, Scroll, Slide } from './bits';
+import { app, click, forget, full, setting, sign } from './control';
 import { ui } from './state';
 
 function Item({ name, text, children }: { name: string; text?: string; children: ComponentChildren }) {
@@ -25,7 +25,7 @@ function Switch({
   name,
   text,
 }: {
-  k: { [P in keyof Settings]: Settings[P] extends boolean ? P : never }[keyof Settings];
+  k: { [P in keyof Settings]-?: Settings[P] extends boolean ? P : never }[keyof Settings];
   name: string;
   text?: string;
 }) {
@@ -71,6 +71,19 @@ function Picture() {
           onPick={(v) => setting('quality', v)}
         />
       </Item>
+      {document.fullscreenEnabled && (
+        <Item name="Full screen" text="While you play.">
+          <Choice
+            label="Full screen"
+            value={full() ? 1 : 0}
+            options={[
+              [0, 'Off'],
+              [1, 'On'],
+            ]}
+            onPick={(v) => setting('full', v === 1)}
+          />
+        </Item>
+      )}
       <Item name="Field of view">
         <Slide label="Field of view" value={s.fov} min={60} max={95} step={1} text={(v) => `${v}°`} onChange={(v) => setting('fov', v)} />
       </Item>
@@ -337,9 +350,9 @@ export function SettingsList({ playing }: { playing?: boolean }) {
           </button>
         ))}
       </nav>
-      <div class="options scroll" key={id}>
+      <Scroll class="options" key={id}>
         <Now />
-      </div>
+      </Scroll>
     </div>
   );
 }

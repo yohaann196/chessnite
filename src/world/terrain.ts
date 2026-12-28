@@ -189,6 +189,13 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         if (w > .001) { c += textureGrad(uSurfC, vec3(p + q, float(l)), dx, dy).rgb * w; if (tNear > .01) b += textureGrad(uSurfN, vec3(p + q, float(l)), dx, dy).rgb * w; }
         b = tNear > .01 ? b : vec3(.5, .5, .9); n = (b.xy * 2. - 1.) * tNear; return vec4(min(c * inv, vec3(3.2)), b.z);
       }
+      /** one side of a rock: from afar the picture is laid out larger, and in between one fades into the other */
+      vec4 side(int l, vec3 inv, vec2 p, vec2 dx, vec2 dy, float far, out vec2 n) {
+        vec4 q = vec4(0.); n = vec2(0.); vec2 m;
+        if (far < .99) { q += lay(l, 5.5, inv, p, dx, dy, m) * (1. - far); n += m * (1. - far); }
+        if (far > .01) { q += lay(l, 17.5, inv, p, dx, dy, m) * far; n += m * far; }
+        return q;
+      }
       ${s.fragmentShader}`
         .replace(
           '#include <color_fragment>',
@@ -212,10 +219,10 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         if (W[4] > .012) {
           // sandstone in beds round the quarry, old grey rock everywhere else
           bool beds = tR.r - tR.b + (mid - .5) * .08 > .22; int L = beds ? ${SURFACE.cliff} : ${SURFACE.rock}; vec3 inv = beds ? ${mean('cliff')} : ${mean('rock')};
-          vec3 an = pow(abs(tN), vec3(4.)); an /= an.x + an.y + an.z; q = vec4(0.); float far = 1. - tNear, sz = 1. + far * 2.2, wide = 0.;
-          if (an.x > .04) { q += lay(L, 5.5, inv, vWPos.zy / sz, tDx.zy / sz, tDy.zy / sz, n1) * an.x; nn[4] += n1 * an.x; wide += texture(uSurfC, vec3(vWPos.zy / 41., ${SURFACE.rock}.)).r * an.x; }
-          if (an.y > .04) { q += lay(L, 5.5, inv, vWPos.xz / sz, tDx.xz / sz, tDy.xz / sz, n2) * an.y; nn[4] += n2 * an.y; wide += texture(uSurfC, vec3(vWPos.xz / 41., ${SURFACE.rock}.)).r * an.y; }
-          if (an.z > .04) { q += lay(L, 5.5, inv, vWPos.xy / sz, tDx.xy / sz, tDy.xy / sz, n3) * an.z; nn[4] += n3 * an.z; wide += texture(uSurfC, vec3(vWPos.xy / 41., ${SURFACE.rock}.)).r * an.z; }
+          vec3 an = pow(abs(tN), vec3(4.)); an /= an.x + an.y + an.z; q = vec4(0.); float far = smoothstep(55., 105., camD), wide = 0.;
+          if (an.x > .04) { q += side(L, inv, vWPos.zy, tDx.zy, tDy.zy, far, n1) * an.x; nn[4] += n1 * an.x; wide += texture(uSurfC, vec3(vWPos.zy / 41., ${SURFACE.rock}.)).r * an.x; }
+          if (an.y > .04) { q += side(L, inv, vWPos.xz, tDx.xz, tDy.xz, far, n2) * an.y; nn[4] += n2 * an.y; wide += texture(uSurfC, vec3(vWPos.xz / 41., ${SURFACE.rock}.)).r * an.y; }
+          if (an.z > .04) { q += side(L, inv, vWPos.xy, tDx.xy, tDy.xy, far, n3) * an.z; nn[4] += n3 * an.z; wide += texture(uSurfC, vec3(vWPos.xy / 41., ${SURFACE.rock}.)).r * an.z; }
           C[4] = tR * q.rgb * (.5 + 1.7 * wide); hh[4] = LUM(q.rgb) * 1.1; ro[4] = q.a;
         }
         if (W[5] > .012) { q = lay(${G('snow', 3.4)}, P, X, Y, nn[5]); C[5] = vec3(.74, .78, .84) * mix(vec3(1.), q.rgb, .5); hh[5] = LUM(q.rgb) * .9 + .25; ro[5] = .7; }

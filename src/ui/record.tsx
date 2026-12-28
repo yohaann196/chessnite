@@ -2,7 +2,7 @@ import { OPS } from '../data/operations';
 import { levelOf, PERK_MAX, PERKS, rankOf, xpFor } from '../data/perks';
 import { clockText, count, nth, span } from '../data/text';
 import { VOICE } from '../data/voices';
-import { Bar, Face, Pips, saved } from './bits';
+import { Bar, Face, Pips, saved, Scroll } from './bits';
 import { learn, points } from './control';
 
 /** Points for training, the same list in the menus and in the field. */
@@ -55,7 +55,7 @@ export function Record() {
       ['Time in the field', span(s.time)],
     ];
   return (
-    <main class="page record scroll">
+    <Scroll as="main" class="page record">
       <section class="service">
         <h2>{rankOf(l)}</h2>
         <p class="sub">Level {l}</p>
@@ -103,6 +103,6 @@ export function Record() {
           </dl>
         )}
       </section>
-    </main>
+    </Scroll>
   );
 }

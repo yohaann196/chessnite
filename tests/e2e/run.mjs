@@ -675,6 +675,7 @@ const cases = {
     await p.press('.home .go');
     await p.started();
     p.check('it begins in the helicopter', (await p.state()).film);
+    p.check('the browser makes room for it', await p.eval(() => !!document.fullscreenElement));
     await p.wait(1); // whatever is pressed in the first moment belongs to the menu before
     await p.press('.tap.skip');
     await p.wait(1);
@@ -795,6 +796,37 @@ const cases = {
     });
     const late = (await p.eval(() => shaders())).filter((x) => !before.includes(x)).length;
     p.check('no shader is made once the game has begun', late === 0, late);
+  },
+
+  /** A computer gives the game the whole screen when asked to, and pausing does not take it away. */
+  async screen(p) {
+    const whole = async () => {
+      await p.page.waitForTimeout(300);
+      return p.eval(() => !!document.fullscreenElement);
+    };
+    await p.open();
+    p.check('nobody gets it unasked', !(await whole()));
+    await p.tab('Settings');
+    const pick = (t) => p.press(p.page.locator('[aria-label="Full screen"] button', { hasText: t }));
+    await pick('On');
+    p.check('the setting works at once', await whole());
+    await p.tab('Play');
+    await p.eval(() => document.exitFullscreen());
+    await p.press('.home .go');
+    await p.started();
+    p.check('a game starts with it', await whole());
+    await p.skip();
+    await p.tap('Escape');
+    p.check('Escape pauses', (await p.state()).overlay === 'pause', (await p.state()).overlay);
+    // as browsers do that keep the Escape key for themselves
+    await p.eval(() => document.fullscreenElement && document.exitFullscreen());
+    await p.press('.pause .row');
+    p.check('carrying on brings it back', await whole());
+    await p.tap('Escape');
+    await p.press(p.page.locator('.pause .row', { hasText: 'Settings' }));
+    await p.page.waitForTimeout(200);
+    await pick('Off');
+    p.check('and it can be given up again', !(await whole()));
   },
 
   /** Opened in the middle of an update, when the script the page asks for is not there yet. */

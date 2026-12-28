@@ -367,6 +367,37 @@ log('roads');
   }
   log(`${filled} hollows silted up, the deepest had ${deepest.toFixed(1)} m`);
 }
+{
+  // the edge of a wall that runs across the grid looks like a saw: draw its contours straight, and leave it as steep as it is
+  const keep = (x: number, z: number, q: number) =>
+    smooth(3.2, 5.5, roadD[q]) *
+    smooth(44, 58, Math.hypot(x - W.DAM.x, z - W.DAM.z)) *
+    smooth(14, 24, Math.hypot(x - W.FALLS.x, z - W.FALLS.z)) *
+    smooth(0, 6, inStrip(x, z));
+  for (let n = 0; n < 14; n++) {
+    const was = H.slice();
+    for (let j = 1; j < N - 1; j++)
+      for (let i = 1; i < N - 1; i++) {
+        const q = j * N + i,
+          e = was[q + 1],
+          w = was[q - 1],
+          s = was[q + N],
+          o = was[q - N],
+          h = was[q],
+          hx = (e - w) / 2,
+          hz = (s - o) / 2,
+          g = hx * hx + hz * hz,
+          tip = h - Math.max(e, w, s, o),
+          pit = Math.min(e, w, s, o) - h;
+        if (g < 1 && tip < 1 && pit < 1) continue;
+        const hxz = (was[q + N + 1] + was[q - N - 1] - was[q - N + 1] - was[q + N - 1]) / 4,
+          bend = tip > 1 ? -2 * tip : pit > 1 ? 2 * pit : ((e + w - 2 * h) * hz * hz - 2 * hx * hz * hxz + (s + o - 2 * h) * hx * hx) / g,
+          k = tip > 1 || pit > 1 ? 1 : smooth(1, 2, Math.sqrt(g));
+        H[q] += 0.22 * k * bend * keep(i - H2, j - H2, q);
+      }
+  }
+  log('walls');
+}
 
 // ---------------------------------------------------------------- 4. level ground under buildings
 const SMALL =
@@ -562,7 +593,7 @@ for (let j = 0; j < M; j++)
     over(SAND, smooth(0.5, 0.8, b[5]) * smooth(0.62, 0.42, pa));
     over(SOIL, b[4] * smooth(1.3, 0.35, h) * 0.95);
     over(SOIL, b[0] * smooth(0.8, 0.9, pc) * 0.35 + b[2] * smooth(0.72, 0.86, pc) * 0.5);
-    const shore = h > -8 ? 1 : 0;
+    const shore = h > -8 && !W.dry(x, z) ? 1 : 0;
     over(SAND, smooth(1.7 + pb * 0.9, 0.7 + pb * 0.4, h) * (1 - b[4] * 0.9) * 0.9 * shore);
     if (h < 0.4) over(SOIL, smooth(0.4, -0.6, h) * 0.7 * shore);
     const k = wild(x, z),

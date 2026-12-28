@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Marker } from '../core/game';
 import { clockText } from '../data/text';
 import { POIS } from '../data/world';
-import { ActionKey } from './bits';
+import { ActionKey, Scroll } from './bits';
 import { app, campaign, click } from './control';
 import { Chart, toneOf, type Drawing, type Mark } from './chart';
 import { Icon } from './icons';
@@ -182,7 +182,7 @@ export function FieldMap() {
             <Icon id="shut" label="Close" />
           </button>
         </header>
-        <div class="scroll">
+        <Scroll>
           {ui.mode.value === 'squad' && <Round at={me?.pos ?? null} />}
           {t && (
             <ol class="steps">
@@ -242,7 +242,7 @@ export function FieldMap() {
               </li>
             ))}
           </ul>
-        </div>
+        </Scroll>
         {ui.device.value !== 'touch' && (
           <p class="note">
             Drag to move, wheel to zoom. <ActionKey a="map" /> closes the map.

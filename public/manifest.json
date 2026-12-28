@@ -1,0 +1,16 @@
+{
+  "name": "Grid North",
+  "short_name": "Grid North",
+  "description": "Nine operators, one glen, and a job to do. A free, open-source military shooter in your browser.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#0e100f",
+  "theme_color": "#0e100f",
+  "categories": ["games"],
+  "icons": [
+    { "src": "./assets/ui/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./assets/ui/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./assets/ui/icon-round.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

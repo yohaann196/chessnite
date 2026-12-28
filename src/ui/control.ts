@@ -1,4 +1,4 @@
-import { batch, effect, signal } from '@preact/signals';
+import { batch, effect, signal, untracked } from '@preact/signals';
 import type { Game } from '../core/game';
 import { SLOW } from '../core/governor';
 import { SaveFile, type Settings } from '../core/save';
@@ -288,6 +288,7 @@ export function setting<K extends keyof Settings>(k: K, v: Settings[K]) {
   save.data.settings[k] = v;
   changed();
   app.game?.applySettings();
+  if (k === 'full') fill();
 }
 export const points = () => levelOf(save.data.xp) - 1 - Object.values(save.data.perks).reduce((s, n) => s + (n ?? 0), 0);
 export function learn(id: PerkId) {
@@ -346,6 +347,7 @@ export async function play(r: Start) {
   click('deploy', 0.8);
   app.game?.audio.unlock();
   borrow();
+  fill();
   if (demo.value) lobby()?.setDemo(false);
   batch(() => {
     demo.value = false;
@@ -428,6 +430,24 @@ export function leave(to: Tab = 'play', page: ModeId | null = null) {
   }, 300);
 }
 const wait = (ms: number) => new Promise<void>((f) => setTimeout(f, Math.max(0, ms)));
+export const full = () => save.data.settings.full ?? ui.device.value === 'touch';
+/** Take the whole screen or give it back, whatever is wanted. Browsers only allow it right after a click. */
+function fill() {
+  const on = full();
+  if (!document.fullscreenEnabled || on === !!document.fullscreenElement) return;
+  const { keyboard } = navigator as { keyboard?: { lock?(keys: string[]): Promise<void> } };
+  (on ? document.documentElement.requestFullscreen({ navigationUI: 'hide' }) : document.exitFullscreen())
+    // the Escape key pauses the game then; held down, it still leaves
+    .then(() => (on ? keyboard?.lock?.(['Escape']) : undefined))
+    .catch(() => {});
+}
+// where Escape cannot be kept, pausing gives the screen back, so going on asks for it again
+let covered = false;
+effect(() => {
+  const o = !!ui.overlay.value;
+  if (covered && !o && ui.screen.peek() === 'game') untracked(fill);
+  covered = o;
+});
 /** Have the mouse for a moment and hand it back: after that the game may take it without another click. */
 function borrow() {
   const c = place?.canvas;

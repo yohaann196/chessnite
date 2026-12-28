@@ -69,7 +69,8 @@ relays to bring back on the air, twelve outposts to clear, five leaders to find.
 | Map, orders | M, Tab | View, hold it |
 | Pause, help | Esc, H | Menu |
 
-Phones and tablets get a thumb stick and buttons.
+Phones and tablets get a thumb stick and buttons. Put the game on the home screen, and it opens without the browser
+around it.
 
 ## Run it yourself
 

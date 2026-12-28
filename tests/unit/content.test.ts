@@ -11,6 +11,7 @@ import { levelOf, PERK_MAX, PERKS, rankOf, xpFor } from '../../src/data/perks';
 import { AT_CAMP, BANTER, CHAT, INTERCEPTS, JOBS, LANDINGS, SOLDIERS, STAFF, STORY } from '../../src/data/story';
 import { HEROES } from '../../src/data/types';
 import { LEADERS, UNIT } from '../../src/data/units';
+import LEAVES from '../../src/data/leafmeans.json';
 import { BARKS, VOICE } from '../../src/data/voices';
 import { falloff, WEAPONS } from '../../src/data/weapons';
 import { BRIDGES, CAMPS, dry, HALF, POI, POIS, RELAYS } from '../../src/data/world';
@@ -26,6 +27,7 @@ const file = (p: string) => new URL(`../../public/assets/${p}`, import.meta.url)
   },
   island = decodeIsland(open('world/island.bin')),
   pack = await parsePack(open('world/structures.bin')),
+  nature = await parsePack(open('world/nature.bin')),
   nav = new Nav(island.nav, island.shut),
   ground = ([x, z]: At) => island.field.at(x, z),
   onBridge = ([x, z]: At) =>
@@ -292,6 +294,40 @@ describe('words', () => {
       expect(w, 'typographic apostrophes').not.toMatch(/['"]/);
       expect(w, 'no pictures in text, no dashes as decoration').not.toMatch(/[\u2014\u{1f000}-\u{1ffff}]/u);
       expect(w, 'no double spaces').not.toMatch(/ {2}/);
+    }
+  });
+});
+
+describe('plants', () => {
+  const WEARS: [RegExp, string][] = [
+    [/^oak[123]|^bush1/, 'oak'],
+    [/^oak[45]|^bush2/, 'ash'],
+    [/^beech/, 'aspen'],
+    [/^pine|^gorse/, 'pine'],
+    [/^reeds/, 'reed'],
+    [/^yarrow/, 'yarrow'],
+  ];
+  it('each wears its own leaves, near and far', () => {
+    let n = 0;
+    for (const [name, e] of nature.entries) {
+      const leaf = WEARS.find(([r]) => r.test(name))?.[1];
+      if (!leaf) continue;
+      n++;
+      e.leaves.forEach((g, lod) => {
+        const kind = g.attributes._data;
+        for (let i = 0; i < kind.count; i += 97) expect(LEAVES.list[kind.getX(i)], `${name}, level ${lod}`).toBe(leaf);
+      });
+    }
+    expect(n).toBeGreaterThan(18);
+  });
+  it('a crown keeps its place and size from every distance', () => {
+    for (const [name, { leaves }] of nature.entries) {
+      if (!/^(oak|beech|pine)/.test(name)) continue;
+      const near = leaves[0].boundingSphere!;
+      for (const { boundingSphere: far } of leaves.slice(1)) {
+        expect(far!.center.distanceTo(near.center) / near.radius, name).toBeLessThan(0.25);
+        expect(Math.abs(far!.radius / near.radius - 1), name).toBeLessThan(0.35);
+      }
     }
   });
 });

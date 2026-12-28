@@ -19,7 +19,8 @@ export function writePack(file, geoms, extra = {}) {
     // the same shape in other colours: only the colours are written again
     if (g.kind !== 'col') {
       const h = createHash('sha1');
-      for (const a of [g.pos, g.nor, g.uv, g.data, g.index]) h.update(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+      // plain lists of numbers have no bytes of their own
+      for (const a of [g.pos, g.nor, g.uv, g.data, g.index]) h.update(new Uint8Array(Float32Array.from(a).buffer));
       const key = h.digest('hex'),
         twin = known.get(key);
       if (twin) {

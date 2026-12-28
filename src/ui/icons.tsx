@@ -36,7 +36,13 @@ export function Outline({ id, m = 1.25 }: { id: string; m?: number }) {
   const s = shape(id),
     wide = s ? (s[1] > s[0] ? (30 * s[0]) / s[1] : Math.min(100, (s[0] / 4200 / m) * 100)) : 0;
   return (
-    <svg class="outline" viewBox={s ? `0 0 ${s[0]} ${s[1]}` : '0 0 1 1'} style={{ width: `${wide}%` }} aria-hidden="true">
+    <svg
+      class="outline"
+      viewBox={s ? `0 0 ${s[0]} ${s[1]}` : '0 0 1 1'}
+      preserveAspectRatio="xMinYMid"
+      style={{ width: `${wide}%` }}
+      aria-hidden="true"
+    >
       {s && <path d={s[2]} fill-rule="evenodd" />}
     </svg>
   );

@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { keyLabel, type Action } from '../core/input';
 import { app, click, save } from './control';
 import { ui } from './state';
@@ -35,6 +36,34 @@ export function Pips({ n, of, label }: { n: number; of: number; label?: string }
 /** Head and shoulders. Whoever is only a voice has none. */
 export function Face({ look, class: c = '' }: { look: string; class?: string }) {
   return look ? <img class={`face ${c}`} src={`./assets/ui/people/${look}.webp`} alt="" draggable={false} /> : null;
+}
+/** A part of a page that can be longer than its place. While there is more below, its last lines fade. */
+export function Scroll({
+  as: As = 'div',
+  class: c = '',
+  children,
+}: {
+  as?: 'div' | 'ul' | 'main';
+  class?: string;
+  children: ComponentChildren;
+}) {
+  const el = useRef<HTMLElement>(null),
+    look = () => {
+      // the last scroll event can arrive after the page has gone
+      const e = el.current;
+      e?.toggleAttribute('data-more', e.scrollHeight - e.clientHeight - e.scrollTop > 6);
+    };
+  useLayoutEffect(look);
+  useEffect(() => {
+    const o = new ResizeObserver(look);
+    o.observe(el.current!);
+    return () => o.disconnect();
+  }, []);
+  return (
+    <As ref={el as never} class={`scroll ${c}`} onScroll={look}>
+      {children}
+    </As>
+  );
 }
 /** One out of a few, side by side. */
 export function Choice<T extends string | number>({

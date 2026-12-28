@@ -4,7 +4,7 @@ import { levelOf } from '../data/perks';
 import { count } from '../data/text';
 import { HEROES } from '../data/types';
 import { weapon, type WeaponInfo } from '../data/weapons';
-import { ActionKey, Face, saved } from './bits';
+import { ActionKey, Face, saved, Scroll } from './bits';
 import { buy, choose, demo, range, show, shown, wear } from './control';
 import { Icon, Outline } from './icons';
 
@@ -102,7 +102,7 @@ export function Operators() {
         </div>
       </section>
       <section class="file">
-        <div class="scroll">
+        <Scroll>
           <h2>{h.sign}</h2>
           <p class="sub">
             {h.name}, {h.age}, {h.from}. {h.role}.
@@ -136,7 +136,7 @@ export function Operators() {
               </div>
             </li>
           </ul>
-        </div>
+        </Scroll>
         <div class="ask">
           {!has ? (
             o.unlock ? (
