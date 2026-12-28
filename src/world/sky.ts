@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import SKIES from '../data/skies.json';
 import { fogU } from './fog';
-import { worldU } from './light';
+import { farU, worldU } from './light';
 
 export type SkyId = keyof typeof SKIES;
 export const SKY_IDS = Object.keys(SKIES) as SkyId[];
@@ -183,6 +183,7 @@ export class Sky {
     fogU.uFogGlow.value.multiplyScalar(day);
     col('ground', this.ground);
     worldU.uLamp.value = num('lamp');
+    farU.uLampOn.value = THREE.MathUtils.smoothstep(num('lamp'), 0.3, 1);
     this.envIntensity = num('env');
     this.exposure = num('exposure');
     const avg = (q: 'top' | 'low', o: THREE.Color) => {

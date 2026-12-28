@@ -30,7 +30,7 @@ const TUFTS = ['tuft', 'straw'],
 
 /** Where each tuft stands and how it bends; the same for blades and for photographed tufts. */
 const PLACE = /* glsl */ `attribute vec4 aInst; attribute vec3 aRoot; uniform highp sampler2D uHeight; uniform sampler2D uNA, uWA, uWB, uT0, uNoise, uMown; uniform vec2 uC; uniform float uCell, uHole, uTime; uniform vec3 uWind, uPatch; uniform vec4 uPush[6];
-varying vec3 vCol; varying float vSun, vAO;
+varying vec3 vCol, vLamp; varying float vSun, vAO;
 ${FAR_SUN}
 float hT(vec2 p) { return texelFetch(uHeight, clamp(ivec2(p), ivec2(0), ivec2(1024)), 0).r; }
 float hG(vec2 w) { vec2 p = w + 512., i = floor(p), f = p - i; float a = hT(i), b = hT(i + vec2(1, 0)), c = hT(i + vec2(0, 1)), d = hT(i + vec2(1)); return f.x > f.y ? a + f.x * (b - a) + f.y * (d - b) : a + f.y * (c - a) + f.x * (d - c); }
@@ -43,7 +43,7 @@ float yaw = aInst.z * 6.283, cs = cos(yaw), sn = sin(yaw); vec3 objectNormal = n
 const BEND = /* glsl */ `
 float gust = textureLod(uNoise, c * .009 - uWind.xy * uTime * .055, 0.).r; vec2 wd = uWind.xy * ((gust - .35) * 1.0 + sin(uTime * 2.6 + c.x * .8 + c.y * .6) * .08) * uWind.z; off.xz += wd * t * t * ht;
 for (int i = 0; i < 6; i++) { vec2 dv = c - uPush[i].xz; float dd = length(dv); float f = smoothstep(uPush[i].w, 0., dd) * step(abs(hy - uPush[i].y), 1.6); off.xz += dv / max(dd, .05) * f * t * .5; off.y *= 1. - f * .62 * t; }
-vec3 transformed = vec3(c.x, hy - .02, c.y) + off; vSun = farSun(vec3(c.x, hy + .5, c.y)); vAO = mix(1., na.b, .8);`;
+vec3 transformed = vec3(c.x, hy - .02, c.y) + off; vSun = farSun(vec3(c.x, hy + .5, c.y)); vAO = mix(1., na.b, .8); vec3 lampL; vLamp = lampAt(vec3(c.x, hy + .3, c.y), vec3(0., 1., 0.), lampL); vLamp *= .25 + .75 * max(0., lampL.y);`;
 
 /** Grass in a square that wraps around the camera, so the same blades stay put as you walk. */
 export class Grass {
@@ -189,7 +189,7 @@ export class Grass {
         .replace('#include <beginnormal_vertex>', NORMAL)
         .replace('#include <begin_vertex>', code.place);
       s.fragmentShader =
-        `precision highp sampler2DArray; uniform sampler2DArray uLeaves; varying vec3 vCol; varying float vSun, vAO; ${code.pars.replaceAll('VARY', 'in')}\n${s.fragmentShader}`
+        `precision highp sampler2DArray; uniform sampler2DArray uLeaves; varying vec3 vCol, vLamp; varying float vSun, vAO; ${code.pars.replaceAll('VARY', 'in')}\n${s.fragmentShader}`
           .replace('#include <color_fragment>', code.color)
           .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
           .replace(
@@ -198,7 +198,7 @@ export class Grass {
           #if NUM_DIR_LIGHTS > 0
           reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.05, 1.1, .5) * .42 * pow(max(0., dot(-geometryViewDir, directLight.direction)), 4.) * RECIPROCAL_PI;
           #endif
-          reflectedLight.directDiffuse *= vSun; reflectedLight.indirectDiffuse *= vAO;`,
+          reflectedLight.directDiffuse *= vSun; reflectedLight.directDiffuse += vLamp * diffuseColor.rgb * RECIPROCAL_PI; reflectedLight.indirectDiffuse *= vAO;`,
           );
     };
     m.customProgramCacheKey = () => `grass-${kind}`;

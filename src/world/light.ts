@@ -19,13 +19,23 @@ export const farU = {
   /** which slopes of the mountains the sun reaches, and how to find a place in that picture */
   uRange: { value: null as THREE.Texture | null },
   uRangeAt: { value: new THREE.Vector2(1, 0.5) },
+  /** light of lamps, see lamps.ts, and how far they are turned up */
+  uLampMap: { value: null as THREE.Texture | null },
+  uLampOn: { value: 0 },
 };
 export const FAR_SUN = /* glsl */ `
-uniform highp sampler2DShadow uFarMap; uniform mat4 uFarMat; uniform vec4 uFarNear; uniform vec3 uFarBias; uniform sampler2D uRange; uniform vec2 uRangeAt;
+uniform highp sampler2DShadow uFarMap; uniform mat4 uFarMat; uniform vec4 uFarNear; uniform vec3 uFarBias; uniform sampler2D uRange; uniform vec2 uRangeAt; uniform sampler2D uLampMap; uniform float uLampOn;
 float farSun(vec3 w) {
   vec3 p = (uFarMat * vec4(w, 1.)).xyz; if (max(abs(w.x), abs(w.z)) > 419.) return textureLod(uRange, w.xz * uRangeAt.x + uRangeAt.y, 0.).r; if (max(abs(p.x - .5), abs(p.y - .5)) > .499) return 1.;
   vec2 q = abs(p.xy - uFarNear.xy) / uFarNear.zw; float z = min(p.z, 1.) - (max(q.x, q.y) < .985 ? uFarBias.x : uFarBias.y), e = uFarBias.z;
   return .25 * (texture(uFarMap, vec3(p.xy + e * vec2(-.9, -.4), z)) + texture(uFarMap, vec3(p.xy + e * vec2(.4, -.9), z)) + texture(uFarMap, vec3(p.xy + e * vec2(.9, .4), z)) + texture(uFarMap, vec3(p.xy + e * vec2(-.4, .9), z)));
+}
+/** What the lamps nearby give at a place whose surface faces n, and the direction it comes from. */
+vec3 lampAt(vec3 w, vec3 n, out vec3 l) {
+  l = vec3(0., 1., 0.); vec2 o = n.xz * .8, q = (w.xz + o) / 840. + .5; if (max(abs(q.x - .5), abs(q.y - .5)) > .499) return vec3(0.);
+  vec4 a = textureLod(uLampMap, vec2(q.x, q.y * .5), 0.); if (a.r + a.g + a.b < .006) return vec3(0.);
+  vec4 b = textureLod(uLampMap, vec2(q.x, q.y * .5 + .5), 0.); vec2 d = (b.rg * 255. - 127.5) / 127.5 * 28. + o; float y = a.a * 176. - 48. - w.y, f = dot(d, d) + 16.;
+  l = normalize(vec3(d.x, y, d.y)); return a.rgb * a.rgb * 16. * mix(uLampOn, 1., b.b) * min(2.5, f / (f - 16. + max(1., y * y)));
 }`;
 /**
  * For materials that three.js lights: put this before the fragment shader and add farU to the uniforms. Sunlight then

@@ -12,6 +12,7 @@ import { DEFAULT_OUTFIT, outfitsOf } from '../data/outfits';
 import { HEROES, type HeroId } from '../data/types';
 import { POIS } from '../data/world';
 import { banner, clearBanners, feed, toast, ui, type Results } from '../ui/state';
+import { Border } from './border';
 import { caseTable, supplyTable, type Chest, type Drop } from './loot';
 import { Ring } from './ring';
 import { clockText, COMMON, earn, outfitGear, ownerOf, raiseHandler, spawnPlayer, unlocks } from './shared';
@@ -57,6 +58,7 @@ export class LastSquad implements Mode, Match {
   private over = false;
   private endT = 0;
   private hud = 0;
+  private border: Border | null = null;
   private spect: Actor | null = null;
   private lastSpect: Actor | null = null;
   private dmg = 0;
@@ -468,7 +470,7 @@ export class LastSquad implements Mode, Match {
     for (let i = 0; i < 70; i++)
       g.sim.shots.later(0.6 + i * 0.09, () => {
         const a = this.behind + this.swing;
-        g.fx.smoke(v.set(p.x - Math.sin(a) * 7 + Math.cos(a) * 3, p.y + 0.2, p.z - Math.cos(a) * 7 - Math.sin(a) * 3), 1.1, '#5d8a5a', 0.55);
+        g.fx.signal(v.set(p.x - Math.sin(a) * 7 + Math.cos(a) * 3, p.y + 0.15, p.z - Math.cos(a) * 7 - Math.sin(a) * 3), '#4f8f58');
       });
     g.sim.shots.later(1.8, () => (this.hero.emote = 'thumbsup'));
   }
@@ -615,6 +617,7 @@ export class LastSquad implements Mode, Match {
       toast('Find equipment, stay together', 'plain', 'Weapon cases stand in and around buildings');
     }
     this.ring.update(dt);
+    if (!this.riding && !this.over) (this.border ??= new Border(g)).update(dt, me);
     for (const [t, s] of this.down) {
       // somebody at work on them stops the clock
       const busy = this.standing().some((a) => (a.brain as Rival | null)?.help === t && (a.brain as Rival).helpT > 0) || (g.player.prompt?.pos === t.pos && g.player.hold > 0);

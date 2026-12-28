@@ -479,8 +479,8 @@ function rock(name, o) {
 rock('rock1', { seed: 3, cuts: 13, s: [1.7, 1.25, 1.35], t: 620, surf: 'rock', moss: 'mossrock' });
 rock('rock2', { seed: 8, cuts: 11, s: [1.35, 1.0, 1.6], t: 560, surf: 'mossrock' });
 rock('rock3', { seed: 21, cuts: 15, s: [1.15, 1.5, 1.2], t: 620, surf: 'rock', moss: 'mossrock' });
-rock('crag1', { seed: 34, cuts: 17, s: [2.6, 3.4, 2.1], t: 1100, surf: 'cliff', u: 1.1 });
-rock('crag2', { seed: 55, cuts: 16, s: [3.2, 2.2, 2.5], t: 1100, surf: 'cliff', u: 1.1 });
+rock('crag1', { seed: 34, cuts: 17, s: [2.6, 3.4, 2.1], t: 1100, surf: 'rock', u: 1.5 });
+rock('crag2', { seed: 55, cuts: 16, s: [3.2, 2.2, 2.5], t: 1100, surf: 'rock', u: 1.5 });
 rock('stone1', { seed: 5, cuts: 9, s: [0.3, 0.2, 0.25], t: 90, surf: 'rock', u: 0.6 });
 rock('stone2', { seed: 6, cuts: 8, s: [0.2, 0.13, 0.24], t: 70, surf: 'rock', u: 0.6 });
 

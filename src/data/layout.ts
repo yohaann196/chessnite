@@ -26,6 +26,7 @@ export interface Patch {
   r?: number;
   ry?: number;
   /** width of the ragged edge */ soft?: number;
+  /** how much of it is still grown over, away from the roads: 0 to 1 */ green?: number;
 }
 
 const out: Placed[] = [],
@@ -172,21 +173,21 @@ at('anvil');
     ['picnic', -31, 27, 0],
     ['picnic', -31, 31.4, 4],
     ['camonet', -32, 29.6, 0],
-    ['stall_b', -36.6, 24, 90, { tag: 'trader' }],
-    ['crate', -36.8, 20, 10],
-    ['crate2', -36.6, 21.4, 60],
+    ['supply_point', -37.0, 24, 90, { tag: 'trader' }],
+    ['crate', -37.4, 19.6, 10],
+    ['crate2', -36.2, 19.2, 60],
     ['bins', -35.6, 34.6, 90],
     ['binbag', -36, 32.8, 40],
-    ['lamp', -5, -3, 0],
-    ['lamp', 6, 7, 0],
-    ['lamp', -5, 7.4, 0],
-    ['lamp', 24, 7, 0],
-    ['lamp', -24, -3, 0],
+    ['lightpole', -5.4, -3.4, 60],
+    ['lightpole', 5.6, 7.6, 200],
+    ['lightpole', 26, 7.4, 230],
+    ['lightpole', -25, -4, 40],
+    ['lightpole', -33.6, 19.4, 60],
     ['target', -6, 37, 180],
     ['target', -3, 37, 180],
     ['notice', 8, -41.4, 180],
   ]);
-  ground('path', 0, 2, { w: 78, d: 74, soft: 4 });
+  ground('path', 0, 2, { w: 78, d: 74, soft: 4, green: 0.5 });
 }
 
 // ---------------------------------------------------------------- Harrow Sidings
@@ -224,8 +225,8 @@ at('sidings');
     ['platform', 24, Z - 4.1, 0],
     ['stores', 13, Z - 4, 10, { y: 1.3 }],
     ['handtruck', 20.6, Z - 4.4, 60, { y: 1.3 }],
-    ['lamp', 4.6, Z - 5.4, 0],
-    ['lamp', 27, Z - 5.4, 0],
+    ['lightpole', 4.6, Z - 5.4, 20],
+    ['lightpole', 27, Z - 5.4, -20],
     ['signal', -40, Z - 2.6, 270],
     ['signal', 32.6, Z - 2.4, 90],
     ['watertower', -32, 1, 0],
@@ -426,10 +427,10 @@ oz = 0;
     ['drum', 191, -296],
     ['drum2', 191.6, -295.4],
     ['drum', 192, -296.4],
-    ['lamp', 88, -300, 90],
-    ['lamp', 96.6, -311, 270],
-    ['lamp', 146, -308.6, 0],
-    ['lamp', 194, -309, 0],
+    ['lightpole', 88, -300, 90],
+    ['lightpole', 96.6, -311, 200],
+    ['lightpole', 146, -308.6, 180],
+    ['lightpole', 194, -309, 180],
   ]);
   run('chainlink', [98, -289], [106, -285]);
   run('chainlink', [144, -293], [246, -293]);
@@ -833,17 +834,17 @@ all([
   ['stores', 20, -2, 40],
   ['crate', 11, -14.6, 60],
   ['crate2', 24, -8, 20],
-  ['tent', 23, 14, 250],
-  ['tent', 17, 18, 200],
-  ['campfire', 19, 11],
-  ['floodlight', 22.6, 2, 230],
+  ['tent', 37, -7, 262],
+  ['tent', 35, 1.4, 285],
+  ['campfire', 30.6, -3.6],
+  ['floodlight', 23.4, 1.6, 235],
   ['floodlight', 5.6, -12, 70],
   ['generator', 24, 3.6, 30],
-  ['nest', 27, 8, 80],
-  ['sandwall', 12.6, 5, 160],
-  ['jeep_grey', 28, 0, 200],
-  ['radioset', 20.6, 7, 160],
-  ['notice', 17.6, 3.4, 90],
+  ['nest', 31, 9.4, 60],
+  ['sandwall', 9.4, 1.4, 160],
+  ['jeep_grey', 40, 7.4, 214],
+  ['radioset', 27.6, -0.4, 160],
+  ['notice', 17.4, 0.4, 90],
   ['boat', -9, 9, 50, { y: 0, tag: 'water' }],
   ['boat', 8, 17, 200, { y: 0, tag: 'water' }],
   ['cart', 27, -14, 20, { tilt: 8, tiltDir: 200, y: -0.25 }],
@@ -1114,8 +1115,8 @@ all([
   ['logs', -262, -166, 30],
   ['stump', -250, -164],
   ['pillbox', -330, 304, 70],
-  ['pillbox', 148, 36, 230],
-  ['pillbox', -40, -120, 340],
+  ['pillbox', 143, 48, 230],
+  ['pillbox', -36, -127, 340],
   ['well', -128, -40],
   ['cart', 196, -96, 20],
   // what the last convoy left behind

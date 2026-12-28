@@ -176,7 +176,7 @@ export class Loot {
       this.solid(this.box('case', new THREE.Vector3(s.x, y, s.z), s.ry, tier, i));
     });
   }
-  /** A crate under a parachute; purple smoke shows where it came down. */
+  /** A crate under a parachute; orange smoke shows where it came down. */
   supply(x: number, z: number, high: number, tier: number) {
     const g = this.sim.world.physics.floor(x, 400, z, 0, 800),
       c = this.box('supply', new THREE.Vector3(x, g, z), R() * 360, tier, -1),
@@ -354,7 +354,7 @@ export class Loot {
       }
       if (c.smoke > 0 && d < 420) {
         c.smoke -= dt;
-        if (R() < dt * 9) this.sim.fx.smoke(v.set(c.pos.x + 0.6, c.pos.y + 1.1, c.pos.z + 0.2), 1.5, '#8a5aa0', 0.5);
+        if (R() < dt * 10) this.sim.fx.signal(v.set(c.pos.x + 0.6, c.pos.y + 1.1, c.pos.z + 0.2), '#b5532f');
       }
       if (c.openT > 0 && c.openT < 1) {
         c.openT = Math.min(1, c.openT + dt * 1.7);

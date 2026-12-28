@@ -204,7 +204,7 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
           if (g > .01) { q += lay(${G('meadow', 3.4)}, P, X, Y, n1) * g; nn[0] += n1 * g; }
           C[0] = t0.rgb * mix(vec3(1.), q.rgb, .82); hh[0] = LUM(q.rgb); ro[0] = q.a;
         }
-        if (W[1] > .012) { q = lay(${G('gravel', 2.6)}, P, X, Y, nn[1]); C[1] = mix(vec3(.27, .195, .125), t1.rgb * .62, .35) * q.rgb * (.8 + .4 * mid); hh[1] = LUM(q.rgb) * .9; ro[1] = q.a; }
+        if (W[1] > .012) { q = lay(${G('gravel', 2.6)}, P, X, Y, nn[1]); float wet = smoothstep(.4, .64, mid * .55 + fine * .45); C[1] = mix(mix(vec3(.188, .164, .133), t1.rgb * .45, .16), vec3(.104, .084, .063), wet * .9) * q.rgb * (.84 + .32 * big); hh[1] = LUM(q.rgb) * (.9 - .3 * wet); ro[1] = mix(q.a, .5, wet * .6); nn[1] *= 1. - .5 * wet; }
         if (W[2] > .012) { q = lay(${G('cobble', 2.2)}, P, X, Y, nn[2]); C[2] = vec3(.225, .205, .18) * q.rgb; hh[2] = LUM(q.rgb) * 1.1; ro[2] = q.a * .92; }
         if (W[3] > .012) { q = lay(${G('sand', 4)}, P, X, Y, nn[3]); C[3] = t1.rgb * mix(vec3(1.), q.rgb, .8) * .92; hh[3] = LUM(q.rgb) * .7; ro[3] = q.a; }
         if (W[4] > .012) {

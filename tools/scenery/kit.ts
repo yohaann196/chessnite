@@ -34,6 +34,15 @@ export interface Hole {
   /** what the sides of the opening are made of */
   jamb?: Paint;
 }
+/** A lamp that also lights what is round it out of doors. */
+export interface Glim {
+  at: THREE.Vector3;
+  /** strength */ p: number;
+  /** metres it reaches */ r: number;
+  /** colour */ c: string;
+  /** where a floodlight points */ d: THREE.Vector3 | null;
+  /** in a room, and so never switched off */ in?: boolean;
+}
 export interface Spot {
   at: V3;
   ry: number;
@@ -73,6 +82,7 @@ export class Kit {
   readonly ci: number[] = [];
   readonly spots: Spot[] = [];
   readonly lamps: { at: THREE.Vector3; r: number }[] = [];
+  readonly glims: Glim[] = [];
   private m = new THREE.Matrix4();
   private nm = new THREE.Matrix3();
   private count = 0;
@@ -410,6 +420,10 @@ export class Kit {
   }
   lamp(x: number, y: number, z: number, r = 5) {
     this.lamps.push({ at: this.point(x, y, z), r });
+  }
+  /** Light for the ground, walls and people near a lamp in the open. */
+  glim(x: number, y: number, z: number, p: number, r: number, c = '#ffb56b', dir?: V3) {
+    this.glims.push({ at: this.point(x, y, z), p, r, c, d: dir ? new THREE.Vector3(...dir).transformDirection(this.m) : null });
   }
 
   // ------------------------------------------------------------------ walls

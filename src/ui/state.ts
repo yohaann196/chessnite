@@ -106,6 +106,7 @@ export const ui = {
   save: signal(0),
   hint: signal<{ text: string; keys?: string[] } | null>(null),
   /** black in front of the picture */ fade: signal(0),
+  /** seconds left to turn back into the valley */ border: signal<number | null>(null),
   /** the mode that is being got ready, with how far it is */ starting: signal<{ mode: ModeId; k: number } | null>(null),
 
   hp: signal(100),
@@ -246,6 +247,7 @@ export const resetHud = () => {
   ui.wares.value = [];
   ui.tuner.value = null;
   ui.fade.value = 0;
+  ui.border.value = null;
   ui.prompt.value = null;
   ui.ring.value = null;
   ui.clock.value = null;

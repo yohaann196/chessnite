@@ -36,6 +36,7 @@ export const PROPS: Record<string, PropInfo> = {
   postbox: p('metal', 160, 'cyl', 18),
   cabinet: p('metal', 160, 'box', 18),
   lamp: p('metal', 110, 'cyl', 12, { shrink: 0.3 }),
+  lightpole: p('metal', 320, 'cyl', 24, { shrink: 0.12 }),
   notice: p('wood', 60, 'box', 6),
   car: p('metal', 340, 'box', 60, { shrink: 0.94 }),
   tyre: p('cloth', 40, 'cyl', 4),

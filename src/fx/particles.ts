@@ -76,7 +76,7 @@ export class Particles {
       blendDst: THREE.OneMinusSrcAlphaFactor,
       blendEquation: THREE.AddEquation,
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uMap: { value: sheets }, uH: { value: height16 }, ...airU, ...farU },
-      vertexShader: /* glsl */ `attribute vec4 aPos, aCol, aMisc, aVel; uniform vec3 uSunDir, uSun; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain; varying vec2 vEnd; varying float vZ;
+      vertexShader: /* glsl */ `attribute vec4 aPos, aCol, aMisc, aVel; uniform vec3 uSunDir, uSun; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain, vGlim; varying vec2 vEnd; varying float vZ;
         #ifndef SOFT
         varying vec3 vAt;
         #endif
@@ -94,14 +94,14 @@ export class Particles {
           vUvs = vec4(cell(f0, u), cell(min(f0 + 1., 63.), u)); vLay = vec3(sheet, sheet < 2.5 ? f - f0 : 0., aMisc.z); vEnd = vec2(max(abs(aVel.w), .02), 0.);
           // light from each side of the picture
           vec3 L = (viewMatrix * vec4(uSunDir, 0.)).xyz; L.xy = vec2(L.x * c + L.y * s, -L.x * s + L.y * c); L.x *= flip; vec3 L2 = L * L;
-          vSide = vec4(L.y > 0. ? L2.y : 0., L.x > 0. ? L2.x : 0., L.x > 0. ? 0. : L2.x, L.y > 0. ? 0. : L2.y); vPlain = vec3(L.z > 0. ? L2.z : 0., L.z > 0. ? 0. : L2.z, farSun(aPos.xyz + vec3(0., size * .2, 0.)));
+          vSide = vec4(L.y > 0. ? L2.y : 0., L.x > 0. ? L2.x : 0., L.x > 0. ? 0. : L2.x, L.y > 0. ? 0. : L2.y); vPlain = vec3(L.z > 0. ? L2.z : 0., L.z > 0. ? 0. : L2.z, farSun(aPos.xyz + vec3(0., size * .2, 0.))); vec3 lampL; vGlim = lampAt(aPos.xyz, vec3(0.), lampL);
           vCol = aCol; // thinner as it fills the view, so that a blast beside the camera never hides the fight
           vCol.a *= mix(1., .25, smoothstep(.5, 2.4, size / max(.05, -mvPosition.z))) * smoothstep(.15, .9, -mvPosition.z);
           #ifdef USE_FOG
           vFogView = mvPosition.xyz;
           #endif
         }`.replace('void main()', '#include <fog_pars_vertex>\n        void main()'),
-      fragmentShader: /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uMap; uniform vec3 uSun, uSkyLight, uGroundLight; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain; varying vec2 vEnd; varying float vZ;
+      fragmentShader: /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uMap; uniform vec3 uSun, uSkyLight, uGroundLight; flat varying vec3 vLay; varying vec4 vUvs, vCol; varying vec4 vSide; varying vec3 vPlain, vGlim; varying vec2 vEnd; varying float vZ;
         #include <common>
         #include <fog_pars_fragment>
         ${IN_FRONT}
@@ -116,7 +116,7 @@ export class Particles {
           float seen = TOUCH(vEnd.x) * vCol.a; if (seen * max(t.a, t.g) < .003) discard;
           bool puff = vLay.x > .5 && vLay.x < 1.5; float up = t.r, right = puff ? t.g : t.b, left = puff ? t.b : mix(up, 1. - right, .35), all = (up + right + left) / 3.;
           float lit = dot(vec4(up, right, left, (right + left) * .28), vSide) + all * 1.1 * vPlain.x + (all * .5 + (1. - t.a) * .75) * vPlain.y;
-          vec3 c = vCol.rgb * (uSun * lit * vPlain.z + mix(uGroundLight, uSkyLight, .25 + .75 * up) * (.35 + .65 * all));
+          vec3 c = vCol.rgb * (uSun * lit * vPlain.z + mix(uGroundLight, uSkyLight, .25 + .75 * up) * (.35 + .65 * all) + vGlim * (.12 + .3 * all));
           float a = t.a * seen; c = applyFog(c, vFogView);
           if (!puff && vLay.z > 0.) { float g = max(0., t.g - .03) * 1.031; vec3 e = vec3(4.8 * pow(g, 1.55), 2.05 * pow(g, 2.05), .8 * pow(g, 3.3)) * vLay.z; if (vLay.x > 2.5) e *= vCol.rgb; c = c * a + e * seen * exp(-length(vFogView) / 700.); a *= vLay.x > 2.5 ? 1. - g : 1. - g * .55; } else c *= a;
           gl_FragColor = vec4(c, a);

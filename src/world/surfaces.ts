@@ -187,7 +187,7 @@ vec3 sfN; float sfSnow, sfDirt;\n${SUNLIT}${s.fragmentShader}`
       .replace(
         '#include <emissivemap_fragment>',
         /* glsl */ `
-        totalEmissiveRadiance += diffuseColor.rgb * vWarm * vec3(1., .58, .27) * (.5 + 1.3 * uLamp);
+        totalEmissiveRadiance += diffuseColor.rgb * vWarm * vec3(1., .67, .4) * (.95 + .85 * uLamp);
         if (vLayer < ${SCAN}) totalEmissiveRadiance += diffuseColor.rgb * vGlow * vGlow * (vLayer == ${SURFACE.glass} ? 14. * uLamp : .35 + uLamp * 5.);`,
       );
   };

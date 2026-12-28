@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { fetchBin, loadLeaves, loadPack, picture } from '../core/assets';
 import type { Quality } from '../core/quality';
 import { FarShadow } from './farshadow';
+import { Lamps } from './lamps';
 import { installFog } from './fog';
 import { Grass, Mown } from './grass';
 import { decodeIsland, type Island } from './island';
@@ -64,6 +65,7 @@ export class World {
   readonly sky: Sky;
   readonly terrain: Terrain;
   readonly range: Range;
+  readonly lamps: Lamps | null;
   readonly scenery: Scenery;
   readonly noise: THREE.DataTexture;
   readonly solidMat: THREE.MeshStandardMaterial;
@@ -93,6 +95,8 @@ export class World {
     const distant = leafDepthMaterial(assets.leaves);
     distant.colorWrite = false;
     this.scenery = new Scenery(this.island, assets.packs, this.solidMat, this.leafMat, leafDepthMaterial(assets.leaves), distant, this.physics);
+    this.lamps = this.island.lamps ? new Lamps(this.island.lamps, this.island.head.lamps ?? 0) : null;
+    this.scenery.onToggle = (it, on) => it.layout >= 0 && this.lamps?.set(it.layout, on);
     this.water = makeWater(this.tx.height, this.island.field, this.noise, this.sky);
     this.grass = new Grass(this.tx, this.noise, assets.leaves, this.mown, 0, 0);
     this.scene.add(

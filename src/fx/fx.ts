@@ -355,4 +355,8 @@ export class Fx {
   smoke(at: THREE.Vector3, size: number, color = '#5b554d', alpha = 0.4) {
     this.particles.emit({ sprite: 'puff', at, vel: v.copy(WIND).multiplyScalar(1.6).setY(1.1), spray: 0.15, life: 2.8, size, grow: 2.7, color, color2: c.set(color).lerp(new THREE.Color('#a09a90'), 0.4), alpha, drag: 0.25, spin: 0.25, fadeIn: 0.12, fadeOut: 0.9, to: 0.9 });
   }
+  /** A signal grenade, ten calls a second: thick at the can, then drawn out by the wind. */
+  signal(at: THREE.Vector3, color: string) {
+    this.particles.emit({ sprite: 'puff', at, vel: v.copy(WIND).multiplyScalar(2.1).setY(1.7), spray: 0.3, life: 6.4, size: 0.62, grow: 7, color, color2: c.set(color).lerp(new THREE.Color('#a8a69c'), 0.45), alpha: 0.8, drag: 0.1, spin: 0.35, fadeIn: 0.03, fadeOut: 0.7, to: 0.8, vary: 0.35 });
+  }
 }

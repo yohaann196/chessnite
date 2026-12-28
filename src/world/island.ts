@@ -7,6 +7,7 @@ interface Head {
   t: number;
   plants: number;
   g: number;
+  /** number of lamps */ lamps?: number;
   order: [string, number][];
 }
 export interface Plant {
@@ -28,6 +29,7 @@ export class Island {
   tints!: Uint8Array[];
   plants: Plant[] = [];
   nav!: Uint8Array;
+  /** lamps and what each of them can see, for lamps.ts */ lamps?: Uint8Array;
   /** which ways out of a cell of `nav` are shut by a wall */ shut?: Uint8Array;
   /** What the ground is made of, for footsteps, dust and impacts. */
   surface(x: number, z: number): Surface {
@@ -125,5 +127,6 @@ export function decodeIsland(buf: ArrayBuffer): Island {
     });
   o.nav = S.nav.slice();
   if (S.shut) o.shut = S.shut.slice();
+  if (S.lamps) o.lamps = S.lamps.slice();
   return o;
 }

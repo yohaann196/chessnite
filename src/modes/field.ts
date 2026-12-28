@@ -12,6 +12,7 @@ import { BARKS, direction, VOICE } from '../data/voices';
 import { FOUND } from '../data/weapons';
 import { feed, radio, toast, ui, type Task } from '../ui/state';
 import type { Item } from '../world/scenery';
+import { Border } from './border';
 import type { Chopper } from './chopper';
 import { Garrisons } from './garrison';
 import { caseTable, supplyTable, type Chest, type Drop } from './loot';
@@ -53,6 +54,7 @@ export abstract class Field implements Mode {
   private by = '';
   private how = '';
   /** the camera belongs to a film */ protected view: { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
+  private border: Border | null = null;
   constructor(readonly g: Game) {}
   /** strength of whoever turns up now, 1–12 */ abstract get tough(): number;
   protected abstract level(d: Garrison): number;
@@ -477,6 +479,7 @@ export abstract class Field implements Mode {
     this.stats.time += dt;
     this.barkT -= dt;
     this.garrisons.update(dt);
+    (this.border ??= new Border(this.g)).update(dt, me);
     this.chopper?.update(dt);
     this.runner?.update(dt);
     this.runner?.show();

@@ -492,5 +492,6 @@ export function wallLamp(k: Kit, x: number, y: number, z: number, ry = 0) {
       k.lathe([[0.06, 0.02], [0.08, 0.23]], [0, -0.22, 0.252], P('flat', '#ffd9a0', { g: 0.9 }), 4, { ry: 45 });
     }
     k.lamp(0, -0.12, 0.42, 3.2);
+    k.glim(0, -0.14, 0.3, 42, 12);
   });
 }

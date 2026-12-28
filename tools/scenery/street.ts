@@ -86,6 +86,7 @@ export const lamp: Plan = (k) => {
       k.poly([[-b - 0.03, y1, b + 0.03], [b + 0.03, y1, b + 0.03], [0.07, y1 + 0.2, 0.07], [-0.07, y1 + 0.2, 0.07]], iron, { cut: false });
     });
   k.lathe([[0.075, 0], [0.09, 0.07], [0.03, 0.13], [0.03, 0.2], [0, 0.24]], [0, y1 + 0.19, 0], iron, 7);
+  k.glim(0, 3.3, 0, 105, 17);
 };
 /** Red pillar box. */
 export const postbox: Plan = (k) => {
@@ -374,6 +375,7 @@ export const grave1 = grave('YORICK', 'I KNEW HIM', 'round'),
 
 // ------------------------------------------------------------------ guard posts
 export const floodlight: Plan = (k) => {
+  k.glim(0, 2.62, 0.2, 260, 24, '#fff0d2', [0, -0.3, 0.95]);
   for (let i = 0; i < 3; i++) k.rod([0, 0.9, 0], [Math.sin(i * 2.094) * 0.75, 0, Math.cos(i * 2.094) * 0.75], 0.024, P('paint', '#c9a03a'), 6, true);
   k.rod([0, 0.7, 0], [0, 2.5, 0], 0.028, P('paint', '#c9a03a'), 7);
   k.box([1.1, 0.05, 0.05], [0, 2.5, 0], P('paint', '#c9a03a'), { cut: false });

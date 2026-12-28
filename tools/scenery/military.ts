@@ -683,7 +683,7 @@ export const atc: Plan = (k) => {
 export const radome: Plan = (k) => {
   const R = 8.6,
     y = 10.2,
-    n = [3, 2, 1][k.lod],
+    n = [3, 2, 2][k.lod],
     phi = (1 + Math.sqrt(5)) / 2;
   let v: V3[] = ([[-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]] as V3[]).map((q) => {
       const l = Math.hypot(...q);
@@ -715,7 +715,7 @@ export const radome: Plan = (k) => {
   for (let i = 0; i < t.length; i += 3) {
     const q = [v[t[i]], v[t[i + 1]], v[t[i + 2]]].map(([a, b, c]): V3 => [a * R, y + b * R, c * R]);
     if (Math.max(q[0][1], q[1][1], q[2][1]) < 4.7) continue;
-    k.poly(q, P('paint', shadeOf('#e9e8e2', 0.95 + k.rnd() * 0.07), { u: 1.6 }), { cut: false });
+    k.mesh(q.map((p, e) => ({ p, n: v[t[i + e]], u: p[0] * 0.3, v: p[1] * 0.3 })), [0, 1, 2], P('stucco', shadeOf('#f3f3ee', 0.97 + k.rnd() * 0.03), { u: 2 }));
     if (k.lod === 0) for (let e = 0; e < 3; e++) if (q[e][1] > q[(e + 1) % 3][1] || (q[e][1] === q[(e + 1) % 3][1] && q[e][0] > q[(e + 1) % 3][0])) k.rod(q[e], q[(e + 1) % 3], 0.034, P('flat', '#b9b8b0'), 4);
   }
   // drum with a door, a walkway around it
@@ -1030,7 +1030,11 @@ export const runway: Plan = (k) => {
     ring(6.2, 6.6, '#d9d7cd');
     for (const x of [-1.5, 1.5]) mark(k, x, 0, 0.75, 5, '#d9d7cd');
     mark(k, 0, 0, 2.4, 0.75, '#d9d7cd');
-    if (k.lod < 2) for (let i = 0; i < 8; i++) k.lathe([[0.13, 0], [0.13, 0.1], [0.06, 0.17], [0, 0.18]], [Math.sin(i * 0.785) * 7.3, T, Math.cos(i * 0.785) * 7.3], P('flat', '#bfe8c0', { g: 0.95 }), 8);
+    if (k.lod < 2) for (let i = 0; i < 8; i++) {
+      const [x, z] = [Math.sin(i * 0.785) * 7.3, Math.cos(i * 0.785) * 7.3];
+      k.lathe([[0.1, 0], [0.1, 0.035], [0.06, 0.05]], [x, T, z], dark, 10);
+      k.lathe([[0.055, 0.045], [0.05, 0.085], [0, 0.1]], [x, T, z], P('flat', '#9fe0a4', { g: 0.95 }), 8);
+    }
   };
 export const windsock: Plan = (k) => {
   k.rod([0, -0.4, 0], [0, 6.4, 0], 0.05, P('paint', '#dcdad0'), 8);
@@ -1367,20 +1371,40 @@ export const camonet: Plan = (k) => {
   }
   k.rod([0, 0, 0], [0, 3.2, 0], 0.04, P('paint', '#5a5a45'), 6);
   k.cbox([0.08, 3.1, 0.08], [0, 1.55, 0]);
+  const lie = (x: number, z: number) => h(x, z) + 0.3 * Math.max(0, 1 - Math.hypot(x, z) / 1.6),
+    cord = P('flat', '#6d6a50');
+  // cords, every other one farther away
+  if (k.lod < 2)
+    for (let i = 0; i <= 10; i += k.lod ? 2 : 1)
+      for (let j = 0; j < 10; j++) {
+        const a = -S + (i * S) / 5,
+          b = -S + (j * S) / 5,
+          c = b + S / 5;
+        k.rod([a, lie(a, b), b], [a, lie(a, c), c], 0.009, cord, 3);
+        k.rod([b, lie(b, a), a], [c, lie(c, a), a], 0.009, cord, 3);
+      }
   const d = (S * 2) / n;
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
-      if (k.rnd() < 0.2) continue;
-      const x = -S + (i + 0.5) * d + (k.rnd() - 0.5) * d * 0.7,
-        z = -S + (j + 0.5) * d + (k.rnd() - 0.5) * d * 0.7,
-        y = h(x, z) + 0.3 * Math.max(0, 1 - Math.hypot(x, z) / 1.6),
+      if (k.rnd() < 0.16) continue;
+      const x = -S + (i + 0.5) * d + (k.rnd() - 0.5) * d * 0.8,
+        z = -S + (j + 0.5) * d + (k.rnd() - 0.5) * d * 0.8,
+        y = lie(x, z),
         a = k.rnd() * 6.28,
-        r = d * (0.52 + k.rnd() * 0.36),
+        long = d * (0.62 + k.rnd() * 0.5),
+        wide = d * (0.2 + k.rnd() * 0.16),
+        m = 6,
         q: V3[] = [];
-      for (let e = 0; e < 5; e++) q.push([x + Math.cos(a + e * 1.257) * r * (0.7 + k.rnd() * 0.5), y + (k.rnd() - 0.5) * 0.14, z + Math.sin(a + e * 1.257) * r * (0.7 + k.rnd() * 0.5)]);
-      const c = P('cloth', k.pick(['#5d6340', '#6f6a48', '#4a5136', '#7d7552']), { u: 1.2 });
-      k.poly(q, c, { cut: false, nor: [0, -1, 0] });
-      k.poly([...q].reverse(), c, { cut: false, nor: [0, 1, 0] });
+      // a strip with a ragged outline
+      for (let e = 0; e < m; e++) {
+        const t = (e / m) * 6.283,
+          u = Math.cos(t) * long * (0.8 + k.rnd() * 0.35),
+          v = Math.sin(t) * wide * (0.7 + k.rnd() * 0.6);
+        q.push([x + Math.cos(a) * u - Math.sin(a) * v, y + (k.rnd() - 0.5) * 0.09, z + Math.sin(a) * u + Math.cos(a) * v]);
+      }
+      const tone = k.pick(['#6f7549', '#7d7752', '#5c6440', '#8a8160', '#656b45']);
+      k.poly(q, P('cloth', shadeOf(tone, 0.92), { u: 1.2 }), { cut: false, nor: [0.35, 0.8, 0.48] });
+      k.poly([...q].reverse(), P('cloth', tone, { u: 1.2 }), { cut: false, nor: [0, 1, 0] });
     }
 };
 /** Goods shed by the line: brick, big doors to the platform and to the yard. */
@@ -1422,3 +1446,160 @@ export const depot: Plan = (k) => {
   k.spot(9.4, 0.04, 0.4, -90);
 };
 export { crateOf };
+
+// ------------------------------------------------------------------ round the camp
+/** Seven metres of galvanised pole with two floodlights. */
+export const lightpole: Plan = (k) => {
+  const H = 7,
+    n = k.lod ? 7 : 12;
+  k.box([0.62, 0.5, 0.62], [0, 0.06, 0], conc2, { col: true });
+  k.lathe([[0.17, 0.31], [0.17, 0.335], [0.09, 0.34], [0.085, 1.0], [0.07, 3.6], [0.055, H]], [0, 0, 0], galv, n);
+  k.ccyl(0.1, H, [0, H / 2, 0], 6);
+  k.box([1.7, 0.07, 0.07], [0, H - 0.12, 0], galv, { cut: false });
+  if (k.lod < 2) {
+    for (const s of [-1, 1]) k.rod([s * 0.5, H - 0.14, 0], [0, H - 0.6, 0], 0.016, galv, 5);
+    k.box([0.24, 0.34, 0.14], [0, 1.45, 0.13], P('paint', '#6d716c'), { cut: false });
+    k.box([0.2, 0.3, 0.01], [0, 1.45, 0.203], P('paint', '#7d827c'), { cut: false });
+    k.box([0.1, 0.1, 0.004], [0, 1.52, 0.21], P('flat', '#c9a53a'), { cut: false });
+    k.rod([0.06, 0.4, 0.075], [0.06, 1.3, 0.085], 0.014, dark, 5);
+    if (k.lod === 0) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.rod([a * 0.13, 0.33, b * 0.13], [a * 0.13, 0.39, b * 0.13], 0.014, steel, 6, true);
+  }
+  for (const s of [-1, 1])
+    k.at(s * 0.62, H - 0.06, 0.05, s * 24, () => {
+      k.box([0.5, 0.36, 0.06], [0, 0, 0], dark, { cut: false });
+      k.box([0.44, 0.3, 0.02], [0, 0, 0.031], P('flat', '#eef3ff', { g: 1 }), { cut: false });
+      if (k.lod === 0) {
+        for (let i = 0; i < 9; i++) k.box([0.012, 0.32, 0.07], [-0.2 + i * 0.05, 0, -0.055], dark, { cut: false });
+        for (const e of [-1, 1]) k.box([0.02, 0.2, 0.12], [e * 0.262, 0, -0.03], galv, { cut: false });
+      }
+    }, 46);
+  k.glim(0, H - 0.1, 0.12, 520, 26, '#e6edff', [0, -0.75, 0.66]);
+};
+/** Steel ammunition can with its carrying handle. */
+function can(k: Kit, x: number, y: number, z: number, ry = 0, c = '#535a41') {
+  const p = P('paint', c);
+  k.at(x, y, z, ry, () => {
+    k.box([0.15, 0.18, 0.28], [0, 0.09, 0], p, { cut: false });
+    if (k.lod) return;
+    k.box([0.158, 0.03, 0.288], [0, 0.178, 0], P('paint', shadeOf(c, 0.86)), { cut: false });
+    k.rod([0, 0.2, -0.06], [0, 0.2, 0.06], 0.008, steel, 5, true);
+    k.box([0.004, 0.05, 0.16], [0.077, 0.11, 0], P('flat', '#c0a640'), { cut: false });
+  });
+}
+/** Where one draws ammunition: a fly of canvas on poles, a counter, and racks behind it. */
+export const supply_point: Plan = (k) => {
+  const X = 2.9,
+    F = 1.75,
+    B = -2.75,
+    M = (F + B) / 2,
+    top = 2.98,
+    eave = 2.32,
+    pole = P('paint', '#8b8f86'),
+    tarp = P('cloth', '#646650', { u: 2.4 }),
+    under = P('cloth', '#4c4e3f', { u: 2.4 }),
+    ply = P('timber', '#8b8265', { u: 1.2 });
+  // the fly, sagging between its poles
+  const nx = k.lod ? 6 : 12,
+    nz = k.lod ? 4 : 8,
+    H = (x: number, z: number) => {
+      const f = Math.abs(z - M) / (F - M),
+        along = Math.abs(Math.sin((x / X) * Math.PI));
+      return top + (eave - top) * f - 0.11 * along * (0.4 + 0.6 * f) - 0.09 * Math.sin(f * Math.PI) - 0.015 * Math.sin(x * 9 + z * 4);
+    },
+    v = (up: number) => {
+      const o: { p: V3; n: V3; u: number; v: number }[] = [];
+      for (let j = 0; j <= nz; j++)
+        for (let i = 0; i <= nx; i++) {
+          const x = -X - 0.12 + ((X * 2 + 0.24) * i) / nx,
+            z = B - 0.1 + ((F - B + 0.2) * j) / nz,
+            e = 0.05,
+            nn = [-(H(x + e, z) - H(x - e, z)) / (2 * e), 1, -(H(x, z + e) - H(x, z - e)) / (2 * e)],
+            l = Math.hypot(...nn) * up;
+          o.push({ p: [x, H(x, z) + (up > 0 ? 0.012 : 0), z], n: [nn[0] / l, nn[1] / l, nn[2] / l], u: x * 0.42, v: z * 0.42 });
+        }
+      return o;
+    },
+    tri = (flip: boolean) => {
+      const t: number[] = [];
+      for (let j = 0; j < nz; j++)
+        for (let i = 0; i < nx; i++) {
+          const a = j * (nx + 1) + i,
+            b = a + 1,
+            c = a + nx + 1,
+            d = c + 1;
+          t.push(...(flip ? [a, b, c, b, d, c] : [a, c, b, b, c, d]));
+        }
+      return t;
+    };
+  k.mesh(v(1), tri(false), tarp);
+  k.mesh(v(-1), tri(true), under);
+  for (const x of [-X, 0, X])
+    for (const z of [B, M, F]) {
+      if (z === M && x === 0) continue;
+      const h = z === M ? top : eave;
+      k.rod([x, 0, z], [x, h - 0.01, z], 0.028, pole, k.lod ? 5 : 8);
+      k.cbox([0.09, h, 0.09], [x, h / 2, z]);
+      if (k.lod === 0) k.rod([x, h - 0.03, z], [x, h + 0.09, z], 0.012, steel, 5, true);
+      if (z === M || k.lod === 2) continue;
+      const s = z === F ? 1 : -1;
+      k.rod([x, h, z], [x * 1.08, 0.02, z + s * 1.25], 0.006, P('cloth', '#c9c3ae'), 4);
+      k.rod([x * 1.08, -0.05, z + s * 1.25], [x * 1.09, 0.14, z + s * 1.36], 0.014, steel, 5, true);
+    }
+  k.rod([-X, top - 0.02, M], [X, top - 0.02, M], 0.024, pole, 6);
+  // a duckboard floor
+  for (let i = 0; i < (k.lod === 2 ? 0 : 9); i++) k.box([5.5, 0.03, 0.2], [0, 0.03, -2.45 + i * 0.29], P('timber', k.pick(['#8c7f68', '#94876f', '#85785f'])), { cut: false });
+  // the counter
+  k.box([4.3, 0.05, 0.72], [0, 0.98, 0.72], ply, { cut: false });
+  k.box([4.2, 0.92, 0.03], [0, 0.49, 1.02], P('timber', '#6a6d52', { u: 1.4 }), { cut: false });
+  k.cbox([4.3, 1.0, 0.72], [0, 0.5, 0.72]);
+  for (const x of [-2.1, -0.7, 0.7, 2.1]) {
+    k.box([0.07, 0.95, 0.07], [x, 0.47, 0.42], ply, { cut: false });
+    if (k.lod < 2) k.box([0.07, 0.95, 0.02], [x, 0.48, 1.045], P('timber', '#5d6048'), { cut: false });
+  }
+  k.at(0, 0.52, 1.037, 0, () => text(k, 'SUPPLY', 0.3, P('flat', '#cfc9b2'), 'sans'));
+  if (k.lod < 2) {
+    for (const [x, z, r] of [[-1.85, 0.72, 4], [-1.62, 0.7, -3], [-1.74, 0.73, 0]] as const) can(k, x, z === 0.73 ? 1.2 : 1.005, z, r);
+    // plates, a ledger, a lamp
+    for (let i = 0; i < 4; i++) k.box([0.26, 0.026, 0.32], [1.72 + i * 0.008, 1.02 + i * 0.028, 0.72], P('paint', i % 2 ? '#3c3f3a' : '#474a44'), { cut: false, ry: i * 4 - 5 });
+    k.scan('classic_laptop', 1.12, 1.005, 0.66, 170, { s: 0.55, far: 1 });
+    k.box([0.24, 0.012, 0.33], [0.2, 1.012, 0.78], P('timber', '#6d5338'), { cut: false, ry: 12 });
+    k.box([0.21, 0.004, 0.29], [0.2, 1.02, 0.775], P('stucco', '#e2ddcd'), { cut: false, ry: 12 });
+    k.box([0.4, 0.26, 0.28], [-0.95, 1.135, 0.74], P('paint', '#5c6152'), { cut: false, ry: -8 });
+    if (k.lod === 0) k.at(-0.93, 1.14, 0.882, -8, () => text(k, 'FIRST AID', 0.055, P('flat', '#e8e4d8'), 'sans'));
+  }
+  // racks
+  for (const rx of [-1.45, 1.05]) {
+    k.cbox([2.0, 1.9, 0.5], [rx, 0.95, -2.35]);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) k.box([0.04, 1.9, 0.04], [rx + a * 0.98, 0.95, -2.35 + b * 0.22], galv, { cut: false });
+    for (let i = 0; i < 4; i++) {
+      const y = 0.16 + i * 0.56;
+      k.box([2.0, 0.03, 0.48], [rx, y, -2.35], galv, { cut: false });
+      if (k.lod === 2) continue;
+      let x = rx - 0.86;
+      while (x < rx + 0.8) {
+        const what = k.rnd();
+        if (what < 0.5) {
+          can(k, x, y + 0.015, -2.33, 180 + k.rnd() * 6, k.pick(['#535a41', '#5a5f47', '#4b5240']));
+          if (k.rnd() < 0.45 && i < 3) can(k, x, y + 0.21, -2.33, 180 + k.rnd() * 9);
+          x += 0.19;
+        } else if (what < 0.8) {
+          const w = 0.26 + k.rnd() * 0.16,
+            h = 0.18 + k.rnd() * 0.2;
+          k.box([w, h, 0.36], [x + w / 2 - 0.07, y + 0.015 + h / 2, -2.35], P('timber', k.pick(['#a58d68', '#9b8462', '#7d7a5e'])), { cut: false, ry: k.rnd() * 8 - 4 });
+          x += w + 0.05;
+        } else x += 0.18 + k.rnd() * 0.12;
+      }
+    }
+  }
+  k.scan('old_military_crate', 2.3, 0.05, -1.35, 92, { s: 0.95, col: true, far: 2 });
+  k.scan('old_military_crate', 2.32, 0.53, -1.35, 86, { s: 0.95, far: 1 });
+  k.scan('metal_jerrycan', -2.55, 0.05, -1.5, 70, { far: 1 });
+  k.scan('metal_jerrycan', -2.5, 0.05, -1.15, 96, { far: 1 });
+  // light under the ridge
+  if (k.lod < 2) {
+    k.box([1.1, 0.05, 0.1], [0, top - 0.32, M + 0.4], P('flat', '#f4f1e4', { g: 0.95 }), { cut: false });
+    for (const s of [-1, 1]) k.rod([s * 0.4, top - 0.3, M + 0.4], [s * 0.4, top - 0.06, M + 0.05], 0.004, dark, 3);
+  }
+  k.lamp(0, top - 0.55, M + 0.4, 4.4);
+  k.glim(0, top - 0.4, M + 0.6, 70, 13, '#ffe9c8');
+};

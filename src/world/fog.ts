@@ -42,5 +42,16 @@ export function installFog() {
     'getDirectionalLightInfo( directionalLight, directLight );',
     'getDirectionalLightInfo( directionalLight, directLight );\n\t\t#ifdef FAR_SUN_AT\n\t\tdirectLight.color *= farSun( FAR_SUN_AT );\n\t\t#endif',
   );
+  // street lamps and floodlights
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(
+    '#if defined( RE_IndirectDiffuse )',
+    `#if defined( FAR_SUN_AT ) && NUM_DIR_LIGHTS > 0
+    {
+      IncidentLight sunLight = directLight; vec3 lampL, lampC = lampAt(FAR_SUN_AT, inverseTransformDirection(geometryNormal, viewMatrix), lampL);
+      if (dot(lampC, lampC) > 0.) { directLight.direction = normalize((viewMatrix * vec4(lampL, 0.)).xyz); directLight.color = lampC; RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); directLight = sunLight; }
+    }
+    #endif
+    #if defined( RE_IndirectDiffuse )`,
+  );
   C.fog_fragment = '#ifdef USE_FOG\n gl_FragColor.rgb = applyFog(gl_FragColor.rgb, vFogView);\n#endif';
 }

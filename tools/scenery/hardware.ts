@@ -115,7 +115,12 @@ export function wheel(k: Kit, x: number, y: number, z: number, r: number, w: num
     void o;
   });
 }
-const lampAt = (k: Kit, x: number, y: number, z: number, r = 0.09, c = '#e6e2d2', back = false) => k.lathe([[r, 0], [r, 0.05], [r * 0.7, 0.075], [0, 0.085]], [x, y, z], P('glass', c, { g: 0.15 }), k.lod ? 7 : 12, { rx: back ? -90 : 90 });
+const lampAt = (k: Kit, x: number, y: number, z: number, r = 0.09, c = '#8f9794', back = false) => {
+  const o = { rx: back ? -90 : 90 };
+  if (k.lod < 2) k.lathe([[r * 1.14, -0.02], [r * 1.14, 0.045], [r * 1.02, 0.055], [r * 0.96, 0.03]], [x, y, z], dark, k.lod ? 8 : 16, o);
+  if (k.lod === 0 && !back) k.lathe([[r * 0.42, 0.036], [0, 0.046]], [x, y, z + 0.012], P('glass', '#dfe3dc', { g: 0.2 }), 10, o);
+  k.lathe([[r, 0.02], [r * 0.8, 0.036], [0, 0.046]], [x, y, z], P('glass', c, { g: back ? 0.15 : 0.05 }), k.lod ? 7 : 14, o);
+};
 /** Machine gun on a pintle, pointing to +z, with a shield if wanted. */
 function gun(k: Kit, x: number, y: number, z: number, o: { shield?: string; belt?: boolean; ry?: number } = {}) {
   k.at(x, y, z, o.ry ?? 0, () => {
@@ -378,93 +383,252 @@ export const carwreck: Plan = (k) => {
 };
 
 // ------------------------------------------------------------------ in the air
-const HELI = '#4f5445';
+const HELI = '#4a4f42';
+/** Window: a frame of flat strips with the glass set back a little. Corners counter-clockwise from outside. */
+function pane(k: Kit, q: V3[], frame: Paint, o: { b?: number; lift?: number; glass?: Paint } = {}) {
+  const b = o.b ?? 0.05,
+    lift = o.lift ?? 0.02,
+    c = [0, 1, 2].map((a) => q.reduce((s, p) => s + p[a], 0) / q.length),
+    n = [0, 0, 0];
+  for (let i = 0; i < q.length; i++) {
+    const p = q[i],
+      r = q[(i + 1) % q.length];
+    n[0] += (p[1] - r[1]) * (p[2] + r[2]);
+    n[1] += (p[2] - r[2]) * (p[0] + r[0]);
+    n[2] += (p[0] - r[0]) * (p[1] + r[1]);
+  }
+  const l = Math.hypot(...n),
+    up = (p: number[], d: number): V3 => [p[0] + (n[0] / l) * d, p[1] + (n[1] / l) * d, p[2] + (n[2] / l) * d],
+    inner = q.map((p) => {
+      const d = Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]),
+        f = 1 - (b * 1.4) / d;
+      return [c[0] + (p[0] - c[0]) * f, c[1] + (p[1] - c[1]) * f, c[2] + (p[2] - c[2]) * f];
+    });
+  k.poly(inner.map((p) => up(p, lift * 0.45)), o.glass ?? glass, { cut: false });
+  for (let i = 0; i < q.length; i++) {
+    const j = (i + 1) % q.length;
+    k.poly([up(q[i], lift), up(q[j], lift), up(inner[j], lift), up(inner[i], lift)], frame, { cut: false });
+    if (k.lod === 0) k.poly([up(q[i], -0.01), up(q[j], -0.01), up(q[j], lift), up(q[i], lift)], frame, { cut: false });
+  }
+}
 function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
-  const p = o.wreck ? P('paint', '#4a4a40') : P('paint', c),
-    p2 = P('paint', shadeOf(c, 0.78)),
+  const p = o.wreck ? P('paint', '#46463d') : P('paint', c),
+    p2 = P('paint', shadeOf(c, 0.8)),
+    seam = P('flat', shadeOf(c, 0.42)),
+    frame = P('paint', shadeOf(c, 0.62)),
+    stencil = P('flat', '#23251f'),
     burnt = P('rust', '#54483f'),
-    n = k.lod === 0 ? 3 : k.lod === 1 ? 2 : 1,
-    S = (z: number, w: number, y0: number, y1: number, r: number): [number, Out] => [z, round(w, y0, y1, r, n)],
-    m = 2 * n + 3,
-    // rows: 0 keel, 1..n lower corner, n+1 side, .. upper corner, last roof
+    n = k.lod === 0 ? 5 : k.lod === 1 ? 2 : 1,
     side = n + 1,
-    secs: [number, Out][] = [
-      S(-3.9, 0.55, 1.0, 2.35, 0.45),
-      S(-3.0, 1.02, 0.62, 2.5, 0.4),
-      S(-1.5, 1.18, 0.5, 2.55, 0.32),
-      S(1.45, 1.18, 0.5, 2.55, 0.32),
-      S(1.6, 1.18, 0.5, 2.55, 0.32),
-      S(2.6, 1.14, 0.5, 2.46, 0.36),
-      S(3.55, 1.0, 0.56, 1.75, 0.36),
-      S(4.35, 0.78, 0.68, 1.52, 0.34),
-      S(4.95, 0.42, 0.86, 1.32, 0.22),
-    ];
+    raw: [number, number, number, number, number][] = [
+      [-4.3, 0.42, 1.2, 2.3, 0.38],
+      [-3.2, 0.96, 0.68, 2.46, 0.42],
+      [-1.55, 1.18, 0.5, 2.55, 0.3],
+      [1.5, 1.18, 0.5, 2.55, 0.3],
+      [1.62, 1.18, 0.5, 2.55, 0.3],
+      [2.45, 1.16, 0.5, 2.5, 0.36],
+      [3.62, 1.02, 0.55, 1.78, 0.38],
+      [4.3, 0.84, 0.66, 1.6, 0.38],
+      [4.82, 0.56, 0.82, 1.4, 0.28],
+      [5.06, 0.32, 0.93, 1.26, 0.16],
+      [5.16, 0.1, 1.05, 1.14, 0.045],
+    ],
+    secs = raw.map(([z, w, a, b, r]): [number, Out] => [z, round(w, a, b, r, n)]),
+    /** the outline of the hull at any z */
+    hull = (z: number, grow = 0): Out => {
+      const i = Math.max(0, Math.min(raw.length - 2, raw.findIndex((r) => r[0] > z) - 1)),
+        t = (z - raw[i][0]) / (raw[i + 1][0] - raw[i][0]),
+        [w, a, b, r] = [1, 2, 3, 4].map((q) => raw[i][q] + (raw[i + 1][q] - raw[i][q]) * t);
+      return round(w + grow, a - grow, b + grow, r + grow, n);
+    };
   loft(
     k,
     secs,
     (i, j) => {
       if (i === 2 && j === side) return null;
-      if (i === 5 && j >= side + 1) return glass;
-      if (i === 4 && j === side) return p;
+      if (i === 5 && j > side) return glass;
+      if (i === 6 && j >= 1 && j <= n && !o.wreck) return glass;
       return o.wreck && i < 2 ? burnt : p;
     },
     { smooth: true },
   );
-  void m;
-  // open cabin
-  const inn = P('paint', '#3c4038');
-  k.box([2.2, 0.06, 2.95], [0, 0.84, 0], P('plating', '#8a8d85'), { cut: false });
-  k.box([2.1, 0.06, 2.95], [0, 2.3, 0], inn, { cut: false });
-  k.box([2.1, 1.5, 0.05], [0, 1.58, -1.48], inn, { cut: false });
-  k.box([2.1, 1.5, 0.05], [0, 1.58, 1.46], inn, { cut: false });
-  for (const s of [-1, 1]) {
-    for (const [z, h] of [[-1.5, 1.42], [1.45, 1.42]]) k.box([0.07, h, 0.1], [s * 1.15, 1.56, z], p2, { cut: false });
-    k.box([0.06, 0.1, 3.0], [s * 1.16, 2.24, 0], p2, { cut: false });
-    k.box([0.06, 0.1, 3.0], [s * 1.16, 0.86, 0], p2, { cut: false });
-    // door pushed back
-    k.box([0.06, 1.36, 1.35], [s * 1.2, 1.55, -2.2], p, { cut: false });
-    if (k.lod < 2) for (const z of [-2.5, -1.9]) k.box([0.03, 0.5, 0.42], [s * 1.225, 1.75, z], glass, { cut: false });
-    // cockpit door window
-    k.at(s * 1.13, 1.82, 2.12, s * 90, () => {
-      k.box([0.78, 0.62, 0.04], [0, 0, 0.02], p2, { cut: false });
-      k.box([0.68, 0.52, 0.03], [0, 0, 0.034], glass, { cut: false });
-    }, -3);
-    if (k.lod < 2) k.box([0.03, 1.4, 0.03], [s * 1.17, 1.3, 1.66], p2, { cut: false });
-    // seats
-    k.box([0.5, 0.05, 2.4], [s * 0.42, 1.22, 0], P('cloth', '#6b6a50'), { cut: false });
-    k.box([0.05, 0.6, 2.4], [s * 0.18, 1.55, 0], P('cloth', '#6b6a50'), { cut: false });
-    // engines
-    k.at(s * 0.62, 2.74, -0.5, 0, () => {
-      loft(k, [[-1.6, round(0.2, -0.2, 0.18, 0.18, n)], [-1.0, round(0.32, -0.32, 0.3, 0.25, n)], [0.9, round(0.32, -0.32, 0.3, 0.25, n)], [1.25, round(0.24, -0.24, 0.2, 0.18, n)]], p2, { smooth: true });
-      k.lathe([[0.19, 0], [0.17, 0.06]], [0, 0, 1.24], black, 10, { rx: 90 });
-      k.lathe([[0.18, 0], [0, 0.01]], [0, -0.02, 1.26], black, 10, { rx: 90 });
-      k.lathe([[0.17, 0], [0.2, 0.34], [0.17, 0.34], [0.14, 0.02], [0, 0.02]], [s * 0.08, 0, -1.55], dark, 10, { rx: -90, ry: s * 16 });
-    });
-    // wheels
-    k.rod([s * 1.0, 0.8, 2.3], [s * 1.42, 0.42, 2.0], 0.07, p2, 7);
-    k.rod([s * 1.1, 1.15, 2.0], [s * 1.42, 0.45, 2.0], 0.05, steel, 7);
-    if (!o.wreck || s < 0) wheel(k, s * 1.52, 0.36, 2.0, 0.36, 0.24, '#7a7d72');
-    // stabiliser
-    k.box([1.9, 0.09, 0.85], [s * 1.0, 1.95, -9.1], p, { cut: false });
+  // where sheets meet
+  if (k.lod === 0 && !o.wreck) {
+    for (const z of [-3.62, -2.75, 1.6, 2.44, 4.28]) loft(k, [[z, hull(z, 0.003)], [z + 0.012, hull(z + 0.012, 0.003)]], seam, { caps: false });
+    for (const s of [-1, 1]) {
+      const strip = (z0: number, z1: number, y: number, h = 0.012) => k.box([0.006, h, z1 - z0], [s * 1.181, y, (z0 + z1) / 2], seam, { cut: false });
+      strip(1.62, 2.44, 0.86);
+      strip(1.62, 2.44, 1.36);
+      k.box([0.006, 0.02, 0.16], [s * 1.184, 1.2, 1.76], dark, { cut: false });
+      // steps and handles for the crew
+      for (const [y, z] of [[0.62, 1.98], [1.02, 1.7]]) k.box([0.012, 0.07, 0.2], [s * (1.166 + (y > 1 ? 0.016 : 0)), y, z], black, { cut: false });
+      k.rod([s * 1.21, 1.5, 1.58], [s * 1.21, 2.05, 1.58], 0.012, dark, 5);
+    }
   }
-  // spine and mast
-  loft(k, [[-2.6, round(0.3, 2.4, 2.62, 0.1, n)], [-1.2, round(0.5, 2.4, 3.0, 0.2, n)], [0.6, round(0.5, 2.4, 3.05, 0.22, n)], [1.6, round(0.36, 2.4, 2.72, 0.12, n)]], p, { smooth: true });
-  k.lathe([[0.3, 3.0], [0.2, 3.12], [0.11, 3.2], [0.1, 3.62]], [0, 0, -0.1], steel, 12);
+  const at = (i: number, j: number, s: number): V3 => [secs[i][1][j][0] * s, secs[i][1][j][1], secs[i][0]],
+    roofAt = (x: number, t: number): V3 => {
+      const a = secs[5][1],
+        b = secs[6][1],
+        y = (q: Out) => {
+          for (let j = q.length - 1; j > side; j--) if (Math.abs(x) <= q[j - 1][0]) return q[j][1] + ((q[j - 1][1] - q[j][1]) * (Math.abs(x) - q[j][0])) / Math.max(1e-4, q[j - 1][0] - q[j][0]);
+          return q[side + 1][1];
+        };
+      return [x, y(a) + (y(b) - y(a)) * t + 0.012, 2.45 + 1.17 * t];
+    };
+  // the glasshouse: struts over the curved panes, then the flat side windows
+  for (const s of [-1, 1]) {
+    for (let j = side + 1; j < secs[5][1].length - 1; j++) {
+      k.rod(at(5, j, s), at(5, j + 1, s), 0.032, frame, k.lod ? 4 : 6);
+      k.rod(at(6, j, s), at(6, j + 1, s), 0.03, frame, k.lod ? 4 : 6);
+    }
+    k.rod(at(5, side + 1, s), at(6, side + 1, s), 0.034, frame, 6);
+    k.rod(roofAt(s * 0.3, 0), roofAt(s * 0.27, 1), 0.026, frame, 6);
+    if (k.lod < 2) {
+      const q = (z: number, y: number): V3 => [s * (1.16 - ((z - 2.45) / 1.17) * 0.14), y, z],
+        front = [q(2.54, 1.37), q(3.4, 1.37), q(3.4, 1.53), q(2.54, 2.04)],
+        door: V3[] = [[s * 1.18, 1.42, 1.72], [s * 1.166, 1.42, 2.38], [s * 1.166, 2.12, 2.38], [s * 1.18, 2.12, 1.72]];
+      pane(k, s > 0 ? front.reverse() : front, frame);
+      pane(k, s > 0 ? door.reverse() : door, frame);
+      if (!o.wreck) for (let j = 1; j <= n; j += k.lod ? 1 : n) k.rod(at(6, j, s), at(7, j, s), 0.02, frame, 5);
+      for (let j = 1; j <= n; j++) k.rod(at(6, j, s), at(6, j + 1, s), 0.02, frame, 5);
+      // wipers
+      if (k.lod === 0) k.rod(roofAt(s * 0.34, 1), [s * 0.62, roofAt(s * 0.62, 0.45)[1] + 0.02, roofAt(0, 0.45)[2]], 0.01, black, 4);
+    }
+  }
+  // cabin
+  const quilt = P('cloth', '#5a5c4c', { u: 1.6 }),
+    web = P('cloth', '#6a5f47'),
+    tube = P('paint', '#8c9087');
+  k.box([2.24, 0.06, 3.05], [0, 0.84, -0.02], P('plating', '#8a8d85'), { cut: false });
+  k.box([2.1, 0.06, 3.0], [0, 2.3, 0], quilt, { cut: false });
+  k.box([2.1, 1.5, 0.05], [0, 1.58, -1.5], quilt, { cut: false });
+  k.box([2.1, 1.5, 0.05], [0, 1.58, 1.48], quilt, { cut: false });
+  for (const s of [-1, 1]) {
+    for (const z of [-1.55, 1.5]) k.box([0.07, 1.42, 0.09], [s * 1.15, 1.56, z], p2, { cut: false });
+    k.box([0.06, 0.1, 3.05], [s * 1.16, 2.23, 0], p2, { cut: false });
+    k.box([0.06, 0.1, 3.05], [s * 1.16, 0.86, 0], p2, { cut: false });
+    // the rail, and the door pushed back on it
+    k.box([0.035, 0.05, 4.35], [s * 1.2, 2.24, -0.72], frame, { cut: false });
+    k.box([0.045, 1.38, 1.38], [s * 1.215, 1.53, -2.3], p, { cut: false });
+    if (k.lod < 2)
+      for (const z of [-2.62, -1.98]) {
+        const w: V3[] = [[s * 1.238, 1.46, z - 0.25], [s * 1.238, 1.46, z + 0.25], [s * 1.238, 2.02, z + 0.25], [s * 1.238, 2.02, z - 0.25]];
+        pane(k, s > 0 ? w.reverse() : w, frame, { b: 0.04, lift: 0.012 });
+      }
+    if (k.lod === 0) {
+      k.box([0.012, 0.05, 0.16], [s * 1.243, 1.3, -1.72], dark, { cut: false });
+      for (const y of [0.9, 1.36]) k.box([0.008, 0.01, 1.36], [s * 1.24, y, -2.3], seam, { cut: false });
+      // benches along the doors: tubes and webbing
+      for (const z of [-1.15, -0.38, 0.38, 1.15]) {
+        k.rod([s * 0.2, 0.87, z], [s * 0.2, 2.2, z], 0.014, tube, 5);
+        k.rod([s * 0.66, 0.87, z], [s * 0.66, 1.2, z], 0.014, tube, 5);
+      }
+      k.rod([s * 0.66, 1.2, -1.18], [s * 0.66, 1.2, 1.18], 0.016, tube, 6, true);
+      for (let i = 0; i < 4; i++) {
+        k.box([0.06, 0.02, 0.5], [s * 0.21, 1.98, -1.05 + i * 0.7], web, { cut: false });
+        for (const e of [-0.12, 0.12]) k.box([0.012, 0.7, 0.05], [s * 0.225, 1.62, -1.05 + i * 0.7 + e], P('cloth', '#2f302a'), { cut: false });
+      }
+      for (const z of [-0.9, 0, 0.9]) k.rod([s * 0.9, 2.27, z - 0.12], [s * 0.9, 2.27, z + 0.12], 0.012, dark, 5, true);
+      for (const [x, z] of [[0.95, -1.1], [0.95, 0], [0.95, 1.1]]) k.lathe([[0.05, 0], [0.05, 0.012], [0.03, 0.014], [0.03, 0.002], [0, 0.002]], [s * x, 0.87, z], steel, 8);
+    }
+    k.box([0.46, 0.04, 2.36], [s * 0.43, 1.2, 0], web, { cut: false });
+    k.box([0.03, 0.62, 2.36], [s * 0.2, 1.56, 0], web, { cut: false });
+    // engine, its intake, and the box that hides the exhaust from below
+    k.at(s * 0.74, 2.78, -0.5, 0, () => {
+      loft(k, [[-1.15, round(0.3, -0.3, 0.27, 0.22, n)], [-0.7, round(0.35, -0.34, 0.33, 0.25, n)], [1.05, round(0.35, -0.34, 0.33, 0.25, n)], [1.5, round(0.27, -0.25, 0.22, 0.2, n)]], p2, { smooth: true });
+      k.lathe([[0.2, 0], [0.225, 0.035], [0.2, 0.07], [0.165, 0.03], [0.15, -0.16]], [0, -0.01, 1.47], steel, k.lod ? 8 : 16, { rx: 90 });
+      k.lathe([[0.17, 0], [0.09, 0.05], [0, 0.12]], [0, -0.01, 1.34], black, k.lod ? 6 : 12, { rx: 90 });
+      loft(k, [[-2.5, round(0.24, -0.24, 0.24, 0.1, n)], [-2.1, round(0.3, -0.3, 0.3, 0.14, n)], [-1.12, round(0.27, -0.27, 0.25, 0.2, n)]], o.wreck ? burnt : P('paint', '#33352f'), { smooth: true });
+      k.box([0.03, 0.34, 0.62], [s * 0.292, 0.0, -1.8], black, { cut: false, ry: s * 3 });
+      if (k.lod === 0) {
+        for (let i = 0; i < 4; i++) k.box([0.02, 0.025, 0.6], [s * 0.31, -0.12 + i * 0.08, -1.8], frame, { cut: false, rz: s * 30, ry: s * 3 });
+        for (const z of [-0.72, 0.1, 1.04]) loft(k, [[z, round(0.353, -0.343, 0.333, 0.253, n)], [z + 0.012, round(0.353, -0.343, 0.333, 0.253, n)]], seam, { caps: false });
+        for (const z of [-0.45, 0.4]) k.box([0.02, 0.035, 0.09], [s * 0.35, -0.02, z], dark, { cut: false });
+      }
+    });
+    // main gear: arm, shock strut, wheel
+    k.rod([s * 0.98, 0.78, 2.55], [s * 1.3, 0.4, 2.02], 0.075, p2, 8);
+    k.rod([s * 1.14, 1.42, 2.06], [s * 1.33, 0.44, 2.0], 0.062, p2, 8);
+    k.rod([s * 1.25, 0.86, 2.03], [s * 1.34, 0.4, 2.0], 0.036, steel, 7);
+    k.rod([s * 1.24, 0.36, 2.0], [s * 1.5, 0.36, 2.0], 0.05, steel, 7, true);
+    if (!o.wreck || s < 0) wheel(k, s * 1.52, 0.36, 2.0, 0.36, 0.24, '#6f7267');
+    // stabiliser: thick in front, thin behind
+    const st = (x: number, u: number): V3[] => [[s * x, 1.95 + u * 0.02, -8.95 - (x - 0.1) * 0.12], [s * x, 1.95 + u * 0.065, -9.2 - (x - 0.1) * 0.1], [s * x, 1.95 + u * 0.012, -9.95 - (x - 0.1) * 0.02]];
+    for (const u of [1, -1])
+      for (const e of [0, 1]) {
+        const a = st(0.1, u),
+          b = st(2.15, u),
+          q: V3[] = [a[e], b[e], b[e + 1], a[e + 1]];
+        k.poly(s * u > 0 ? q : q.reverse(), p, { cut: false });
+      }
+    k.poly(s > 0 ? [st(2.15, 1)[0], st(2.15, 1)[2], st(2.15, -1)[2], st(2.15, -1)[1], st(2.15, -1)[0]].reverse() : [st(2.15, 1)[0], st(2.15, 1)[2], st(2.15, -1)[2], st(2.15, -1)[1], st(2.15, -1)[0]], p2, { cut: false });
+  }
+  // gearbox housing on the roof, with its cooling grilles
+  loft(k, [[-3.5, round(0.26, 2.2, 2.52, 0.1, n)], [-2.3, round(0.44, 2.3, 2.94, 0.18, n)], [-1.0, round(0.5, 2.4, 3.12, 0.2, n)], [0.6, round(0.5, 2.4, 3.12, 0.22, n)], [1.5, round(0.46, 2.4, 2.86, 0.18, n)], [2.2, round(0.34, 2.4, 2.58, 0.08, n)]], p, { smooth: true });
+  if (k.lod === 0) {
+    for (const z of [-1.7, 0.95]) loft(k, [[z, round(0.503, 2.4, z < 0 ? 3.045 : 3.02, 0.2, n)], [z + 0.012, round(0.503, 2.4, z < 0 ? 3.045 : 3.02, 0.2, n)]], seam, { caps: false });
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) k.box([0.03, 0.022, 0.5], [s * 0.42, 2.56 + i * 0.045, -2.35], black, { cut: false, ry: s * 7 });
+    // probes, aerials, wire cutters
+    for (const s of [-1, 1]) {
+      k.rod([s * 0.46, 2.52, 2.2], [s * 0.46, 2.68, 2.34], 0.014, p2, 5);
+      k.rod([s * 0.46, 2.68, 2.32], [s * 0.46, 2.68, 2.66], 0.012, steel, 6, true);
+    }
+    k.poly([[0.008, 2.54, 1.95], [0.008, 2.54, 2.4], [0.008, 2.88, 2.52], [0.008, 2.86, 2.36]], p2, { cut: false });
+    k.poly([[-0.008, 2.86, 2.36], [-0.008, 2.88, 2.52], [-0.008, 2.54, 2.4], [-0.008, 2.54, 1.95]], p2, { cut: false });
+    k.box([0.016, 0.3, 0.12], [0, 0.42, 3.3], p2, { cut: false, rx: 28 });
+    for (const [z, h] of [[-5.2, 0.24], [-6.4, 0.2]]) k.box([0.016, h, 0.14], [0, 2.2 + h / 2, z], p2, { cut: false, rx: -18 });
+    k.box([0.016, 0.22, 0.16], [0.2, 0.42, -0.6], p2, { cut: false, rx: 18 });
+    k.lathe([[0.17, 0], [0.17, 0.02], [0.12, 0.055], [0, 0.065]], [0, 2.24, -4.7], P('paint', '#b7b6a8'), 14);
+  }
+  // sensor ball under the nose, landing and search lights
+  if (k.lod < 2 && !o.wreck) {
+    k.lathe([[0.1, 0], [0.13, -0.05], [0.13, -0.1]], [0, 0.76, 4.42], p2, 12);
+    k.lathe([[0, -0.19], [0.1, -0.165], [0.165, -0.095], [0.19, 0], [0.165, 0.095], [0.1, 0.15]], [0, 0.55, 4.42], dark, 16);
+    k.at(0, 0.55, 4.42, 0, () => {
+      k.lathe([[0.066, 0], [0.066, 0.03], [0.05, 0.03], [0.05, 0.022], [0, 0.022]], [0.062, 0.02, 0.166], P('glass', '#30202a'), 12, { rx: 90, ry: 12 });
+      k.lathe([[0.045, 0], [0.045, 0.03], [0.034, 0.03], [0.034, 0.022], [0, 0.022]], [-0.075, -0.03, 0.162], glass, 10, { rx: 90, ry: -14 });
+    });
+    k.lathe([[0.11, 0], [0.11, 0.05], [0.09, 0.07], [0, 0.075]], [-0.34, 0.6, 3.5], P('glass', '#dfe6e0', { g: 0.3 }), 12, { rx: 140 });
+    k.lathe([[0.11, 0], [0.11, 0.05], [0.09, 0.07], [0, 0.075]], [0.34, 0.6, 3.5], P('glass', '#dfe6e0', { g: 0.3 }), 12, { rx: 140 });
+  }
   // tail
-  loft(k, [[-9.7, round(0.17, 1.72, 2.12, 0.16, n)], [-6.4, round(0.29, 1.5, 2.2, 0.26, n)], [-3.7, round(0.52, 1.14, 2.34, 0.42, n)]], o.wreck ? burnt : p, { smooth: true, caps: true });
-  loft(k, [[-10.75, [[0, 3.55], [0.04, 3.55], [0.05, 3.9], [0, 3.92]]], [-10.0, [[0, 2.0], [0.09, 2.05], [0.06, 3.9], [0, 3.94]]], [-9.2, [[0, 1.75], [0.08, 1.8], [0.05, 2.4], [0, 2.42]]]], p);
-  k.rod([0, 1.75, -9.1], [0, 0.55, -9.45], 0.05, p2, 7);
-  if (!o.wreck) wheel(k, 0.02, 0.3, -9.45, 0.25, 0.14, '#7a7d72');
-  k.at(0.2, 3.6, -10.35, 0, () => {
-    k.rod([-0.15, 0, 0], [0.22, 0, 0], 0.09, steel, 9, true);
-    for (let i = 0; i < 4; i++) if (!o.wreck || i % 2) k.at(0.2, 0, 0, 0, () => k.box([0.03, 1.6, 0.2], [0, 0.85, 0], dark, { cut: false }), i * 90 + 22);
+  const boom: [number, Out][] = [[-9.55, round(0.15, 1.86, 2.2, 0.14, n)], [-6.6, round(0.28, 1.56, 2.26, 0.25, n)], [-4.28, round(0.43, 1.19, 2.31, 0.38, n)]];
+  loft(k, boom, o.wreck ? burnt : p, { smooth: true, caps: true });
+  if (k.lod === 0)
+    for (const z of [-5.05, -6.62, -8.2]) {
+      const t = z > -6.6 ? (z + 6.6) / 2.32 : (z + 9.55) / 2.95,
+        [a, b] = z > -6.6 ? [boom[1][1], boom[2][1]] : [boom[0][1], boom[1][1]],
+        ring = a.map(([x, y], i): [number, number] => [(x + (b[i][0] - x) * t) * 1.012, y + (b[i][1] - y) * t + (i > n + 1 ? 0.004 : -0.004)]);
+      loft(k, [[z, ring], [z + 0.014, ring]], seam, { caps: false });
+    }
+  loft(k, [[-10.95, [[0, 3.62], [0.045, 3.64], [0.05, 3.95], [0, 3.98]]], [-10.62, [[0, 2.9], [0.1, 2.95], [0.06, 3.97], [0, 4.0]]], [-9.95, [[0, 1.85], [0.12, 1.92], [0.07, 3.3], [0, 3.34]]], [-9.3, [[0, 1.84], [0.1, 1.9], [0.06, 2.22], [0, 2.24]]]], p);
+  k.rod([0, 1.9, -8.7], [0, 0.6, -9.1], 0.055, p2, 8);
+  k.rod([0, 1.0, -8.98], [0, 0.34, -9.18], 0.032, steel, 7);
+  if (!o.wreck) wheel(k, 0.02, 0.26, -9.2, 0.26, 0.15, '#6f7267');
+  k.at(-0.14, 3.62, -10.5, 0, () => {
+    k.lathe([[0.13, 0], [0.13, 0.12], [0.08, 0.18], [0.075, 0.34], [0, 0.36]], [0, 0, 0], p2, k.lod ? 7 : 14, { rz: 90 });
+    for (let i = 0; i < 4; i++)
+      if (!o.wreck || i % 2)
+        k.at(0, 0, 0, 0, () => {
+          k.box([0.05, 0.36, 0.08], [-0.28, 0.24, 0], steel, { cut: false });
+          k.box([0.022, 1.24, 0.24], [-0.28, 1.02, 0], dark, { cut: false, ry: 7 });
+        }, i * 90 + 22);
   });
-  // refuelling probe, wire cutter, lights
+  // lights and stencils
   if (k.lod < 2) {
-    k.rod([0.62, 0.7, 2.2], [0.62, 0.72, 5.3], 0.05, p2, 7, true);
-    k.lathe([[0.1, 0], [0.1, 0.05], [0, 0.1]], [0, 0.6, 3.9], P('glass', '#dfe6e0', { g: 0.3 }), 10, { rx: 120 });
-    k.box([0.05, 0.05, 0.05], [0, 3.97, -10.4], P('flat', '#ff4a30', { g: 1 }), { cut: false });
-    for (const s of [-1, 1]) k.at(s * 0.47, 1.95, -6.2, s * 90, () => k.at(0, 0, -0.18, 0, () => text(k, '4107', 0.24, P('flat', '#2b2d27'), 'sans')));
+    k.lathe([[0.05, 0], [0.05, 0.03], [0.03, 0.06], [0, 0.065]], [0, 3.99, -10.62], P('flat', '#ff4a30', { g: 1 }), 8);
+    k.box([0.05, 0.05, 0.09], [1.19, 0.78, 1.55], P('flat', '#ff3a28', { g: 0.9 }), { cut: false });
+    k.box([0.05, 0.05, 0.09], [-1.19, 0.78, 1.55], P('flat', '#35e07a', { g: 0.9 }), { cut: false });
+    for (const s of [-1, 1]) {
+      const [x, y] = [0.305, 1.93];
+      k.at(s * x, y, -6.2, s * 90, () => text(k, '4107', 0.24, stencil, 'sans'), s * 0);
+      if (k.lod) continue;
+      k.at(s * 0.235, 2.06, -7.9, s * 90, () => text(k, 'DANGER', 0.1, P('flat', '#a8432f'), 'sans'));
+      k.at(s * 1.184, 1.02, 2.06, s * 90, () => text(k, 'RESCUE', 0.055, P('flat', '#b9a45c'), 'sans'));
+      k.at(s * 1.242, 1.16, -2.3, s * 90, () => text(k, 'KEEP CLEAR OF DOOR', 0.04, P('flat', '#b9b8a6'), 'sans'));
+      // strips that glow faintly for the aircraft behind
+      for (const [bx, by, bz, l] of [[1.184, 1.12, 2.06, 0.5], [0.36, 2.02, -5.35, 0.7]] as const) k.box([0.006, 0.045, l], [s * bx, by, bz], P('flat', '#9db07a', { g: 0.22 }), { cut: false, ry: bz < -4 ? s * -3.6 : 0 });
+    }
   }
   k.cbox([2.3, 0.4, 4.6], [0, 0.66, 0.6]);
   k.cbox([2.3, 0.7, 5.4], [0, 2.65, 0.0]);
@@ -474,30 +638,52 @@ function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
   k.cbox([0.6, 0.9, 6.4], [0, 1.85, -6.8]);
   k.cbox([0.2, 2.0, 1.6], [0, 3.0, -10.1]);
 }
-function rotorAt(k: Kit, x: number, y: number, z: number, droop: number, turn = 20, broken = false) {
+function rotorAt(k: Kit, x: number, y: number, z: number, droop: number, turn = 20, broken = false, mast = false) {
+  const blade = P('paint', '#2a2c28'),
+    tip = P('paint', '#8f7a3a');
+  if (mast) {
+    k.lathe([[0.34, 3.06], [0.24, 3.16], [0.13, 3.22], [0.105, y - 0.12]], [x, 0, z], steel, k.lod ? 8 : 16);
+    if (k.lod === 0) k.lathe([[0.12, 0], [0.33, 0.02], [0.35, 0.06], [0.33, 0.1], [0.12, 0.12]], [x, 3.3, z], dark, 18);
+  }
   k.at(x, y, z, turn, () => {
-    k.lathe([[0.32, -0.08], [0.36, 0], [0.3, 0.12], [0.12, 0.2], [0, 0.22]], [0, 0, 0], dark, 12);
+    k.lathe([[0.2, -0.14], [0.3, -0.09], [0.33, 0], [0.3, 0.07], [0.17, 0.1]], [0, 0, 0], steel, k.lod ? 8 : 16);
+    k.lathe([[0.3, 0.13], [0.31, 0.16], [0.24, 0.21], [0, 0.24]], [0, 0, 0], dark, k.lod ? 8 : 18);
     for (let i = 0; i < 4; i++)
       k.at(0, 0, 0, i * 90, () => {
-        k.box([0.12, 0.09, 0.9], [0, 0, 0.7], steel, { cut: false });
-        const seg = 5,
-          L = broken ? [4.2, 2.6, 7.1, 1.4][i] : 7.1;
-        for (let q = 0; q < seg; q++) {
-          const f = (t: number): V3 => [0, -droop * t * t * (broken && i === 2 ? 2.4 : 1), 1.05 + t * L],
-            a = f(q / seg),
-            b = f((q + 1) / seg);
-          for (const u of [1, -1]) {
-            const e: V3[] = [[-0.27, a[1] + u * 0.02, a[2]], [0.27, a[1] + u * 0.02, a[2]], [0.27, b[1] + u * 0.02, b[2]], [-0.27, b[1] + u * 0.02, b[2]]];
-            k.poly(u > 0 ? e.reverse() : e, q === seg - 1 && !broken ? P('paint', '#b99b3c') : P('paint', '#2d2f2b'), { cut: false });
-          }
+        // arm, cuff, damper, and the rod that sets the pitch
+        k.box([0.17, 0.12, 0.42], [0, 0, 0.42], dark, { cut: false });
+        k.box([0.13, 0.085, 0.55], [0, 0, 0.86], steel, { cut: false });
+        if (k.lod === 0) {
+          k.rod([0.13, 0.02, 0.26], [0.17, 0.02, 0.78], 0.032, dark, 7);
+          if (mast) k.rod([-0.16, y - 3.36 > 0 ? 3.4 - y : -0.2, 0.3], [-0.16, -0.03, 0.62], 0.016, steel, 5);
+          for (const q of [0.7, 1.02]) k.box([0.15, 0.1, 0.05], [0, 0, q], dark, { cut: false });
+        }
+        const seg = k.lod ? 3 : 6,
+          L = broken ? [4.2, 2.6, 7.05, 1.4][i] : 7.05,
+          f = (t: number): V3 => [t > 0.93 && !broken ? -(t - 0.93) * 2.6 : 0, -droop * t * t * (broken && i === 2 ? 2.4 : 1), 1.05 + t * L],
+          cuts = Array.from({ length: seg + 1 }, (_, q) => (q / seg) * 0.93).concat(1);
+        for (let q = 0; q < cuts.length - 1; q++) {
+          const a = f(cuts[q]),
+            b = f(cuts[q + 1]),
+            w = 0.265,
+            e = q === cuts.length - 2 ? 0.2 : w,
+            pt = q === cuts.length - 2 && !broken ? tip : blade,
+            // a wing's profile: blunt in front, sharp behind
+            prof = (o: V3, c: number): V3[] => [[o[0] + c, o[1], o[2]], [o[0] + c * 0.5, o[1] + 0.03, o[2]], [o[0] - c, o[1], o[2]], [o[0] + c * 0.5, o[1] - 0.018, o[2]]],
+            A = prof(a, w),
+            B = prof(b, e);
+          for (let s = 0; s < 4; s++) k.poly([A[s], B[s], B[(s + 1) % 4], A[(s + 1) % 4]].reverse(), pt, { cut: false });
         }
       });
   });
 }
 export const heli: Plan = (k) => heliBody(k, HELI),
   heli_parked: Plan = (k) => {
+    k.dirty(0.7);
     heliBody(k, HELI);
-    rotorAt(k, 0, 3.66, -0.1, 0.75, 38);
+    rotorAt(k, 0, 3.66, -0.1, 0.62, 38, false, true);
+    // blades tied down, chocks, covers on the intakes
+    for (const s of [-1, 1]) for (const e of [-1, 1]) k.box([0.2, 0.13, 0.12], [s * 1.52, 0.06, 2.0 + e * 0.36], P('paint', '#a3782f'), { cut: false });
   },
   rotor: Plan = (k) => rotorAt(k, 0, 0, 0, 0, 0),
   heliwreck: Plan = (k) => {

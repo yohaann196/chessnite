@@ -543,8 +543,8 @@ function make(f: Field, s: Step): Live {
           t += dt;
           smoke -= dt;
           if (smoke <= 0 && t < s.t + 20 && phase !== 'off') {
-            smoke = 0.12;
-            g.fx.smoke(v.copy(lz).setY(lz.y + 0.2), 1.3, '#5d8a5a', 0.5);
+            smoke = 0.1;
+            g.fx.signal(v.copy(lz).setY(lz.y + 0.15), '#4f8f58');
           }
           while (s.waves && n < s.waves.length && s.waves[n].t <= t) {
             const w = s.waves[n++];

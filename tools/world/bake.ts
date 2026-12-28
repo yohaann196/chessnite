@@ -13,11 +13,12 @@ import { GROUND, LAYOUT, chestSpots, type Patch } from '../../src/data/layout.ts
 import { NATURE, NATURE_IDS, PROPS } from '../../src/data/props.ts';
 import SIZES from '../../src/data/nature.json' with { type: 'json' };
 import { Heightfield } from '../../src/world/heightfield.ts';
-import { Physics, newBody } from '../../src/world/physics.ts';
+import { Physics, newBody, type Shape } from '../../src/world/physics.ts';
 import { isAbsolute, placeMatrix } from '../../src/world/place.ts';
 import { parsePack } from '../../src/world/meshpack.ts';
 import { addPropShape } from '../../src/world/propshape.ts';
-import { CELL, HALF, RN, kept, range, rangeAt } from './range.ts';
+import { lampsOf } from '../scenery/lamps.ts';
+import { CELL, HALF, RN, range, rangeAt } from './range.ts';
 
 const t0 = performance.now();
 const log = (s: string) => console.log(`${((performance.now() - t0) / 1000).toFixed(1)}s ${s}`);
@@ -53,7 +54,7 @@ const inStrip = (x: number, z: number) => Math.max(Math.abs(x - W.STRIP.x) - W.S
 log('raw heights');
 const mountains = range();
 /** metres into the mountains, negative in the glen */
-const wild = (x: number, z: number) => kept(x, z, W.rim(x, z));
+const wild = (x: number, z: number) => W.kept(x, z);
 for (let j = 0; j < N; j++)
   for (let i = 0; i < N; i++) {
     const x = i - H2,
@@ -294,7 +295,7 @@ for (let j = 0; j < N; j++)
 log('roads');
 
 // ---------------------------------------------------------------- 4. level ground under buildings
-const SMALL = /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat|hesco2?|twall|nest|sandwall|wire|chainlink|chaingate|boom|crater|rubble2?|pallet|stores|truck\w*|mrap\w*|jeep\w*|apc|tankwreck|carwreck|howitzer|mortar|sam|mg|relay|windsock|signal|radioset|maptable|opsdesk|cot|heliwreck|heli_parked|mast|camonet|buffer|shunter|boxcar|tanker|flatcar|barrier|iso|iso_open|uav|airlifter|dish)$/;
+const SMALL = /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat|hesco2?|twall|nest|sandwall|wire|chainlink|chaingate|boom|crater|rubble2?|pallet|stores|truck\w*|mrap\w*|jeep\w*|apc|tankwreck|carwreck|howitzer|mortar|sam|mg|relay|windsock|signal|radioset|maptable|opsdesk|cot|heliwreck|heli_parked|mast|camonet|lightpole|supply_point|buffer|shunter|boxcar|tanker|flatcar|barrier|iso|iso_open|uav|airlifter|dish)$/;
 interface Rect {
   x: number;
   z: number;
@@ -451,7 +452,10 @@ for (const g of GROUND) {
     const x = (i + 0.5) * S - H2,
       z = (j + 0.5) * S - H2,
       q = j * M + i,
-      w = patchAt(g, b, x, z, fbm(noise.detail, x * 0.16, z * 0.16, 2)) * (g.g === 'path' ? 0.92 : 1);
+      full = patchAt(g, b, x, z, fbm(noise.detail, x * 0.16, z * 0.16, 2)) * (g.g === 'path' ? 0.92 : 1),
+      n2 = g.green ? fbm(noise.patch, x * 0.075 + 40, z * 0.075, 3) * 0.5 + 0.5 : 1,
+      road = g.green ? smooth(4.5, 9, roadD[Math.min(N - 1, Math.round(z + H2)) * N + Math.min(N - 1, Math.round(x + H2))]) : 0,
+      w = full * (1 - 0.9 * road * smooth((g.green ?? 0) + 0.07, (g.green ?? 0) - 0.07, n2));
     if (w <= 0) return;
     for (let n = 0; n < 8; n++) wt[n][q] *= 1 - w;
     if (k >= 0) wt[k][q] += w;
@@ -675,6 +679,10 @@ for (let gz = -400; gz < 400; gz += 5.2)
       continue;
     }
     if (h < 0.5 || sl > 0.8) continue;
+    if (wAt(SNOW, x, z) > 0.28) {
+      if (r < 0.12) some(['stone1', 'straw'], 1, 0.6, 1);
+      continue;
+    }
     if (rd < 3.2) {
       if (rd > 1.6 && r < 0.14) some(['stone1', 'stone2'], 1, 0.4, 1);
       else if (rd > 2.2 && r < 0.3) some(['weeds', 'tuft'], 1, 0.6, 1);
@@ -752,11 +760,12 @@ log('ambient occlusion');
 
 // ---------------------------------------------------------------- 8. walk grid
 const phys = new Physics(field);
+const shapes = new Map<number, Shape | null>();
 const statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [];
 LAYOUT.forEach((l, i) => {
   const e = pack.entries.get(l.p)!,
     m = placeMatrix(l, (x, z) => field.at(x, z));
-  if (PROPS[l.p]) addPropShape(phys, l.p, e, m, i);
+  if (PROPS[l.p]) shapes.set(i, addPropShape(phys, l.p, e, m, i));
   else if (e.col) statics.push({ geo: e.col, m, owner: i });
 });
 phys.setStatic(statics);
@@ -922,7 +931,62 @@ const passes = (q: number, k: number) => !(k === 0 ? shut[q] & 1 : k === 1 ? shu
   log(`${lost} cells cannot be reached`);
 }
 
-// ---------------------------------------------------------------- 9. write
+// ---------------------------------------------------------------- 9. lamps: what each of them can see
+const lampSec: { f: number[]; bits: number[] } = { f: [], bits: [] };
+{
+  const L = 840,
+    base = new Float32Array(L * L).fill(NaN),
+    a = new THREE.Vector3(),
+    b = new THREE.Vector3(),
+    dir = new THREE.Vector3(),
+    col = new THREE.Color();
+  let n = 0;
+  LAYOUT.forEach((l, owner) => {
+    const all = lampsOf(l.p);
+    if (!all.length) return;
+    const m = placeMatrix(l, (x, z) => field.at(x, z));
+    for (const q of all) {
+      a.copy(q.at).applyMatrix4(m);
+      if (Math.max(Math.abs(a.x), Math.abs(a.z)) > 418) continue;
+      const i0 = Math.floor(a.x - q.r + 420),
+        j0 = Math.floor(a.z - q.r + 420),
+        w = Math.ceil(q.r * 2) + 1,
+        at = lampSec.bits.length;
+      for (let k = 0; k < Math.ceil((w * w) / 8); k++) lampSec.bits.push(0);
+      if (q.d) dir.copy(q.d).transformDirection(m);
+      let any = 0;
+      for (let j = 0; j < w; j++)
+        for (let i = 0; i < w; i++) {
+          const u = i + i0,
+            v = j + j0;
+          if (u < 0 || v < 0 || u >= L || v >= L) continue;
+          const x = u + 0.5 - 420,
+            z = v + 0.5 - 420,
+            c = v * L + u;
+          if (Math.hypot(x - a.x, z - a.z) > q.r) continue;
+          if (Number.isNaN(base[c])) base[c] = phys.floor(x, field.at(x, z) + 0.4, z, 0.9, 1.2);
+          b.set(x, base[c] + 0.9, z);
+          if (q.d && dir.dot(new THREE.Vector3().subVectors(b, a).normalize()) < 0.42) continue;
+          if (b.y > a.y + 1.5 || !phys.clear(b, a, shapes.get(owner))) continue;
+          lampSec.bits[at + ((j * w + i) >> 3)] |= 1 << ((j * w + i) & 7);
+          any++;
+        }
+      if (!any) {
+        lampSec.bits.length = at;
+        continue;
+      }
+      col.set(q.c);
+      lampSec.f.push(a.x, a.y, a.z, q.p, q.r, col.r, col.g, col.b, q.in ? -1 - owner : owner);
+      n++;
+    }
+  });
+  log(`lamps: ${n}`);
+}
+const lampBytes = new Uint8Array(lampSec.f.length * 4 + lampSec.bits.length);
+lampBytes.set(new Uint8Array(Float32Array.from(lampSec.f).buffer));
+lampBytes.set(lampSec.bits, lampSec.f.length * 4);
+
+// ---------------------------------------------------------------- 10. write
 const q16 = new Uint16Array(N * N);
 let mn = 1e9,
   mx = -1e9;
@@ -976,7 +1040,7 @@ plants.forEach((p, i) => {
     (v, k) => (pp[k * np + i] = v),
   );
 });
-const secs: Record<string, Uint8Array> = { lo8, hi8, weights: planes, ao, tint: tp, plants: pp, nav, shut };
+const secs: Record<string, Uint8Array> = { lo8, hi8, weights: planes, ao, tint: tp, plants: pp, nav, shut, lamps: lampBytes };
 const head = Buffer.from(
   JSON.stringify({
     min: mn,
@@ -985,6 +1049,7 @@ const head = Buffer.from(
     t: T,
     plants: np,
     g: G,
+    lamps: lampSec.f.length / 9,
     chests: chestSpots(pack.spots).length,
     order: Object.entries(secs).map(([k, v]) => [k, v.length]),
   }),
@@ -997,7 +1062,7 @@ writeFileSync(path.join(ROOT, 'public/assets/world/island.bin'), gz);
 log(`height ${mn}..${mx.toFixed(1)}  chests ${chestSpots(pack.spots).length}  island.bin ${(gz.length / 1024).toFixed(0)} KB`);
 console.log(' ', Object.entries(secs).map(([k, v]) => `${k} ${(gzipSync(v).length / 1024).toFixed(0)}`).join(', '), 'KB');
 
-// ---------------------------------------------------------------- 10. the ranges beyond the map
+// ---------------------------------------------------------------- 11. the ranges beyond the map
 {
   const h = mountains.h.slice(),
     tile = RN - 1,

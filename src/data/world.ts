@@ -520,6 +520,12 @@ export function rim(x: number, z: number) {
     q = j * rimN + i;
   return (rimGrid[q] * (1 - a) + rimGrid[q + 1] * a) * (1 - b) + (rimGrid[q + rimN] * (1 - a) + rimGrid[q + rimN + 1] * a) * b;
 }
+/** Metres to ground where one has business: the glen, the dam and the ravine below it, Station Nine. Negative inside. */
+export function kept(x: number, z: number, c = rim(x, z)) {
+  const g = Math.min(...GORGE.slice(1).map((b, i) => segDist(x, z, [GORGE[i], b]).d)) - lerp(30, 16, smooth(350, 420, x)),
+    dam = Math.max(Math.abs(x - 330) - 36, Math.abs(z - DAM.z) - DAM.half - 18);
+  return Math.min(-c - 3, x > 340 ? g : 1e9, dam, Math.hypot(x - PEAK.x, z - PEAK.z) - 58);
+}
 function rimAt(x: number, z: number) {
   let best = 1e9,
     inside = false;

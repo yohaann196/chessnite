@@ -414,7 +414,7 @@ export const STORY: Mission[] = [
           },
         ],
       },
-      { do: 'go', at: [-116, -160], r: 14, hour: 19.2, text: 'Go out to Blackwater Moss' },
+      { do: 'go', at: [-123, -157], r: 14, hour: 19.2, text: 'Go out to Blackwater Moss' },
       { do: 'clear', id: 'moss', text: 'Clear the crash site' },
       {
         do: 'take',
@@ -1112,7 +1112,7 @@ export const WARD: string[] = [
 /** The staff, and the soldiers who keep the camp: place, turn in degrees, what they do, height above the ground. */
 export const STAFF: Record<string, { unit: string; at: At; yaw: number; clip: string }> = {
   control: { unit: 'control', at: [60, 265.5], yaw: 180, clip: 'formal' },
-  okafor: { unit: 'quartermaster', at: [12.3, 274], yaw: 90, clip: 'foldarms' },
+  okafor: { unit: 'quartermaster', at: [12.85, 274], yaw: 90, clip: 'foldarms' },
   crew: { unit: 'crew', at: [24.6, 231.2], yaw: 25, clip: 'foldarms' },
 };
 export const SOLDIERS: { at: At; yaw: number; clip: string | null; up?: number; range?: boolean }[] = [

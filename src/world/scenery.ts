@@ -65,6 +65,8 @@ const HUB = new THREE.Vector3(0, 12.55, 3.5);
 
 export class Scenery {
   readonly items: Item[] = [];
+  /** told when something is destroyed or stands again */
+  onToggle: ((it: Item, on: boolean) => void) | null = null;
   readonly solid: THREE.BatchedMesh;
   readonly leaf: THREE.BatchedMesh;
   readonly blades = new THREE.Group();
@@ -333,6 +335,7 @@ export class Scenery {
     it.dead = true;
     it.lod = -1;
     this.apply(it, 0);
+    this.onToggle?.(it, false);
     if (it.shape) {
       physics.remove(it.shape);
       it.shape = null;
@@ -343,6 +346,7 @@ export class Scenery {
     it.dead = false;
     it.hp = it.maxHp;
     it.lod = -1;
+    this.onToggle?.(it, true);
     const n = NATURE[it.name];
     if (n) {
       if (n.r && n.kind !== 'bush') it.shape = physics.addCylinder(it.x, it.y - 0.5, it.z, n.r * it.s, n.h * it.s + 0.5, n.mat, it);

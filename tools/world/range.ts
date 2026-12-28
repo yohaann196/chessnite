@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as W from '../../src/data/world.ts';
 
-const { fbm, noise, smooth, lerp } = W;
+const { fbm, noise, smooth, lerp, kept } = W;
 /** corners per side, and metres between them */
 export const RN = 1025,
   CELL = 6.4,
@@ -39,13 +39,6 @@ const outside = (x: number, z: number) => {
   }
   return -best;
 };
-/** metres to the ground that stays as it is: the glen, the dam and the ravine below it */
-export const kept = (x: number, z: number, c: number) => {
-  const g = Math.min(...W.GORGE.slice(1).map((b, i) => W.segDist(x, z, [W.GORGE[i], b]).d)) - lerp(30, 16, smooth(350, 420, x)),
-    dam = Math.max(Math.abs(x - 330) - 36, Math.abs(z - W.DAM.z) - W.DAM.half - 18);
-  return Math.min(-c - 3, x > 340 ? g : 1e9, dam, Math.hypot(x - W.PEAK.x, z - W.PEAK.z) - 58);
-};
-
 /** Fills every hollow up to its lowest rim, a little tilted, so that water always finds a way out. */
 function fill(n: number, cell: number, h: Float32Array, fixed: Uint8Array) {
   const N = n * n,
