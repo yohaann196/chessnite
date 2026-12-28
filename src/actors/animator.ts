@@ -325,7 +325,7 @@ export class Animator {
   }
 }
 
-const GAIT = new Set(['walk', 'jog', 'sprint', 'crouchwalk', 'carry', 'zombiewalk', 'formal']);
+const GAIT = new Set(['walk', 'jog', 'sprint', 'crouchwalk', 'formal']);
 
 function sample(t: Track, w: number, out: Float32Array, pel: THREE.Vector3 | null) {
   const c = t.clip,

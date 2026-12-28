@@ -621,7 +621,7 @@ export class Sim {
         a.reloadT = 0;
       }
     }
-    if (a.helpless || a.busy > 0 || a.kind === 'npc') {
+    if (a.helpless || a.busy > 0 || a.unarmed) {
       a.drawT = 0;
       return;
     }

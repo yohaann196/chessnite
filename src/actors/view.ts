@@ -139,7 +139,7 @@ export class ActorView {
     this.root.rotation.y = a.yaw;
     this.lastY = a.pos.y;
     this.setLod(0);
-    this.anim.play(a.kind === 'npc' ? (a.talk ?? 'foldarms') : 'gunidle', 0);
+    this.anim.play(a.unarmed ? (a.talk ?? 'foldarms') : 'gunidle', 0);
     this.lastShots = a.shots;
   }
   private setLod(l: number) {
@@ -349,7 +349,7 @@ export class ActorView {
         this.sling(h, n++);
         h.pull(-0.137, false);
       }
-      h.mesh.visible = a.kind !== 'npc' && !(a.seat && !hand);
+      h.mesh.visible = !a.unarmed && !(a.seat && !hand);
       h.mesh.matrixWorldNeedsUpdate = true;
     }
     const chute = a.moveMode === 'glide' ? this.tool('parachute', 0) : this.tools.get('parachute');
@@ -398,7 +398,7 @@ export class ActorView {
         an.play('death', 0.12, 1.35, { restart: true });
         an.aimWeight = an.legYaw = an.lean = an.leanSide = 0;
         c.stance = 'none';
-        if (this.inHand && a.kind !== 'npc') {
+        if (this.inHand && !a.unarmed) {
           const h = this.inHand;
           h.mesh.matrix.decompose(gv, gq, gw);
           const flat = new THREE.Quaternion().setFromEuler(
@@ -416,7 +416,7 @@ export class ActorView {
     }
     const gl = a.moveMode === 'glide',
       free = a.moveMode === 'dive' || gl || b.swim,
-      armed = a.tool === 'weapon' && !free && !a.emote && a.kind !== 'npc' && !a.seat && !a.stow && !a.has('open') && !!this.inHand;
+      armed = a.tool === 'weapon' && !free && !a.emote && !a.unarmed && !a.seat && !a.stow && !a.has('open') && !!this.inHand;
     c.hold = H;
     if (this.drawnGun !== gun.w.id) {
       // the other weapon comes up from below
@@ -429,10 +429,7 @@ export class ActorView {
     // facing: the upper body follows the aim, the legs follow the feet
     const sprint = i.sprint && hs > 5.6 && !i.ads && a.lastFire > 0.4,
       aimed =
-        a.kind !== 'npc' &&
-        armed &&
-        !sprint &&
-        (i.ads || a.alert || i.fire || a.lastFire < (a.kind === 'player' ? 2.2 : 1.4) || a.drawT > 0 || a.reloadT > 0);
+        armed && !sprint && (i.ads || a.alert || i.fire || a.lastFire < (a.kind === 'player' ? 2.2 : 1.4) || a.drawT > 0 || a.reloadT > 0);
     let target = a.yaw;
     const move = Math.atan2(b.vel.x, b.vel.z);
     const loose = !aimed && hs > 0.6 && a.moveMode === 'ground' && !a.motion;
@@ -495,7 +492,7 @@ export class ActorView {
     if (a.shots !== this.lastShots) this.lastShots = a.shots;
     // full body
     const mode = a.seat ? 'ride' : (a.motion?.kind ?? a.moveMode);
-    if (a.has('stun') || a.has('open')) an.play(a.has('open') ? 'zombieidle' : 'zombieidle', 0.15, 1.4);
+    if (a.has('stun') || a.has('open')) an.play('dazed', 0.15, 1.4);
     else if (mode === 'roll') an.play('roll', 0.05, (an.duration('roll') / a.motion!.dur) * 0.92, {});
     else if (mode === 'slide') an.play('slide', 0.1, 1);
     else if (mode === 'dash') an.play('sprint', 0.06, 1.9);
@@ -512,7 +509,7 @@ export class ActorView {
       } else if (this.airT > 0.12) an.play('fall', 0.22);
     } else if (this.actT > 0) {
       if (hs > 1.2) this.actT = 0;
-    } else if (a.seat) an.play('sit', 0.2);
+    } else if (a.seat) an.play(a.talk === 'sittalk' ? 'sittalk' : 'sit', 0.2);
     else if (a.emote) {
       if (hs > 0.8 && a.kind === 'player') a.emote = null;
       else {
@@ -521,12 +518,11 @@ export class ActorView {
       }
     } else if (hs < 0.35) {
       if (this.landT > 0 && this.wasMode === 'air') an.play('land', 0.08, 1.7, {});
-      else if (this.landT <= 0 || an.done('base'))
-        an.play(a.talk ?? (i.crouch ? 'crouch' : a.kind === 'npc' ? 'foldarms' : 'gunidle'), 0.22);
+      else if (this.landT <= 0 || an.done('base')) an.play(a.talk ?? (i.crouch ? 'crouch' : a.unarmed ? 'foldarms' : 'gunidle'), 0.22);
     } else {
       const dir = back ? -1 : 1;
       if (i.crouch) an.play('crouchwalk', 0.2, (hs / 1.4) * dir);
-      else if (hs < 2.4) an.play(a.kind === 'npc' ? 'formal' : 'walk', 0.2, (hs / WALK) * 0.72 * dir);
+      else if (hs < 2.4) an.play(a.unarmed ? 'formal' : 'walk', 0.2, (hs / WALK) * 0.72 * dir);
       else if (hs < 5.7 || aimed) an.play('jog', 0.16, Math.max(0.6, hs / JOG) * dir);
       else an.play('sprint', 0.18, (hs / SPRINT) * 1.02);
     }

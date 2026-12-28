@@ -69,6 +69,7 @@ export interface Built {
   name: string;
   lods: Mesh[];
   /** faces given a second side and faces turned round, for each level of detail */ healed: number[][];
+  /** what was put on what in the finest level because both shared a plane */ laid: Kit['laid'];
   col: { pos: Float32Array; index: Uint32Array } | null;
   spots: Spot[];
 }
@@ -81,6 +82,10 @@ export class Kit {
   private d: number[] = [];
   /** a, b, c, whether it may be cut smaller for light */
   private tri: number[] = [];
+  /** which piece each face came with, in the order of building; 0 for scanned things */
+  private by: number[] = [];
+  private piece = 0;
+  /** what ended up on what where two pieces shared a plane */ readonly laid: { area: number; up: string; on: string; at: V3 }[] = [];
   readonly cp: number[] = [];
   readonly ci: number[] = [];
   readonly spots: Spot[] = [];
@@ -163,6 +168,7 @@ export class Kit {
   poly(pts: V3[], paint: Paint, o: { ux?: V3; uy?: V3; o?: [number, number]; cut?: boolean; tris?: number[]; nor?: V3 } = {}) {
     const l = LAYER.get(paint.s);
     if (l === undefined) throw new Error(`no surface ${paint.s}`);
+    this.piece++;
     let nor = o.nor;
     if (!nor) {
       const v = new THREE.Vector3();
@@ -218,7 +224,8 @@ export class Kit {
     if (t) for (let i = 0; i < t.length; i += 3) this.push(base[t[i]], base[t[i + 1]], base[t[i + 2]], cut, flip);
     else for (let i = 1; i < pts.length - 1; i++) this.push(base[0], base[i], base[i + 1], cut, flip);
   }
-  private push(a: number, b: number, c: number, cut: number, flip: boolean) {
+  private push(a: number, b: number, c: number, cut: number, flip: boolean, by = this.piece) {
+    this.by.push(by);
     if (flip) this.tri.push(a, c, b, cut);
     else this.tri.push(a, b, c, cut);
   }
@@ -229,6 +236,7 @@ export class Kit {
     paint: Paint,
     cut = false,
   ) {
+    this.piece++;
     const l = LAYER.get(paint.s)!,
       s = 1 / (SIZE[l] * (paint.u ?? 1)),
       rgb = new THREE.Color(paint.c).convertLinearToSRGB(),
@@ -282,7 +290,7 @@ export class Kit {
             l,
           );
         }
-        for (let v = 0; v < i.length; v += 3) this.push(base + i[v], base + i[v + 1], base + i[v + 2], 0, flip);
+        for (let v = 0; v < i.length; v += 3) this.push(base + i[v], base + i[v + 1], base + i[v + 2], 0, flip, 0);
         if (o.col) {
           const a = q.lo,
             b = q.hi;
@@ -307,6 +315,7 @@ export class Kit {
     for (const [role, { p, n, i: ix }] of Object.entries(lod)) {
       const w = paint[role];
       if (!w) throw new Error(`${id}: no paint for ${role}`);
+      this.piece++;
       const l = LAYER.get(w.s)!,
         s = 1 / (SIZE[l] * (w.u ?? 1) * 1000),
         rgb = new THREE.Color(w.c).convertLinearToSRGB(),
@@ -1051,6 +1060,7 @@ export class Kit {
         turned++;
       } else {
         tri.push(a, c, b, tri[i + 3]);
+        this.by.push(this.by[i / 4]);
         two++;
       }
     }
@@ -1086,6 +1096,172 @@ export class Kit {
       k++;
     }
     return k;
+  }
+  /**
+   * A rug on a floor, paint on a wall, glass in its frame: where two pieces share a plane, the graphics card cannot tell which
+   * one is in front, and from far away not even when there are millimetres between them. The upper one is lifted until it
+   * can; of two at the same height that is the one built later.
+   */
+  settle() {
+    const AIR = [0.008, 0.026, 0.07][this.lod],
+      // what is lifted must not come too close to the next one above it
+      REACH = AIR * 5,
+      LEAST = [2e-4, 1e-3, 6e-3][this.lod],
+      { p, uv, c, d, tri, by } = this;
+    interface Face {
+      g: number;
+      n: V3;
+      /** distance of the plane from the middle */ o: number;
+      /** the axis it looks along most */ ax: number;
+      q: [number, number][];
+      lo: number;
+      hi: number;
+      v: number[];
+    }
+    const faces: Face[] = [],
+      groups: { by: number; n: V3; lift: number; v: Set<number> }[] = [],
+      known = new Map<string, number>(),
+      cells = new Map<string, number[]>();
+    for (let i = 0; i < tri.length; i += 4) {
+      const part = by[i / 4],
+        v = [tri[i], tri[i + 1], tri[i + 2]];
+      if (!part) continue;
+      const [a, b, e] = v.map((k) => [p[k * 3], p[k * 3 + 1], p[k * 3 + 2]]),
+        u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+        w = [e[0] - a[0], e[1] - a[1], e[2] - a[2]],
+        m = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]],
+        l = Math.hypot(...m);
+      if (l < LEAST) continue;
+      const f = m.map((x) => x / l) as V3,
+        o = f[0] * a[0] + f[1] * a[1] + f[2] * a[2],
+        ax = Math.abs(f[0]) > 0.6 ? 0 : Math.abs(f[1]) > 0.6 ? 1 : 2,
+        [s, t] = OTHER[ax],
+        key = `${part},${f.map((x) => Math.round(x * 60))},${Math.round(o * 200)}`;
+      let g = known.get(key);
+      if (g === undefined) {
+        known.set(key, (g = groups.length));
+        groups.push({ by: part, n: f, lift: 0, v: new Set() });
+      }
+      for (const k of v) groups[g].v.add(k);
+      let q = [a, b, e].map((x): [number, number] => [x[s], x[t]]);
+      if ((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) < (q[1][1] - q[0][1]) * (q[2][0] - q[0][0])) q = [q[0], q[2], q[1]];
+      const me = faces.length;
+      faces.push({ g, n: f, o, ax, q, lo: Math.min(q[0][0], q[1][0], q[2][0]), hi: Math.max(q[0][0], q[1][0], q[2][0]), v });
+      // Four grids, so that a pair is not parted by the edge of a cell in all of them. Round numbers never lie on an edge.
+      for (const y of [0.23, -0.27])
+        for (const z of [0.13, 0.63]) {
+          const cell = `${y},${z},${f.map((x) => Math.round(x * 16 + y))},${Math.floor(o / Math.max(0.1, REACH * 2) + z)}`,
+            list = cells.get(cell);
+          if (list) list.push(me);
+          else cells.set(cell, [me]);
+        }
+    }
+    // who lies on whom
+    const pairs = new Map<string, { a: number; b: number; area: number; gap: number; at: V3; odd: boolean }>(),
+      tried = new Set<number>(),
+      pattern = (f: Face, x: V3) => {
+        // where on its picture a face is at this point
+        const [i, j, k] = f.v,
+          [s, t] = OTHER[f.ax],
+          P = (q: number) => [p[q * 3 + s], p[q * 3 + t]],
+          [A, B, C] = [P(i), P(j), P(k)],
+          D = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]),
+          r = ((B[1] - C[1]) * (x[s] - C[0]) + (C[0] - B[0]) * (x[t] - C[1])) / D,
+          w = ((C[1] - A[1]) * (x[s] - C[0]) + (A[0] - C[0]) * (x[t] - C[1])) / D;
+        return [0, 1].map((h) => r * uv[i * 2 + h] + w * uv[j * 2 + h] + (1 - r - w) * uv[k * 2 + h]);
+      };
+    for (const list of cells.values()) {
+      list.sort((a, b) => faces[a].lo - faces[b].lo);
+      for (let i = 0; i < list.length; i++) {
+        const a = faces[list[i]];
+        for (let j = i + 1; j < list.length; j++) {
+          const b = faces[list[j]];
+          if (b.lo >= a.hi) break;
+          if (groups[a.g].by === groups[b.g].by || a.n[0] * b.n[0] + a.n[1] * b.n[1] + a.n[2] * b.n[2] < 0.9994) continue;
+          const id = list[i] < list[j] ? list[i] * 1e6 + list[j] : list[j] * 1e6 + list[i];
+          if (tried.has(id)) continue;
+          tried.add(id);
+          const over = overlap(a.q, b.q);
+          if (over.length < 3) continue;
+          let area = 0,
+            x = 0,
+            y = 0;
+          for (let k = 0; k < over.length; k++) {
+            const [q, r] = [over[k], over[(k + 1) % over.length]];
+            area += q[0] * r[1] - r[0] * q[1];
+            x += q[0] / over.length;
+            y += q[1] / over.length;
+          }
+          area = Math.abs(area) / 2 / Math.abs(a.n[a.ax]);
+          if (area < LEAST / 8) continue;
+          const [s, t] = OTHER[a.ax],
+            at = (f: Face) => (f.o - f.n[s] * x - f.n[t] * y) / f.n[a.ax],
+            gap = (at(b) - at(a)) * a.n[a.ax];
+          if (Math.abs(gap) >= REACH) continue;
+          const [u, w] = a.g < b.g ? [a, b] : [b, a],
+            key = `${u.g},${w.g}`,
+            e = pairs.get(key),
+            pt: V3 = [0, 0, 0];
+          if (e) {
+            e.area += area;
+            continue;
+          }
+          pt[s] = x;
+          pt[t] = y;
+          pt[a.ax] = at(a);
+          const [i0, j0] = [a.v[0], b.v[0]],
+            pa = pattern(a, pt),
+            pb = pattern(b, pt),
+            odd =
+              d[i0 * 2] !== d[j0 * 2] ||
+              Math.abs(c[i0 * 3] - c[j0 * 3]) + Math.abs(c[i0 * 3 + 1] - c[j0 * 3 + 1]) + Math.abs(c[i0 * 3 + 2] - c[j0 * 3 + 2]) > 0.03,
+            off = [0, 1].some((h) => Math.abs(pa[h] - pb[h] - Math.round(pa[h] - pb[h])) > 0.012);
+          if (odd || off) pairs.set(key, { a: u.g, b: w.g, area, gap: u === a ? gap : -gap, at: pt, odd });
+        }
+      }
+    }
+    const lies: [number, number, number][] = [];
+    for (const { a, b, area, gap, at, odd } of pairs.values()) {
+      if (area < LEAST) continue;
+      const same = Math.abs(gap) < 0.0022,
+        later = groups[b].by > groups[a].by,
+        top = same ? later : gap > 0;
+      lies.push(top ? [a, b, gap] : [b, a, -gap]);
+      if (same && odd) {
+        const look = (g: number) => {
+          const [k] = groups[g].v;
+          return `${SURF[d[k * 2]].id} #${[0, 1, 2]
+            .map((h) =>
+              Math.round(c[k * 3 + h] * 255)
+                .toString(16)
+                .padStart(2, '0'),
+            )
+            .join('')}`;
+        };
+        this.laid.push({ area, up: look(top ? b : a), on: look(top ? a : b), at });
+      }
+    }
+    for (let k = 0; k < 8; k++)
+      for (const [lo, up, gap] of lies) groups[up].lift = Math.min(AIR * 5, Math.max(groups[up].lift, groups[lo].lift + AIR - gap));
+    // a corner goes along with every face it belongs to
+    const moves = new Map<number, { n: V3; by: number }[]>();
+    for (const g of groups)
+      if (g.lift)
+        for (const k of g.v) {
+          const l = moves.get(k);
+          if (l) l.push({ n: g.n, by: g.lift });
+          else moves.set(k, [{ n: g.n, by: g.lift }]);
+        }
+    for (const [k, l] of moves) {
+      const m: V3 = [0, 0, 0];
+      for (let r = 0; r < 4; r++)
+        for (const { n: q, by: h } of l) {
+          const lack = h - (m[0] * q[0] + m[1] * q[1] + m[2] * q[2]);
+          if (lack > 0) for (let i = 0; i < 3; i++) m[i] += q[i] * lack;
+        }
+      for (let i = 0; i < 3; i++) p[k * 3 + i] += m[i];
+    }
+    return moves.size;
   }
   /** Bake how much sky every corner sees and how much lamp light reaches it, then weld. */
   finish(limit: number, shade: Shade, rays: number): Mesh {
@@ -1166,7 +1342,32 @@ export class Kit {
 }
 const _p = new THREE.Vector3(),
   _n = new THREE.Vector3(),
-  _c = new THREE.Color();
+  _c = new THREE.Color(),
+  OTHER = [
+    [1, 2],
+    [0, 2],
+    [0, 1],
+  ];
+/** What two triangles, both counter-clockwise, have in common. */
+function overlap(s: [number, number][], c: [number, number][]) {
+  let out = s;
+  for (let i = 0; i < 3 && out.length; i++) {
+    const [ax, ay] = c[i],
+      [bx, by] = c[(i + 1) % 3],
+      from = out,
+      side = (q: [number, number]) => (bx - ax) * (q[1] - ay) - (by - ay) * (q[0] - ax);
+    out = [];
+    for (let k = 0; k < from.length; k++) {
+      const q = from[k],
+        r = from[(k + 1) % from.length],
+        d = side(q),
+        e = side(r);
+      if (d >= 0) out.push(q);
+      if (d >= 0 !== e >= 0) out.push([q[0] + ((r[0] - q[0]) * d) / (d - e), q[1] + ((r[1] - q[1]) * d) / (d - e)]);
+    }
+  }
+  return out;
+}
 interface Scan {
   page: number;
   lo: number[];
@@ -1384,6 +1585,7 @@ export function build(
     k.solid = l === 0;
     plan(k);
     k.healed = k.heal(o.ground !== false);
+    k.settle();
     return k;
   });
   const shade = new Shade(kits[0].geometry(), kits[0].lamps, o.ground !== false),
@@ -1395,6 +1597,7 @@ export function build(
     name,
     lods,
     healed: kits.map((q) => q.healed),
+    laid: k.laid,
     col: k.ci.length ? { pos: Float32Array.from(k.cp), index: Uint32Array.from(k.ci) } : null,
     spots: k.spots,
   };

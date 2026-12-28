@@ -574,6 +574,32 @@ look('trooper', scan('Military_Male_01', ['body', 'head', 'helmet', 'equipment']
     lambda c: (fatigues(c, 'ranger', '#585844', '#3b382c', '#4a3b2a'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#5a5c45', blur=1, tones=3), c.mud(.45, .5)))
 
 
+def trooper2_paint(c):
+    """sleeves rolled up, dark glasses"""
+    skin = c.hue('#c08a70', .085, .10) & c.on('forearm', piece='body')
+    was = c.a[skin].copy()
+    fatigues(c, 'ranger', '#585844', '#3b382c', '#4a3b2a')
+    c.a[skin] = was
+    c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#5a5c45', blur=1, tones=3)
+    c.mud(.5, .5)
+
+
+look('trooper_2', scan('Military_Male_03', ['body', 'head', 'helmet', 'equipment', 'opacity']), gear=trooper_gear, gear_size=(320, 160))(trooper2_paint)
+
+look('trooper_3', scan('Military_Female_02', ['body', 'head', 'helmet', 'equipment']), gear=trooper_gear, gear_size=(320, 160))(
+    lambda c: (fatigues(c, 'ranger', '#55543f', '#33312a', '#4a3b2a'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#5a5c45', blur=1, tones=3), c.mud(.45, .5)))
+
+
+def trooper4_gear(g):
+    g.belt('webbing#4a4a38')
+    for a in (60, 98): g.side_spot(g.belt_y - .03, a, .012, tag='pouch').utility(.10, .13, .05, 'cordura#54523c'); g.off()
+    g.side_spot(g.belt_y - .02, -72, .012, tag='radio').radio(mat='cordura#4d4a35'); g.off()
+
+
+look('trooper_4', scan('Military_Male_02', ['body', 'head']), gear=trooper4_gear, gear_size=(480, 320))(
+    lambda c: (uniform(c, 'ranger', '#4a3b2a'), c.cloth(cap(c), 'ranger', blur=1, tones=3), c.mud(.5, .55)))
+
+
 def crew_gear(g):
     k = 'cordura#4d4a35'
     g.headset('olive_polymer'); g.carrier(k, back=True)

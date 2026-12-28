@@ -373,7 +373,9 @@ export class Civil extends Brain {
       i.mx = i.mz = 0;
       return;
     }
-    if ((a.dist(p.pos) < 4.5 || a.data.talking) && !this.to) {
+    // whoever leans on something or kneels in front of it stays with it until spoken to
+    const held = this.idle === 'rail' || this.idle === 'kneel';
+    if ((a.data.talking || (a.dist(p.pos) < 4.5 && !held)) && !this.to) {
       this.lookAt(p.pos, dt, 4);
       i.mx = i.mz = 0;
       a.talk = a.data.talking ? 'talk' : this.idle;

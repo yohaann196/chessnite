@@ -1,6 +1,7 @@
 import type { At, Say, Step } from '../modes/mission';
 import { by } from './layout';
 import type { HeroId } from './types';
+import type { TROOPERS } from './units';
 
 export interface Mission {
   id: string;
@@ -364,7 +365,7 @@ export const STORY: Mission[] = [
             sound: 'switch',
             model: 'satchel',
           },
-          { at: [326.4, 88], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
+          { at: [322.5, 84.5], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
           { at: [325.6, 64], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
           { at: [326.4, 46], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
         ],
@@ -1040,14 +1041,14 @@ export const INTERCEPTS: Record<string, string[]> = {
 
 /** Where everybody stands when nobody needs them: place, turn in degrees, what they do. */
 export const AT_CAMP: Record<HeroId, { at: At; yaw: number; clip: string }> = {
-  nemo: { at: [29.2, 236.6], yaw: 210, clip: 'foldarms' },
-  hood: { at: [48.4, 277.6], yaw: 20, clip: 'foldarms' },
+  nemo: { at: [29.2, 236.6], yaw: 210, clip: 'stand' },
+  hood: { at: [49.4, 274.1], yaw: 0, clip: 'rail' },
   red: { at: [59.6, 277.4], yaw: 100, clip: 'foldarms' },
-  mulan: { at: [42, 276.8], yaw: 340, clip: 'formal' },
+  mulan: { at: [42, 276.8], yaw: 340, clip: 'stand' },
   drac: { at: [16.4, 262.6], yaw: 60, clip: 'foldarms' },
-  frost: { at: [81.5, 256.4], yaw: 80, clip: 'foldarms' },
+  frost: { at: [81.5, 256.4], yaw: 80, clip: 'stand' },
   henry: { at: [66, 229.4], yaw: 10, clip: 'foldarms' },
-  bunyan: { at: [35, 247.6], yaw: 330, clip: 'foldarms' },
+  bunyan: { at: [39.2, 243.6], yaw: 180, clip: 'kneel' },
   icarus: { at: [80.4, 263], yaw: 240, clip: 'phone' },
 };
 /** What they say when one stops to talk. The first line belongs to the first time. */
@@ -1109,22 +1110,33 @@ export const WARD: string[] = [
   'I haven’t slept since Tuesday. I’m told it shows.',
 ];
 
-/** The staff, and the soldiers who keep the camp: place, turn in degrees, what they do, height above the ground. */
+/**
+ * The staff, and the soldiers who keep the camp: place, turn in degrees, what they do, height above the ground. Whoever
+ * sits does so on a bench, `sits` metres above the ground.
+ */
 export const STAFF: Record<string, { unit: string; at: At; yaw: number; clip: string }> = {
-  control: { unit: 'control', at: [60, 265.5], yaw: 180, clip: 'formal' },
-  okafor: { unit: 'quartermaster', at: [13.85, 274], yaw: 90, clip: 'foldarms' },
+  control: { unit: 'control', at: [60, 265.5], yaw: 180, clip: 'stand' },
+  okafor: { unit: 'quartermaster', at: [13.85, 274], yaw: 90, clip: 'rail' },
   crew: { unit: 'crew', at: [24.6, 231.2], yaw: 25, clip: 'foldarms' },
 };
-export const SOLDIERS: { at: At; yaw: number; clip: string | null; up?: number; range?: boolean }[] = [
-  { at: [53.4, 214.4], yaw: 180, clip: null },
-  { at: [46.6, 214.8], yaw: 170, clip: null },
-  { at: [14, 218.2], yaw: 215, clip: null, up: 4.1 },
-  { at: [86, 283.8], yaw: 30, clip: null, up: 4.1 },
-  { at: [16.6, 279.4], yaw: 40, clip: 'talk' },
-  { at: [18, 281], yaw: 220, clip: 'foldarms' },
-  { at: [74.4, 226.6], yaw: 180, clip: 'interact' },
-  { at: [90.4, 246.6], yaw: 90, clip: null },
-  { at: [47, 270.4], yaw: 0, clip: null, range: true },
+export const SOLDIERS: {
+  who: (typeof TROOPERS)[number];
+  at: At;
+  yaw: number;
+  clip: string | null;
+  up?: number;
+  range?: boolean;
+  sits?: number;
+}[] = [
+  { who: 'trooper', at: [53.4, 214.4], yaw: 180, clip: null },
+  { who: 'trooper_3', at: [46.6, 214.8], yaw: 170, clip: null },
+  { who: 'trooper_2', at: [14, 218.2], yaw: 215, clip: null, up: 4.1 },
+  { who: 'trooper', at: [86, 283.8], yaw: 30, clip: null, up: 4.1 },
+  { who: 'trooper_4', at: [18.05, 277.3], yaw: 90, clip: 'sittalk', sits: -0.06 },
+  { who: 'trooper_3', at: [19.95, 276.9], yaw: 270, clip: 'sit', sits: -0.06 },
+  { who: 'trooper_4', at: [74.4, 226.6], yaw: 180, clip: 'kneel' },
+  { who: 'trooper_2', at: [90.4, 246.6], yaw: 90, clip: null },
+  { who: 'trooper', at: [47, 270.4], yaw: 0, clip: null, range: true },
 ];
 /** The camp's own spots: where one sleeps, where one trains. */
 export const CAMP = { x: 50, z: 250, r: 46, gate: [52, 236] as At, bunk: [30, 265] as At, range: [45.4, 268.4] as At };

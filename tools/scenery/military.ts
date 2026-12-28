@@ -1596,11 +1596,17 @@ export const fueltank: Plan = (k) => {
     });
   }
   for (let i = 0; i < 18 && k.lod < 2; i++) {
-    const q = (t: number): V3 => {
+    const q = (t: number, r: number, y: number): V3 => {
       const a = 0.4 + (t / 18) * 2.1;
-      return [Math.sin(a) * (R + 0.78), 1.3 + (t / 18) * (H - 0.2), Math.cos(a) * (R + 0.78)];
+      return [Math.sin(a) * (R + r), y + (t / 18) * (H - 0.2), Math.cos(a) * (R + r)];
     };
-    k.rod(q(i), q(i + 1), 0.02, trimY, 4);
+    k.rod(q(i, 0.78, 1.3), q(i + 1, 0.78, 1.3), 0.02, trimY, 4);
+    // what the steps are fixed to, and what holds that
+    for (const r of [0.05, 0.8]) beam(k, q(i, r, 0.27), q(i + 1, r, 0.27), 0.03, 0.17, galv);
+    if (i % 3 === 1) {
+      beam(k, q(i, 0.02, 0.18), q(i, 0.82, 0.18), 0.05, 0.06, galv);
+      beam(k, q(i, 0.02, -0.42), q(i, 0.8, 0.14), 0.04, 0.05, galv);
+    }
   }
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * 2 * Math.PI,
@@ -1624,6 +1630,12 @@ export const fueltank: Plan = (k) => {
   }
   k.rod([0, 0.6, R + 0.1], [0, 0.6, R + 1.6], 0.14, P('paint', '#a65a3a'), 9, true);
   k.rod([0, 0.6, R + 1.5], [0, -0.3, R + 1.5], 0.14, P('paint', '#a65a3a'), 9);
+  // the valve: body, flanges, spindle
+  for (const z of [0.12, 0.7, 1.1]) k.cyl(0.21, 0.05, [0, 0.6, R + z], P('paint', '#a65a3a'), 12, { rx: 90 });
+  k.cyl(0.17, 0.26, [0, 0.68, R + 0.9], P('paint', '#a65a3a'), 10);
+  k.rod([0, 0.7, R + 0.9], [0, 0.97, R + 0.9], 0.022, P('plating', '#8f918c'), 6);
+  k.rod([-0.28, 0.95, R + 0.9], [0.28, 0.95, R + 0.9], 0.016, P('paint', '#a62a22'), 5);
+  k.rod([0, 0.95, R + 0.62], [0, 0.95, R + 1.18], 0.016, P('paint', '#a62a22'), 5);
   k.lathe(
     [
       [0.3, -0.03],
@@ -2013,7 +2025,7 @@ export const dam: Plan = (k) => {
   // piers, gates and the bridge over the spillway
   for (let i = 0; i < 4; i++) {
     const z = -12 + i * 8;
-    k.box([9.6, 8, 1.4], [0.2, 0.2, z], conc, { fix: true, col: true });
+    k.box([9.6, 7.6, 1.4], [0.2, 0, z], conc, { fix: true, col: true });
     k.lathe(
       [
         [0.7, -4],
@@ -2321,7 +2333,7 @@ export const rubble: Plan = (k) => heap(k, 2.6, 1.15, 90, RED),
   crater: Plan = hit;
 /** What is left of a terraced house: party walls, a chimney stack, half a floor. */
 const wreck =
-  (W: number, D: number, tops: number[][], face: Paint, seed: number): Plan =>
+  (W: number, D: number, tops: number[][], face: Paint): Plan =>
   (k) => {
     const X = W / 2,
       Z = D / 2,
@@ -2331,10 +2343,7 @@ const wreck =
         [X, Z],
         [X, -Z],
         [-X, -Z],
-      ],
-      fr = (nx = 2, ny = 3) => win({ frame: '#8d877a', nx, ny, recess: 0.12, curtain: null });
-    void seed;
-    void fr;
+      ];
     for (let s = 0; s < 4; s++) {
       const L = s % 2 ? D : W,
         holes: Hole[] = [];
@@ -2465,7 +2474,6 @@ export const ruin1 = wreck(
       [7.4, 8.2, 7.8, 6.6],
     ],
     P('brick', '#d9c3b4'),
-    1,
   ),
   ruin2 = wreck(
     9.6,
@@ -2477,7 +2485,6 @@ export const ruin1 = wreck(
       [1.2, 0.9, 1.4],
     ],
     P('stucco', '#cfc3ab'),
-    2,
   );
 /** Net on four poles: patches of cloth that let half of the sun through. */
 export const camonet: Plan = (k) => {

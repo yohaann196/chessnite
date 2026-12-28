@@ -28,6 +28,7 @@ import {
   type Mission,
 } from '../data/story';
 import { GRADES, HEROES, type Grade, type HeroId } from '../data/types';
+import { TROOPERS } from '../data/units';
 import { VOICE } from '../data/voices';
 import { weapon } from '../data/weapons';
 import { CAMPS, POIS, RELAYS } from '../data/world';
@@ -90,6 +91,7 @@ export class Campaign extends Field {
   /** everybody who stands about at the camp */ readonly folk = new Map<string, Actor>();
   talk: Talk | null = null;
   tuner: Tuner | null = null;
+  /** what those who sit at a table sit on */ private readonly ground = new THREE.Object3D();
   private job: Job | null = null;
   private said = new Map<string, number>();
   private later: { t: number; f: () => void }[] = [];
@@ -144,7 +146,7 @@ export class Campaign extends Field {
       all = this.castOf(this.now);
     return {
       outfits: [s.hero, ...s.team, ...s.found].map((h) => this.dress(h)).concat(all.filter((id) => HEROES.some((h) => id.startsWith(h)))),
-      people: ['control', ...all.filter((id) => !HEROES.some((h) => id.startsWith(h)))],
+      people: ['control', ...TROOPERS, ...all.filter((id) => !HEROES.some((h) => id.startsWith(h)))],
     };
   }
 
@@ -453,8 +455,15 @@ export class Campaign extends Field {
       const id = `soldier${i}`;
       if (this.folk.has(id)) return;
       const y = w.up ? this.g.world.physics.floor(w.at[0], this.g.world.island.field.at(w.at[0], w.at[1]) + 6, w.at[1], 0.2, 5) : undefined,
-        a = sim.spawn({ kind: 'npc', team: w.range ? 1 : 0, unit: 'trooper', name: 'Rifleman' }, w.at[0], w.at[1], y);
+        a = sim.spawn({ kind: 'npc', team: w.range ? 1 : 0, unit: w.who, name: 'Rifleman' }, w.at[0], w.at[1], y);
       stand(id, a, w.yaw, w.clip);
+      a.guard = w.clip === null;
+      if (w.sits !== undefined)
+        a.seat = {
+          on: this.ground,
+          at: new THREE.Vector3(w.at[0], this.g.world.island.field.at(w.at[0], w.at[1]) + w.sits, w.at[1]),
+          yaw: w.yaw * RAD,
+        };
       if (w.range) {
         a.stow = false;
         a.brain = new Drill(mind, a, [47, 287]);
@@ -766,7 +775,7 @@ export class Campaign extends Field {
   private relief() {
     const { sim, mind, nav } = this.g,
       p = this.me.pos;
-    for (const c of CAMPS) {
+    for (const [n, c] of CAMPS.entries()) {
       const l = this.guards.get(c.id),
         d = far(p, c.x, c.z);
       if (l) {
@@ -781,12 +790,10 @@ export class Campaign extends Field {
         c.id,
         [0, 1].map((i) => {
           const at = nav.nearest(c.x + (i ? -3.4 : 3), c.z + (i ? 2.6 : -3.2), 6) ?? c,
-            a = sim.spawn({ kind: 'npc', team: 0, unit: 'trooper', name: 'Rifleman' }, at.x, at.z),
+            a = sim.spawn({ kind: 'npc', team: 0, unit: TROOPERS[(n + i) % 3], name: 'Rifleman' }, at.x, at.z),
             b = new Civil(mind, a);
-          a.invulnerable = true;
+          a.invulnerable = a.guard = true;
           a.yaw = a.data.yaw = Math.atan2(at.x - c.x, at.z - c.z);
-          a.stow = i === 1;
-          b.idle = i ? 'foldarms' : null;
           a.brain = b;
           return a;
         }),

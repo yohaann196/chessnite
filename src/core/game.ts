@@ -589,7 +589,7 @@ export class Game {
         r: 2.1,
         label: c.kind === 'case' ? 'Open the case' : 'Open the supplies',
         hold: 0.45,
-        clip: 'openchest',
+        clip: 'open',
         use: () => loot.open(c, p, this.mode?.table?.(c) ?? (c.kind === 'case' ? caseTable(c.tier) : supplyTable(c.tier))),
       });
   }

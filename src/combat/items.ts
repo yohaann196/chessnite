@@ -41,7 +41,7 @@ export class Items {
     a.using = { id, t: 0, dur: ITEMS[id].time };
     a.reloadT = a.drawT = 0;
     a.emote = null;
-    a.view?.left(id === 'med' ? 'interact' : 'openchest', 2 / ITEMS[id].time);
+    a.view?.left(id === 'med' ? 'interact' : 'open', 2 / ITEMS[id].time);
     this.sim.sfx(id === 'med' ? 'medkit' : 'plate', a.pos, 0.6);
     return true;
   }

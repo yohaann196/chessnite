@@ -29,6 +29,7 @@ const u = (o: Partial<U> & Pick<U, 'name' | 'weapon'>): U => ({
   cash: [4, 10],
   ...o,
 });
+const own = u({ name: 'Rifleman', weapon: 'm4', hp: 90, armor: 0.1, skill: 0.5, range: [10, 38] });
 const LIST: Record<string, U> = {
   rifleman: u({ name: 'Rifleman', weapon: 'akm', frags: true }),
   scout: u({ name: 'Scout', weapon: 'machine_pistol', hp: 55, run: 5.4, sprint: 7.8, range: [4, 16], skill: 0.4, xp: 18 }),
@@ -57,8 +58,15 @@ const LIST: Record<string, U> = {
   // base
   control: u({ name: 'Control', weapon: 'pistol' }),
   quartermaster: u({ name: 'Okafor', weapon: 'pistol' }),
-  trooper: u({ name: 'Rifleman', weapon: 'm4', hp: 90, armor: 0.1, skill: 0.5, range: [10, 38] }),
+  trooper: own,
+  trooper_2: own,
+  trooper_3: own,
+  trooper_4: own,
   crew: u({ name: 'Ground crew', weapon: 'pistol', hp: 80 }),
 };
 export const UNIT: Record<string, UnitInfo> = Object.fromEntries(Object.entries(LIST).map(([id, x]) => [id, { id, ...x }]));
+/** Our own soldiers: the same rifle, different people. The last one stays at the camp. */
+export const TROOPERS = ['trooper', 'trooper_2', 'trooper_3', 'trooper_4'] as const;
+/** Who has to be there when one of these can call for two riflemen. */
+export const fireteam = (outfits: string[]) => (outfits.some((o) => o.startsWith('mulan')) ? TROOPERS.slice(0, 2) : []);
 export const LEADERS = ['nottingham', 'bluebeard', 'ahab', 'mordred', 'moriarty'] as const;

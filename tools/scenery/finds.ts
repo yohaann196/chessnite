@@ -104,8 +104,8 @@ export const aidkit: Plan = (k) => {
 };
 /** Banknotes with a paper band. */
 export const cash: Plan = (k) => {
-  const note = P('cloth', '#8f9a83', { u: 0.25 }),
-    edge = P('cloth', '#c9cdb9', { u: 0.15 }),
+  const note = P('cloth', '#8f9a83'),
+    edge = P('cloth', '#c9cdb9'),
     one = (x: number, y: number, z: number, ry: number) =>
       k.at(x, y, z, ry, () => {
         k.box([0.19, 0.03, 0.084], [0, 0.016, 0], edge, { cut: false });

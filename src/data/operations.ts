@@ -268,7 +268,7 @@ export const OPS: Op[] = [
             model: 'satchel',
             sub: 'Red, then green. Not the other way round',
           },
-          { at: [326.4, 88], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
+          { at: [322.5, 84.5], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
           { at: [325.6, 64], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
           { at: [326.4, 46], label: 'Cut the wires', hold: 2.4, sound: 'switch', model: 'satchel' },
         ],

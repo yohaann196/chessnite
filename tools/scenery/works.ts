@@ -331,8 +331,14 @@ export const tent: Plan = (k) => {
       [s * (X - 0.55), 0.02, Z + 0.22],
       [s * 0.18, H - 0.45, Z + 0.05],
     ];
-    k.poly(s < 0 ? o : [...o].reverse(), ci);
-    k.poly(s < 0 ? [...o].reverse() : o, c);
+    // the four corners are not in one plane: folded along the same line inside and outside
+    for (const t of [
+      [o[0], o[1], o[2]],
+      [o[0], o[2], o[3]],
+    ]) {
+      k.poly(s < 0 ? t : [...t].reverse(), ci);
+      k.poly(s < 0 ? [...t].reverse() : t, c);
+    }
   }
   k.poly(
     [

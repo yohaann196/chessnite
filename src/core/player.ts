@@ -330,7 +330,7 @@ export class PlayerController {
     this.swingT = 0.52;
     a.swing = 0.5;
     a.emote = null;
-    a.view?.gesture(Math.random() < 0.5 ? 'swinga' : 'chop', 1.1, 0.05);
+    a.view?.gesture(Math.random() < 0.5 ? 'swing' : 'chop', 1.1, 0.05);
     this.sim.sfx('swing', a.pos, 0.4, 0.95 + Math.random() * 0.1);
     this.sim.shots.later(0.2, () => {
       if (!a.alive) return;

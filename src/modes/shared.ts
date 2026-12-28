@@ -8,7 +8,7 @@ import { HERO } from '../data/heroes';
 import { OUTFIT, OUTFITS, type Outfit } from '../data/outfits';
 import { levelOf, rankOf, type PerkId } from '../data/perks';
 import type { HeroId } from '../data/types';
-import { UNIT } from '../data/units';
+import { TROOPERS, UNIT } from '../data/units';
 import { FOUND } from '../data/weapons';
 import { banner, toast, ui } from '../ui/state';
 
@@ -55,7 +55,7 @@ export function raiseHandler(g: Game) {
         e = sim.spawn(
           {
             kind: a.kind === 'enemy' || a.kind === 'boss' ? 'enemy' : 'ally',
-            unit: a.kind === 'enemy' || a.kind === 'boss' ? 'rifleman' : 'trooper',
+            unit: a.kind === 'enemy' || a.kind === 'boss' ? 'rifleman' : TROOPERS[i % 2],
             team: a.team,
           },
           p.x,

@@ -86,6 +86,12 @@ python tools/people/assemble.py "$ROCKETBOX" out mulan hood
 node tools/people/pack.mjs out mulan hood
 ```
 
+How they move comes from the two Universal Animation Library files; the script lists the clips that are used:
+
+```bash
+node tools/people/anims.mjs <first library .glb> <second library .glb>
+```
+
 ## Weapons and kit
 
 ```bash

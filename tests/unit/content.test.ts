@@ -166,6 +166,9 @@ describe('missions, jobs and operations', () => {
           const d = short(from, at);
           if (d > (s.do === 'clear' ? 20 : 9)) wrong.push(`${what}: one gets no nearer to ${at} than ${d} m`);
           else from = at;
+          // what has to be used lies within arm's reach of somewhere to stand
+          const p = s.do === 'use' && nav.nearest(at[0], at[1]);
+          if (p && Math.hypot(p.x - at[0], p.z - at[1]) > 2.2) wrong.push(`${what}: nobody can stand near ${at}`);
         }
       }
     }

@@ -224,7 +224,7 @@ export class Loot {
     if (c.opened || c.fall > 0) return;
     c.opened = true;
     c.openT = 0.001;
-    by.view?.act('openchest', 1.6);
+    by.view?.act('open', 1.6);
     this.sim.sfx('case', c.pos, 0.8);
     this.sim.shots.later(0.4, () => {
       const y = (c.ry * Math.PI) / 180,

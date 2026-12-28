@@ -10,6 +10,7 @@ import { HERO } from '../data/heroes';
 import { surnames } from '../data/names';
 import { DEFAULT_OUTFIT, outfitsOf } from '../data/outfits';
 import { HEROES, type HeroId } from '../data/types';
+import { fireteam } from '../data/units';
 import { POIS } from '../data/world';
 import { clockText } from '../data/text';
 import { banner, clearBanners, feed, toast, ui, type Results } from '../ui/state';
@@ -96,7 +97,7 @@ export class LastSquad implements Mode, Match {
   needs(): Needs {
     const d = this.g.save.data,
       worn = [d.hero, ...this.mates].map((h) => d.outfits[h]).concat(this.cast.map((c) => c.outfit));
-    return { people: [...worn, 'trooper'], gear: [...outfitGear(worn), ...COMMON] };
+    return { people: [...worn, ...fireteam(worn)], gear: [...outfitGear(worn), ...COMMON] };
   }
   get zone() {
     return this.ring.zone;

@@ -7,7 +7,7 @@ import type { Interactable } from '../core/player';
 import { GARRISON, GARRISONS, type Garrison } from '../data/garrisons';
 import { HERO } from '../data/heroes';
 import type { Grade, HeroId } from '../data/types';
-import { UNIT } from '../data/units';
+import { fireteam, UNIT } from '../data/units';
 import { BARKS, direction, VOICE } from '../data/voices';
 import { FOUND } from '../data/weapons';
 import { feed, radio, toast, ui, type Task } from '../ui/state';
@@ -65,7 +65,7 @@ export abstract class Field implements Mode {
   protected abstract cast(): { people: string[]; outfits: string[] };
   needs(): Needs {
     const c = this.cast(),
-      units = [...this.foes(), 'trooper'];
+      units = [...this.foes(), ...fireteam(c.outfits)];
     return {
       people: [...c.outfits, ...c.people, ...units],
       gear: [

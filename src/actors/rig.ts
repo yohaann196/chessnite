@@ -52,30 +52,20 @@ const LOOPS = new Set([
   'swimidle',
   'aim',
   'gunidle',
-  'castidle',
-  'dance',
   'sit',
   'sittalk',
   'talk',
   'kneel',
   'formal',
-  'push',
-  'torch',
-  'ride',
-  'harvest',
   'foldarms',
-  'lantern',
-  'no',
   'rail',
+  'no',
   'call',
   'guard',
   'phone',
-  'flip',
   'slide',
   'chop',
-  'carry',
-  'zombieidle',
-  'zombiewalk',
+  'dazed',
 ]);
 
 export type RestPose = Map<string, { q: THREE.Quaternion; p: THREE.Vector3; parent: string | null }>;
@@ -183,10 +173,24 @@ export function bakeClips(scene: THREE.Object3D, anims: THREE.AnimationClip[], r
     clips.set(c.name, { name: c.name, frames, duration: c.duration, loop: LOOPS.has(c.name), rot, pel });
   }
 
-  for (const n of ['throw', 'swinga']) clips.set(`${n}_l`, mirrored(clips.get(n)!, restB));
+  for (const n of ['throw', 'swing']) clips.set(`${n}_l`, mirrored(clips.get(n)!, restB));
+  clips.set('stand', atEase(clips.get('foldarms')!, clips.get('formal')!));
   return { clips, fingers, restPelvis: pelvisLocalB, rest: restB };
 }
 
+/** Simply standing there: the arms hang as they do in the middle of a calm step. */
+function atEase(body: Clip, step: Clip): Clip {
+  const rot = body.rot.slice(),
+    mean = [0, 0, 0, 0];
+  for (const b of ['clavicle', 'upperarm', 'lowerarm', 'hand'].flatMap((x) => [`${x}_l`, `${x}_r`])) {
+    const i = BI[b as BoneName];
+    mean.fill(0);
+    for (let f = 0; f < step.frames; f++) for (let k = 0; k < 4; k++) mean[k] += step.rot[(f * NB + i) * 4 + k];
+    const l = Math.hypot(...mean);
+    for (let f = 0; f < body.frames; f++) for (let k = 0; k < 4; k++) rot[(f * NB + i) * 4 + k] = mean[k] / l;
+  }
+  return { ...body, name: 'stand', rot };
+}
 /** The same move with left and right exchanged. */
 function mirrored(c: Clip, rest: RestPose): Clip {
   const n = c.frames,

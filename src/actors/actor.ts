@@ -190,6 +190,7 @@ export class Actor {
   tool: Tool = 'weapon';
   emote: string | null = null;
   talk: string | null = null;
+  /** one of the people at the camp who keeps the weapon in hand */ guard = false;
   invulnerable = false;
   hidden = false;
   frozenInput = false;
@@ -247,6 +248,10 @@ export class Actor {
     this.slot = 0;
     this.charges = h.q.charges ?? 1;
     this.reloadT = this.drawT = this.burst = 0;
+  }
+  /** Somebody who does not carry a weapon here. */
+  get unarmed() {
+    return this.kind === 'npc' && !this.guard;
   }
   get gun(): Gun {
     return this.slots[this.slot] ?? this.slots[0];
