@@ -1,7 +1,7 @@
-/** Sherwood, Benbow Harbour, Howards End and Sleepy Hollow. */
+/** Farms, cottages, the pub and the church. */
 import { type Hole, type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
 import { beam, chimney, deck, door, IRON, mould, quoins, rail, roof, shadeOf, stairs, wallLamp, WHITE, win, type WinStyle } from './parts.ts';
-import { band, bed, BOARDS, chair, cornice, counter, CROWN, hearth, joists, LIME, pendant, rug, shelf, shell, sign, stool, table, text } from './shell.ts';
+import { band, bed, BOARDS, chair, cornice, CROWN, hearth, joists, LIME, pendant, rug, shelf, shell, table, text } from './shell.ts';
 
 export const OAKEN = '#a08c78',
   oak = P('planks', OAKEN),
@@ -50,7 +50,7 @@ function frame(k: Kit, L: number, y0: number, y1: number, xs: number[], braces: 
   if (k.lod < 2) for (const [a, b] of braces) beam(k, [a, y0 + 0.1, 0.01], [b, y1 - 0.2, 0.01], 0.066, 0.15, p);
 }
 
-// ------------------------------------------------------------------ Sherwood
+// ------------------------------------------------------------------ farm, lodge and sheds
 /** Timber frame on a stone foot, lime plaster, clay tiles. One room and a loft. */
 export const cottage: Plan = (k) => {
   const w = 7.6,
@@ -139,93 +139,7 @@ export const cottage2: Plan = (k) => {
   k.spot(-0.2, 0.02, -2.2, 0);
   k.spot(3.2, h, 1.2, 200);
 };
-/** The Blue Boar: a coaching inn with an upper floor that leans out over the street. */
-export const inn: Plan = (k) => {
-  const X = 6.6,
-    Z = 4.4,
-    h0 = 3.05,
-    h1 = 2.8,
-    j = 0.42,
-    rise = 3.7,
-    st = P('rubble', '#dcd4c6'),
-    fill = P('plaster', '#f0e6d2'),
-    FR = '#6d5a48',
-    tiles = P('tiles', '#e0cdbd'),
-    sty: WinStyle = { frame: FR, nx: 2, ny: 3, sill: oak, recess: 0.08 };
-  shell(k, {
-    w: X * 2,
-    d: Z * 2,
-    h: [h0],
-    t: 0.4,
-    out: st,
-    jamb: oak,
-    win: (s) => (s === 0 ? { xs: [1.8, 4.2, 9.4, 11.6], w: 1.3, h: 1.35, style: { ...sty, lintel: oak } } : s === 2 ? { xs: [3, 10], w: 1.3, h: 1.35, style: { ...sty, lintel: oak } } : { n: 1, w: 1.3, h: 1.35, style: { ...sty, lintel: oak } }),
-    doors: [
-      { side: 0, x: X, w: 1.6, h: 2.35, style: { kind: 'plank', leaf: '#5d4a3a', frame: '#6d5a48', two: false, step: P('granite', '#c8c2b6'), lintel: oak } },
-      { side: 2, x: 6.6, w: 1.3, h: 2.25, style: { kind: 'plank', leaf: '#6d5a48', frame: '#6d5a48', lintel: oak } },
-    ],
-    stair: { x: -X + 1.1, z: 2.6, run: 3.8, w: 1.15, upto: 1, rail: '#7d6650' },
-    ceil: P('plaster', '#d9cfba'),
-  });
-  // upper floor, wider than the one below
-  const U = X + j,
-    V = Z + j,
-    t = 0.26,
-    y1 = h0 + h1,
-    W = (x: number): Hole => ({ x, y: h0 + 0.85, w: 1.35, h: 1.35, jamb: oak, fill: win({ ...sty, nx: 3 }) });
-  k.wall([-U, V], [U, V], h0, y1, t, fill, LIME, [1.9, 4.9, 9.14, 12.14].map(W));
-  k.wall([U, V], [U, -V], h0, y1, t, fill, LIME, [2.4, 7.2].map(W));
-  k.wall([U, -V], [-U, -V], h0, y1, t, fill, LIME, [2.6, 7.0, 11.4].map(W));
-  k.wall([-U, -V], [-U, V], h0, y1, t, fill, LIME, [2.4, 7.2].map(W));
-  for (const [z, r] of [[V, 0], [-V, 180]]) k.at(0, 0, z, r, () => frame(k, U * 2, h0, y1, r ? [-U + 0.1, -5.4, -3.4, -1, 1, 3.4, 5.4, U - 0.1] : [-U + 0.1, -4.4, -2.9, -1.4, 0, 1.4, 2.9, 4.4, U - 0.1], r ? [] : [[-0.1, -1.3], [0.1, 1.3]], [h0 + 0.75]));
-  for (const s of [1, -1]) k.at(s * U, 0, 0, s * 90, () => frame(k, V * 2, h0, y1, [-V + 0.1, -3.2, -1.6, 0, 1.6, 3.2, V - 0.1], [[-0.1, -1.5], [0.1, 1.5]], [h0 + 0.75]));
-  for (const s of [1, -1]) {
-    k.poly(s > 0 ? [[-U, h0, V], [-U, h0, Z - 0.1], [U, h0, Z - 0.1], [U, h0, V]] : [[-U, h0, -Z + 0.1], [-U, h0, -V], [U, h0, -V], [U, h0, -Z + 0.1]], P('planks', '#a89581'), { nor: [0, -1, 0] });
-    k.poly(s > 0 ? [[X - 0.1, h0, V], [X - 0.1, h0, -V], [U, h0, -V], [U, h0, V]] : [[-U, h0, V], [-U, h0, -V], [-X + 0.1, h0, -V], [-X + 0.1, h0, V]], P('planks', '#a89581'), { nor: [0, -1, 0] });
-    if (k.lod < 2) for (let i = 0; i < 12; i++) k.box([0.14, 0.17, j + 0.2], [-U + 0.55 + (i * (2 * U - 1.1)) / 11, h0 - 0.08, s * (Z + j / 2)], oak, { cut: false });
-  }
-  deck(k, -U + t, U - t, -V + t, V - t, h0 + 0.01, 0.03, BOARDS, P('plaster', '#d9cfba'), [-X + 0.5, -X + 1.7, -1.2, 1.84]);
-  deck(k, -U + t, U - t, -V + t, V - t, y1, 0.18, P('planks', '#c0ae98'), P('plaster', '#e4ddcf'));
-  gables(k, U, V, y1, rise * 0.985, t, P('siding', '#b3a08a'), null, { w: 1.1, h: 1.0, y: 0.7, style: { frame: FR, nx: 2, ny: 2, glass: true } });
-  roof(k, { l: U * 2, w: V * 2, y: y1, rise, over: 0.5, verge: 0.4, paint: tiles, trim: '#6d5a48', gutter: '#4b4a47', under: P('planks', '#b9a690') });
-  const sl = rise / V;
-  for (const x of [-3.7, 0, 3.7]) k.at(x, y1 + 0.35, V - 0.35 / sl, 0, () => dormer(k, { w: 1.7, h: 1.25, slope: sl, roof: tiles, wall: fill, trim: '#6d5a48', style: { frame: FR } }));
-  chimney(k, -X + 0.6, -1.6, h0, y1 + rise + 1.0, { w: 1.0, d: 1.2, paint: P('brick', '#e6dcd2'), pots: 3 });
-  chimney(k, X - 0.6, 1.4, h0, y1 + rise + 0.6, { w: 1.0, d: 0.8, paint: P('brick', '#e6dcd2') });
-  // taproom
-  hearth(k, X - 0.42, 0, -90, 0.02, P('blocks', '#d8d0bf'), true, h0);
-  counter(k, 1.2, -2.3, 0, 4.4, 0.02);
-  for (const x of [-0.3, 0.8, 1.9, 2.9]) stool(k, x, -1.55, 0.02);
-  shelf(k, 0.3, -Z + 0.58, 0, 0.02, 1.7, 2.1, '#6f543c', 'jars');
-  shelf(k, 2.2, -Z + 0.58, 0, 0.02, 1.7, 2.1, '#6f543c', 'jars');
-  for (const [x, z] of [[-2.4, 2.1], [2.7, 2.2], [-2.2, -2.6]]) {
-    table(k, x, z, 0, 1.5, 0.85, '#8d6f52', 0.02);
-    for (const a of [-0.4, 0.4]) {
-      chair(k, x + a, z + 0.65, 180, '#7a5a3e', 0.02);
-      chair(k, x + a, z - 0.65, 0, '#7a5a3e', 0.02);
-    }
-  }
-  joists(k, -X + 1.8, X, -Z + 0.4, Z - 0.4, h0 - 0.2, OAKEN, 1.7);
-  for (const x of [-2.2, 2.4]) pendant(k, x, h0 - 0.2, 0.6, 0.55, 6);
-  // rooms above
-  for (const [x, z, r] of [[3.4, -2.9, 0], [5.4, 2.6, 180], [0.2, -2.9, 0]]) bed(k, x, z, r, h0, true, k.pick(['#6d3b34', '#46586a', '#5d6a48']));
-  shelf(k, 1.9, V - t - 0.2, 180, h0, 1.1, 1.9);
-  rug(k, 1.4, 0.4, 3.2, 2.0, '#6a4238', h0);
-  pendant(k, 1.5, y1 - 0.2, 0.4, 0.4, 6);
-  // sign on an iron arm, and the name over the door
-  k.at(-1.55, h0 + 0.35, V + 0.05, 0, () => {
-    k.rod([0, 0.6, 0], [0, 0.6, 1.5], 0.022, P('paint', IRON), 6);
-    k.rod([0, -0.1, 0], [0, 0.6, 0.8], 0.016, P('paint', IRON), 6);
-    k.at(0, -0.12, 0.95, 90, () => sign(k, ['The', 'Blue Boar'], 1.15, 1.1, '#27405a', '#e2c078', { both: true, size: 0.23 }));
-  });
-  wallLamp(k, -1.05, 2.3, Z + 0.02);
-  wallLamp(k, 1.05, 2.3, Z + 0.02);
-  k.spot(4.9, 0.02, -3.3, -40);
-  k.spot(6.2, h0, -3.8, -50);
-  k.spot(-5.7, h0, -3.8, 40);
-};
-
-// ------------------------------------------------------------------ Howards End
+// ------------------------------------------------------------------ cottages
 export const farmhouse: Plan = (k) => {
   const X = 5.4,
     Z = 3.9,
@@ -338,111 +252,8 @@ export const barn: Plan = (k) => {
   k.spot(5.8, h - 1.1, 2.6, -120);
   k.spot(-6.2, 0.03, 0.5, 90);
 };
-export const windmill: Plan = (k) => {
-  const white = P('siding', '#f0ebdf'),
-    br = P('tanbrick', '#e3c9ba');
-  k.lathe([[4.1, -1], [4.0, 2.6]], [0, 0, 0], br, 24, { col: true, cut: true });
-  k.lathe([[4.35, 2.55], [4.35, 2.7], [3.55, 2.7]], [0, 0, 0], P('planks', '#b5a28c'), 24);
-  k.lathe([[3.55, 2.7], [2.35, 11.4]], [0, 0, 0], white, 24, { cut: true });
-  if (k.solid) k.ccyl(3.1, 8.8, [0, 7, 0]);
-  k.lathe([[2.5, 11.3], [2.55, 11.7], [2.3, 12.7], [1.5, 13.6], [0.5, 13.95], [0, 14]], [0, 0, 0], P('slate', '#a9adb0'), 24);
-  if (k.lod < 2) {
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      k.at(Math.sin(a) * 4.28, 2.7, Math.cos(a) * 4.28, (a * 180) / Math.PI, () => k.box([0.07, 0.95, 0.07], [0, 0.47, 0], P('paint', WHITE), { cut: false }));
-    }
-    k.lathe([[4.24, 3.6], [4.32, 3.6], [4.32, 3.67], [4.24, 3.67], [4.24, 3.6]], [0, 0, 0], P('paint', WHITE), 24);
-  }
-  for (const [a, y, r] of [[0, 5.2, 3.18], [120, 5.2, 3.18], [240, 7.6, 2.85], [0, 8.6, 2.72], [60, 1.0, 4.02], [300, 1.0, 4.02]])
-    k.at(Math.sin((a * Math.PI) / 180) * r, y, Math.cos((a * Math.PI) / 180) * r, a, () => {
-      k.box([1.1, 1.4, 0.3], [0, 0.7, 0], P('paint', WHITE), { cut: false });
-      k.at(0, 0.1, 0.2, 0, () => win({ glass: true, nx: 2, ny: 3, recess: 0 })(k, { x: 0, y: 0, w: 0.9, h: 1.2 }));
-    });
-  k.at(0, 0, 4.0, 0, () => {
-    k.box([1.6, 2.5, 0.3], [0, 1.25, 0], P('paint', WHITE), { cut: false });
-    k.at(0, 0, 0.34, 0, () => door({ kind: 'plank', leaf: '#3f5a50', open: null })(k, { x: 0, y: 0, w: 1.3, h: 2.35 }));
-  });
-  k.rod([0, 12.3, 1.8], [0, 12.55, 3.5], 0.16, P('plating', '#7a7570'), 8, true);
-  wallLamp(k, 1.1, 2.1, 4.05);
-};
-/** Turns around its own z axis. */
-export const sails: Plan = (k) => {
-  k.cyl(0.3, 0.4, [0, 0, 0], P('plating', '#7a7570'), 10, { rx: 90 });
-  for (let i = 0; i < 4; i++)
-    k.at(0, 0, 0.05 * (i % 2), 0, () => {
-      k.box([0.2, 8.2, 0.16], [0, 4.1, 0], oak);
-      for (const x of k.lod === 2 ? [0.85] : [0.45, 1.1, 1.75]) k.box([0.05, 6.4, 0.05], [x, 4.8, 0], P('paint', WHITE), { cut: false });
-      if (k.lod < 2) for (let j = 0; j < 17; j++) k.box([1.75, 0.045, 0.04], [0.9, 1.7 + j * 0.39, 0], P('paint', WHITE), { cut: false });
-      k.poly([[0.12, 1.7, -0.03], [1.72, 1.7, -0.03], [1.72, 6.4, -0.03], [0.12, 6.4, -0.03]], P('cloth', '#e9e1cf'));
-      k.poly([[1.72, 1.7, -0.035], [0.12, 1.7, -0.035], [0.12, 6.4, -0.035], [1.72, 6.4, -0.035]], P('cloth', '#e9e1cf'));
-    }, 0, i * 90);
-};
 
-// ------------------------------------------------------------------ Benbow Harbour
-const seaside = (o: { name?: string[]; shop?: boolean; storeys?: number; X?: number }): Plan => (k) => {
-  const X = o.X ?? 3.7,
-    Z = 3.6,
-    h = [2.95, 2.65, 2.5].slice(0, o.storeys ?? 2),
-    top = h.reduce((a, b) => a + b, 0),
-    rise = 2.4,
-    wall = P('stucco', '#f3efe6'),
-    trim = '#f4f2ec',
-    sty: WinStyle = { frame: trim, nx: 2, ny: 4, sash: true, sill: P('slab', '#b9b6ae') };
-  shell(k, {
-    w: X * 2,
-    d: Z * 2,
-    h,
-    t: 0.34,
-    out: wall,
-    foot: { h: 0.4, p: P('stucco', '#6f7a80') },
-    win: (s, f) =>
-      s === 0
-        ? f === 0
-          ? o.shop
-            ? { xs: [X * 2 - 2.2], w: 2.9, h: 1.85, y: 0.62, style: { frame: '#2f4f5a', nx: 4, ny: 2, sill: P('paint', '#2f4f5a') } }
-            : { xs: [X * 2 - 2.0], w: 1.2, h: 1.55, y: 0.8, style: { ...sty, shutters: '#4f7484' } }
-          : { xs: [1.7, X * 2 - 1.7], w: 1.05, h: 1.45, y: 0.7, style: { ...sty, shutters: o.shop ? null : '#4f7484' } }
-        : s === 2
-          ? { n: 2, w: 1.0, h: 1.4, style: sty }
-          : f
-            ? { n: 1, w: 0.9, h: 1.3, style: sty }
-            : null,
-    doors: [
-      { side: 0, x: 1.6, w: 1.3, h: 2.3, style: { leaf: o.shop ? '#2f4f5a' : '#a2452f', frame: trim, kind: o.shop ? 'glazed' : 'panel', step: P('slab', '#c2beb4') } },
-      { side: 2, x: X, w: 1.25, h: 2.25, style: { kind: 'plank', leaf: '#6f7a80', frame: trim } },
-    ],
-    stair: { x: -X + 1.0, z: 1.5, run: 3.3 - 0.3, w: 1.0 },
-  });
-  gables(k, X, Z, top, rise * 0.985, 0.34, wall, null);
-  roof(k, { l: X * 2, w: Z * 2, y: top, rise, over: 0.3, verge: 0.12, paint: P('slate', '#c4c9cc'), trim, pipes: [[1, 1], [-1, -1]] });
-  const sl = rise / Z;
-  if (!o.shop) k.at(0.9, top + 0.3, Z - 0.45, 0, () => dormer(k, { w: 1.3, h: 1.05, slope: sl, roof: P('slate', '#c4c9cc'), wall }));
-  chimney(k, X - 0.42, -0.6, top, top + rise + 0.8, { w: 0.6, d: 1.0, paint: P('brick', '#e0d3c8'), pots: 2 });
-  if (o.name) {
-    k.at(o.shop ? 0 : 0.7, 2.68, Z + 0.06, 0, () => sign(k, o.name!, o.shop ? X * 2 - 0.3 : 4.2, 0.46, o.shop ? '#2f4f5a' : '#23303a', '#efe3c4', { size: 0.24 }));
-    if (o.shop) awning(k, 1.45 + 0.1, 2.5, Z + 0.04, 3.2, 1.2, '#e8e2d2', '#5d7f8a');
-  }
-  if (o.shop) {
-    counter(k, 1.6, -0.9, 0, 2.6, 0.02, '#8d6f52');
-    shelf(k, 1.0, -Z + 0.53, 0, 0.02, 1.8, 2.2, '#84664a', 'jars');
-    shelf(k, X - 0.53, 1.2, -90, 0.02, 1.8, 2.2, '#84664a', 'jars');
-  } else {
-    hearth(k, X - 0.34, -0.6, -90, 0.02, P('slab', '#d0ccc2'), true, h[0]);
-    table(k, 1.1, 1.3, 90, 1.4, 0.8, '#b39672', 0.02);
-    chair(k, 0.4, 1.3, 90, '#8c6d4f', 0.02);
-    chair(k, 1.8, 1.4, -90, '#8c6d4f', 0.02);
-    rug(k, 1.4, -0.7, 1.8, 1.8, '#3f5a6a');
-  }
-  bed(k, X - 1.3, -1.7, 0, h[0], true, '#3f5a6a');
-  shelf(k, 1.0, Z - 0.52, 180, h[0], 0.9, 1.8);
-  if (h.length > 2) bed(k, X - 1.3, 1.4, 180, h[0] + h[1], true, '#8a5a3a');
-  k.spot(X - 0.9, 0.02, Z - 0.9, 200);
-  k.spot(0.3, h[0], -Z + 0.8, 0);
-  wallLamp(k, 0.65 - X + 1.95, 2.15, Z + 0.02);
-};
-export const harbour = seaside({});
-export const harbourshop = seaside({ shop: true, name: ['SHIP CHANDLER'] });
-export const tavern = seaside({ storeys: 3, X: 4.8, name: ['Admiral Benbow'] });
+// ------------------------------------------------------------------ pub
 /** Striped canvas over a shop window: centre x, top height, wall z, width, reach. */
 export function awning(k: Kit, x: number, y: number, z: number, w: number, r: number, a: string, b: string) {
   const n = k.lod === 2 ? 1 : Math.round(w / 0.32),
@@ -458,43 +269,8 @@ export function awning(k: Kit, x: number, y: number, z: number, w: number, r: nu
   }
   if (k.lod === 0) for (const s of [-1, 1]) k.rod([x + (s * w) / 2, y - dy, z + r], [x + (s * w) / 2, y - 0.7, z], 0.013, P('paint', IRON), 5);
 }
-export const lighthouse: Plan = (k) => {
-  const white = P('stucco', '#f4f1ea'),
-    red = P('stucco', '#a5402f'),
-    st = P('blocks', '#d9d4c8');
-  k.lathe([[3.7, -1.5], [3.6, 0.9]], [0, 0, 0], st, 28, { col: true, cut: true });
-  k.lathe([[3.7, 0.9], [3.7, 1.0], [3.1, 1.05]], [0, 0, 0], st, 28);
-  const r = (y: number) => 3.1 - ((y - 1) / 17) * 1.05;
-  for (const [a, b, p] of [[1, 6.6, white], [6.6, 12.2, red], [12.2, 18, white]] as [number, number, Paint][]) k.lathe([[r(a), a], [r(b), b]], [0, 0, 0], p, 28, { cut: true });
-  if (k.solid) k.ccyl(2.6, 17, [0, 9.5, 0]);
-  k.lathe([[2.05, 17.6], [2.3, 17.9], [2.9, 18], [2.9, 18.16], [1.2, 18.16]], [0, 0, 0], st, 28);
-  if (k.solid) k.ccyl(2.9, 0.2, [0, 18.06, 0]);
-  const n = k.lod === 0 ? 24 : 10;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    k.rod([Math.sin(a) * 2.78, 18.1, Math.cos(a) * 2.78], [Math.sin(a) * 2.78, 19.1, Math.cos(a) * 2.78], 0.022, P('paint', IRON), 5);
-  }
-  for (const y of k.lod === 2 ? [19.1] : [18.6, 19.1]) k.lathe([[2.755, y - 0.025], [2.81, y - 0.025], [2.81, y + 0.025], [2.755, y + 0.025], [2.755, y - 0.025]], [0, 0, 0], P('paint', IRON), 28);
-  // lantern room
-  k.lathe([[1.35, 18.16], [1.35, 18.8]], [0, 0, 0], white, 16);
-  k.lathe([[1.3, 18.8], [1.3, 20.7]], [0, 0, 0], P('glass', '#8fa4a8', { g: 0.3 }), 16);
-  for (let i = 0; i < 8 && k.lod < 2; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    k.rod([Math.sin(a) * 1.32, 18.8, Math.cos(a) * 1.32], [Math.sin(a) * 1.32, 20.7, Math.cos(a) * 1.32], 0.04, P('paint', IRON), 5);
-  }
-  k.lathe([[1.55, 20.7], [1.5, 20.85], [1.0, 21.5], [0.35, 21.9], [0.22, 22.1], [0.22, 22.35], [0.05, 22.5], [0.03, 23.4], [0, 23.4]], [0, 0, 0], P('paint', '#7c3226'), 20);
-  for (const [a, y] of [[0, 5], [0, 10], [0, 14.6], [180, 7.5], [180, 12.4]])
-    k.at(Math.sin((a * Math.PI) / 180) * (r(y) - 0.06), y, Math.cos((a * Math.PI) / 180) * (r(y) - 0.06), a, () => {
-      k.box([0.95, 1.35, 0.22], [0, 0.67, 0], st, { cut: false });
-      k.at(0, 0.12, 0.16, 0, () => win({ glass: true, nx: 2, ny: 3, recess: 0 })(k, { x: 0, y: 0, w: 0.7, h: 1.1 }));
-    });
-  k.at(0, 0.0, 3.56, 0, () => {
-    k.box([1.9, 2.75, 0.34], [0, 1.35, 0], st, { cut: false });
-    k.at(0, 0, 0.36, 0, () => door({ leaf: '#7c3226', open: null, light: 0.35 })(k, { x: 0, y: 0, w: 1.35, h: 2.5 }));
-  });
-};
 
-// ------------------------------------------------------------------ Sleepy Hollow
+// ------------------------------------------------------------------ church and churchyard
 export const colonial: Plan = (k) => {
   const X = 4.7,
     Z = 3.7,

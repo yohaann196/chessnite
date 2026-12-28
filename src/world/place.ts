@@ -26,5 +26,15 @@ export function placeMatrix(p: Placed, ground: (x: number, z: number) => number,
   }
   if (Array.isArray(p.s)) s.set(p.s[0], p.s[1], p.s[2]);
   else s.setScalar(p.s ?? 1);
-  return out.compose(v, q1, s);
+  if (!p.rake) return out.compose(v, q1, s);
+  // both ends on the ground, so that the next piece carries on where this one stops
+  const h = 2 * s.x,
+    c = Math.cos(p.ry * RAD) * h,
+    n = Math.sin(p.ry * RAD) * h,
+    a = ground(p.x + c, p.z - n),
+    b = ground(p.x - c, p.z + n);
+  v.y = (a + b) / 2 + (p.y ?? 0);
+  out.compose(v, q1, s);
+  out.elements[1] += ((a - b) / (2 * h)) * s.x;
+  return out;
 }

@@ -27,5 +27,5 @@ export const BUILDINGS: Record<string, Prefab> = Object.fromEntries(
     .map(([n, f]) => [n, { plan: f as Plan, cell: CELL[n] }]),
 );
 function HELPERS() {
-  return ['gables', 'dormer', 'awning', 'mansard', 'railing', 'column', 'balustrade', 'spiral', 'ruined', 'gourd', 'bag', 'cotAt', 'mapAt', 'screens', 'radioAt', 'crateOf', 'bags', 'line', 'loft', 'round', 'wheel'];
+  return ['ammoCrate', 'packingCase', 'gables', 'dormer', 'awning', 'mansard', 'railing', 'column', 'balustrade', 'spiral', 'ruined', 'bag', 'crateOf', 'cotAt', 'mapAt', 'screens', 'radioAt', 'bags', 'line', 'loft', 'round', 'wheel'];
 }

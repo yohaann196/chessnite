@@ -150,15 +150,3 @@ export const recorder: Plan = (k) => {
     k.at(0, 0.066, 0.1012, 0, () => text(k, 'DO NOT OPEN', 0.03, white, 'sans'));
   }, 0, 0);
 };
-/** A pass on a lanyard. */
-export const pass: Plan = (k) => {
-  k.at(0, 0.008, 0, 20, () => {
-    k.box([0.19, 0.006, 0.125], [0, 0, 0], P('flat', '#dfe0da'), { cut: false });
-    k.box([0.19, 0.0066, 0.032], [0, 0, -0.046], P('flat', '#23465a'), { cut: false });
-    if (k.lod) return;
-    k.box([0.045, 0.0068, 0.058], [-0.06, 0, 0.022], P('flat', '#6d6a63'), { cut: false });
-    for (let i = 0; i < 4; i++) k.box([i % 2 ? 0.06 : 0.085, 0.0068, 0.006], [0.03, 0, 0 + i * 0.015], P('flat', '#5d5f5c'), { cut: false });
-    const p: [number, number][] = [[0, -0.0625], [0.03, -0.15], [0.12, -0.19], [0.17, -0.1], [0.13, -0.02]];
-    for (let i = 0; i < p.length - 1; i++) k.rod([p[i][0], 0.002, p[i][1]], [p[i + 1][0], 0.002, p[i + 1][1]], 0.006, P('cloth', '#2b3a44'), 5);
-  });
-};

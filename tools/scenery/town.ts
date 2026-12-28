@@ -1,4 +1,4 @@
-/** Baker Street. */
+/** The town: rows of brick houses with shops. */
 import { type Hole, type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
 import { chimney, deck, door, IRON, mould, rail, shadeOf, stairs, wallLamp, WHITE, win, type WinStyle } from './parts.ts';
 import { band, bed, chair, cornice, counter, CROWN, hearth, LIME, pendant, rug, shelf, shell, sign, stool, STRING, table, text } from './shell.ts';

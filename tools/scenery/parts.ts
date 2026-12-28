@@ -3,7 +3,6 @@ import { arch, type Hole, type Kit, P, type Paint, type V3 } from './kit.ts';
 
 export const WHITE = '#e6e2d8',
   OAK = '#8d6b49',
-  DARK = '#3b2d22',
   IRON = '#2a2927',
   LEAD = '#5d6263',
   BRASS = '#b98f4a';

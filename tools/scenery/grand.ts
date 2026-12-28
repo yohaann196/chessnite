@@ -1,4 +1,4 @@
-/** Pemberley, Camelot, the Château d'If and the ruin of Carfax Abbey. */
+/** Ardlair House, Fort Gair and the ruin of Carrow Abbey. */
 import { arch, type Hole, type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
 import { beam, deck, door, hip, IRON, quoins, rail, stairs, wallLamp, WHITE, type WinStyle } from './parts.ts';
 import { band, bed, chair, cornice, CROWN, hearth, LIME, pendant, rug, shelf, shell, STRING, table } from './shell.ts';
@@ -54,7 +54,7 @@ export function spiral(k: Kit, r0: number, r1: number, y0: number, y1: number, a
   }
 }
 
-// ------------------------------------------------------------------ Pemberley
+// ------------------------------------------------------------------ Ardlair House
 export const manor: Plan = (k) => {
   const st = P('sandstone', '#fbf3e2'),
     ash = P('blocks', '#f8f1de'),
@@ -187,20 +187,6 @@ export const manor: Plan = (k) => {
   wallLamp(k, 1.75, 2.9, Z + 0.02);
   k.spot(0, 0.02, -5.9, 0);
 };
-/** Round garden temple. */
-export const temple: Plan = (k) => {
-  const p = P('stucco', '#ece4d0');
-  for (let i = 0; i < 3; i++) k.lathe([[3.5 - i * 0.32, 0.18 * i - (i ? 0 : 0.8)], [3.5 - i * 0.32, 0.18 * (i + 1)], [0, 0.18 * (i + 1)]], [0, 0, 0], p, 32, { cut: true });
-  if (k.solid) {
-    k.ccyl(3.5, 0.18, [0, 0.09, 0], 16);
-    k.ccyl(3.18, 0.36, [0, 0.18, 0], 16);
-    k.ccyl(2.86, 0.54, [0, 0.27, 0], 16);
-  }
-  for (let i = 0; i < 8; i++) column(k, Math.sin((i + 0.5) * 45 * DEG) * 2.35, Math.cos((i + 0.5) * 45 * DEG) * 2.35, 0.54, 3.3, 0.2, p, 12);
-  k.lathe([[2.1, 3.84], [2.65, 3.84], [2.65, 4.2], [2.85, 4.36], [2.85, 4.46], [2.4, 4.5], [2.2, 5.1], [1.6, 5.75], [0.8, 6.1], [0.16, 6.2], [0.16, 6.45], [0, 6.6]], [0, 0, 0], p, 28, { cut: true });
-  k.lathe([[2.1, 3.84], [1.9, 4.7], [1.2, 5.5], [0, 5.8]].reverse() as [number, number][], [0, 0, 0], LIME, 24);
-  if (k.solid) k.ccyl(2.6, 1.4, [0, 4.6, 0], 12);
-};
 /** Stone gate pier with a ball on top. */
 export const pier: Plan = (k) => {
   const p = P('blocks', '#f0e8d6');
@@ -216,13 +202,13 @@ export const hedge: Plan = (k) => {
   k.box([4.05, 1.9, 0.95], [0, 0.85, 0], p, { skip: 'y', col: true });
 };
 
-// ------------------------------------------------------------------ Camelot and the Château d'If
+// ------------------------------------------------------------------ Fort Gair
 interface Stone {
   wall: Paint;
   dress: Paint;
   roof: Paint | null;
 }
-const CAMELOT: Stone = { wall: P('castle', '#f1ebe0'), dress: P('blocks', '#f1ebdc'), roof: P('slate', '#aab2b8') },
+const GAIR: Stone = { wall: P('castle', '#f1ebe0'), dress: P('blocks', '#f1ebdc'), roof: P('slate', '#aab2b8') },
   IF: Stone = { wall: P('sandstone', '#fff6e4', { u: 1.5 }), dress: P('sandstone', '#fff8e8', { u: 1.5 }), roof: null };
 const WALK = 6.0,
   THICK = 2.6,
@@ -400,11 +386,7 @@ const cgate =
     k.lamp(0, WALK + 2.4, 0, 5);
     k.spot(3.6, WALK, -1.2, -60);
   };
-export const cwall_c = cwall(CAMELOT),
-  csteps_c = csteps(CAMELOT),
-  ctower_c = ctower(CAMELOT, 1.2),
-  cgate_c = cgate(CAMELOT),
-  cwall_i = cwall(IF),
+export const cwall_i = cwall(IF),
   csteps_i = csteps(IF),
   ctower_i = ctower(IF),
   cgate_i = cgate(IF);
@@ -415,7 +397,7 @@ export const keep: Plan = (k) => {
     Z = 6.5,
     h = [4.4, 3.8, 3.8],
     y = 12.0,
-    s = CAMELOT,
+    s = GAIR,
     sty: WinStyle = { frame: '#5d5a52', nx: 2, ny: 5 };
   shell(k, {
     w: X * 2,
@@ -452,64 +434,8 @@ export const keep: Plan = (k) => {
   k.spot(4.4, h[0] + h[1], 4.2, 210);
   k.spot(3.6, y, 3.4, 220);
 };
-/** A great round table in a paved court, with a high seat. */
-export const roundtable: Plan = (k) => {
-  const st = P('blocks', '#eee6d4'),
-    flag = P('slab', '#cfc8b8'),
-    R = 11;
-  k.lathe([[R, -0.6], [R, 0.16], [0, 0.16]], [0, 0, 0], flag, 48, { cut: true });
-  if (k.solid) k.ccyl(R, 0.76, [0, -0.22, 0], 24);
-  k.lathe([[R - 1.6, 0.165], [R - 1.9, 0.165]], [0, 0, 0], P('blocks', '#b9ad98'), 48);
-  k.lathe([[3.9, 0.165], [3.6, 0.165]], [0, 0, 0], P('blocks', '#b9ad98'), 40);
-  // the table
-  k.lathe([[2.75, 0.16], [2.75, 0.3], [2.35, 0.36], [2.3, 0.72], [2.6, 0.8]], [0, 0, 0], st, 36);
-  k.lathe([[2.9, 0.8], [2.96, 0.84], [2.96, 0.92], [2.9, 0.96], [0, 0.96]], [0, 0, 0], P('planks', '#b59d82'), 40);
-  k.lathe([[0.75, 0.965], [0, 0.965]], [0, 0, 0], P('plating', '#c9a45a'), 24);
-  if (k.solid) k.ccyl(2.9, 0.82, [0, 0.55, 0], 20);
-  for (let i = 0; i < 12 && k.lod < 2; i++) {
-    k.at(0, 0.165, 0, i * 30, () => {
-      k.box([0.03, 0.006, 2.0], [0, 0.803, 1.85], P('flat', '#5a4030'), { cut: false });
-      if (i % 12 === 6) return;
-      // a chair of oak with a high back
-      k.at(0, 0, 3.75, 180, () => {
-        const o = P('planks', '#a8917a');
-        k.box([0.62, 0.08, 0.56], [0, 0.47, 0], o, { cut: false });
-        k.box([0.62, 1.35, 0.07], [0, 0.85, -0.27], o, { cut: false });
-        for (const e of [-1, 1]) {
-          k.box([0.07, 0.72, 0.54], [e * 0.29, 0.36, 0], o, { cut: false });
-          k.box([0.07, 1.55, 0.08], [e * 0.3, 0.77, -0.27], o, { cut: false });
-        }
-        k.cbox([0.64, 1.0, 0.6], [0, 0.5, 0]);
-      });
-    });
-  }
-  // the high seat
-  k.at(0, 0, -R + 1.0, 0, () => {
-    for (let i = 0; i < 4; i++) k.box([5.6 - i * 0.7, 0.2, 3.4 - i * 0.42], [0, 0.26 + i * 0.2, -i * 0.12], st, { fix: true, col: true, skip: 'y' });
-    k.at(0, 0.96, -0.45, 0, () => {
-      const o = P('blocks', '#d8ceb8');
-      k.box([1.3, 0.5, 0.9], [0, 0.25, 0], o, { col: true });
-      k.box([1.1, 0.12, 0.8], [0, 0.56, 0.02], P('cloth', '#7a2a26'), { cut: false });
-      k.at(0, 0, -0.36, 0, () => k.slab([[-0.65, 0.4], [0.65, 0.4], [0.65, 2.0], [0, 2.75], [-0.65, 2.0]], 0.2, o, { col: true }));
-      for (const e of [-1, 1]) k.box([0.2, 0.55, 0.9], [e * 0.62, 0.72, 0], o, { cut: false });
-    });
-  });
-  // broken arcade behind
-  for (let i = 0; i < 9; i++) {
-    const a = 180 - 72 + i * 18,
-      full = ![2, 6, 7].includes(i);
-    k.at(Math.sin(a * DEG) * (R + 0.2), 0, Math.cos(a * DEG) * (R + 0.2), a, () => {
-      const h = full ? 4.6 : 1.4 + k.rnd() * 1.6;
-      column(k, 0, 0, 0, h, 0.34, st, 14);
-      if (full && i < 8 && ![1, 5, 6].includes(i)) {
-        const L = 2 * (R + 0.2) * Math.sin(9 * DEG);
-        k.at(0, 4.55, 0, 9, () => k.at(L / 2, 0, -0.27, 0, () => k.box([L + 0.7, 0.75, 0.75], [0, 0.375, 0], st, { fix: true, col: true })));
-      }
-    });
-  }
-};
 
-// ------------------------------------------------------------------ Carfax Abbey
+// ------------------------------------------------------------------ Carrow Abbey
 /** A wall that time has bitten into. `top`: heights along it. Front to the right-hand side. */
 export function ruined(k: Kit, a: [number, number], b: [number, number], top: number[], t: number, p: Paint, holes: Hole[] = [], jag = 0.35) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]),

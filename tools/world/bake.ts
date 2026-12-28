@@ -355,7 +355,32 @@ const eachCell = (r: Box, m: number, n: number, step: number, off: number, cb: (
       if (d < m) cb(i, j, d);
     }
 };
+/** How the ground falls round a point, cut down to what is still comfortable to stand on. */
+const gentle = (x: number, z: number, g: number, max: number) => {
+  const a = (field.at(x + g, z) - field.at(x - g, z)) / (2 * g),
+    b = (field.at(x, z + g) - field.at(x, z - g)) / (2 * g),
+    k = Math.min(1, max / (Math.hypot(a, b) || 1));
+  return [a * k, b * k, Math.hypot(a, b)];
+};
 {
+  // outposts have dug themselves a level piece of ground
+  for (const c of W.CAMPS) {
+    let h = 0,
+      n = 0;
+    for (let z = -9; z <= 9; z += 3)
+      for (let x = -9; x <= 9; x += 3)
+        if (Math.hypot(x, z) < 10) {
+          h += field.at(c.x + x, c.z + z);
+          n++;
+        }
+    h /= n;
+    const [a, b] = gentle(c.x, c.z, 9, 0.12),
+      o = { x: c.x, z: c.z, c: 1, s: 0, x0: 0, x1: 0, z0: 0, z1: 0 };
+    eachCell(o, 16.5, N, 1, 0, (i, j, d) => {
+      const q = j * N + i;
+      H[q] = lerp(H[q], h + a * (i - H2 - c.x) + b * (j - H2 - c.z), 1 - smooth(12, 16.5, Math.abs(d)));
+    });
+  }
   const padT = new Float32Array(N * N),
     padW = new Float32Array(N * N);
   for (const r of rects)
@@ -372,6 +397,25 @@ const eachCell = (r: Box, m: number, n: number, step: number, off: number, cb: (
       });
     }
   for (let q = 0; q < N * N; q++) if (padW[q] > 0) H[q] = lerp(H[q], padT[q], padW[q]);
+  // whatever has wheels or was put down by hand does not stand on a slope
+  const old = H.slice();
+  padW.fill(0);
+  LAYOUT.filter((l) => l.tag !== 'blades').forEach((l, k) => {
+    const r = rects[k];
+    if (r.big || isAbsolute(l) || l.rake || /^(crater|rubble|logs|heliwreck|telegraph|boat|barrier)/.test(l.p)) return;
+    const [a, b, g] = gentle(l.x, l.z, Math.max(1.2, Math.min(3, Math.min(r.x1 - r.x0, r.z1 - r.z0) / 2)), l.lie ? 0.2 : 0.12);
+    if (g < 0.24) return;
+    const h = field.at(l.x, l.z);
+    eachCell(r, 3.4, N, 1, 0, (i, j, d) => {
+      const q = j * N + i,
+        w = 1 - smooth(0.4, 3.4, d);
+      if (w > padW[q]) {
+        padW[q] = w;
+        padT[q] = h + a * (i - H2 - l.x) + b * (j - H2 - l.z);
+      }
+    });
+  });
+  for (let q = 0; q < N * N; q++) if (padW[q] > 0) H[q] = lerp(old[q], padT[q], padW[q]);
 }
 log('pads');
 
@@ -728,7 +772,7 @@ for (const p of plants) {
   else if (k === 'rock') blob(p.x, p.z, size[n].crown * 1.5 * p.s, 0.5);
 }
 for (const r of rects) {
-  if (/^(bridge|pave|chessboard|track|airship)$/.test(r.p)) continue;
+  if (/^(bridge|pave|track)$/.test(r.p)) continue;
   const w = r.big ? 2.8 : 0.9;
   eachCell(r, w, 1024, 1, 0.5, (i, j, d) => {
     A[j * 1024 + i] *= 1 - (r.big ? 0.52 : 0.36) * (1 - smooth(-0.6, w, d));
@@ -1219,7 +1263,7 @@ if (pi > 0) {
   for (const r of rects)
     eachCell(r, 0.3, R, 1, 0.5, (i, j) => {
       const q = (j * R + i) * 3,
-        c = /pave|chessboard|track|dock|quay|boardwalk/.test(r.p) ? [178, 172, 162] : r.big ? [150, 74, 52] : [112, 88, 62];
+        c = /pave|track|boardwalk/.test(r.p) ? [178, 172, 162] : r.big ? [150, 74, 52] : [112, 88, 62];
       c.forEach((v, n) => (px[q + n] = v));
     });
   await sharp(px, { raw: { width: R, height: R, channels: 3 } })

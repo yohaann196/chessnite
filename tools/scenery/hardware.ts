@@ -1,4 +1,5 @@
 /** Vehicles, aircraft, guns and rolling stock. Front is +z. */
+import { ammoCrate, packingCase } from './crates.ts';
 import { type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
 import { beam, IRON, shadeOf } from './parts.ts';
 import { text } from './shell.ts';
@@ -187,7 +188,7 @@ function truckBody(k: Kit, c: string, load: 'cover' | 'open' | 'crates') {
     k.poly([[1.23, 1.6, -3.81], [-1.23, 1.6, -3.81], [-1.12, 2.82, -3.81], [-0.7, 3.12, -3.81], [0, 3.2, -3.81], [0.7, 3.12, -3.81], [1.12, 2.82, -3.81]], P('cloth', shadeOf(c, 0.4), { u: 2 }), { cut: false });
     k.cbox([2.46, 1.6, 4.65], [0, 2.4, -1.5]);
   } else if (load === 'crates') {
-    for (const [x, z, r] of [[-0.5, 0.1, 90], [0.5, 0.0, 88], [-0.5, -1.2, 92], [0.45, -1.4, 90], [0, -2.9, 2]]) k.scan('old_military_crate', x, 1.28, z, r, { far: 2 });
+    for (const [x, z, r] of [[-0.5, 0.1, 90], [0.5, 0.0, 88], [-0.5, -1.2, 92], [0.45, -1.4, 90], [0, -2.9, 2]]) ammoCrate(k, x, 1.28, z, r, { col: false });
     k.cbox([2.2, 0.5, 4.2], [0, 1.5, -1.5]);
   }
 }
@@ -780,9 +781,9 @@ export const airlifter: Plan = (k) => {
   k.rod([0, 0.5, 10.2], [0, 1.4, 10.2], 0.1, steel, 8);
   if (k.lod === 0) for (const s of [-1, 1]) k.at(s * 2.14, 3.6, 4.6, s * 90, () => text(k, 'MERIDIAN AIR FREIGHT', 0.5, P('flat', '#2c3130'), 'sans'));
   for (const s of [-1, 1]) for (let i = 0; i < 6; i++) if (k.lod < 2) k.lathe([[0.17, 0], [0, 0.01]], [s * 2.13, 3.65, -5 + i * 2.1], glass, 12, { rx: 90, ry: s * 90 });
-  k.scan('old_military_crate', 0.5, 1.37, 5.5, 88, { col: true, far: 2 });
-  k.scan('old_military_crate', -0.6, 1.37, 5.4, 92, { col: true, far: 2 });
-  k.scan('old_military_crate', 0.5, 1.37, 3.9, 90, { col: true, far: 2 });
+  ammoCrate(k, 0.5, 1.37, 5.5, 88);
+  ammoCrate(k, -0.6, 1.37, 5.4, 92);
+  ammoCrate(k, 0.5, 1.37, 3.9, 90);
   k.spot(-0.7, 1.38, 3.2, 180);
   k.spot(0.7, 1.38, -1.5, 180);
 };
@@ -919,8 +920,8 @@ export const boxcar: Plan = (k) => {
     k.wall([X, -L / 2], [-X, -L / 2], 1.5, 3.95, 0.08, c, P('planks', '#a18c74'));
     loft(k, [[-L / 2 - 0.1, [[1.46, 3.92], [1.2, 4.18], [0.6, 4.34], [0, 4.38]]], [L / 2 + 0.1, [[1.46, 3.92], [1.2, 4.18], [0.6, 4.34], [0, 4.38]]]], P('corrugated', '#8d8881'), { caps: false, col: true });
     for (const e of [-1, 1]) k.poly((e > 0 ? [[1.46, 3.92], [1.2, 4.18], [0.6, 4.34], [-0.6, 4.34], [-1.2, 4.18], [-1.46, 3.92]] : [[-1.46, 3.92], [-1.2, 4.18], [-0.6, 4.34], [0.6, 4.34], [1.2, 4.18], [1.46, 3.92]]).map(([x, y]): V3 => [x, y, e * (L / 2 + 0.06)]), c, { cut: false });
-    k.scan('old_military_crate', 0.6, 1.55, 3.6, 4, { col: true, far: 2 });
-    k.scan('wooden_crate_02', -0.6, 1.55, 3.8, 20, { s: 0.9, far: 2 });
+    ammoCrate(k, 0.6, 1.55, 3.6, 4);
+    packingCase(k, -0.6, 1.55, 3.8, 20, { w: 0.7, h: 0.5, d: 0.5, col: false });
     k.spot(0.1, 1.56, -3.6, 0);
     k.lamp(0, 3.3, 0, 4);
   },

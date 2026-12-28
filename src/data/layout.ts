@@ -10,6 +10,7 @@ export interface Placed {
   y?: number;
   /** y is a height over the loch, not over the ground */ abs?: boolean;
   /** lean with the slope beneath, like anything standing on wheels */ lie?: boolean;
+  /** a four-metre piece of fence or wall that climbs with the ground */ rake?: boolean;
   tilt?: number;
   tiltDir?: number;
   snow?: number;
@@ -40,9 +41,10 @@ const at = (id: string) => {
 type Row = [string, number, number, number?, Partial<Placed>?];
 /** Things that stand on wheels or lie about take on the slope of the ground. */
 const LIE =
-  /^(truck|mrap|jeep|apc|tankwreck|carwreck|car$|cart$|howitzer|sam$|mortar|mg$|crater|rubble|stores|pallet|wire|nest|sandwall|heliwreck|iso|bladder|barrier|logs)/;
+  /^(truck|mrap|jeep|apc|tankwreck|carwreck|car$|cart$|howitzer|sam$|mortar|mg$|crater|rubble|stores|pallet|nest|heliwreck|iso|bladder|barrier|logs)/;
+const RAKE = /^(chainlink|drystone|fence|ironfence|wire|sandwall)$/;
 const put = (p: string, x: number, z: number, ry = 0, o: Partial<Placed> = {}) => {
-  out.push({ p, x: ox + x, z: oz + z, ry, ...(LIE.test(p) && !o.abs ? { lie: true } : null), ...o });
+  out.push({ p, x: ox + x, z: oz + z, ry, ...(o.abs ? null : LIE.test(p) ? { lie: true } : RAKE.test(p) ? { rake: true } : null), ...o });
 };
 const all = (rows: Row[]) => rows.forEach(([p, x, z, ry, o]) => put(p, x, z, ry, o));
 const ground = (g: Patch['g'], x: number, z: number, o: Omit<Patch, 'g' | 'x' | 'z'>) => patches.push({ g, x: ox + x, z: oz + z, ...o });
@@ -173,7 +175,7 @@ at('anvil');
     ['picnic', -31, 27, 0],
     ['picnic', -31, 31.4, 4],
     ['camonet', -32, 29.6, 0],
-    ['supply_point', -37.0, 24, 90, { tag: 'trader' }],
+    ['supply_point', -36.0, 24, 90, { tag: 'trader' }],
     ['crate', -37.4, 19.6, 10],
     ['crate2', -36.2, 19.2, 60],
     ['bins', -35.6, 34.6, 90],
@@ -308,12 +310,12 @@ at('dam');
     ['pillbox', -11, -60, 210],
     ['cabin', 11, -62, 300],
     ['twall', -4, 53, 0],
-    ['nest', 5.6, -55, 20],
+    ['nest', 4.8, -60.4, 200],
     ['floodlight', -5, -52, 160],
-    ['floodlight', 5, 53, 340],
+    ['floodlight', 1.2, 43.8, 340],
     ['booth', -6, 57, 90],
     ['notice', 5, 58, 0],
-    ['generator', 13, -55, 0],
+    ['generator', 13, -59, 0],
     ['mrap_grey', -8, 66, 170],
   ]);
   ground('path', 0, 60, { r: 12, soft: 4 });
@@ -348,7 +350,7 @@ at('station');
     ['drum', -10.4, 12.6],
     ['drum2', -10.8, 11.8],
     ['notice', 25, 15.6, 61],
-    ['barrier', 25.4, 9, 60],
+    ['barrier', 21.6, 9.6, 60],
   ]);
   ground('path', 2, 4, { r: 15, soft: 6 });
 }
@@ -381,7 +383,7 @@ oz = 0;
     ['quonset', 78, -304, 180, { tint: '#d9dcd6' }],
     ['sam', 232, -348, 300],
     ['sam', 4, -350, 40],
-    ['dish', 228, -312, 200],
+    ['dish', 219.4, -309.4, 200],
     ['windsock', 218, -331, 20],
     ['truck_grey', 100, -318, 80],
     ['mrap_grey', 109, -326, 250],
@@ -433,8 +435,10 @@ oz = 0;
     ['lightpole', 194, -309, 180],
   ]);
   run('chainlink', [98, -289], [106, -285]);
-  run('chainlink', [144, -293], [246, -293]);
-  run('chainlink', [246, -293], [246, -356]);
+  run('chainlink', [144, -294], [223, -294]);
+  run('chainlink', [223, -294], [225, -336]);
+  run('chainlink', [225, -336], [238, -341]);
+  run('chainlink', [238, -341], [235, -352]);
   run('chainlink', [0, -300], [40, -293]);
   run('chainlink', [0, -300], [-6, -352]);
   ground('path', 120, -331, { w: 236, d: 70, soft: 7 });
@@ -951,8 +955,6 @@ at('gair');
     ['barrier', -2.6, 48, 0],
     ['barrier', 3, 51, 10],
     ['barrier', -2, 54, -8],
-    ['wire', -11.4, 43, 10],
-    ['wire', 12.4, 43.4, -10],
     ['ammobox', 10, 12, 20],
     ['ammobox', 10.6, 13.4, 60],
     ['stores', -13.6, -5.6, 90],
@@ -963,7 +965,7 @@ at('gair');
     ['well', 11, -5],
     ['lamp', -6, 6],
     ['lamp', 7, 6],
-    ['notice', 6.6, 45, 0],
+    ['notice', 4.4, 39.4, 0],
     ['jerrycan', -8, 22.6, 20],
     ['tyres', 25, 21.4],
     ['radioset', 10, -7.4, 90],
@@ -1118,7 +1120,7 @@ all([
   ['pillbox', 143, 48, 230],
   ['pillbox', -36, -127, 340],
   ['well', -128, -40],
-  ['cart', 196, -96, 20],
+  ['cart', 202, -96, 20],
   // what the last convoy left behind
   ['truck_tan', 24, 172, 214, { tint: '#8d8378' }],
   ['mrap', 14, 142, 196, { tint: '#6d675f' }],

@@ -1,7 +1,7 @@
 /** Railway, quarry, camps, forest and lake: things of iron and timber. */
 import { type Hole, P, type Plan, type V3 } from './kit.ts';
-import { beam, chimney, deck, door, IRON, rail, roof, shadeOf, stairs, wallLamp, WHITE, win, type WinStyle } from './parts.ts';
-import { bed, chair, hearth, pendant, rug, shelf, shell, sign, table, text } from './shell.ts';
+import { beam, chimney, deck, door, IRON, rail, roof, shadeOf, stairs, wallLamp, win, type WinStyle } from './parts.ts';
+import { bed, chair, hearth, pendant, rug, shelf, shell, sign, table } from './shell.ts';
 import { gables, OAKEN } from './village.ts';
 
 const oak = P('planks', OAKEN),
@@ -156,78 +156,6 @@ export const tunnel: Plan = (k) => {
     k.lamp(-2.1, 3.0, z, 4.5);
   }
 };
-/** The steam drill that lost the race. Points towards +x. */
-export const engine: Plan = (k) => {
-  const g = P('paint', '#33473c'),
-    br = P('plating', '#c49a50'),
-    red = P('paint', '#8a3226'),
-    y0 = 0.4;
-  // frame and wheels
-  k.box([7.6, 0.34, 1.5], [-0.2, y0 + 0.86, 0], red, { col: true });
-  const wheel = (x: number, r: number, sp: number) => {
-    for (const s of [-1, 1]) {
-      k.lathe([[r, -0.06], [r + 0.03, -0.06], [r + 0.03, 0.06], [r, 0.06], [r - 0.1, 0.06], [r - 0.1, -0.06], [r, -0.06]], [x, y0 + r, s * 0.78], P('plating', '#8d8b88'), 24, { rx: 90 });
-      k.cyl(0.14, 0.18, [x, y0 + r, s * 0.8], red, 10, { rx: 90 });
-      if (k.lod < 2) for (let i = 0; i < sp; i++) k.at(x, y0 + r, s * 0.78, 0, () => k.box([0.055, r - 0.08, 0.05], [0, (r - 0.08) / 2, 0], red, { cut: false }), 0, (i * 360) / sp);
-    }
-  };
-  wheel(-1.3, 0.78, 12);
-  wheel(0.7, 0.78, 12);
-  wheel(2.7, 0.42, 8);
-  if (k.lod < 2) for (const s of [-1, 1]) {
-    k.box([2.3, 0.11, 0.05], [-0.3, y0 + 0.55, s * 0.92], steel, { cut: false });
-    k.rod([0.7, y0 + 0.9, s * 0.94], [2.6, y0 + 0.86, s * 0.94], 0.05, steel, 6);
-    k.cyl(0.26, 0.85, [2.75, y0 + 0.95, s * 0.86], g, 12, { rz: 90 });
-  }
-  // boiler
-  k.lathe([[0, -2.0], [0.78, -2.0], [0.78, 2.1], [0.82, 2.1], [0.82, 2.75], [0.74, 2.82], [0, 2.86]], [0.8, y0 + 2.0, 0], g, 26, { rz: -90, cut: true });
-  if (k.solid) k.cbox([5.0, 1.6, 1.5], [1.1, y0 + 2.0, 0]);
-  for (const x of [-0.6, 0.7, 2.0, 2.9]) k.lathe([[0.795, -0.03], [0.8, 0.03]], [x, y0 + 2.0, 0], br, 26, { rz: -90 });
-  k.lathe([[0.3, 0], [0.24, 0.2], [0.2, 0.9], [0.27, 1.1], [0.42, 1.55], [0.42, 1.65], [0.3, 1.65], [0.2, 1.1]], [3.1, y0 + 2.7, 0], black, 18);
-  k.lathe([[0.38, 0], [0.34, 0.25], [0.32, 0.42], [0.2, 0.6], [0, 0.64]], [1.4, y0 + 2.72, 0], br, 18);
-  k.lathe([[0.3, 0], [0.28, 0.3], [0.14, 0.42], [0.14, 0.6], [0, 0.62]], [0.1, y0 + 2.72, 0], g, 16);
-  k.lathe([[0, 0.02], [0.24, 0], [0.24, -0.2], [0.18, -0.24]], [3.72, y0 + 3.0, 0], br, 14, { rz: -90 });
-  // drill arm in place of a cow-catcher
-  k.box([0.3, 0.4, 1.9], [3.75, y0 + 0.9, 0], red);
-  for (const s of [-0.55, 0.55]) {
-    k.cyl(0.14, 1.7, [4.4, y0 + 1.35, s], steel, 12, { rz: -90 });
-    k.lathe([[0.05, 0], [0.05, 1.2], [0.11, 1.25], [0, 1.5]], [5.2, y0 + 1.35, s], P('plating', '#c9c6c2'), 8, { rz: -90 });
-    beam(k, [3.6, y0 + 2.2, s], [4.6, y0 + 1.5, s], 0.1, 0.12, red);
-  }
-  // cab
-  const X0 = -3.7,
-    X1 = -1.5;
-  k.box([2.6, 0.1, 2.3], [-2.6, y0 + 1.1, 0], P('planks', '#a48f7a'), { col: true });
-  for (const s of [-1, 1]) {
-    k.box([X1 - X0, 1.05, 0.06], [(X0 + X1) / 2, y0 + 1.65, s * 1.12], g, { col: true });
-    for (const x of [X0 + 0.05, X1 - 0.05]) k.box([0.1, 2.3, 0.1], [x, y0 + 2.25, s * 1.1], g, { cut: false });
-  }
-  k.box([0.06, 2.2, 2.2], [X1, y0 + 2.2, 0], g, { col: true });
-  k.lathe([[2.0, -1.5], [2.0, 1.5]], [(X0 + X1) / 2, y0 + 1.72, 0], black, 24, { rz: -90, arc: [90 - 36, 90 + 36] });
-  k.lathe([[1.94, 1.5], [1.94, -1.5]], [(X0 + X1) / 2, y0 + 1.72, 0], P('paint', '#c9b48a'), 24, { rz: -90, arc: [90 - 36, 90 + 36] });
-  if (k.solid) k.cbox([3.0, 0.2, 2.4], [(X0 + X1) / 2, y0 + 3.6, 0]);
-  for (const s of [-1, 1]) k.at(-0.9 + 0.6, y0 + 2.0, s * 0.83, s > 0 ? 0 : 180, () => text(k, 'STEAM DRILL No. 1', 0.2, br));
-  k.spot(-2.9, y0 + 1.15, 0, 90);
-};
-/** Tub on rails, full of ore. */
-export const minecart: Plan = (k) => {
-  const c = P('rust', '#d6c0b0');
-  k.at(0, 0.42, 0, 0, () => {
-    for (const x of [-0.45, 0.45]) for (const s of [-1, 1]) k.cyl(0.2, 0.08, [x, 0.2, s * 0.5], P('plating', '#77736d'), 12, { rx: 90 });
-    k.box([1.5, 0.12, 0.9], [0, 0.42, 0], tar, { cut: false });
-    const a: V3[] = [[-0.62, 0.5, 0.42], [0.62, 0.5, 0.42], [0.86, 1.3, 0.6], [-0.86, 1.3, 0.6]];
-    for (const r of [0, 180])
-      k.at(0, 0, 0, r, () => {
-        k.poly(a, c);
-        k.poly([...a].reverse(), c);
-        k.poly([[0.62, 0.5, 0.42], [0.62, 0.5, -0.42], [0.86, 1.3, -0.6], [0.86, 1.3, 0.6]], c);
-        k.box([1.8, 0.06, 0.06], [0, 1.31, 0.6], c, { cut: false });
-        k.box([0.06, 0.06, 1.26], [0.87, 1.31, 0], c, { cut: false });
-      });
-    if (k.lod < 2) for (let i = 0; i < 14; i++) k.lathe([[0, -0.13], [0.15, -0.04], [0.16, 0.06], [0, 0.14]], [(k.rnd() - 0.5) * 1.3, 1.16 + k.rnd() * 0.14, (k.rnd() - 0.5) * 0.8], P('rock', '#a7886a'), 5, { ry: k.rnd() * 90, rx: k.rnd() * 60 });
-    k.cbox([1.7, 1.3, 1.2], [0, 0.65, 0]);
-  });
-};
 /** Timber jib crane. */
 export const crane: Plan = (k) => {
   k.box([3.2, 0.3, 3.2], [0, 0.05, 0], tar, { col: true });
@@ -378,42 +306,6 @@ export const logs: Plan = (k) => {
   k.cbox([L, 0.55, 2.8], [0, 0.27, 0]);
   k.cbox([L, 0.95, 1.9], [0, 0.95, 0]);
 };
-/** Shingled house on stilts over the water; open at the front for boats. */
-export const boathouse: Plan = (k) => {
-  const X = 2.9,
-    Z = 4.0,
-    h = 3.0,
-    c = P('siding', '#8fa09c'),
-    inn = P('siding', '#b9a68c');
-  k.wall([-X, Z], [X, Z], 0.1, h, 0.14, c, inn, [{ x: X, y: 0.1, w: 3.6, h: 2.6 }]);
-  k.wall([X, Z], [X, -Z], 0.1, h, 0.14, c, inn, [{ x: 4, y: 1.0, w: 1.2, h: 1.1, fill: win({ frame: WHITE, nx: 2, ny: 2 }) }]);
-  k.wall([X, -Z], [-X, -Z], 0.1, h, 0.14, c, inn, [{ x: X, y: 0.32, w: 1.4, h: 2.25, fill: door({ kind: 'plank', leaf: '#3f5a50', frame: WHITE }) }]);
-  k.wall([-X, -Z], [-X, Z], 0.1, h, 0.14, c, inn, [{ x: 4, y: 1.0, w: 1.2, h: 1.1, fill: win({ frame: WHITE, nx: 2, ny: 2 }) }]);
-  k.at(0, 0, 0, 90, () => {
-    gables(k, Z, X, h, 2.3, 0.14, c, inn, null);
-    roof(k, { l: Z * 2, w: X * 2, y: h, rise: 2.35, over: 0.4, verge: 0.4, paint: P('slate', '#a7a9a4'), trim: WHITE, gutter: null });
-  });
-  deck(k, -X, X, -Z, 0.6, 0.3, 0.18, P('planks', '#b9a68f'), tar);
-  for (const s of [-1, 1]) deck(k, s > 0 ? X - 1.0 : -X, s > 0 ? X : -X + 1.0, 0.6, Z + 1.6, 0.3, 0.18, P('planks', '#b9a68f'), tar);
-  for (const x of [-X + 0.1, X - 0.1]) for (const z of [-Z + 0.2, 0, Z + 1.4]) k.rod([x, -4, z], [x, 0.3, z], 0.14, tar, 7);
-  for (const x of [-X + 0.95, X - 0.95]) k.rod([x, -4, Z + 1.5], [x, 0.9, Z + 1.5], 0.12, tar, 7, true);
-  k.lamp(0, 2.4, -1.2, 5);
-  wallLamp(k, -1.95, 2.2, Z + 0.02);
-  k.spot(-1.9, 0.3, -3.1, 30);
-};
-/** Landing stage of planks on posts, 12 m out along +z. */
-export const dock: Plan = (k) => {
-  k.box([2.2, 0.1, 12], [0, 0.05, 0], P('planks', '#b9a68f', { t: true }), { fix: true, col: true });
-  if (k.lod === 0) for (let i = 0; i < 40; i++) k.box([2.26, 0.05, 0.26], [(k.rnd() - 0.5) * 0.05, 0.115, -5.85 + i * 0.3], P('planks', shadeOf('#c4b29c', 0.85 + k.rnd() * 0.25)), { cut: false, skip: 'y' });
-  for (const z of [-5, -1.7, 1.7, 5.4])
-    for (const s of [-1, 1]) {
-      const up = z > 5 || z < -4 ? 0.95 : 0.15;
-      k.rod([s * 1.06, -4.2, z], [s * 1.06, up, z], 0.13, tar, 8, true);
-      if (up > 0.5 && k.lod === 0) k.lathe([[0.145, 0], [0.145, 0.16]], [s * 1.06, up - 0.3, z], P('cloth', '#c9b58c', { u: 0.3 }), 8);
-    }
-  for (const s of [-1, 1]) k.box([0.12, 0.2, 12], [s * 0.95, -0.1, 0], tar);
-  k.spot(0, 0.14, 4.9, 180);
-};
 /** Clinker-built rowing boat. */
 export const boat: Plan = (k) => {
   const n = k.lod === 0 ? 14 : 8,
@@ -464,68 +356,6 @@ export const boat: Plan = (k) => {
       k.box([0.13, 0.02, 0.6], [s * 0.53, 0.46, 1.35], P('timber', '#c9a878'), { cut: false, ry: s * 5 });
     }
   k.cbox([1.5, 0.6, 3.8], [0, 0.15, -0.1]);
-};
-/** Fishing smack, moored: hull, wheelhouse, bare mast. */
-export const smack: Plan = (k) => {
-  const L = 11,
-    n = k.lod === 0 ? 16 : 9,
-    half = (t: number) => 1.75 * (t < 0.55 ? 0.82 + 0.18 * Math.sin((t / 0.55) * Math.PI * 0.5) : Math.sqrt(Math.max(0, 1 - ((t - 0.55) / 0.45) ** 2.1))),
-    sheer = (t: number) => 1.15 + 0.85 * Math.max(0, t - 0.35) ** 1.6 * 1.4 + 0.12 * (1 - t),
-    q = (t: number, u: number): V3 => [half(t) * (0.35 + 0.65 * Math.sqrt(u)) * (u === 0 ? 0 : 1), -0.9 + (sheer(t) + 0.9) * u, -L / 2 + t * L],
-    rows = [0, 0.35, 0.62, 0.9, 1],
-    c = ['#5d2f28', '#5d2f28', '#2f4a5a', '#e4dfd2'];
-  for (const s of [1, -1])
-    for (let i = 0; i < n; i++)
-      for (let j = 0; j < 4; j++) {
-        const f = [q(i / n, rows[j]), q((i + 1) / n, rows[j]), q((i + 1) / n, rows[j + 1]), q(i / n, rows[j + 1])].map(([x, y, z]): V3 => [x * s, y, z]);
-        k.poly(s > 0 ? [...f].reverse() : f, P('siding', c[j], { u: 0.6 }), { cut: false });
-      }
-  const st: V3[] = rows.map((u) => q(0, u));
-  const full = [...st, ...st.slice(1).reverse().map(([x, y, z]): V3 => [-x, y, z])];
-  k.poly(full, P('siding', '#2f4a5a', { u: 0.6 }), { nor: [0, 0, -1], tris: full.slice(2).flatMap((_, i) => [0, i + 1, i + 2]) });
-  const dk = 0.85,
-    out: V3[] = [];
-  for (let i = 0; i <= n; i++) out.push([half(i / n) * 0.95, dk + 0.5 * Math.max(0, i / n - 0.5), -L / 2 + (i / n) * L]);
-  for (let i = 0; i < n; i++) {
-    const a = out[i],
-      b = out[i + 1];
-    k.poly([[-a[0], a[1], a[2]], [a[0], a[1], a[2]], [b[0], b[1], b[2]], [-b[0], b[1], b[2]]].reverse() as V3[], P('planks', '#b9a68f'), { cut: false });
-    k.cpoly([[-a[0], a[1], a[2]], [a[0], a[1], a[2]], [b[0], b[1], b[2]], [-b[0], b[1], b[2]]]);
-    for (const s of [1, -1]) {
-      const p0 = q(i / n, 1),
-        p1 = q((i + 1) / n, 1);
-      k.rod([p0[0] * s, p0[1], p0[2]], [p1[0] * s, p1[1], p1[2]], 0.05, P('planks', '#a48f7a'), 6);
-      k.cpoly([[p0[0] * s, 0.2, p0[2]], [p1[0] * s, 0.2, p1[2]], [p1[0] * s, p1[1], p1[2]], [p0[0] * s, p0[1], p0[2]]]);
-    }
-  }
-  // wheelhouse
-  const wp = P('siding', '#ece7db', { u: 0.6 });
-  k.at(0, dk, -2.6, 0, () => {
-    k.wall([-0.95, 1.1], [0.95, 1.1], 0, 2.1, 0.08, wp, wp, [{ x: 0.95, y: 1.05, w: 1.4, h: 0.7, fill: win({ frame: '#7a4a34', nx: 3, ny: 1, glass: true, recess: 0.03 }) }]);
-    k.wall([0.95, 1.1], [0.95, -1.1], 0, 2.1, 0.08, wp, wp, [{ x: 1.1, y: 1.05, w: 1.1, h: 0.7, fill: win({ frame: '#7a4a34', nx: 2, ny: 1, glass: true, recess: 0.03 }) }]);
-    k.wall([0.95, -1.1], [-0.95, -1.1], 0, 2.1, 0.08, wp, wp, []);
-    k.wall([-0.95, -1.1], [-0.95, 1.1], 0, 2.1, 0.08, wp, wp, [{ x: 1.1, y: 1.05, w: 1.1, h: 0.7, fill: win({ frame: '#7a4a34', nx: 2, ny: 1, glass: true, recess: 0.03 }) }]);
-    k.box([2.2, 0.09, 2.6], [0, 2.14, 0], P('paint', '#7a4a34'), { col: true });
-  });
-  k.box([1.2, 0.4, 1.4], [0, dk + 0.2, 0.6], P('planks', '#a48f7a'), { col: true });
-  k.rod([0, dk, 1.7], [0, 8.4, 1.5], 0.09, P('timber', '#c9a878'), 8, true);
-  k.rod([0, 1.9, 1.7], [0, 2.7, -2.0], 0.06, P('timber', '#c9a878'), 7, true);
-  if (k.lod < 2) {
-    k.rod([0, 2.85, -1.7], [0, 2.15, 1.55], 0.13, P('cloth', '#8a4a34'), 7, true);
-    for (const e of [[0, 1.9, 5.2], [1.6, 1.3, 0.9], [-1.6, 1.3, 0.9], [0, 1.25, -5.3]] as V3[]) k.rod([0, 8.2, 1.5], e, 0.012, P('flat', '#3a342c'), 4);
-  }
-  if (k.lod === 0) for (let i = 0; i < 5; i++) k.lathe([[0.3, 0], [0.3, 0.32], [0.24, 0.36], [0, 0.36]], [-0.9 + (i % 3) * 0.2, dk + (i > 2 ? 0.36 : 0), -4.6 + (i % 3) * 0.55], P('cloth', '#6d7a5a', { u: 0.3 }), 9);
-};
-/** Harbour wall, 10 m, water in front. Top at y = 0. */
-export const quay: Plan = (k) => {
-  const p = P('blocks', '#c9c0ae');
-  k.wall([-5, 1.2], [5, 1.2], -6, 0, 2.4, p, null, [], { col: false });
-  k.wall([5, 1.2], [5, -1.2], -6, 0, 1, p, null, [], { col: false });
-  k.wall([-5, -1.2], [-5, 1.2], -6, 0, 1, p, null, [], { col: false });
-  k.cbox([10, 6.0, 2.4], [0, -3.0, 0]);
-  k.poly([[-5, 0, 0.8], [5, 0, 0.8], [5, 0, -1.2], [-5, 0, -1.2]], P('cobble', '#d0c8bc'));
-  for (let i = 0; i < 5; i++) k.box([1.96, 0.16, 0.5], [-4 + i * 2, 0.02, 1.02], P('granite', '#cfc9bd'), { skip: 'y', cut: false });
-  for (const x of [-3, 3]) k.lathe([[0.2, 0], [0.14, 0.1], [0.12, 0.35], [0.22, 0.42], [0.2, 0.52], [0, 0.56]], [x, 0.08, 0.75], black, 12, { col: true });
 };
 /** Stone bridge of three arches, 34 m along z, roadway 5 m wide. Origin: middle of the road at water level + deck height. */
 export const bridge: Plan = (k) => {

@@ -1,4 +1,5 @@
 /** Forward base, airfield, radar, dam: what an army and its engineers put into a valley. */
+import { ammoCrate, packingCase } from './crates.ts';
 import { type Hole, type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
 import { beam, deck, door, IRON, rail, roof, shadeOf, stairs, wallLamp, win, type WinStyle } from './parts.ts';
 import { chair, shelf, shell, sign, table, text } from './shell.ts';
@@ -142,11 +143,11 @@ export const chainlink: Plan = (k) => {
     const g = P('plating', '#b4b7b4'),
       H = 2.4;
     for (const x of [-2, 2]) k.rod([x, -0.5, 0], [x, H, 0], 0.035, g, k.lod ? 5 : 8);
-    for (const x of [-2, 2]) k.rod([x, H, 0], [x, H + 0.32, 0.3], 0.022, g, 5);
-    k.rod([-2, H - 0.05, 0], [2, H - 0.05, 0], 0.022, g, 5);
-    if (k.lod < 2) {
-      const d = k.lod ? 0.26 : 0.13,
-        w = k.lod ? 0.009 : 0.0055;
+    if (k.lod < 2) for (const x of [-2, 2]) k.rod([x, H, 0], [x, H + 0.32, 0.3], 0.022, g, 5);
+    k.rod([-2, H - 0.05, 0], [2, H - 0.05, 0], k.lod ? 0.03 : 0.022, g, 5);
+    if (k.lod === 0) {
+      const d = 0.13,
+        w = 0.0055;
       for (let x = -2 - H; x < 2; x += d)
         for (const s of [1, -1]) {
           // clip the diagonal to the panel
@@ -163,7 +164,7 @@ export const chainlink: Plan = (k) => {
           }
         }
     }
-    for (let i = 0; i < 3; i++) k.rod([-2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], [2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], 0.006, g, 3);
+    if (k.lod === 0) for (let i = 0; i < 3; i++) k.rod([-2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], [2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], 0.006, g, 3);
     k.cbox([4, H + 0.3, 0.06], [0, H / 2, 0]);
   },
   chaingate: Plan = (k) => {
@@ -296,7 +297,7 @@ export function cotAt(k: Kit, x: number, z: number, ry = 0, y = 0.04, blanket = 
   });
 }
 function crateOf(k: Kit, x: number, y: number, z: number, ry = 0, s = 1) {
-  k.scan('old_military_crate', x, y, z, ry, { s, far: 2, col: true });
+  ammoCrate(k, x, y, z, ry, { s: s * 1.1 });
 }
 export const cot: Plan = (k) => cotAt(k, 0, 0, 0, 0);
 export const gp_tent: Plan = (k) =>
@@ -502,12 +503,13 @@ export const iso: Plan = (k) => isoBox(k, false),
   stores: Plan = (k) => {
     k.at(-0.62, 0, 0, 0, () => pallet(k));
     k.at(0.62, 0, 0, 0, () => pallet(k));
-    crateOf(k, -0.7, 0.145, 0.02, 90);
-    crateOf(k, -0.1, 0.145, 0.0, 88);
-    crateOf(k, 0.62, 0.145, 0.05, 2);
-    k.scan('wooden_crate_01', 0.75, 0.55, 0, 12, { s: 0.75, far: 2 });
-    k.scan('cardboard_box_01', -0.5, 0.56, -0.05, 20, { s: 1, far: 2 });
-    k.cbox([2.4, 1.0, 0.9], [0, 0.5, 0]);
+    for (const z of [-0.27, 0.25]) for (const i of [0, 1]) ammoCrate(k, -0.62 + k.rnd() * 0.03, 0.145 + i * 0.38, z, k.rnd() * 4 - 2, { col: false, tone: '#6d6c4c' });
+    ammoCrate(k, -0.58, 0.905, -0.06, 5, { col: false });
+    packingCase(k, 0.44, 0.145, -0.04, 91, { w: 0.86, h: 0.6, d: 0.56, col: false });
+    packingCase(k, 0.99, 0.145, 0.14, 88, { w: 0.5, h: 0.42, d: 0.44, col: false });
+    k.scan('cardboard_box_01', 0.44, 0.75, -0.05, 24, { s: 1.1, far: 2 });
+    k.cbox([1.24, 1.2, 1.0], [-0.62, 0.6, 0]);
+    k.cbox([1.24, 0.8, 1.0], [0.62, 0.4, 0]);
   };
 void rail;
 
@@ -716,7 +718,7 @@ export const radome: Plan = (k) => {
     const q = [v[t[i]], v[t[i + 1]], v[t[i + 2]]].map(([a, b, c]): V3 => [a * R, y + b * R, c * R]);
     if (Math.max(q[0][1], q[1][1], q[2][1]) < 4.7) continue;
     k.mesh(q.map((p, e) => ({ p, n: v[t[i + e]], u: p[0] * 0.3, v: p[1] * 0.3 })), [0, 1, 2], P('stucco', shadeOf('#f3f3ee', 0.97 + k.rnd() * 0.03), { u: 2 }));
-    if (k.lod === 0) for (let e = 0; e < 3; e++) if (q[e][1] > q[(e + 1) % 3][1] || (q[e][1] === q[(e + 1) % 3][1] && q[e][0] > q[(e + 1) % 3][0])) k.rod(q[e], q[(e + 1) % 3], 0.034, P('flat', '#b9b8b0'), 4);
+    if (k.lod === 0) for (let e = 0; e < 3; e++) if (q[e][1] > q[(e + 1) % 3][1] || (q[e][1] === q[(e + 1) % 3][1] && q[e][0] > q[(e + 1) % 3][0])) k.rod(q[e], q[(e + 1) % 3], 0.055, P('flat', '#d2d2ca'), 4);
   }
   // drum with a door, a walkway around it
   const seg = 16;
@@ -1439,8 +1441,8 @@ export const depot: Plan = (k) => {
   }
   for (const [x, z, r] of [[-9.4, -2.6, 90], [-9.4, -1.2, 86], [-8, -2.8, 4], [8.6, 2.6, 92], [0.2, 0.1, 40]]) crateOf(k, x, 0.03, z, r);
   k.scan('hand_truck', 1.8, 0.03, 0.6, 30, { far: 2 });
-  k.scan('wooden_crate_02', 8.9, 0.03, -2.8, 12, { far: 2, col: true });
-  k.scan('wooden_crate_01', 7.6, 0.03, -2.9, 40, { far: 2, col: true });
+  packingCase(k, 8.9, 0.03, -2.8, 12);
+  packingCase(k, 7.6, 0.03, -2.9, 40, { w: 0.7, h: 0.56, d: 0.6 });
   k.at(0, 4.2, -Z - 0.03, 180, () => sign(k, ['HARROW GOODS'], 4.4, 0.62, '#3c4542', '#dcdad2', { f: 'sans', size: 0.36 }));
   k.spot(-9.6, 0.04, 2.8, 90);
   k.spot(9.4, 0.04, 0.4, -90);
@@ -1591,8 +1593,9 @@ export const supply_point: Plan = (k) => {
       }
     }
   }
-  k.scan('old_military_crate', 2.3, 0.05, -1.35, 92, { s: 0.95, col: true, far: 2 });
-  k.scan('old_military_crate', 2.32, 0.53, -1.35, 86, { s: 0.95, far: 1 });
+  ammoCrate(k, 2.42, 0.05, -1.2, 91);
+  ammoCrate(k, 2.4, 0.43, -1.22, 87);
+  ammoCrate(k, 2.43, 0.81, -1.16, 94, { col: false });
   k.scan('metal_jerrycan', -2.55, 0.05, -1.5, 70, { far: 1 });
   k.scan('metal_jerrycan', -2.5, 0.05, -1.15, 96, { far: 1 });
   // light under the ridge
