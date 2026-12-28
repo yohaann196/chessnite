@@ -318,7 +318,17 @@ export class Sim {
     if (dead) t.hp = 0;
     this.on.emit('damage', { target: t, src, amount: d, dealt, shield: sh, head: !!o.head, kind, at: at.clone(), dead });
     t.brain?.onHurt?.(src, d);
-    if (!dead && t.view && kind !== 'dot' && kind !== 'zone' && t !== this.player && d >= FLINCH && !t.motion && t.lastFire > 0.2 && t.reloadT <= 0)
+    if (
+      !dead &&
+      t.view &&
+      kind !== 'dot' &&
+      kind !== 'zone' &&
+      t !== this.player &&
+      d >= FLINCH &&
+      !t.motion &&
+      t.lastFire > 0.2 &&
+      t.reloadT <= 0
+    )
       t.view.gesture(o.head || d > 45 ? 'hithead' : 'hit', 1.25);
     if (dead) {
       t.data.endedBy = o.ability;
@@ -395,9 +405,18 @@ export class Sim {
         const c = t.centre(new THREE.Vector3()),
           d = Math.hypot(t.pos.x - at.x, t.pos.z - at.z);
         let k = 1 - (o.falloff ?? 0.3) * Math.min(1, d / r);
-        if (o.cover && !this.world.physics.clear(v.copy(at).setY(at.y + 0.35), c) && !this.world.physics.clear(v, t.eye(new THREE.Vector3()))) k *= 0.25;
+        if (
+          o.cover &&
+          !this.world.physics.clear(v.copy(at).setY(at.y + 0.35), c) &&
+          !this.world.physics.clear(v, t.eye(new THREE.Vector3()))
+        )
+          k *= 0.25;
         const knock = o.knock
-          ? new THREE.Vector3(((t.pos.x - at.x) / Math.max(0.5, d)) * o.knock.x, o.knock.y, ((t.pos.z - at.z) / Math.max(0.5, d)) * o.knock.x)
+          ? new THREE.Vector3(
+              ((t.pos.x - at.x) / Math.max(0.5, d)) * o.knock.x,
+              o.knock.y,
+              ((t.pos.z - at.z) / Math.max(0.5, d)) * o.knock.x,
+            )
           : undefined;
         if (this.damage(t, amount * k, { ...o, src, at: c, knock })) n++;
         if (o.status) this.status(t, o.status[0], o.status[1], o.status[2] ?? 0, src);
@@ -419,7 +438,14 @@ export class Sim {
     this.sfx(r > 6 ? 'blast_big' : r > 3 ? 'blast' : 'blast_small', at, 1, 0.94 + Math.random() * 0.12);
     this.on.emit('boom', at, r);
     if (!o.quiet) this.noise(at, 60 + r * 14, src);
-    this.splash(src, at, r, amount, { kind: 'blast', falloff: 0.62, cover: true, ability: o.ability, knock: new THREE.Vector3(3 + r * 0.8, 2.6, 0), props: o.props ?? 2.4 });
+    this.splash(src, at, r, amount, {
+      kind: 'blast',
+      falloff: 0.62,
+      cover: true,
+      ability: o.ability,
+      knock: new THREE.Vector3(3 + r * 0.8, 2.6, 0),
+      props: o.props ?? 2.4,
+    });
     // nobody is spared by their own charge
     if (src?.alive && src.kind !== 'boss') {
       const d = src.centre(v).distanceTo(at);
@@ -491,7 +517,11 @@ export class Sim {
       this.sfx('land', a.pos, Math.min(0.9, speed * 0.05));
     }
     if (a === this.player && speed > 9) this.fx.onShake?.(a.pos, Math.min(0.4, speed * 0.018));
-    if (height > 6.5 && !a.motion && a.kind !== 'boss') this.damage(a, (height - 5.5) * 8, { kind: 'fall' });
+    if (height > 6.5 && !a.motion && a.kind !== 'boss') {
+      const hurt = (height - 5.5) * 8;
+      // nobody but you is careless enough to die of it
+      this.damage(a, a === this.player ? hurt : Math.min(hurt, a.hp * 0.3), { kind: 'fall' });
+    }
   }
 
   // ---------------------------------------------------------------- frame
@@ -569,7 +599,11 @@ export class Sim {
         s.tick = 0.5;
         this.damage(a, s.power * 0.5, { src: s.src, kind: 'dot', pierceShield: id === 'gas' });
         if (!a.alive) return;
-        if (id === 'burn' && a.view?.root.visible) this.fx.burn(v.set(a.pos.x + (Math.random() - 0.5) * 0.3, a.pos.y + 0.35 + Math.random() * 0.6, a.pos.z + (Math.random() - 0.5) * 0.3), 0.6);
+        if (id === 'burn' && a.view?.root.visible)
+          this.fx.burn(
+            v.set(a.pos.x + (Math.random() - 0.5) * 0.3, a.pos.y + 0.35 + Math.random() * 0.6, a.pos.z + (Math.random() - 0.5) * 0.3),
+            0.6,
+          );
       }
       if (s.t <= 0) a.status.delete(id);
     }

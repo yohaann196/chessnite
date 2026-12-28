@@ -31,16 +31,12 @@ export function Icon({ id, class: c = '', label }: { id: string; class?: string;
     </svg>
   );
 }
-/** A weapon at the scale of all the others: `m` metres of it are as wide as the box. */
+/** A weapon at the scale of all the others: `m` metres of it are as wide as the box. A bow stands, so it has to be smaller. */
 export function Outline({ id, m = 1.25 }: { id: string; m?: number }) {
-  const s = shape(id);
+  const s = shape(id),
+    wide = s ? (s[1] > s[0] ? (30 * s[0]) / s[1] : Math.min(100, (s[0] / 4200 / m) * 100)) : 0;
   return (
-    <svg
-      class="outline"
-      viewBox={s ? `0 0 ${s[0]} ${s[1]}` : '0 0 1 1'}
-      style={{ width: `${s ? Math.min(100, (s[0] / 4200 / m) * 100) : 0}%` }}
-      aria-hidden="true"
-    >
+    <svg class="outline" viewBox={s ? `0 0 ${s[0]} ${s[1]}` : '0 0 1 1'} style={{ width: `${wide}%` }} aria-hidden="true">
       {s && <path d={s[2]} fill-rule="evenodd" />}
     </svg>
   );

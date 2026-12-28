@@ -45,33 +45,6 @@ const small = [
 for (const k of small) if (!signs.includes(k)) throw new Error(`${k} is not a sign`);
 mkdirSync(path.dirname(out), { recursive: true });
 writeFileSync(path.join(root, 'src/data/signs.json'), file(Object.entries(icons).filter(([k]) => small.includes(k))));
-// what is taller than it is wide lies on its side, so that it fits where the rifles go: a quarter turn of `M x y`, `l dx dy…` and `z`
-const lay = (i) => {
-  let abs = false,
-    odd = null;
-  const d = i.d.replace(/([a-zA-Z])|(-?\d+(?:\.\d+)?)/g, (_, c, n) => {
-    if (c) {
-      abs = c === 'M';
-      return c;
-    }
-    if (odd === null) {
-      odd = Number(n);
-      return '';
-    }
-    const [x, y] = [odd, Number(n)];
-    odd = null;
-    return abs ? `${y} ${i.w - x} ` : `${y} ${-x} `;
-  });
-  return {
-    w: i.h,
-    h: i.w,
-    d: d
-      .replace(/\s+/g, ' ')
-      .replace(/ (?=[-a-zA-Z])/g, '')
-      .trim(),
-  };
-};
-for (const [k, i] of Object.entries(icons)) if (i.w !== 1000 && i.h > i.w * 1.15) icons[k] = lay(i);
 // outfits often share the shape of a weapon and differ in paint
 const known = new Map();
 for (const [k, i] of Object.entries(icons)) {

@@ -8,8 +8,9 @@ import { outfitGear, spawnPlayer } from './shared';
 
 /** Where the agent waits for the helicopter, and which way they look, in degrees: 0 south, 90 east. */
 const STAGE = { x: 27, z: 231.1, face: 104 },
-  /** the firing line, and the target */ RANGE = { x: 44.2, z: 270, tx: 44, tz: 287 },
+  /** the firing line, and the target */ RANGE = { x: 47.7, z: 270.5, tx: 47, tz: 287 },
   /** last light on the clouds */ HOUR = 20.57,
+  /** and good light to shoot in */ MORNING = 8.4,
   RAD = Math.PI / 180;
 type View = { from: [number, number, number]; to: [number, number, number]; fov: number };
 /** The picture on the first page, made for a screen of 16 to 9. tools/ui/stills.mjs photographs exactly this. */
@@ -105,6 +106,7 @@ export class Lobby implements Mode {
     if (on === this.demo) return;
     this.demo = on;
     this.light(!on);
+    this.g.hour(on ? MORNING : HOUR);
     this.tidy();
     const a = this.actor;
     a.emote = null;

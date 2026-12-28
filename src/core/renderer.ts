@@ -191,8 +191,11 @@ export class Renderer {
       if (gl.getContext().isContextLost()) throw new Error('WebGL stopped');
       let t = performance.now();
       for (const p of left) {
-        if (!p.isReady()) continue;
-        this.keep(p);
+        // meanwhile nobody may want it any more
+        if (p.program) {
+          if (!p.isReady()) continue;
+          this.keep(p);
+        }
         left.delete(p);
         if (document.hidden || performance.now() - t < 20) continue; // timers crawl in a hidden tab
         onStep(1 - left.size / all);

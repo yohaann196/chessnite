@@ -44,7 +44,7 @@ export function leafMaterial(leaves: THREE.DataArrayTexture) {
         { float nl = dot(normal, directLight.direction), vl = max(0., dot(-geometryViewDir, directLight.direction));
           reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.05, 1.1, .5) * (.34 * max(0., .35 - nl) + .5 * pow(vl, 6.)) * RECIPROCAL_PI; }
         #endif
-        { float sm = mix(.45, 1., vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm * .5; }`,
+        { float sm = mix(.45, 1., vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm * .13; }`,
         )
         .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vSky; reflectedLight.indirectSpecular *= vSky * .35;');
   };

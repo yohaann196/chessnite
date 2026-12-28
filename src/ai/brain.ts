@@ -65,6 +65,7 @@ export class Brain {
   private lead = 1;
   /** Somebody else has the turn to hit: rounds go past instead. */ protected wild = false;
   private scare = -1;
+  private falling = false;
   private smashT = 0;
   private smashAt = new THREE.Vector3();
   constructor(
@@ -396,6 +397,7 @@ export class Brain {
   tick(dt: number) {
     this.a.intent.jump = false; // a press, not a held key
     this.update(dt);
+    this.chute();
     if (this.smashT > 0) {
       this.smashT -= dt;
       const a = this.a,
@@ -406,6 +408,17 @@ export class Brain {
       i.aim.copy(this.smashAt);
       i.target = null;
       i.fire = this.smashT > 0;
+    }
+  }
+  /** Stepped off something high: everybody who came by parachute has another one. */
+  private chute() {
+    const { a, sim } = this,
+      air = a.moveMode === 'air' && a.vel.y < -5;
+    if (!air) this.falling = false;
+    else if (!this.falling) {
+      this.falling = true;
+      const p = a.pos;
+      if (p.y - sim.world.physics.floor(p.x, p.y, p.z, 0.4, 60) > 16.5) a.intent.jump = true;
     }
   }
   protected face(yaw: number, dt: number, rate = 9) {

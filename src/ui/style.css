@@ -238,6 +238,16 @@ kbd {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
+/* where one row is chosen, looking at another must not look the same */
+:has(> * > .row.on, > .row.on) .row:not(.on):focus {
+  background: rgba(232, 232, 227, 0.16);
+  color: var(--text);
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+:has(> * > .row.on, > .row.on) .row:not(.on):focus > :is(span, i) {
+  color: var(--dim);
+}
 .row:disabled {
   color: rgba(232, 232, 227, 0.42);
 }
@@ -562,7 +572,7 @@ input[type='range']::-moz-range-thumb {
   position: absolute;
   top: var(--top);
   bottom: 0;
-  background: var(--pane);
+  background: #101210;
   display: flex;
   flex-direction: column;
 }
@@ -600,6 +610,7 @@ input[type='range']::-moz-range-thumb {
 .plan .brief > .scroll {
   flex: 1;
   padding: 1.9rem var(--side) 1.5rem 2rem;
+  mask: linear-gradient(0deg, transparent, #000 1.4rem);
 }
 .brief p + p {
   margin-top: 0.8rem;
@@ -825,7 +836,7 @@ input[type='range']::-moz-range-thumb {
 }
 .range {
   position: absolute;
-  left: var(--side);
+  right: var(--side);
   bottom: 4.25rem;
   width: 24rem;
 }
@@ -2170,6 +2181,11 @@ html.field #still {
   top: 8.6rem;
   bottom: auto;
 }
+/* little room: the latest of each */
+.touch .feed li:not(:last-child),
+.field.touch .toasts li:not(:nth-last-child(-n + 2)) {
+  display: none;
+}
 
 /* ------------------------------------------------------------------ low windows */
 @media (max-height: 800px) {
@@ -2186,7 +2202,13 @@ html.field #still {
     padding: 0.12rem 0;
   }
   .brief dl {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    column-gap: 1.4rem;
     margin-top: 0.9rem;
+  }
+  .brief .note {
+    display: none;
   }
 }
 /* a phone on its side */
@@ -2564,7 +2586,7 @@ html.field #still {
     padding: 0.8rem var(--side) 1.1rem;
   }
   .range {
-    right: var(--side);
+    left: var(--side);
     bottom: calc(var(--tabs) + 1.2rem);
     width: auto;
   }
