@@ -1,65 +1,80 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Actor } from '../actors/actor';
 import { GearLibrary } from '../actors/gear';
-import { PieceLibrary } from '../actors/rig';
+import { PeopleLibrary } from '../actors/people';
+import { ActorView } from '../actors/view';
+import type { Mind } from '../ai/brain';
+import { CoverMap } from '../ai/cover';
 import { Nav } from '../ai/nav';
 import { silent, type AudioLike } from '../audio/audio';
+import { Places } from '../audio/places';
 import { BuildSystem } from '../build/build';
 import { Items } from '../combat/items';
-import { Sim } from '../combat/sim';
-import { PROMOTE_AT, ULT_COST } from '../data/pieces';
-import { isLightTile, placeName, squareName } from '../data/world';
-import { AimPath } from '../fx/aimPath';
+import { Sim, SUPPORT_COST } from '../combat/sim';
+import { GRADES } from '../data/types';
+import { weapon } from '../data/weapons';
+import { placeName } from '../data/world';
 import { Fx } from '../fx/fx';
-import { Loot } from '../modes/loot';
+import { caseTable, dropName, Loot, supplyTable, type Chest, type Drop } from '../modes/loot';
 import { Overlay } from '../ui/overlay';
-import { resetHud, toast, ui } from '../ui/state';
+import { hearRadio, resetHud, toast, ui, type ModeId } from '../ui/state';
 import { fogU } from '../world/fog';
-import { loadWorldAssets, World } from '../world/world';
+import { loadWorldAssets, World, WORLD_STEPS } from '../world/world';
 import { CameraRig } from './cameraRig';
+import { Governor, SLOW } from './governor';
 import { Input } from './input';
 import { PlayerController, type Interactable } from './player';
-import { Governor, SLOW } from './governor';
 import { QUALITY, type Quality, type QualityId } from './quality';
 import { Renderer } from './renderer';
-import { SaveFile } from './save';
+import type { SaveFile } from './save';
 
-export type MarkIcon = 'quest' | 'side' | 'camp' | 'boss' | 'shrine' | 'shop' | 'place' | 'ally' | 'talk' | 'drop';
+export type MarkIcon = 'task' | 'camp' | 'leader' | 'relay' | 'store' | 'place' | 'friend' | 'foe' | 'talk' | 'drop' | 'exfil' | 'pin' | 'bed';
 export interface Marker {
   x: number;
   z: number;
   icon: MarkIcon;
   label?: string;
   dim?: boolean;
-  color?: string;
-  /** shown on the small map and compass too */ near?: boolean;
+  /** shown on the small map and the compass too */ near?: boolean;
 }
-/** A way to play: lobby, adventure or battle royale. */
+export interface Needs {
+  people: Iterable<string>;
+  gear: Iterable<string>;
+}
+/** A way to play: the lobby, an operation, the campaign or last squad. */
 export interface Mode {
-  id: 'lobby' | 'adventure' | 'royale';
+  id: 'lobby' | ModeId;
+  /** who and what has to be there before it begins */
+  needs(): Needs;
   enter(): void;
   update(dt: number): void;
   exit(): void;
   interactables(): Interactable[];
-  /** draw your own camera instead of following the player */ camera?(dt: number): boolean;
+  /** move the camera yourself instead of following the player */ camera?(dt: number): boolean;
   crosshair: boolean;
-  /** someone else the camera is following */ watched?: Actor | null;
+  /** somebody else the camera is following */ watched?: Actor | null;
   bossId?: number;
   markers?(): Marker[];
   key?(k: 'map' | 'quests' | 'pause'): boolean;
+  /** what a case holds here */ table?(c: Chest): Drop[];
 }
 
 /** Presets, cheapest first. */
-const STEPS: QualityId[] = ['low', 'medium', 'high', 'ultra'];
+const STEPS: QualityId[] = ['low', 'medium', 'high', 'ultra'],
+  tmp = new THREE.Vector3(),
+  breathe = () => new Promise<void>((r) => setTimeout(r, 0));
+
 /** Owns every system and runs the frame. */
 export class Game {
   mode: Mode | null = null;
   time = 0;
   paused = false;
   quality: Quality;
-  qualityId: QualityId;
   audio: AudioLike = silent;
+  readonly mind: Mind;
+  readonly places: Places;
   private slowT = 0;
   private slowK = 1;
   private frames = 0;
@@ -71,7 +86,11 @@ export class Game {
   stopped = false;
   readonly focus = new THREE.Vector3();
   auto = true;
-  hudT = 0;
+  private hudT = 0;
+  private gunKey = '';
+  private lootT = 0;
+  private heart = 0;
+  private lying: Interactable[] = [];
   private constructor(
     readonly canvas: HTMLCanvasElement,
     readonly renderer: Renderer,
@@ -84,36 +103,60 @@ export class Game {
     readonly input: Input,
     readonly rig: CameraRig,
     readonly player: PlayerController,
-    readonly path: AimPath,
     readonly overlay: Overlay,
     readonly nav: Nav,
     readonly save: SaveFile,
-    q: QualityId,
+    public qualityId: QualityId,
   ) {
-    this.qualityId = q;
-    this.quality = QUALITY[q];
+    this.quality = QUALITY[qualityId];
+    this.mind = { sim, nav, cover: new CoverMap(nav, world.physics), dark: 0 };
+    this.places = new Places(this);
+    build.onChange = (x, z) => this.mind.cover.forget(x, z, 5);
     fx.onShake = (at, p) => {
       const d = rig.cam.position.distanceTo(at);
-      if (d < 60) rig.shake(p * Math.max(0, 1 - d / 60));
+      if (d < 90) rig.shake(p * Math.max(0, 1 - d / 90));
     };
-    sim.on.on('sound', (id, at, v, r) => this.audio.play(id, at, v, r));
-    sim.on.on('damage', (e) => {
+    fx.floorAt = (p) => world.physics.floor(p.x, p.y + 0.3, p.z, 0.5, 30);
+    const { on } = sim;
+    on.on('sound', (id, at, v, r) => this.audio.play(id, at, v, r));
+    on.on('hum', (key, id, at, v, r) => this.audio.loop(key, id, at, v, r));
+    on.on('break', (it) => this.mind.cover.forget(it.x, it.z, it.size + 1));
+    on.on('boom', (at, r) => {
+      const p = sim.player;
+      if (!p?.alive) return;
+      const k = 1 - p.pos.distanceTo(at) / (r * 2.4);
+      if (k <= 0) return;
+      this.audio.muffle(0.35 + k * 0.6, 0.5 + k * 1.6);
+      if (k > 0.55) this.audio.play('tinnitus', null, 0.2 + k * 0.3);
+    });
+    on.on('near', () => rig.shake(0.05));
+    on.on('status', (a, id) => {
+      if (a !== sim.player) return;
+      if (id === 'blind') {
+        this.audio.muffle(1, 2.4);
+        this.audio.play('tinnitus', null, 0.55);
+      }
+    });
+    on.on('damage', (e) => {
       overlay.hit(e, sim);
       if (e.target === sim.player) {
         rig.shake(Math.min(0.4, 0.08 + e.amount / 140));
-        ui.hurt.value = Math.min(1, ui.hurt.value + 0.25 + e.amount / 90);
-        this.audio.play(e.shield > 0 ? 'hurt_shield' : 'hurt', null, 0.6);
+        ui.hurt.value = Math.min(1, ui.hurt.value + 0.22 + e.amount / 90);
+        if (e.kind !== 'zone' || Math.random() < 0.5) this.audio.play(e.shield > 0 ? 'hurt_plate' : 'hurt', null, 0.6);
       } else if (e.src === sim.player && e.kind !== 'dot')
-        this.audio.play(e.dead ? 'kill' : e.crit ? 'crit' : 'hitmark', null, e.dead ? 0.7 : 0.45, 0.96 + Math.random() * 0.08);
+        this.audio.play(
+          e.dead ? 'kill' : e.head ? 'hitmark_head' : e.shield >= e.amount ? 'hitmark_plate' : 'hitmark',
+          null,
+          e.dead ? 0.6 : 0.42,
+          0.97 + Math.random() * 0.06,
+        );
     });
-    sim.on.on('blocked', (_a, why) => {
-      toast(why, '#ffb84a');
-      this.audio.play('denied', null, 0.5);
+    on.on('blocked', (_a, why) => {
+      toast(why, 'dim', undefined, 1900);
+      this.audio.play('denied', null, 0.45);
     });
-    player.interactables = () => {
-      const l = this.mode?.interactables() ?? [];
-      return l;
-    };
+    hearRadio(() => this.audio.play('radio_in', null, 0.35));
+    player.interactables = () => [...(this.mode?.interactables() ?? []), ...this.lying];
   }
   static async load(
     canvas: HTMLCanvasElement,
@@ -122,45 +165,47 @@ export class Game {
     onStep: (k: number, text: string) => void,
     force?: QualityId,
   ): Promise<Game> {
-    const total = 8 + 11 + 3;
+    const total = WORLD_STEPS + 6;
     let n = 0;
     const step = (t: string) => () => onStep(++n / total, t);
-    const renderer = new Renderer(canvas);
-    const s = save.data.settings;
-    const guess = force ?? (s.quality === 'auto' ? detect(renderer.gl) : s.quality);
-    const q = QUALITY[guess];
-    const pieces = new PieceLibrary(),
+    const renderer = new Renderer(canvas),
+      s = save.data.settings,
+      guess = force ?? (s.quality === 'auto' ? detect(renderer.gl) : s.quality),
+      q = QUALITY[guess];
+    const people = new PeopleLibrary(),
       gear = new GearLibrary(),
-      gl = new GLTFLoader();
+      gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
+      fx = new Fx();
+    people.detail = q.people;
+    gear.init(gl);
     const [wa] = await Promise.all([
-      loadWorldAssets(step('Setting up the board')),
-      pieces.load(gl, new THREE.TextureLoader(), step('Carving the pieces')),
-      gear.load(gl).then(step('Polishing the scepters')),
+      loadWorldAssets(step('Loading the valley')),
+      people.init(gl).then(step('Loading the valley')),
+      gear.need(['case', 'frag', 'spade', 'parachute']).then(step('Loading equipment')),
     ]);
     await breathe();
     const world = new World(wa, q);
-    step('Planting sixty-four squares')();
+    step('Building the valley')();
     await breathe();
-    const fx = new Fx();
-    await fx.load(world.water.height16, world.noise);
-    world.scene.add(fx.group);
-    const sim = new Sim(world, fx, { pieces, gear });
+    await fx.load(world.water.height16, world.noise, gear, q.fx);
+    step('Loading effects')();
+    world.scene.add(fx.ground);
+    const sim = new Sim(world, fx, { people, gear });
     world.scene.add(sim.root);
     const loot = new Loot(sim),
       build = new BuildSystem(sim),
       items = new Items(sim),
       input = new Input(canvas),
       rig = new CameraRig(innerWidth / innerHeight),
-      path = new AimPath();
-    world.scene.add(path.mesh);
-    const player = new PlayerController(sim, rig, input, build, items, path),
+      player = new PlayerController(sim, rig, input, build, items),
       overlay = new Overlay(parent),
       nav = new Nav(wa.island.nav);
-    step('Starting the clock')();
-    const g = new Game(canvas, renderer, world, fx, sim, loot, build, items, input, rig, player, path, overlay, nav, save, guess);
+    await breathe();
+    const g = new Game(canvas, renderer, world, fx, sim, loot, build, items, input, rig, player, overlay, nav, save, guess);
     g.auto = s.quality === 'auto' && !force;
     g.applySettings();
     g.resize();
+    step('Getting ready')();
     addEventListener('resize', () => g.resize());
     return g;
   }
@@ -172,7 +217,6 @@ export class Game {
     this.rig.shakeScale = s.shake;
     this.overlay.numbers = s.numbers;
     this.player.assist = s.assist;
-    this.path.mesh.layers.set(s.path ? 0 : 31);
     this.audio.volume(s.music, s.sfx);
     const auto = s.quality === 'auto';
     if (auto !== this.auto || (!auto && s.quality !== this.qualityId)) {
@@ -190,32 +234,63 @@ export class Game {
     this.resize();
   }
   resize() {
+    const q = this.quality;
     this.w = Math.max(1, innerWidth);
     this.h = Math.max(1, innerHeight);
     this.rig.cam.aspect = this.w / this.h;
     this.rig.cam.updateProjectionMatrix();
-    this.renderer.configure(this.quality, this.world.scene, this.rig.cam, this.w, this.h);
+    this.fx.soft(this.renderer.configure(q, this.world.scene, this.rig.cam, this.w, this.h, this.fx.air));
     this.overlay.resize(this.w, this.h);
-    this.fx.particles.budget = this.quality.bloom ? 1 : 0.6;
-    this.sim.viewDist = this.quality.lod > 1 ? 170 : this.quality.lod > 0.7 ? 140 : 105;
-    this.sim.maxViews = this.quality.lod > 0.7 ? 40 : 26;
+    this.fx.particles.budget = q.bloom ? 1 : 0.6;
+    this.sim.viewDist = q.lod > 1 ? 210 : q.lod > 0.7 ? 170 : 130;
+    this.sim.maxViews = q.lod > 0.7 ? 40 : 26;
+    ActorView.reach = q.lod > 1 ? 1.2 : q.lod > 0.7 ? 1 : 0.8;
   }
-  /** Leave the current mode and start another. */
+  /** Set the clock: sky, light, fog and what people can still see. */
+  hour(h: number) {
+    const s = this.world.sky;
+    if (Math.abs(h - s.hour) < 0.002) return;
+    s.setHour(h);
+    this.fx.sky(s);
+    this.mind.dark = Math.max(0, Math.min(1, h < 12 ? (6 - h) / 1.4 : (h - 19.4) / 1.4));
+  }
+  /** Download people and equipment and hand their pictures to the graphics card, so that nothing waits once it is seen. */
+  async provide(n: Needs, onStep: (k: number) => void = () => {}) {
+    const { people, gear } = this.sim.assets,
+      jobs = [...[...new Set(n.people)].map((id) => people.load(id)), ...[...new Set(n.gear)].map((id) => gear.load(id))];
+    let done = 0;
+    await Promise.all(
+      jobs.map(async (j) => {
+        const { tex } = await j;
+        for (const t of Object.values(tex) as THREE.Texture[]) {
+          await breathe();
+          this.renderer.gl.initTexture(t);
+        }
+        onStep(++done / jobs.length);
+      }),
+    );
+  }
+  /** Leave the current mode and start another. What it needs has to be there already. */
   start(m: Mode) {
     this.mode?.exit();
     this.sim.clear();
     this.loot.clear();
     this.build.clear();
     this.items.clear();
-    this.path.hide();
     this.overlay.clear();
-    this.overlay.waypoints = [];
+    this.mind.cover.clear();
+    this.places.clear();
+    this.lying = [];
+    this.gunKey = '';
     this.rig.shot = null;
     this.paused = false;
+    this.slowT = 0;
     this.sim.regrow(-1, -1);
-    this.sim.queenTime = 60;
     this.sim.botDuel = 1;
+    this.sim.friendly = false;
     fogU.uStorm.value.w = 0;
+    this.player.building = this.player.crouch = this.player.ads = false;
+    this.player.canBuild = true;
     resetHud();
     ui.overlay.value = null;
     this.mode = m;
@@ -238,7 +313,7 @@ export class Game {
     try {
       this.frame(1 / 60, false); // puts everybody on stage
       for (;;) {
-        await this.renderer.warm(this.world.scene, this.rig.cam, onStep);
+        await this.renderer.warm(this.world.scene, this.rig.cam, onStep, this.fx.air);
         let ms = 0;
         // the first picture also sends all the models and textures over, so it does not count
         for (let i = 0; i < 3; i++) {
@@ -310,7 +385,8 @@ export class Game {
     const m = this.mode;
     if (!m) return;
     this.keys();
-    const still = this.paused;
+    const still = this.paused,
+      { sim, rig } = this;
     let k = dt;
     if (this.slowT > 0) {
       this.slowT -= dt;
@@ -319,35 +395,48 @@ export class Game {
     if (!still) {
       this.time += k;
       this.nav.budget = 4;
+      this.mind.cover.budget = 24;
       this.player.update(k);
       m.update(k);
-      this.sim.update(k, this.rig.cam);
+      sim.update(k, rig.cam);
       this.items.update(k);
       this.build.update(k);
-      this.loot.update(k, this.rig.cam.position);
+      this.loot.update(k, rig.cam.position);
     }
-    const p = this.sim.player;
-    if (!(m.camera?.(dt) ?? false) && p) this.rig.update(still ? 0 : dt, p, this.world.physics, this.player.ads);
-    const cam = this.rig.cam;
-    if (p && m.id !== 'lobby')
-      this.focus.copy(p.pos).addScaledVector(this.rig.forward(tmp).setY(0).normalize(), this.quality.shadowR * 0.45);
+    const p = sim.player;
+    if (!(m.camera?.(dt) ?? false) && p) rig.update(still ? 0 : dt, p, this.world.physics, this.player.ads);
+    const cam = rig.cam;
+    ActorView.zoom = rig.through && p ? 1 / Math.max(0.05, p.gun.w.zoom) : 1;
+    // through the sight one would look into one's own head
+    if (p?.view) p.view.root.visible = p.view.root.visible && !rig.through;
+    if (p && m.id !== 'lobby') this.focus.copy(p.pos).addScaledVector(rig.forward(tmp).setY(0).normalize(), this.quality.shadowR * 0.45);
     this.push(dt);
     this.world.update(still ? 0 : k, cam, this.focus);
-    this.world.sky.environment(this.renderer.gl, this.world.scene);
+    this.world.prepare(this.renderer.gl, cam.position);
     this.renderer.exposure = this.world.sky.exposure;
-    this.fx.update(still ? 0 : k);
-    this.audio.listen(cam.position, this.rig.yaw);
+    this.fx.update(still ? 0 : k, cam);
+    if (m.id !== 'lobby') this.places.update(still ? 0 : dt);
+    if (p?.alive && !still && p.hp < p.maxHp * 0.28 && (this.heart -= dt) <= 0) {
+      this.heart = 0.62 + (p.hp / p.maxHp) * 1.4;
+      this.audio.play('heart', null, 0.5);
+    }
+    this.audio.listen(cam.position, rig.yaw);
     this.audio.update();
     this.syncHud();
-    ui.hurt.value = Math.max(0, ui.hurt.value - dt * 1.7);
-    this.overlay.show = ui.screen.value === 'game' && ui.overlay.value !== 'map' && !ui.film.value;
-    this.overlay.draw(still ? 0 : k, this.sim, cam, {
+    ui.hurt.value = Math.max(0, ui.hurt.value - dt * 1.5);
+    this.overlay.show = ui.screen.value === 'game' && (!ui.overlay.value || ui.overlay.value === 'pause') && !ui.film.value;
+    this.overlay.draw(still ? 0 : k, sim, cam, {
       ads: this.player.ads,
       onFoe: this.player.aimOnFoe,
+      foe: this.player.target,
       tool: this.player.building ? 'build' : (p?.tool ?? 'weapon'),
-      hideCross:
-        !m.crosshair || !!ui.overlay.value || ui.film.value || this.rig.cinematic || p?.moveMode === 'dive' || p?.moveMode === 'glide',
+      hideCross: !m.crosshair || !!ui.overlay.value || rig.cinematic || p?.moveMode === 'dive' || p?.moveMode === 'glide' || !!p?.motion,
       bossId: m.bossId ?? -1,
+      spread: p ? sim.shots.spread(p) : 0,
+      through: rig.through && !rig.cinematic,
+      far: this.player.far,
+      breath: rig.air,
+      lost: !!p?.has('lost'),
     });
     // last, so the press that closes a menu is over before the player can act on it
     this.menu?.update(dt);
@@ -360,17 +449,16 @@ export class Game {
     const i = this.input,
       o = ui.overlay.value;
     if (this.mode?.id === 'lobby') return;
+    const shut = o === 'pause' || o === 'map' || o === 'settings' || o === 'help' || o === 'store' || o === 'training';
     if (i.pressed('pause')) {
-      if (o && o !== 'dead' && o !== 'results') this.closeOverlay();
+      if (this.mode?.key?.('pause')) return;
+      if (shut) this.closeOverlay();
       else if (!o) this.pause();
     }
-    if (i.pressed('map') && !(this.mode?.key?.('map') ?? false)) {
+    // the map and what there is to do share one screen
+    if ((i.pressed('map') || i.pressed('quests')) && !this.mode?.key?.('map')) {
       if (o === 'map') this.closeOverlay();
       else if (!o) this.openOverlay('map');
-    }
-    if (i.pressed('quests') && !(this.mode?.key?.('quests') ?? false)) {
-      if (o === 'quests') this.closeOverlay();
-      else if (!o) this.openOverlay('quests');
     }
     if (i.pressed('help')) {
       if (o === 'help') this.closeOverlay();
@@ -386,9 +474,9 @@ export class Game {
     this.input.enabled = false;
     this.player.frozen = true;
     this.input.release();
-    if (freeze)
-      this.paused = o === 'pause' || o === 'settings' || o === 'help' || (this.mode?.id !== 'royale' && (o === 'map' || o === 'quests'));
-    this.audio.play('ui_open', null, 0.4);
+    // nobody waits for you in last squad while you read the map
+    if (freeze) this.paused = this.mode?.id !== 'squad' || (o !== 'map' && o !== 'dead' && o !== 'results');
+    this.audio.play('ui_open', null, 0.35);
   }
   closeOverlay() {
     ui.overlay.value = null;
@@ -396,7 +484,7 @@ export class Game {
     this.player.frozen = false;
     this.paused = false;
     this.input.capture();
-    this.audio.play('ui_close', null, 0.4);
+    this.audio.play('ui_close', null, 0.35);
   }
   play() {
     this.input.enabled = true;
@@ -417,55 +505,106 @@ export class Game {
     }
     for (let i = 0; i < 6; i++) {
       const a = this.near[i];
-      if (a && !a.removed) P[i].set(a.pos.x, a.pos.y, a.pos.z, 0.75 * a.scale);
+      if (a && !a.removed) P[i].set(a.pos.x, a.pos.y, a.pos.z, 0.55 * a.scale);
       else P[i].set(0, -999, 0, 0.01);
     }
   }
   private near: Actor[] = [];
+
+  // ------------------------------------------------------------------ things to pick up
+  /** What lies around: a name on the screen, and a key for whatever is not simply taken in passing. */
+  private lookAround(p: Actor) {
+    const { loot } = this;
+    this.lying = [];
+    if (!p.alive || p.moveMode !== 'ground') {
+      this.overlay.labels = [];
+      return;
+    }
+    const all = loot.near(p.pos, 13);
+    this.overlay.labels = all.map((q) => ({
+      p: q.pos,
+      text: q.drop.kind === 'gun' && q.drop.grade ? `${dropName(q.drop)}, ${GRADES[q.drop.grade].name.toLowerCase()}` : dropName(q.drop),
+      color: q.drop.kind === 'gun' ? GRADES[q.drop.grade].color : q.drop.kind === 'thing' ? '#e3b94f' : '#e9e8e2',
+    }));
+    for (const q of all) {
+      const d = q.drop;
+      if (Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) > 2) continue;
+      if (d.kind === 'gun' && p.slots[1])
+        this.lying.push({
+          pos: q.pos,
+          r: 1.9,
+          label: `Take ${weapon(d.id).name}`,
+          sub: `${GRADES[d.grade].name}. Leaves the ${p.slots[1].w.name} here`,
+          use: () => loot.take(p, q),
+        });
+      else if (d.kind === 'kit' && loot.wants(p, d))
+        this.lying.push({ pos: q.pos, r: 1.9, label: `Work on the ${p.gun.w.name}`, sub: 'Armourer’s kit: one grade better', hold: 1.1, use: () => loot.take(p, q) });
+      else if (d.kind === 'thing') this.lying.push({ pos: q.pos, r: 2, label: `Take the ${d.name}`, rank: 1, hold: 0.5, use: () => loot.take(p, q) });
+    }
+    const c = loot.nearestChest(p.pos, 2.1);
+    if (c)
+      this.lying.push({
+        pos: c.pos,
+        r: 2.1,
+        label: c.kind === 'case' ? 'Open the case' : 'Open the supplies',
+        hold: 0.45,
+        clip: 'openchest',
+        use: () => loot.open(c, p, this.mode?.table?.(c) ?? (c.kind === 'case' ? caseTable(c.tier) : supplyTable(c.tier))),
+      });
+  }
   private syncHud(all = false) {
     const p = this.sim.player;
     if (!p) return;
-    const q1 = (v: number) => Math.round(v * 20) / 20;
+    const q1 = (v: number) => Math.round(v * 20) / 20,
+      { player, rig } = this;
     ui.hp.value = Math.ceil(p.hp);
     ui.maxHp.value = p.maxHp;
     ui.shield.value = Math.ceil(p.shield);
     ui.maxShield.value = p.maxShield;
-    ui.piece.value = p.piece;
-    ui.skin.value = p.skin.id;
-    ui.rarity.value = p.rarity;
-    ui.mag.value = p.mag;
-    ui.magMax.value = p.info.mag;
-    ui.reload.value = p.reloadT > 0 ? q1(1 - p.reloadT / p.info.reload) : 0;
-    const mc = p.info.q.charges ?? 1;
-    ui.q.value = mc > 1 && p.charges >= mc ? 0 : Math.max(0, Math.ceil(p.cool.q * 10) / 10);
-    ui.qCharges.value = mc > 1 ? p.charges : p.cool.q <= 0 ? 1 : 0;
-    ui.f.value = Math.max(0, Math.ceil(p.cool.f * 10) / 10);
-    ui.x.value = Math.floor((p.ult / ULT_COST) * 100) / 100;
-    ui.tool.value = this.player.building ? 'build' : p.tool;
-    ui.kind.value = this.player.kind;
-    ui.mat.value = this.player.mat;
-    ui.using.value = p.using ? { id: p.using.id, k: q1(p.using.t / p.using.dur) } : ui.using.value ? null : ui.using.value;
-    const pr = this.player.prompt;
-    if (pr?.label !== ui.prompt.value?.label || (pr?.hold && this.player.hold > 0) || (!pr && ui.prompt.value))
-      ui.prompt.value = pr ? { label: pr.label, k: pr.hold ? Math.min(1, q1(this.player.hold / pr.hold)) : 0 } : null;
-    this.hudT++;
-    if (all || this.hudT % 6 === 0) {
+    if (p.hero) ui.hero.value = p.hero.id;
+    ui.outfit.value = p.look;
+    ui.slot.value = p.slot;
+    const key = p.slots.map((g) => `${g.w.id}${g.grade}${g.mag}`).join();
+    if (key !== this.gunKey) {
+      this.gunKey = key;
+      ui.guns.value = p.slots.map((g) => ({ id: g.w.id, grade: g.grade, mag: g.mag }));
+    }
+    ui.reload.value = p.reloadT > 0 ? q1(1 - p.reloadT / (p.reloadDur || 1)) : 0;
+    if (p.hero) {
+      const mc = p.hero.q.charges ?? 1;
+      ui.q.value = mc > 1 && p.charges >= mc ? 0 : Math.max(0, Math.ceil(p.cool.q));
+      ui.qCharges.value = mc > 1 ? p.charges : p.cool.q <= 0 ? 1 : 0;
+      ui.f.value = Math.max(0, Math.ceil(p.cool.f));
+      ui.x.value = Math.floor((p.ult / SUPPORT_COST) * 50) / 50;
+    }
+    ui.tool.value = player.building ? 'build' : p.tool;
+    ui.kind.value = player.kind;
+    ui.mat.value = player.mat;
+    ui.using.value = p.using ? { id: p.using.id, k: q1(p.using.t / p.using.dur) } : null;
+    ui.scope.value = rig.through && !rig.cinematic ? 1 : 0;
+    const bl = p.status.get('blind');
+    ui.blind.value = bl ? q1(Math.min(1, (bl.t / Math.max(0.6, bl.dur)) * 1.5)) : 0;
+    ui.jammed.value = p.has('lost');
+    const pr = player.prompt,
+      was = ui.prompt.value,
+      k = pr?.hold ? Math.min(1, q1(player.hold / pr.hold)) : 0;
+    if (pr?.label !== was?.label || pr?.sub !== was?.sub || k !== (was?.k ?? 0)) ui.prompt.value = pr ? { label: pr.label, sub: pr.sub, k, hold: !!pr.hold } : null;
+    this.lootT -= 1;
+    if (all || this.lootT <= 0) {
+      this.lootT = 6;
+      this.lookAround(p);
+    }
+    if (all || ++this.hudT % 6 === 0) {
       const at = (this.mode?.watched ?? p).pos;
-      ui.square.value = squareName(at.x, at.z);
       ui.place.value = placeName(at.x, at.z) ?? '';
-      ui.light.value = isLightTile(p.pos.x, p.pos.z);
       ui.inv.value = { ...p.inv };
       ui.kills.value = p.kills;
-      ui.rank.value = p.piece === 'pawn' ? 2 + Math.min(PROMOTE_AT, p.streak) : 0;
-      ui.promoted.value = p.data.promoted ? Math.max(0, Math.ceil((p.data.until as number) - this.sim.time)) : 0;
       ui.device.value = this.input.device;
       ui.needClick.value = this.input.enabled && this.input.device === 'kbm' && !this.input.locked && !this.input.loose;
     }
-    ui.heading.value = Math.round(this.rig.yaw * 60) / 60;
+    ui.heading.value = Math.round(rig.yaw * 90) / 90;
   }
 }
-const tmp = new THREE.Vector3();
-const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 /** First guess at a quality preset from the graphics card's name. ready() lowers it if the pictures take too long. */
 function detect(gl: THREE.WebGLRenderer): QualityId {
   const c = gl.getContext();

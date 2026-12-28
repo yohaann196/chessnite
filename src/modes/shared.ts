@@ -1,187 +1,117 @@
 import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
-import { Ally, Soldier, type Squad } from '../ai/soldier';
+import { gearFor } from '../actors/view';
+import { Ally } from '../ai/soldier';
 import type { Game } from '../core/game';
-import { look } from '../data/skins';
-import type { PieceId, PieceLook } from '../data/types';
-import { rollRarity, type Drop } from './loot';
+import { OUTFIT, OUTFITS, type Outfit } from '../data/outfits';
+import { levelOf, rankOf, type PerkId } from '../data/perks';
+import type { HeroId } from '../data/types';
+import { UNIT } from '../data/units';
+import { FOUND } from '../data/weapons';
+import { banner, toast, ui } from '../ui/state';
 
-/** The Ebony army: dark pieces with plum and crimson cloth, bronze trim and red eyes, so they read against any background. */
-const CLOTH: Record<PieceId, [string, string]> = {
-  pawn: ['#5a2f6e', '#93304a'],
-  knight: ['#3f3a78', '#8f2d4e'],
-  bishop: ['#6a2a5e', '#b0483c'],
-  rook: ['#4a3a5a', '#7a2440'],
-  queen: ['#7a1f58', '#c23a5a'],
-  king: ['#4a1a2a', '#a02030'],
-};
-const looks = new Map<string, PieceLook>();
-export function armyLook(piece: PieceId, captain = false): PieceLook {
-  const k = piece + captain;
-  let l = looks.get(k);
-  if (!l) {
-    const [a, b] = CLOTH[piece];
-    l = look(
-      {
-        skin: { color: '#3a3044' },
-        head: { color: '#2b2634', color2: '#6d6280', pattern: 'marble', rough: 0.22 },
-        clothA: { color: a },
-        clothB: { color: b },
-        leather: { color: '#2c2230' },
-        metal: { color: captain ? '#f0b040' : '#b07a48', metal: 1, rough: 0.36 },
-        cape: { color: captain ? '#c8323e' : b },
-        accent: { color: '#ff5a5a', glow: 2.6 },
-      },
-      '#ff5a4a',
-      'angry',
-      captain ? '#ff8a5a' : '#ff6a86',
-    );
-    looks.set(k, l);
-  }
-  return l;
+const v = new THREE.Vector3();
+/** Models of these weapons, with whatever they shoot. */
+export const gearOf = (weapons: Iterable<string>) => [...new Set([...weapons].flatMap(gearFor))];
+/** Everything that may lie about or fly past in any mode. */
+export const COMMON = [...gearOf(FOUND.map(([id]) => id)), 'case', 'frag', 'smoke', 'claymore', 'satchel', 'missile', 'spade', 'parachute'];
+export const unitGear = (units: Iterable<string>) => gearOf([...units].map((u) => UNIT[u].weapon));
+export const outfitGear = (outfits: Iterable<string>) => gearOf([...outfits].map((o) => OUTFIT[o].weapon));
+
+/** What training has made of somebody. */
+export function train(a: Actor, perks: Partial<Record<PerkId, number>>) {
+  const n = (id: PerkId) => perks[id] ?? 0;
+  a.dmgMul = 1 + 0.07 * n('aim');
+  a.headMul = 1 + 0.15 * n('head');
+  a.reloadMul = 1 + 0.14 * n('drills');
+  a.coolMul = 1 + 0.12 * n('signals');
+  a.takenMul = 0.94 ** n('plates');
+  a.speedMul = 1 + 0.05 * n('legs');
+  a.maxShield = 100 + 20 * n('armour');
+  const k = a.hp / a.maxHp;
+  a.maxHp = Math.round(a.info.hp * a.hpMul) + 20 * n('fitness');
+  a.hp = Math.round(a.maxHp * k);
 }
-const NAMES: Record<PieceId, string> = {
-  pawn: 'Ebony Pawn',
-  knight: 'Ebony Knight',
-  bishop: 'Ebony Bishop',
-  rook: 'Ebony Rook',
-  queen: 'Ebony Queen',
-  king: 'Ebony King',
-};
-/** Health and damage of an enemy relative to a player of the same piece. */
-export const foeHp = (level: number, piece: PieceId) => (piece === 'pawn' ? 0.55 : piece === 'rook' ? 0.8 : 0.72) + level * 0.075;
-export const foeDmg = (level: number) => 0.2 + level * 0.028;
-
-export function spawnFoe(g: Game, piece: PieceId, level: number, x: number, z: number, squad: Squad, captain = false): Actor {
-  const p = g.nav.nearest(x, z, 12) ?? { x, z };
-  const a = g.sim.spawn(
-    {
-      kind: 'enemy',
-      name: captain ? `${NAMES[piece]} Captain` : NAMES[piece],
-      piece,
-      team: 2,
-      look: armyLook(piece, captain),
-      level,
-      scale: captain ? 1.22 : 1,
-      hp: foeHp(level, piece) * (captain ? 1.9 : 1),
-      dmg: foeDmg(level) * (captain ? 1.2 : 1),
-    },
-    p.x,
-    p.z,
-  );
-  a.speedMul = 0.82;
-  a.reloadMul = 0.8;
-  a.yaw = Math.random() * 6.28;
-  a.brain = new Soldier(g.sim, g.nav, a, squad);
-  squad.members.push(a);
+/** You, as the agent chosen in the menu. */
+export function spawnPlayer(g: Game, x: number, z: number, y?: number, o: { hero?: HeroId; train?: boolean } = {}): Actor {
+  const d = g.save.data,
+    hero = o.hero ?? d.hero,
+    a = g.sim.spawn({ kind: 'player', name: 'You', hero, outfit: d.outfits[hero], team: 1 }, x, z, y);
+  g.sim.player = a;
+  if (o.train) train(a, d.perks);
+  g.player.emote = d.emote;
   return a;
 }
-
-/** Fighters called up by abilities: the King's guards and the Bone King's skeletons. */
+/** Two riflemen, or however many were asked for, come up from behind. */
 export function raiseHandler(g: Game) {
-  return (owner: Actor, at: THREE.Vector3) => {
-    const { sim } = g,
-      guard = at.y < -900;
-    if (!guard && sim.actors.filter((a) => a.data.owner === owner.id && a.alive && a.data.bones).length >= 2) return;
-    if (guard) {
-      for (const o of sim.actors.filter((a) => a.data.owner === owner.id && a.data.guard && a.alive))
-        if (o.age > 1) (o.brain as Ally).ttl = 0;
+  return (a: Actor, at: THREE.Vector3, n: number, seconds: number) => {
+    const { sim, nav, mind } = g,
+      look = a === sim.player ? g.rig.yaw : a.yaw;
+    for (let i = 0; i < n; i++) {
+      const q = look + Math.PI + (i - (n - 1) / 2) * 0.5,
+        p = nav.nearest(at.x + Math.sin(q) * 9, at.z + Math.cos(q) * 9, 10) ?? { x: at.x, z: at.z },
+        e = sim.spawn({ kind: a.kind === 'enemy' || a.kind === 'boss' ? 'enemy' : 'ally', unit: a.kind === 'enemy' || a.kind === 'boss' ? 'rifleman' : 'trooper', team: a.team }, p.x, p.z);
+      e.yaw = look;
+      e.data.owner = a.id;
+      e.brain = new Ally(mind, e, a, seconds, i);
     }
-    const sk = owner.skin.id;
-    const own = owner.look.slots;
-    const l = guard
-      ? { ...owner.look, slots: { ...owner.look.slots, clothA: own.clothB, cape: own.cape } }
-      : look(
-          {
-            skin: { color: '#e6e2d0' },
-            head: { color: '#efead8', color2: '#b9b195', pattern: 'marble', rough: 0.6 },
-            clothA: { color: '#3a3a40' },
-            clothB: { color: '#24402c' },
-            leather: { color: '#4a4436' },
-            metal: { color: '#8a8a80', metal: 1, rough: 0.6 },
-            accent: { color: '#8dff6a', glow: 2.5 },
-          },
-          '#8dff6a',
-          'hollow',
-          '#8dff6a',
-        );
-    // guards called against the player shoot less often and miss more: they are there to be a nuisance
-    const mine = owner.kind === 'player';
-    const a = sim.spawn(
-      {
-        kind: 'ally',
-        name: guard ? 'Royal Guard' : 'Risen Pawn',
-        piece: 'pawn',
-        team: owner.team,
-        look: l,
-        level: owner.level,
-        hp: guard ? 0.7 : 0.5,
-        dmg: owner.dmgMul * (guard ? 0.55 : 0.45) * (mine ? 1 : 0.7),
-      },
-      at.x,
-      at.z,
-      guard ? undefined : at.y,
-    );
-    a.data.owner = owner.id;
-    if (guard) a.data.guard = true;
-    else a.data.bones = true;
-    a.yaw = owner.yaw;
-    const br = (a.brain = new Ally(sim, g.nav, a, owner, guard ? 15 : 20));
-    if (!mine) {
-      br.acc = 0.42;
-      br.cadence = 0.45;
-    }
-    a.reloadMul = 1.2;
-    sim.fx.marks.add('rune', a.pos.x, a.pos.z, 1.1, owner.skin.shot.color, 0.9, { fade: 0.6 });
-    sim.fx.particles.emit({
-      sprite: ['orb', 'star'],
-      n: 14,
-      at: a.centre(new THREE.Vector3()),
-      box: 0.4,
-      up: 3,
-      spray: 1.2,
-      life: 0.8,
-      size: 0.3,
-      color: owner.skin.shot.color2,
-      color2: owner.skin.shot.color,
-      bright: 2,
-    });
-    void sk;
   };
 }
+/** Whoever a kill counts for: soldiers somebody called in fight for them. */
+export const ownerOf = (g: Game, a: Actor | null) => (a?.data.owner ? (g.sim.actors.find((x) => x.id === a.data.owner) ?? a) : a);
 
-/** What a chest holds. Tier grows toward the north. */
-export function chestTable(tier: number, luck = 0, coins = true): Drop[] {
-  const r = Math.random,
-    out: Drop[] = [];
-  if (r() < 0.62 + tier * 0.05) out.push({ kind: 'arms', rarity: rollRarity(r, Math.min(0.9, luck + tier * 0.14)) });
-  const n = 1 + (r() < 0.55 ? 1 : 0);
-  for (let i = 0; i < n; i++) {
-    const k = r();
-    out.push(
-      k < 0.38
-        ? { kind: 'item', id: 'mini', n: 2 }
-        : k < 0.6
-          ? { kind: 'item', id: 'big', n: 1 }
-          : k < 0.82
-            ? { kind: 'item', id: 'med', n: 1 }
-            : { kind: 'item', id: 'bomb', n: 2 },
-    );
+/** Meets the condition by now? */
+export function earned(g: Game, o: Outfit) {
+  const u = o.unlock,
+    d = g.save.data;
+  if (!u) return false;
+  if (u.kind === 'level') return levelOf(d.xp) >= (u.value as number);
+  if (u.kind === 'boss') return d.leaders.includes(u.value as string);
+  if (u.kind === 'relays') return d.relays >= (u.value as number);
+  return d.stats.wins >= (u.value as number);
+}
+/** Outfits that have just been earned. */
+export function unlocks(g: Game): string[] {
+  return OUTFITS.filter((o) => o.unlock && !g.save.owns(o.id) && earned(g, o)).map((o) => {
+    g.save.unlock(o.id);
+    return o.id;
+  });
+}
+/** Experience and money. Says so when that means a new level. */
+export function earn(g: Game, xp: number, cash = 0) {
+  const d = g.save.data,
+    was = levelOf(d.xp);
+  d.xp += Math.round(xp);
+  d.cash += Math.round(cash);
+  const now = levelOf(d.xp);
+  if (now > was) {
+    const r = rankOf(now);
+    banner(r !== rankOf(was) ? r : `Level ${now}`, 'One more point for training');
+    g.audio.play('rank', null, 0.7);
   }
-  const m = r();
-  out.push({ kind: 'mat', id: m < 0.45 ? 'wood' : m < 0.8 ? 'stone' : 'marble', n: 30 });
-  if (coins) out.push({ kind: 'coins', n: Math.round(18 + tier * 14 + r() * 20) });
-  return out;
+  ui.xp.value = d.xp;
+  ui.level.value = now;
+  ui.points.value = points(g);
+  for (const o of unlocks(g)) toast(`${OUTFIT[o].name} unlocked`, 'task', `New outfit for ${OUTFIT[o].hero}`);
+  ui.save.value++;
+  g.save.touch();
 }
-/** What a fallen enemy leaves behind. */
-export function foeDrops(level: number, captain: boolean, luck = 0): Drop[] {
-  const r = Math.random,
-    out: Drop[] = [{ kind: 'coins', n: Math.round(5 + level * 1.8 + r() * 6) * (captain ? 3 : 1) }];
-  if (r() < 0.24) out.push({ kind: 'item', id: 'mini', n: 1 });
-  if (r() < 0.13) out.push({ kind: 'item', id: 'med', n: 1 });
-  if (r() < 0.07) out.push({ kind: 'item', id: 'bomb', n: 1 });
-  if (captain && r() < 0.6 + luck) out.push({ kind: 'arms', rarity: rollRarity(r, luck + level * 0.03) });
-  return out;
+/** Training one can still choose. */
+export function points(g: Game) {
+  const d = g.save.data;
+  return levelOf(d.xp) - 1 - Object.values(d.perks).reduce((s, n) => s + (n ?? 0), 0);
 }
-/** Tier of loot at a map position: the north is richer. */
-export const tierAt = (z: number) => (z > 180 ? 1 : z > 0 ? 2 : z > -180 ? 3 : 4);
+/** Healing and mending that training brings, once a frame. */
+export function upkeep(g: Game, a: Actor, dt: number) {
+  const n = g.save.data.perks.armour ?? 0;
+  if (n && a.alive && a.lastHurt > 6 && a.shield < 20 * n) a.shield = Math.min(20 * n, a.shield + dt * 4 * n);
+}
+/** Seen from the camera, is this place in view and near enough to notice somebody turning up? */
+export function inView(g: Game, x: number, z: number, y?: number) {
+  const c = g.rig.cam;
+  v.set(x, y ?? g.world.island.field.at(x, z) + 1, z);
+  const d = v.distanceTo(c.position);
+  v.project(c);
+  return d < 90 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.2;
+}
+export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

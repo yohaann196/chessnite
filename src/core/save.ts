@@ -26,8 +26,6 @@ export interface CampaignSave {
   /** progress inside the step: things already done */ marks: string[];
   heroes: HeroId[];
   hero: HeroId;
-  perks: Partial<Record<PerkId, number>>;
-  leaders: string[];
   relays: string[];
   /** cleared places, and when, in seconds played */ camps: Record<string, number>;
   cases: number[];
@@ -44,6 +42,7 @@ export interface Save {
   v: 1;
   cash: number;
   /** experience, shared by all modes */ xp: number;
+  /** training, for operations and the campaign */ perks: Partial<Record<PerkId, number>>;
   owned: string[];
   hero: HeroId;
   outfits: Record<HeroId, string>;
@@ -71,8 +70,6 @@ export const newCampaign = (): CampaignSave => ({
   marks: [],
   heroes: ['nemo'],
   hero: 'nemo',
-  perks: {},
-  leaders: [],
   relays: [],
   camps: {},
   cases: [],
@@ -89,6 +86,7 @@ const fresh = (): Save => ({
   v: 1,
   cash: 1200,
   xp: 0,
+  perks: {},
   owned: Object.values(DEFAULT_OUTFIT),
   hero: 'mulan',
   outfits: { ...DEFAULT_OUTFIT },

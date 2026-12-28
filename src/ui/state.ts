@@ -99,11 +99,12 @@ export const ui = {
   place: signal(''),
   heading: signal(0),
   alive: signal(0),
+  squads: signal(0),
   kills: signal(0),
   /** the sight's picture instead of the crosshair */ scope: signal(0),
   breath: signal(1),
   /** white-out, and sights that are dead */ blind: signal(0),
-  dead_sights: signal(false),
+  jammed: signal(false),
   ring: signal<{ text: string; t: number; danger: boolean } | null>(null),
   clock: signal<number | null>(null),
   xp: signal(0),
@@ -224,5 +225,5 @@ export const resetHud = () => {
   ui.film.value = false;
   ui.scope.value = 0;
   ui.blind.value = 0;
-  ui.dead_sights.value = false;
+  ui.jammed.value = false;
 };
