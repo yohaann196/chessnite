@@ -42,6 +42,9 @@
   are drawn as two batches, whatever their number.
 - The sun has two shadow maps: a sharp one near the camera, and one of the whole valley that is drawn once per time of
   day. Lamps are added up into a single map; which places a lamp can see was worked out beforehand.
+- The loch mirrors its shores without drawing them twice: `src/world/mirror.ts` keeps a plan of the valley, heights and
+  colours, and the water follows each ray across it.
+- Smoke, fire and explosions are short films made with a small fluid simulation (`tools/fx/fluid.py`).
 - `src/core/quality.ts` has four levels. `governor.ts` watches the frame time and first lowers the resolution, then the
   level. A machine that draws in software is found out at the start and gets the lowest level.
 - Shaders are compiled behind the loading page (`Renderer.warm`), so that nothing stops the game later.

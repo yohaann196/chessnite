@@ -163,7 +163,7 @@ const n2 = 424,
 const HOUSE =
     /^(farmhouse|barn|shed|silo|cottage2?|ruin[12]|church|colonial|pub|bookshop|baker[123]|tailor|barber|clocktower|vault|keep|manor|lodge|abbey|sawmill|depot|watertower|atc|hangar|hq|quonset|cabin|gp_tent|ops_tent|aid_tent|radome|booth|pillbox|intake|fueltank|platform|watchtower|ctower_i|cgate_i)$/,
   WALL = /^(cwall_i|hesco2?|twall|chainlink|drystone)$/,
-  PAVED = /^(runway|runway_end|taxiway|apron|helipad|pave)$/;
+  PAVED = /^(runway(_\d+)?|taxiway|apron|helipad|pave)$/;
 const corners = (l: (typeof LAYOUT)[number]) => {
   const e = pack.entries.get(l.p)!,
     b = (e.col ?? e.meshes[0]).boundingBox!,

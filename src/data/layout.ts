@@ -362,7 +362,7 @@ oz = 0;
   const X = 27.5,
     Z = -346,
     A = -323;
-  for (let i = 0; i < 9; i++) put(i % 8 ? 'runway' : 'runway_end', X + i * 23, Z, i === 8 ? 180 : 0);
+  for (let i = 0; i < 9; i++) put(i === 0 ? 'runway_09' : i === 8 ? 'runway_27' : 'runway', X + i * 23, Z, i === 8 ? 180 : 0);
   for (let i = 0; i < 6; i++) put('apron', 48 + i * 24.4, A, 0);
   put('taxiway', 205, -325, 0);
   put('taxiway', 22, -325, 0);
@@ -375,7 +375,8 @@ oz = 0;
     ['uav', 45, -324, 176, { y: 0.06 }],
     ['helipad', 24, -308],
     ['heli_parked', 24, -307, 160, { y: 0.06 }],
-    ['hq', STRIP.x, -367, 0, { tag: 'hq' }],
+    // its walls stand where the ground has a grid line at every level of detail
+    ['hq', STRIP.x, -368, 0, { tag: 'hq' }],
     ['fueltank', 176, -300, 0],
     ['fueltank', 186, -299.6, 90],
     ['quonset', 200, -303, 180],

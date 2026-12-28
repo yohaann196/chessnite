@@ -726,6 +726,9 @@ export function rawHeight(x: number, z: number) {
           ? Math.min(h, lerp(h, bed, smooth(ISLET.r - 7, ISLET.r + 2, d)))
           : lerp(Math.min(h, bed), h, smooth(ISLET.shore - 1, ISLET.shore + 24, d));
     }
+    // it has not eaten into the airfield: the rock stands up to the fence
+    const e = Math.max(x - 226 - fbm(n2, x * 0.05, z * 0.05, 3) * 7, Math.abs(z - STRIP.z) - STRIP.d / 2);
+    if (x > 150 && e < 13) h = Math.max(h, lerp(STRIP.h, h, smooth(0, 13, e)));
   }
   {
     // solid rock on both sides of the dam, a deep drop behind it

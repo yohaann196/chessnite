@@ -1,4 +1,5 @@
 /** Forward base, airfield, radar, dam: what an army and its engineers put into a valley. */
+import { BERM } from './berm.ts';
 import { ammoCrate, packingCase } from './crates.ts';
 import { type Hole, type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
 import { beam, deck, door, IRON, rail, roof, shadeOf, stairs, wallLamp, win, type WinStyle } from './parts.ts';
@@ -293,6 +294,9 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
   const Z = L / 2,
     H = 1.95,
     R = 3.05,
+    // the roof's edge at some distance from the middle, and how far it stands out over the ends
+    slope = (x: number) => R - ((R - H + 0.06) * x) / (X6 + 0.16) - 0.012,
+    OUT = 0.13,
     side = (s: number, z0: number, z1: number, p: Paint, f: number) => {
       const w: V3[] = [
           [s * X6, 0, z1],
@@ -301,10 +305,10 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
           [s * (X6 - 0.05), H, z1],
         ],
         r: V3[] = [
-          [s * (X6 + 0.16), H - 0.06, z1],
-          [s * (X6 + 0.16), H - 0.06, z0],
-          [0, R, z0],
-          [0, R, z1],
+          [s * (X6 + 0.16), H - 0.06, z1 + OUT],
+          [s * (X6 + 0.16), H - 0.06, z0 - OUT],
+          [0, R, z0 - OUT],
+          [0, R, z1 + OUT],
         ],
         d = f * s > 0;
       for (const q of [w, r])
@@ -343,15 +347,15 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
       for (const s of [-1, 1]) {
         const p: V3[] = [
             [s * X6, 0, 0],
-            [s * X6, H, 0],
-            [s * 0.75, R - 0.42, 0],
+            [s * X6, slope(X6), 0],
+            [s * 0.75, slope(0.75), 0],
             [s * 0.75, 0, 0],
           ],
           top: V3[] = [
-            [0, R, 0],
+            [0, slope(0), 0],
             [0, 2.05, 0],
             [s * 0.75, 2.05, 0],
-            [s * 0.75, R - 0.42, 0],
+            [s * 0.75, slope(0.75), 0],
           ];
         for (const q of [p, top]) {
           k.poly(s < 0 ? [...q].reverse() : q, canvas, { nor: [0, 0, 1] });
@@ -385,23 +389,25 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
         k.rod([s * (X6 - 0.12), H - 0.05, z], [0, R - 0.1, z], 0.022, steel, 6);
       }
   k.box([X6 * 2 - 0.1, 0.05, L - 0.1], [0, 0.015, 0], P('planks', '#a39680'), { skip: 'y' });
+  // the first-aid sign, a cloth laid on each side of the roof
   if (o.cross)
     for (const s of [-1, 1])
-      k.at(s * 1.75, 2.46, 0, 0, () => {
+      k.at(s * 1.75, slope(1.75) + 0.012, 0, s * 90, () => {
+        const pitch = (Math.atan2(R - H + 0.06, X6 + 0.16) * 180) / Math.PI;
         k.at(
           0,
           0,
           0,
-          s * 90,
+          0,
           () => {
             for (const [w, h, c, d] of [
-              [1.5, 1.5, '#e9e6dd', 0],
-              [1.0, 0.32, '#a62a22', 0.012],
-              [0.32, 1.0, '#a62a22', 0.012],
+              [1.6, 1.6, '#2f6b4a', 0.008],
+              [1.08, 0.34, '#dcdacf', 0.013],
+              [0.34, 1.08, '#dcdacf', 0.013],
             ] as const)
-              k.box([w, h, 0.008], [0, 0, 0.03 + d], P('cloth', c), { cut: false, skip: 'z' });
+              k.box([w, h, 0.006], [0, 0, d], P('cloth', c), { cut: false, skip: 'z' });
           },
-          -70.4,
+          pitch - 90,
         );
       });
   for (let z = -Z + 2; z < Z; z += 4) {
@@ -1346,61 +1352,124 @@ export const pillbox: Plan = (k) => {
   k.lamp(0, 1.9, 0, 4);
   k.spot(1.3, 0.05, 0.6, 200);
 };
-/** The way into the mountain: a portal of concrete, a hall behind blast doors. Its floor lies on the ground. */
+/** The command bunker: a room of concrete with a flat roof, earth heaped against three sides, blast doors in the front wall. */
 export const hq: Plan = (k) => {
-  const X = 13,
+  const X = BERM.x,
     Z0 = 0,
-    Z1 = -21,
+    Z1 = -BERM.back,
     H = 5.2,
+    TOP = 7.2,
+    EDGE = 7.75,
+    // the walls are thick enough to hide the step in the ground
+    T1 = 1.15,
+    IX = X + 0.05 - T1,
+    IZ = Z1 - 0.05 + T1,
     out = P('concrete', '#b7b3a7'),
     inn = P('concrete', '#c3c2b6'),
+    cope = P('concrete', '#a5a195'),
     trim = P('paint', '#c9a43a');
-  // outer block with splayed wings
-  k.wall([-X, Z0], [X, Z0], -1.5, 7.2, 0.9, out, inn, [{ x: X, y: 0.02, w: 5.2, h: 4.2 }]);
-  k.wall([X, Z0], [X, Z1], -1.5, 7.2, 0.8, out, inn);
-  k.wall([X, Z1], [-X, Z1], -1.5, 7.2, 0.8, out, inn);
-  k.wall([-X, Z1], [-X, Z0], -1.5, 7.2, 0.8, out, inn);
+  k.wall([-X, Z0], [X, Z0], -1.5, EDGE, 0.9, out, inn, [{ x: X, y: 0.02, w: 5.2, h: 4.2 }]);
+  k.wall([X + 0.05, Z0], [X + 0.05, Z1 - 0.05], -1.5, TOP, T1, out, inn);
+  k.wall([X + 0.05, Z1 - 0.05], [-X - 0.05, Z1 - 0.05], -1.5, TOP, T1, out, inn);
+  k.wall([-X - 0.05, Z1 - 0.05], [-X - 0.05, Z0], -1.5, TOP, T1, out, inn);
+  // the front wall runs on to both sides and comes down with the earth it holds
+  const flat = 1.6,
+    low = 1.25,
+    run = BERM.shoulder - X - flat,
+    fall = EDGE - low;
   for (const s of [-1, 1]) {
-    k.at(s * 9.6, 0, 0, s * 38, () => {
-      k.box([8.4, 8.4, 0.7], [s * 3.9, 2.2, 0.6], out, { fix: true, col: true });
-      k.box([8.6, 0.3, 0.95], [s * 3.9, 6.5, 0.6], conc2, { cut: true });
+    const q: [number, number][] = [
+      [X, -1.5],
+      [BERM.shoulder + 0.4, -1.5],
+      [BERM.shoulder + 0.4, low],
+      [BERM.shoulder, low],
+      [X + flat, EDGE],
+      [X, EDGE],
+    ];
+    k.at(0, 0, 0.05, 0, () => k.slab(s > 0 ? q : q.map(([x, y]): [number, number] => [-x, y]).reverse(), 1.15, out));
+    for (let i = 0; i < 5; i++) {
+      const x = X + flat + ((i + 0.5) * run) / 5,
+        h = EDGE - ((i + 0.5) * fall) / 5;
+      k.cbox([run / 5, h + 1.5, 1.15], [s * x, (h - 1.5) / 2, -0.52]);
+    }
+    k.cbox([flat, EDGE + 1.5, 1.15], [s * (X + flat / 2), (EDGE - 1.5) / 2, -0.52]);
+    // coping
+    k.box([Math.hypot(run, fall) + 0.1, 0.16, 1.4], [s * (X + flat + run / 2), low + fall / 2 + 0.05, -0.5], cope, {
+      rz: (-s * Math.atan2(fall, run) * 180) / Math.PI,
+      cut: true,
     });
+    k.box([0.95, EDGE + 1.6, 0.42], [s * X, (EDGE - 1.6) / 2, 0.14], cope, { fix: true, cut: true });
     k.box([1.0, 6.4, 1.6], [s * 3.4, 2.2, 0.75], conc2, { fix: true, col: true });
   }
+  k.box([(X + flat) * 2 + 0.1, 0.16, 1.4], [0, EDGE + 0.06, -0.5], cope, { cut: true });
   k.box([8.4, 1.5, 2.4], [0, 5.3, 1.1], conc2, { fix: true, col: true });
   k.at(0, 5.35, 2.32, 0, () => {
     text(k, 'LEVEL 1', 0.5, P('flat', '#3a3d38'), 'sans');
   });
-  // earth over it
-  const g = P('meadow', '#a59c7c'),
-    top: V3[] = [
-      [-X - 8, 0, Z1 - 8],
-      [X + 8, 0, Z1 - 8],
-      [X, 7.2, Z1],
-      [-X, 7.2, Z1],
-    ];
+  // the roof: gravel between low kerbs, and what a room full of people needs to breathe
   k.poly(
     [
-      [X, 7.24, Z0],
-      [X, 7.24, Z1],
-      [-X, 7.24, Z1],
-      [-X, 7.24, Z0],
+      [X + 0.05, TOP, Z0],
+      [X + 0.05, TOP, Z1 - 0.05],
+      [-X - 0.05, TOP, Z1 - 0.05],
+      [-X - 0.05, TOP, Z0],
     ],
-    g,
+    P('gravel', '#cbdfe4'),
   );
-  k.cbox([X * 2, 0.4, 21], [0, 7.05, Z1 / 2]);
-  k.poly([top[1], top[0], top[3], top[2]], g);
-  k.cpoly(top);
+  k.cbox([X * 2, 0.4, 21], [0, TOP - 0.2, Z1 / 2]);
+  k.box([X * 2 + 0.1, 0.3, 0.34], [0, TOP, Z1 + 0.12], cope, { cut: true });
   for (const s of [-1, 1]) {
-    const q: V3[] = [
-      [s * X, 7.2, Z0],
-      [s * (X + 9), -0.3, Z0 + 1],
-      [s * (X + 9), -0.3, Z1 - 8],
-      [s * X, 7.2, Z1],
-    ];
-    k.poly(s > 0 ? q : [...q].reverse(), g);
-    k.cpoly(q);
+    k.box([0.34, 0.3, 21], [s * (X - 0.12), TOP, Z1 / 2], cope, { cut: true });
+    // air shafts
+    k.at(s * 7.4, TOP, -7.5 - s * 3.5, 0, () => {
+      k.box([1.7, 1.5, 1.7], [0, 0.7, 0], conc2, { fix: true, col: true });
+      k.box([2.1, 0.18, 2.1], [0, 1.54, 0], cope, { fix: true });
+      if (k.lod === 2) return;
+      for (const a of [0, 90, 180, 270])
+        k.at(0, 0.8, 0, a, () => {
+          k.box([1.1, 0.8, 0.02], [0, 0, 0.85], P('flat', '#20221f'), { cut: false, skip: 'z' });
+          for (let i = 0; i < 6; i++) k.box([1.14, 0.03, 0.12], [0, -0.34 + i * 0.136, 0.88], steel, { cut: false, rx: 32 });
+        });
+    });
+    // whip aerials on their feet
+    k.at(s * 11.2, TOP, -17.6, 0, () => {
+      k.box([0.5, 0.18, 0.5], [0, 0.08, 0], conc2, { cut: false });
+      k.rod([0, 0.1, 0], [0, 0.9, 0], 0.05, P('paint', '#4b5047'), 7);
+      if (k.lod < 2) k.rod([0, 0.9, 0], [s * 0.1, 5.4, 0.08], 0.014, P('flat', '#2b2d28'), 5);
+    });
   }
+  for (const [x, z] of [
+    [-3.2, -5],
+    [3.4, -10.5],
+    [-2.6, -16.5],
+  ])
+    k.lathe(
+      [
+        [0.16, -0.05],
+        [0.16, 0.55],
+        [0.36, 0.58],
+        [0.34, 0.72],
+        [0.12, 0.84],
+        [0, 0.86],
+      ],
+      [x, TOP, z],
+      steel,
+      k.lod ? 8 : 14,
+    );
+  // hatch
+  k.at(8.6, TOP, -16.6, 12, () => {
+    k.box([1.5, 0.55, 1.5], [0, 0.24, 0], conc2, { fix: true, col: true });
+    k.box([1.2, 0.09, 1.2], [0, 0.56, 0], P('paint', '#5b6259'), { cut: false });
+    if (k.lod < 2) k.rod([-0.3, 0.68, 0.35], [0.3, 0.68, 0.35], 0.025, steel, 6);
+  });
+  // two firing positions behind the edge
+  for (const x of [-8.2, 8.8])
+    k.at(x, TOP, -1.75, 0, () => {
+      bags(k, line([-1.7, 0.45], [1.7, 0.45]), 6);
+      bags(k, line([-1.75, 0.1], [-1.75, -1.3]), 4);
+      k.cbox([3.7, 1.05, 0.5], [0, 0.5, 0.45]);
+      k.cbox([0.5, 0.75, 1.6], [-1.75, 0.35, -0.6]);
+    });
   // blast doors, half open
   for (const s of [-1, 1])
     k.at(s * 2.55, 0, -0.7, s * (s > 0 ? 74 : 96), () => {
@@ -1411,7 +1480,7 @@ export const hq: Plan = (k) => {
         for (let i = 0; i < 5; i++) k.box([0.3, 0.16, 0.01], [-s * 1.25 + (i - 2) * 0.44, 0.24, e * 0.18], trim, { cut: false, rz: 45 });
     });
   // floor, ceiling, pillars
-  deck(k, -X + 0.8, X - 0.8, Z1 + 0.8, Z0, 0.03, 0.4, P('slab', '#bdbab0'), conc);
+  deck(k, -IX, IX, IZ, Z0, 0.03, 0.4, P('slab', '#bdbab0'), conc);
   k.poly(
     [
       [-X, H, Z1],
@@ -1436,9 +1505,9 @@ export const hq: Plan = (k) => {
   ]);
   mapAt(k, 0, -16.6, 0.36, 0);
   for (const x of [-4.8, 4.8]) screens(k, x, -18.9, 0.36, 0, 4, '#8a9aa0');
-  k.box([9.4, 2.9, 0.16], [0, 3.1, Z1 + 0.95], P('paint', '#1d1f20'), { cut: false });
+  k.box([9.4, 2.9, 0.16], [0, 3.1, IZ + 0.08], P('paint', '#1d1f20'), { cut: false });
   for (let i = 0; i < 3; i++) {
-    k.box([2.9, 2.5, 0.02], [-3.05 + i * 3.05, 3.1, Z1 + 1.04], P('flat', ['#4d6b70', '#66705c', '#4d6b70'][i], { g: 0.5 }), {
+    k.box([2.9, 2.5, 0.02], [-3.05 + i * 3.05, 3.1, IZ + 0.17], P('flat', ['#4d6b70', '#66705c', '#4d6b70'][i], { g: 0.5 }), {
       cut: false,
       skip: 'z',
     });
@@ -1446,7 +1515,7 @@ export const hq: Plan = (k) => {
       for (let q = 0; q < 9; q++)
         k.box(
           [0.3 + ((q * 5 + i * 3) % 7) * 0.22, 0.03, 0.004],
-          [-3.05 + i * 3.05 - 0.5, 2.1 + q * 0.24, Z1 + 1.055],
+          [-3.05 + i * 3.05 - 0.5, 2.1 + q * 0.24, IZ + 0.185],
           P('flat', q % 4 ? '#c9d6cf' : '#d98a5a', { g: 0.8 }),
           { cut: false },
         );
@@ -1464,7 +1533,7 @@ export const hq: Plan = (k) => {
   shelf(k, 11.6, -12, -90, 0.03, 2.4, 2.4, '#6d7270', 'books');
   shelf(k, 11.6, -15, -90, 0.03, 2.4, 2.4, '#6d7270', 'jars');
   if (k.lod < 2)
-    for (const z of [-3, -8, -13, -18]) k.rod([-X + 0.95, H - 0.5, z], [-X + 0.95, H - 0.5, z - 4.6], 0.12, P('paint', '#a5a89f'), 8);
+    for (const z of [-3, -8, -13, -18]) k.rod([0.15 - IX, H - 0.5, z], [0.15 - IX, H - 0.5, z - 4.6], 0.12, P('paint', '#a5a89f'), 8);
   for (const x of [-9, 0, 9])
     for (const z of [-4, -10, -16.5]) {
       if (k.lod === 0) k.box([1.5, 0.07, 0.26], [x, H - 0.05, z], P('flat', '#f4f1e6', { g: 0.9 }), { cut: false });
@@ -1735,6 +1804,27 @@ const mark = (k: Kit, x: number, z: number, w: number, d: number, c = '#cfcdc4')
     P('flat', c),
     { cut: false },
   );
+const runwayEnd =
+  (course: string): Plan =>
+  (k) => {
+    tarmac(k, 23, 22, TAR, [true, false, true, true]);
+    for (let i = 0; i < 8; i++) mark(k, -6, -9 + i * 2.57, 8, 1.3);
+    for (const s of [-1, 1]) mark(k, 0, s * 10.2, 23, 0.4);
+    // read by somebody coming in over the threshold
+    k.at(1.2, T + 0.013, 0, -90, () => k.at(0, 0, 0, 0, () => text(k, course, 5, P('flat', '#cfcdc4'), 'sans'), -90));
+    if (k.lod === 0)
+      for (let i = 0; i < 8; i++)
+        k.lathe(
+          [
+            [0.12, 0],
+            [0.12, 0.16],
+            [0, 0.26],
+          ],
+          [-11.8, T - 0.05, -9 + i * 2.57],
+          P('flat', '#8fe08a', { g: 0.9 }),
+          8,
+        );
+  };
 export const runway: Plan = (k) => {
     tarmac(k, 23, 22, TAR, [true, false, true, false]);
     mark(k, 0, 0, 11, 0.5);
@@ -1765,24 +1855,8 @@ export const runway: Plan = (k) => {
         { cut: false },
       );
   },
-  runway_end: Plan = (k) => {
-    tarmac(k, 23, 22, TAR, [true, false, true, true]);
-    for (let i = 0; i < 8; i++) mark(k, -6, -9 + i * 2.57, 8, 1.3);
-    for (const s of [-1, 1]) mark(k, 0, s * 10.2, 23, 0.4);
-    k.at(4.6, T + 0.013, 0, 90, () => k.at(0, 0, 0, 0, () => text(k, '09', 5, P('flat', '#cfcdc4'), 'sans'), -90));
-    if (k.lod === 0)
-      for (let i = 0; i < 8; i++)
-        k.lathe(
-          [
-            [0.12, 0],
-            [0.12, 0.16],
-            [0, 0.26],
-          ],
-          [-11.8, T - 0.05, -9 + i * 2.57],
-          P('flat', '#8fe08a', { g: 0.9 }),
-          8,
-        );
-  },
+  runway_09 = runwayEnd('09'),
+  runway_27 = runwayEnd('27'),
   taxiway: Plan = (k) => {
     tarmac(k, 12, 20, TAR, [false, true, false, true]);
     mark(k, 0, 0, 0.25, 20, '#c9a43a');

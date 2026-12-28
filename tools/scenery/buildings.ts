@@ -20,7 +20,17 @@ export interface Prefab {
   loose?: boolean;
 }
 /** Big plain faces need fewer corners for their light. */
-const CELL: Record<string, number> = { dam: 7, hangar: 3.2, hq: 2.8, apron: 9, runway: 12, runway_end: 12, taxiway: 9, airlifter: 3 };
+const CELL: Record<string, number> = {
+  dam: 7,
+  hangar: 3.2,
+  hq: 2.8,
+  apron: 9,
+  runway: 12,
+  runway_09: 12,
+  runway_27: 12,
+  taxiway: 9,
+  airlifter: 3,
+};
 export const BUILDINGS: Record<string, Prefab> = Object.fromEntries(
   Object.entries({
     ...village,

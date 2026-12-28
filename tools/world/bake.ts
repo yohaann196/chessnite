@@ -17,6 +17,7 @@ import { Physics, newBody, type Shape } from '../../src/world/physics.ts';
 import { isAbsolute, placeMatrix } from '../../src/world/place.ts';
 import { parsePack } from '../../src/world/meshpack.ts';
 import { addPropShape } from '../../src/world/propshape.ts';
+import { BERM, bermAt } from '../scenery/berm.ts';
 import { lampsOf } from '../scenery/lamps.ts';
 import { CELL, HALF, RN, range, rangeAt } from './range.ts';
 
@@ -309,6 +310,62 @@ for (let j = 0; j < N; j++)
     H[q] = lerp(roadH[q] - 0.06, H[q], b ? smooth(1.5, 5, roadD[q]) : smooth(2.9, 13, roadD[q]));
   }
 log('roads');
+{
+  // closed hollows have silted up: what the rain washed in had no way out, and nobody has to climb out of a hole
+  const F = new Float32Array(N * N).fill(1e9),
+    queue: number[][] = [],
+    push = (q: number, h: number) => {
+      F[q] = h;
+      (queue[Math.max(0, Math.floor((h + 60) * 20))] ??= []).push(q);
+    };
+  for (let q = 0; q < N * N; q++) {
+    const i = q % N,
+      j = (q - i) / N;
+    if (!i || !j || i === N - 1 || j === N - 1 || H[q] <= 0.1) push(q, H[q]);
+  }
+  // the height water would stand at, from the lakes and the edge of the map inwards
+  for (let k = 0; k < queue.length; k++)
+    for (const list = queue[k] ?? [], n = { i: 0 }; n.i < list.length; n.i++) {
+      const q = list[n.i],
+        i = q % N;
+      for (const [t, ok] of [
+        [q + 1, i < N - 1],
+        [q - 1, i > 0],
+        [q + N, q + N < N * N],
+        [q - N, q >= N],
+      ] as const)
+        if (ok && F[t] > 1e8) push(t, Math.max(H[t], F[q]));
+    }
+  const wet = (x: number, z: number) => Math.min(W.along(x, z, W.FALLS.above).d, W.along(x, z, W.FALLS.below).d - 8) < 6,
+    seen = new Uint8Array(N * N);
+  let filled = 0,
+    deepest = 0;
+  for (let q = 0; q < N * N; q++) {
+    if (seen[q] || F[q] - H[q] < 0.3) continue;
+    const cells = [q];
+    let at = q;
+    seen[q] = 1;
+    for (let n = 0; n < cells.length; n++) {
+      const c = cells[n];
+      if (F[c] - H[c] > F[at] - H[at]) at = c;
+      for (const t of [c + 1, c - 1, c + N, c - N])
+        if (t >= 0 && t < N * N && !seen[t] && F[t] - H[t] >= 0.3) {
+          seen[t] = 1;
+          cells.push(t);
+        }
+    }
+    const x = (at % N) - H2,
+      z = Math.floor(at / N) - H2,
+      deep = F[at] - H[at];
+    if (deep < 1 || cells.length > 6000 || wet(x, z) || W.POIS.some((p) => Math.hypot(x - p.x, z - p.z) < p.r)) continue;
+    // a wide one stays a dip in the ground, a small one hardly shows
+    const most = lerp(0.3, 1.6, smooth(20, 1400, cells.length));
+    for (const c of cells) H[c] = F[c] - most * (1 - Math.exp((H[c] - F[c]) / most));
+    filled++;
+    deepest = Math.max(deepest, deep);
+  }
+  log(`${filled} hollows silted up, the deepest had ${deepest.toFixed(1)} m`);
+}
 
 // ---------------------------------------------------------------- 4. level ground under buildings
 const SMALL =
@@ -434,6 +491,19 @@ const gentle = (x: number, z: number, g: number, max: number) => {
   });
   for (let q = 0; q < N * N; q++) if (padW[q] > 0) H[q] = lerp(old[q], padT[q], padW[q]);
 }
+{
+  // earth heaped against the command bunker
+  const at = LAYOUT.find((l) => l.p === 'hq')!,
+    base = field.at(at.x, at.z);
+  for (let z = -40; z <= 0; z++)
+    for (let x = -30; x <= 30; x++) {
+      const h = bermAt(x, z);
+      if (!h) continue;
+      const q = (at.z + z + H2) * N + at.x + x + H2,
+        rough = fbm(noise.detail, (at.x + x) * 0.12, (at.z + z) * 0.12, 3) * 0.7 * smooth(BERM.top, BERM.top - 1.2, h) * smooth(0, 1.5, h);
+      H[q] = Math.max(H[q], base + h + rough);
+    }
+}
 log('pads');
 
 // ---------------------------------------------------------------- 5. what the ground is made of
@@ -443,6 +513,7 @@ const LAY = ['path', 'cobble', 'sand', 'rock', 'snow', 'soil', 'litter', 'needle
 const wt = LAY.map(() => new Float32Array(M * M));
 const [PATH, COB, SAND, ROCK, SNOW, SOIL, LIT, NEED] = [0, 1, 2, 3, 4, 5, 6, 7];
 const bw = new Float32Array(7);
+const bunker = LAYOUT.find((l) => l.p === 'hq')!;
 const slopeAt = (x: number, z: number) =>
   Math.hypot(field.at(x + 1.5, z) - field.at(x - 1.5, z), field.at(x, z + 1.5) - field.at(x, z - 1.5)) / 3;
 const patchBox = (g: Patch): Box => {
@@ -502,7 +573,9 @@ for (let j = 0; j < M; j++)
         (pb - 0.5) * 0.4 +
         (pc - 0.5) * 0.25 * deep +
         Math.max(-0.2, Math.min(0.25, curl * 0.09)) * deep;
-    over(ROCK, smooth(from, from + 0.3, sl));
+    // what was heaped up is earth, however steep
+    const heaped = bermAt(x - bunker.x, z - bunker.z) > 0;
+    if (!heaped) over(ROCK, smooth(from, from + 0.3, sl));
     const pk = Math.hypot(x - W.PEAK.x, z - W.PEAK.z);
     over(ROCK, smooth(120, 60, pk) * smooth(72, 100, h + (pb - 0.5) * 34) * 0.7);
     // old snow in the hollows round the listening post
@@ -523,7 +596,9 @@ for (const g of GROUND) {
       full = patchAt(g, b, x, z, fbm(noise.detail, x * 0.16, z * 0.16, 2)) * (g.g === 'path' ? 0.92 : 1),
       n2 = g.green ? fbm(noise.patch, x * 0.075 + 40, z * 0.075, 3) * 0.5 + 0.5 : 1,
       road = g.green ? smooth(4.5, 9, roadD[Math.min(N - 1, Math.round(z + H2)) * N + Math.min(N - 1, Math.round(x + H2))]) : 0,
-      w = full * (1 - 0.9 * road * smooth((g.green ?? 0) + 0.07, (g.green ?? 0) - 0.07, n2));
+      // earth does not hold on a rock face
+      w =
+        full * (1 - 0.9 * road * smooth((g.green ?? 0) + 0.07, (g.green ?? 0) - 0.07, n2)) * smooth(1.1, 0.7, full > 0 ? slopeAt(x, z) : 0);
     if (w <= 0) return;
     for (let n = 0; n < 8; n++) wt[n][q] *= 1 - w;
     if (k >= 0) wt[k][q] += w;
@@ -531,7 +606,7 @@ for (const g of GROUND) {
 }
 // trodden earth round the houses
 for (const r of rects)
-  if (r.big && !/wall|steps|roundtable|fountain|pave|temple|clocktower|statue|well/.test(r.p))
+  if (r.big && !/wall|steps|roundtable|fountain|pave|temple|clocktower|statue|well|hq/.test(r.p))
     eachCell(r, 1.5, M, S, 0.5, (i, j, d) => {
       const q = j * M + i,
         k = (1 - smooth(-0.6, 1.3, d)) * 0.75;
