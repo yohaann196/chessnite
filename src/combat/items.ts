@@ -13,7 +13,6 @@ export const ITEMS: Record<ItemId, ItemInfo> = {
   med: { name: 'First-aid kit', text: 'Back to full health.', time: 3.6, max: 3 },
   bomb: { name: 'Grenade', text: 'Three seconds, five metres.', time: 0, max: 6 },
 };
-export const ITEM_IDS: ItemId[] = ['mini', 'big', 'med', 'bomb'];
 const PLATES = 75;
 
 /** What one carries and uses up. */

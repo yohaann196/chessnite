@@ -698,22 +698,6 @@ export class Abilities {
     c.mesh.removeFromParent();
   }
 
-  /** Whoever is nearest to the line of sight. */
-  inSight(a: Actor, r: number, cos: number) {
-    const e = a.eye(new THREE.Vector3()),
-      d = a.intent.aim.clone().sub(e).normalize();
-    let b: Actor | null = null,
-      s = cos;
-    for (const t of this.sim.enemies(a, a.pos, r)) {
-      const c = t.centre(new THREE.Vector3()),
-        k = c.clone().sub(e).normalize().dot(d);
-      if (k > s && this.sim.world.physics.clear(e, c)) {
-        s = k;
-        b = t;
-      }
-    }
-    return b;
-  }
   update(dt: number) {
     for (let i = this.timed.length - 1; i >= 0; i--) {
       const t = this.timed[i];

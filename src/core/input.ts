@@ -367,9 +367,6 @@ export class Input {
   pressed(a: Action) {
     return this.now.has(a) && !this.was.has(a);
   }
-  released(a: Action) {
-    return !this.now.has(a) && this.was.has(a);
-  }
   takeWheel() {
     const w = this.wheel;
     this.wheel = 0;

@@ -7,6 +7,7 @@ import { dry } from '../data/world';
 import { Flying } from '../fx/flying';
 import { newHit, type Hit } from '../world/physics';
 import type { Sim } from './sim';
+import type { Surface } from '../world/island';
 
 /** Something on its way from one person to another. */
 export interface Shot {
@@ -58,6 +59,8 @@ const CASE: Partial<Record<WeaponInfo['cls'], [number, number]>> = {
   heavy: [0.099, 0.0204],
   shotgun: [0.07, 0.0205],
 };
+/** Where one hears an empty case land, and how well. */
+const HARD: Partial<Record<Surface, number>> = { stone: 1, cobble: 1, rock: 0.9, wood: 0.6, path: 0.35 };
 const a0 = new THREE.Vector3(),
   b0 = new THREE.Vector3(),
   d0 = new THREE.Vector3(),
@@ -259,7 +262,7 @@ export class Shots {
         a.view.port(at, out);
         out.multiplyScalar(1.6 + Math.random() * 0.9).add(a.vel);
         out.y += 1.2 + Math.random() * 0.8;
-        sim.fx.cases.add(at, out, c[0], c[1], a.pos.y, w.cls === 'shotgun');
+        sim.fx.cases.add(at, out, c[0], c[1], a.pos.y, HARD[sim.under(a)] ?? 0, w.cls === 'shotgun');
       });
     }
     if (mine) sim.fx.onShake?.(from, Math.min(0.5, w.kick * 0.05));

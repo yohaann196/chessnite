@@ -3,7 +3,7 @@ import { newGun, type Actor, type Gun, type ItemId, type MatId } from '../actors
 import { ITEMS } from '../combat/items';
 import type { Sim } from '../combat/sim';
 import { chestSpots, type Spot } from '../data/layout';
-import { GRADES, type Grade } from '../data/types';
+import type { Grade } from '../data/types';
 import { FOUND, weapon } from '../data/weapons';
 import type { Shape } from '../world/physics';
 import { placeMatrix } from '../world/place';
@@ -480,4 +480,3 @@ export function supplyTable(tier: number): Drop[] {
     { kind: 'mat', id: 'metal', n: 40 + tier * 10 },
   ];
 }
-export const gradeName = (g: Grade) => GRADES[g].name;

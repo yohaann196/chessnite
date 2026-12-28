@@ -60,6 +60,7 @@ interface Case {
   w: THREE.Vector3;
   size: THREE.Vector3;
   floor: number;
+  hard: number;
   t: number;
   hits: number;
 }
@@ -68,7 +69,7 @@ export class Cases {
   readonly mesh: THREE.InstancedMesh;
   private list: (Case | null)[] = Array.from({ length: N }, () => null);
   private next = 0;
-  onLand: ((at: THREE.Vector3, size: number) => void) | null = null;
+  onLand: ((at: THREE.Vector3, long: number, hard: number) => void) | null = null;
   constructor() {
     // along z, one metre long and one thick: scaled to the calibre
     const pts = [
@@ -91,7 +92,8 @@ export class Cases {
     this.mesh.count = 0;
     this.mesh.visible = false;
   }
-  add(at: THREE.Vector3, vel: THREE.Vector3, long: number, thick: number, floor: number, plastic = false) {
+  /** `hard`: how well one can hear it land, 0 on grass to 1 on stone. */
+  add(at: THREE.Vector3, vel: THREE.Vector3, long: number, thick: number, floor: number, hard: number, plastic = false) {
     const i = this.next;
     this.next = (i + 1) % N;
     this.list[i] = {
@@ -101,6 +103,7 @@ export class Cases {
       w: new THREE.Vector3((Math.random() - 0.5) * 34, (Math.random() - 0.5) * 34, 0),
       size: new THREE.Vector3(thick, thick, long),
       floor: floor + thick * 0.5,
+      hard,
       t: 0,
       hits: 0,
     };
@@ -124,7 +127,7 @@ export class Cases {
         if (k.p.y < k.floor && k.v.y < 0) {
           k.p.y = k.floor;
           k.hits++;
-          if (k.hits === 1) this.onLand?.(k.p, k.size.z);
+          if (k.hits === 1) this.onLand?.(k.p, k.size.z, k.hard);
           k.v.y *= -0.34;
           k.v.x *= 0.5;
           k.v.z *= 0.5;

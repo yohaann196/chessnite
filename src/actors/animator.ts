@@ -111,12 +111,6 @@ export class Animator {
     const t = this.upper[this.upper.length - 1];
     return t && t.target > 0 ? t.clip.name : '';
   }
-  get upperTime() {
-    return this.upper[this.upper.length - 1]?.time ?? 0;
-  }
-  get baseTime() {
-    return this.base[this.base.length - 1]?.time ?? 0;
-  }
 
   private to(layer: Track[], name: string, fade: number, speed: number, o: { restart?: boolean; from?: number; hold?: boolean }) {
     const clip = this.asset.clips.get(name);

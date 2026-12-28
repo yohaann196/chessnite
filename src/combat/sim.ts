@@ -109,7 +109,6 @@ export class Sim {
   private mw: MoveWorld;
   falling: { g: THREE.Group; t: number; ax: THREE.Vector3; q: THREE.Quaternion; it: Item }[] = [];
   broken: { it: Item; t: number }[] = [];
-  slowmo = 1;
   friendly = false;
   maxViews = 40;
   constructor(
@@ -122,6 +121,9 @@ export class Sim {
     this.abilities = new Abilities(this);
     this.thrown = new Throwing(this);
     this.support = new Support(this);
+    fx.cases.onLand = (at, long, hard) => {
+      if (hard && this.near(at, 12)) this.sfx('casing', at, hard * 2, Math.max(0.7, 1.24 - long * 6));
+    };
     this.mw = {
       physics: world.physics,
       island: world.island,
@@ -130,6 +132,7 @@ export class Sim {
         land: (a, s, h) => this.landed(a, s, h),
         step: (a, s) => {
           const loud = a.low ? 0.25 : a.intent.sprint ? 1 : 0.6;
+          if (a.has('cold') && this.heard(a, 30)) this.sfx('icebreak', a.pos, loud * 0.5, 0.9 + Math.random() * 0.3);
           if (!(a.hero?.id === 'hood' && a !== this.player) && this.heard(a, 10 + loud * 26)) {
             this.sfx(
               `step_${s === 'path' || s === 'soil' || s === 'litter' || s === 'needles' ? 'dirt' : s === 'rock' || s === 'cobble' ? 'stone' : s}`,
@@ -182,6 +185,10 @@ export class Sim {
   }
   sfx(id: string, at: THREE.Vector3 | null = null, volume = 1, rate = 1) {
     this.on.emit('sound', id, at, volume, rate);
+  }
+  /** What somebody stands on. */
+  under(a: Actor): Surface {
+    return a.body.floor === 'ground' ? this.world.island.surface(a.pos.x, a.pos.z) : this.surfaceOf(a);
   }
   private surfaceOf(a: Actor): Surface {
     const r = a.body.floorShape?.ref as Item | Structure | undefined;
@@ -351,7 +358,7 @@ export class Sim {
       src.kills++;
       src.streak++;
       src.ult = Math.min(SUPPORT_COST, src.ult + 45);
-      if (src.hero?.id === 'drac') this.heal(src, 25, true);
+      if (src.hero?.id === 'drac' && this.heal(src, 25, true) > 0 && src === this.player) this.sfx('drain', null, 0.7);
       if (src.hero?.id === 'mulan') this.status(src, 'drill', 4);
     }
     this.on.emit('kill', t, src, kind, head);
@@ -513,7 +520,7 @@ export class Sim {
   // ---------------------------------------------------------------- landing
   private landed(a: Actor, speed: number, height: number) {
     if (speed > 4 && this.heard(a, 40)) {
-      const s = a.body.floor === 'ground' ? this.world.island.surface(a.pos.x, a.pos.z) : this.surfaceOf(a);
+      const s = this.under(a);
       this.fx.dust(a.pos, s, Math.min(6, 1 + speed * 0.3), Math.min(1.6, speed * 0.1));
       this.sfx('land', a.pos, Math.min(0.9, speed * 0.05));
     }

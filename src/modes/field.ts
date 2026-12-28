@@ -570,4 +570,3 @@ function burnt(m: THREE.Material) {
   n.envMapIntensity *= 0.4;
   return n;
 }
-export const isStep = <K extends Step['do']>(s: Step, k: K): s is Extract<Step, { do: K }> => s.do === k;

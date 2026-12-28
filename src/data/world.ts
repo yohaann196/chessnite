@@ -7,8 +7,6 @@ import { atOnce } from '../core/turns.ts';
  */
 export const HALF = 400; // land and walk grid lie within -400..400
 export const TERRAIN = 1024; // terrain width in metres
-/** level of the loch and the river */
-export const SEA = 0;
 
 export type Biome = 'meadow' | 'beech' | 'dry' | 'pine' | 'mire' | 'quarry' | 'moor';
 export const BIOMES: Biome[] = ['meadow', 'beech', 'dry', 'pine', 'mire', 'quarry', 'moor'];

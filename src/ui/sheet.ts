@@ -1,4 +1,3 @@
-import { BRAND } from '../data/brand';
 import { POIS } from '../data/world';
 
 /** Lines and shapes of the map sheet, drawn up by tools/world/sheet.ts. Half metres, each point relative to the last. */
@@ -362,10 +361,4 @@ export class Sheet {
       g.letterSpacing = '0px';
     }
   }
-  /** Figures along the edge that name the squares, as on the printed sheet. */
-  static square(x: number, z: number) {
-    const n = (v: number) => String(Math.floor(v / 10) + 500).slice(-3);
-    return `${n(x)} ${n(-z)}`;
-  }
 }
-export const SHEET = `${BRAND.name}, sheet 1`;

@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
 import { Leader } from '../ai/leader';
 import { newSquad, Soldier, type Squad } from '../ai/soldier';
@@ -9,7 +10,10 @@ import { inView } from './shared';
 const R = Math.random,
   RAD = Math.PI / 180,
   NEAR = 165,
-  GONE = 235;
+  GONE = 235,
+  /** seconds a siren goes on, and seconds until the next one */ HOWL = 17,
+  QUIET = 100,
+  up = new THREE.Vector3();
 interface Post {
   x: number;
   z: number;
@@ -63,10 +67,10 @@ export class Garrisons {
   readonly live = new Map<string, Live>();
   /** seconds of play at which a place was taken */ readonly beaten = new Map<string, number>();
   private fallen = new Map<string, Set<number>>();
+  /** when somebody last cranked the siren of a place */ private howls = new Map<string, number>();
   private t = 0;
   /** nobody new turns up, e.g. while a film is playing */ hold = false;
   onBeaten: (d: Garrison) => void = () => {};
-  onAlarm: (d: Garrison) => void = () => {};
   constructor(
     private g: Game,
     readonly defs: Garrison[],
@@ -98,8 +102,27 @@ export class Garrisons {
   }
   clear() {
     for (const id of [...this.live.keys()]) this.send(id);
+    this.howls.clear();
+  }
+  /** Somebody has seen something. Larger places have a siren with a crank, and one of them at a time is enough. */
+  private alarm(d: Garrison) {
+    const { time } = this.g.sim;
+    for (const t of this.howls.values()) if (time - t < HOWL) return;
+    if (d.units.length > 4 && time - (this.howls.get(d.id) ?? -Infinity) >= QUIET) this.howls.set(d.id, time);
+  }
+  private howl() {
+    const { sim, world } = this.g;
+    for (const [id, t0] of this.howls) {
+      const t = sim.time - t0,
+        d = this.def(id);
+      if (!d || t > HOWL) continue;
+      // it takes a moment to get going, and runs down once nobody turns it any more
+      const k = Math.min(1, 0.1 + t / 2.6, (HOWL - t) / 6);
+      sim.on.emit('hum', `siren_${id}`, 'siren', up.set(d.x, world.island.field.at(d.x, d.z) + 6, d.z), 0.55 * k, 0.5 + 0.5 * k);
+    }
   }
   update(dt: number) {
+    this.howl();
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 0.4;
@@ -162,7 +185,7 @@ export class Garrisons {
       squad = newSquad(d.id, d.x, d.z, d.r * 0.8, {
         max: level >= 7 ? 3 : 2,
         mortar: d.tier >= 3 && level >= 4 ? sim.time + 22 : Infinity,
-        onAlarm: () => this.onAlarm(d),
+        onAlarm: () => this.alarm(d),
       }),
       posts = this.posts(d),
       lost = this.fallen.get(d.id),

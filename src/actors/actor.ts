@@ -187,7 +187,6 @@ export class Actor {
   rollCd = 0;
   stepAcc = 0;
   swing = 0;
-  swingHit = false;
   meleeT = 0;
   tool: Tool = 'weapon';
   emote: string | null = null;
