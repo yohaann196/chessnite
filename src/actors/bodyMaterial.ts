@@ -24,8 +24,16 @@ uniform vec4 uRim;
 uniform vec4 uStatus;    // rgb tint, amount
 uniform float uGhost;
 uniform float uShade;    // how much sky reaches the body, 1 outdoors
+uniform vec4 uKey[2];
+uniform vec3 uKeyColor[2];
 float bmMetal;
 `;
+
+/** Two lamps for faces, as on a film set: where they stand (seen from the body), how strong they are, and their colour. Off in the field. */
+export const keyU = {
+  uKey: { value: [new THREE.Vector4(0, 1, 0, 0), new THREE.Vector4(0, 1, 0, 0)] },
+  uKeyColor: { value: [new THREE.Color('#fff0dc'), new THREE.Color('#ffc48a')] },
+};
 
 /** Skin, cloth, leather and steel of one character or weapon, plus what happens to it in a fight. */
 export class BodyMaterial extends THREE.MeshStandardMaterial {
@@ -50,7 +58,7 @@ export class BodyMaterial extends THREE.MeshStandardMaterial {
   }
   override onBeforeCompile = (s: THREE.WebGLProgramParametersWithUniforms) => {
     withFog(s);
-    Object.assign(s.uniforms, this.u, farU);
+    Object.assign(s.uniforms, this.u, farU, keyU);
     const C = THREE.ShaderChunk,
       body = this.kind === 'body';
     s.vertexShader = `${body ? VERT : ''}out vec3 vWPos;\n${s.vertexShader}`
@@ -72,7 +80,10 @@ export class BodyMaterial extends THREE.MeshStandardMaterial {
         diffuseColor.rgb *= bmCol;`,
         )
         .replace('#include <alphatest_fragment>', '')
-        .replace('#include <roughnessmap_fragment>', 'vec3 bmSurf = texture2D(normalMap, vNormalMapUv).xyz; float roughnessFactor = clamp(bmSurf.b, .08, 1.);')
+        .replace(
+          '#include <roughnessmap_fragment>',
+          'vec3 bmSurf = texture2D(normalMap, vNormalMapUv).xyz; float roughnessFactor = clamp(bmSurf.b, .08, 1.);',
+        )
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = bmMetal;')
         .replace(
           '#include <normal_fragment_maps>',
@@ -82,6 +93,17 @@ export class BodyMaterial extends THREE.MeshStandardMaterial {
           '#include <emissivemap_fragment>',
           /* glsl */ `
         if (uRim.a > 0.) { float f = pow(1. - clamp(abs(dot(normalize(vViewPosition), normal)), 0., 1.), 3.); totalEmissiveRadiance += uRim.rgb * uRim.a * f; }`,
+        )
+        .replace(
+          '#include <lights_fragment_maps>',
+          /* glsl */ `#include <lights_fragment_maps>
+        for (int k = 0; k < 2; k++) if (uKey[k].w > 0.) {
+          IncidentLight key;
+          key.direction = normalize((viewMatrix * vec4(uKey[k].xyz, 0.)).xyz);
+          key.color = uKeyColor[k] * uKey[k].w;
+          key.visible = true;
+          RE_Direct(key, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+        }`,
         )
         .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= uShade; reflectedLight.indirectSpecular *= uShade;')
         .replace(

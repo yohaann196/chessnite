@@ -321,7 +321,7 @@ class Gear(Forge):
                 self.box((w * .82, .022, .003), (0, h * .16 - k * .042, t * 1.02), web, bevel=.0008)
         return self
 
-    def radio(self, h=.125, antenna=.32, tint='polymer', mat='cordura', side=1):
+    def radio(self, h=.125, antenna=.165, tint='polymer', mat='cordura', side=1):
         """hand-held radio in an open pouch"""
         web = 'webbing' + (mat[mat.index('#'):] if '#' in mat else '')
         self.pillow((.066, h * .8, .042), (0, -h * .1, .021), mat, soft=.2, cuts=1)
@@ -330,8 +330,9 @@ class Gear(Forge):
         for x, l in ((-.014, .018), (.004, .013)):
             self.cyl(.0065, l, (x, h * .6 + l / 2, .02), 'polymer', 'y', seg=10)
         if antenna:
-            self.tube([(.019, h * .6, .02), (.019, h * .6 + .05, .02)], .0065, 'rubber', seg=8)
-            self.tube([(.019, h * .6 + .05, .02), (.0195, h * .6 + antenna * .6, .018), (.022, h * .6 + antenna, .010)], [.0036, .003, .0024], 'rubber', seg=6)
+            # short, and leaning away from the face
+            self.tube([(.019, h * .6, .02), (.019, h * .6 + .05, .02)], .0068, 'rubber', seg=8)
+            self.tube([(.019, h * .6 + .05, .02), (.026 * side, h * .6 + antenna * .6, .021), (.040 * side, h * .6 + antenna, .024)], [.0056, .0050, .0042], 'rubber', seg=7)
         return self
 
     def tourniquet(self, tint='#6a2a1c'):

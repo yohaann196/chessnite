@@ -310,7 +310,7 @@ def bunyan_gear(k, belt='leather#4a3020', pads=None):
             g.wear('pouch'); g.spot(1, x, v['top'] - .225).mag_pouch(.078, .14, .040, 1, k, flap=True, seed=i + 1); g.off()
         g.wear('pouch'); g.spot(1, -.055, v['top'] - .100).utility(.12, .075, .026, k, webbing=False); g.off()
         g.spot(1, -.055, v['top'] - .045).mark('tape'); g.off()
-        g.wear('radio'); g.spot(1, .100, v['top'] - .085).radio(antenna=.30, mat=k); g.off()
+        g.wear('radio'); g.spot(1, .100, v['top'] - .085).radio(mat=k); g.off()
         g.belt(belt, buckle='brass')
         g.holster(-1, 0, belt)
         g.backpack(.27, .36, .13, k)
@@ -462,7 +462,7 @@ def nottingham_gear(g):
     g.holster(-1, .10, 'black_leather'); g.thigh_strap(-1, .26, mat='black_leather')
     g.headset('polymer', band=False)
     for a in (62, 100): g.side_spot(g.belt_y - .03, a, .012, tag='pouch').utility(.095, .12, .045, 'cordura#26282b'); g.off()
-    g.bare_chest(); g.wear('radio'); g.spot(1, .098, g.J['Spine2'].y + .02).radio(antenna=.22, mat='cordura#26282b'); g.off()
+    g.bare_chest(); g.wear('radio'); g.spot(1, .098, g.J['Spine2'].y + .02).radio(mat='cordura#26282b'); g.off()
 
 
 def nottingham_paint(c):
@@ -482,7 +482,7 @@ def bluebeard_gear(g):
     g.carrier(k); v = g.vest
     for i, x in enumerate((-.082, 0, .082)):
         g.wear('pouch'); g.spot(1, x, v['top'] - .225).mag_pouch(.078, .14, .040, 1, k, flap=False, seed=i + 1); g.off()
-    g.wear('radio'); g.spot(1, .100, v['top'] - .085).radio(antenna=.30, mat=k); g.off()
+    g.wear('radio'); g.spot(1, .100, v['top'] - .085).radio(mat=k); g.off()
     g.wear('pouch'); g.spot(1, -.050, v['top'] - .100).utility(.12, .075, .026, k, webbing=False); g.off()
     g.belt('black_leather')
     for a in (62, 100, -100): g.side_spot(g.belt_y - .03, a, .012, tag='pouch').grenade40((0, 0, .022), 'tin#6c6f70'); g.off()
@@ -511,7 +511,7 @@ def ahab_gear(g):
     g.carrier(k); v = g.vest
     for i, x in enumerate((-.082, 0, .082)):
         g.wear('pouch'); g.spot(1, x, v['top'] - .225).mag_pouch(.078, .14, .040, 1, k, flap=True, seed=i + 1); g.off()
-    g.wear('radio'); g.spot(1, .100, v['top'] - .085).radio(antenna=.30, mat=k); g.off()
+    g.wear('radio'); g.spot(1, .100, v['top'] - .085).radio(mat=k); g.off()
     g.belt('black_leather', buckle='brass#8a6b34'); g.holster(-1, .10, 'black_leather'); g.thigh_strap(-1, .26, mat='black_leather')
 
 
@@ -547,7 +547,7 @@ def quarter_gear(g):
     g.belt('webbing#4a432e')
     for a in (55, 95): g.side_spot(g.belt_y - .03, a, .012, tag='pouch').utility(.105, .13, .05, 'cordura#5b5239'); g.off()
     g.holster(-1); g.bare_chest()
-    g.wear('radio'); g.spot(1, .090, g.J['Spine2'].y + .03).radio(antenna=.20, mat='cordura#5b5239'); g.off()
+    g.wear('radio'); g.spot(1, .090, g.J['Spine2'].y + .03).radio(mat='cordura#5b5239'); g.off()
 
 
 def quarter_paint(c):
@@ -577,7 +577,7 @@ look('trooper', scan('Military_Male_01', ['body', 'head', 'helmet', 'equipment']
 def crew_gear(g):
     k = 'cordura#4d4a35'
     g.headset('olive_polymer'); g.carrier(k, back=True)
-    g.wear('radio'); g.spot(1, .09, g.vest['top'] - .10).radio(antenna=.2, mat=k); g.off()
+    g.wear('radio'); g.spot(1, .09, g.vest['top'] - .10).radio(mat=k); g.off()
 
 
 look('crew', scan('Male_Adult_17'), gear=crew_gear, gear_size=(800, 480))(lambda c: (c.cloth(c.on(*CLOTH, piece='body'), 'ranger', folds=1.2, tones=3, blur=1), c.cloth(c.on('foot', piece='body'), '#3a3026', tones=2), c.mud(.4, .4)))

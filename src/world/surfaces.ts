@@ -166,13 +166,17 @@ vec3 sfN; float sfSnow, sfDirt;\n${SUNLIT}${s.fragmentShader}`
         if (vLayer != ${SURFACE.glass}) {
           sfDirt = smoothstep(.62, .12, vSky + (sfB - .5) * .34) * .6 * step(.16, vSky) + smoothstep(.58, .92, sfRun) * .16 * (1. - sfUp);
           diffuseColor.rgb *= (.84 + .32 * sfA) * mix(vec3(1.), vec3(.60, .54, .46), sfDirt);
+        } else if (vGlow < .02) {
+          // dust that the rain has run through; behind it, it is dark
+          sfDirt = smoothstep(.38, .95, sfA * .55 + sfRun * .4 + sfB * .25);
+          diffuseColor.rgb = mix(diffuseColor.rgb * .4, vec3(.34, .31, .26), .05 + sfDirt * .16);
         }
         sfSnow = clamp((1. - vColor.a) * smoothstep(.35, .75, sfG.y * (gl_FrontFacing ? 1. : -1.) + (sfB - .5) * .3) * 1.3, 0., 1.);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .89, .93), sfSnow);`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        `float roughnessFactor = vLayer == ${SURFACE.glass} ? .07 : clamp(mix(sfN.b, .95, max(sfDirt * .5, sfSnow)), .08, 1.);`,
+        `float roughnessFactor = vLayer == ${SURFACE.glass} ? .05 + sfDirt * .22 : clamp(mix(sfN.b, .95, max(sfDirt * .5, sfSnow)), .08, 1.);`,
       )
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = (vLayer >= ${SCAN} ? vGlow : SF_METAL[vLayer]) * (1. - sfSnow) * (1. - sfDirt * .7);`)
       .replace(
@@ -182,7 +186,10 @@ vec3 sfN; float sfSnow, sfDirt;\n${SUNLIT}${s.fragmentShader}`
       .replace('#include <lights_fragment_begin>', LIGHT)
       .replace(
         '#include <aomap_fragment>',
-        `{ float sk = max(vSky, .035); reflectedLight.indirectDiffuse *= sk; reflectedLight.indirectSpecular *= vLayer == ${SURFACE.glass} ? smoothstep(.0, .5, vSky) : sk * sk; }`,
+        `{ float sk = max(vSky, .035); reflectedLight.indirectDiffuse *= sk; if (vLayer == ${SURFACE.glass}) {
+            // two panes mirror twice as much as one surface, and never as blue as the sky itself
+            vec3 r = reflectedLight.indirectSpecular; reflectedLight.indirectSpecular = mix(vec3(dot(r, vec3(.3, .5, .2))), r, .5) * 1.6 * smoothstep(.0, .5, vSky);
+          } else reflectedLight.indirectSpecular *= sk * sk; }`,
       )
       .replace(
         '#include <emissivemap_fragment>',

@@ -1,15 +1,22 @@
 import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
+import { keyU } from '../actors/bodyMaterial';
 import type { Game, Mode, Needs } from '../core/game';
 import type { HeroId } from '../data/types';
 import { ui } from '../ui/state';
 import { outfitGear, spawnPlayer } from './shared';
 
 /** Where the agent waits for the helicopter, and which way they look, in degrees: 0 south, 90 east. */
-const STAGE = { x: 31.6, z: 236.4, face: 196 },
+const STAGE = { x: 27, z: 231.1, face: 104 },
   /** the firing line, and the target */ RANGE = { x: 44.2, z: 270, tx: 44, tz: 287 },
-  HOUR = 17.9,
+  /** last light on the clouds */ HOUR = 20.57,
   RAD = Math.PI / 180;
+type View = { from: [number, number, number]; to: [number, number, number]; fov: number };
+/** The picture on the first page, made for a screen of 16 to 9. tools/ui/stills.mjs photographs exactly this. */
+const HOME: View = { from: [4.2, 1.1, -0.8], to: [-2, 1.45, 0.65], fov: 24 },
+  /** from head to foot, for choosing what to wear */ WHOLE: View = { from: [5.9, 1.02, -1.12], to: [-3, 0.92, 0.5], fov: 24 };
+/** How the still picture lies in a window with other proportions (CSS: object-fit: cover, object-position). */
+export const FRAME = { ratio: 16 / 9, x: 0.6, y: 0.45 };
 
 /** The agent who is chosen, waiting beside the helicopter; and a firing range for trying what an outfit shoots. */
 export class Lobby implements Mode {
@@ -42,10 +49,12 @@ export class Lobby implements Mode {
   }
   enter() {
     const { world, input } = this.g;
+    this.t = 0;
     input.enabled = false;
     input.release();
     ui.screen.value = 'lobby';
     this.g.hour(HOUR);
+    this.light(true);
     this.spawn();
     this.g.audio.music('lobby');
     this.g.audio.ambience('day', 0.4);
@@ -61,6 +70,11 @@ export class Lobby implements Mode {
     a.body.grounded = true;
     a.yaw = STAGE.face * RAD;
     this.want = a.look;
+  }
+  private light(on: boolean) {
+    const [a, b] = keyU.uKey.value;
+    a.set(0.6, 0.42, 0.75, on ? 0.95 : 0);
+    b.set(-0.8, 0.3, 0.3, on ? 1.7 : 0);
   }
   /** Somebody else, or something else to wear. The files may still have to arrive. */
   async show(hero: HeroId, outfit: string) {
@@ -90,6 +104,7 @@ export class Lobby implements Mode {
   setDemo(on: boolean) {
     if (on === this.demo) return;
     this.demo = on;
+    this.light(!on);
     this.tidy();
     const a = this.actor;
     a.emote = null;
@@ -103,9 +118,9 @@ export class Lobby implements Mode {
   private cam(dt: number) {
     const a = this.actor.pos,
       c = this.g.rig.cam,
-      tall = c.aspect < 0.9,
-      tab = ui.tab.value;
-    let fov = 27;
+      { clientWidth: w, clientHeight: h } = this.g.canvas,
+      whole = ui.tab.value === 'operators';
+    let fov = HOME.fov;
     if (this.demo) {
       const y = this.actor.yaw,
         s = Math.sin(y),
@@ -113,18 +128,17 @@ export class Lobby implements Mode {
       // behind the shoulder, with the target in the middle
       this.pos.set(a.x - s * 2.7 - k * 1.15, a.y + 1.85, a.z - k * 2.7 + s * 1.15);
       this.look.set(a.x + s * 14 - k * 0.3, a.y + 1.05, a.z + k * 14 + s * 0.3);
-      fov = tall ? 62 : 46;
+      fov = w < h ? 62 : 46;
     } else {
-      const y = STAGE.face * RAD + 0.12,
-        near = tab === 'operators',
-        d = tall ? 7.4 : near ? 5.4 : 6.3,
-        // to the right of the picture: there is text on the left
-        side = tall ? 0 : near ? 0.62 : 0.86;
-      this.pos.set(a.x + Math.sin(y) * d, a.y + 1.32 + Math.sin(this.t * 0.35) * 0.012, a.z + Math.cos(y) * d);
-      this.look.set(a.x - Math.cos(y) * side, a.y + (tall ? 0.72 : 1.02), a.z + Math.sin(y) * side);
+      const v = whole ? WHOLE : HOME;
+      this.pos.set(...v.from).add(a);
+      this.look.set(...v.to).add(a);
+      // held in the hand, hardly to be seen
+      const b = Math.min(1, this.t / 4) * 0.012;
+      this.pos.y += Math.sin(this.t * 0.7) * b;
+      this.pos.z += Math.sin(this.t * 0.43 + 1) * b;
+      fov = v.fov;
     }
-    const gy = this.g.world.island.field.at(this.pos.x, this.pos.z) + 0.4;
-    if (this.pos.y < gy) this.pos.y = gy;
     const k = this.cut ? 1 : 1 - Math.exp(-dt * 5);
     this.cut = false;
     this.pp.lerp(this.pos, k);
@@ -132,11 +146,18 @@ export class Lobby implements Mode {
     c.position.copy(this.pp);
     c.up.set(0, 1, 0);
     c.lookAt(this.pl);
-    if (Math.abs(c.fov - fov) > 0.05) {
-      c.fov = k === 1 ? fov : c.fov + (fov - c.fov) * k;
-      c.updateProjectionMatrix();
+    c.fov = k === 1 ? fov : c.fov + (fov - c.fov) * k;
+    if (this.demo) c.clearViewOffset();
+    else {
+      // the same part of the picture that a still one shows in this window
+      const W = Math.max(w, h * FRAME.ratio),
+        H = W / FRAME.ratio;
+      c.aspect = FRAME.ratio;
+      c.setViewOffset(W, H, (W - w) * (whole ? 0.5 : FRAME.x), (H - h) * (whole ? 0.5 : FRAME.y), w, h);
     }
+    c.updateProjectionMatrix();
     c.updateMatrixWorld();
+    this.g.renderer.focus(this.demo ? 0 : this.pp.distanceTo(a), whole ? 6 : 3, whole ? 2.4 : 4.4);
     this.g.focus.copy(a);
   }
   camera(dt: number) {
@@ -174,5 +195,11 @@ export class Lobby implements Mode {
   }
   exit() {
     this.setDemo(false);
+    this.light(false);
+    const { rig, renderer, canvas } = this.g;
+    renderer.focus(0);
+    rig.cam.clearViewOffset();
+    rig.cam.aspect = canvas.clientWidth / canvas.clientHeight;
+    rig.cam.updateProjectionMatrix();
   }
 }

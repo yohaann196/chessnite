@@ -120,7 +120,7 @@ at('anvil');
     ['helipad', -13, -24],
     ['heli_parked', -30, -23, 20, { y: 0.06 }],
     ['windsock', -21.4, -33, 40],
-    ['floodlight', -37, -14, 130],
+    ['floodlight', -25.5, -32.4, 214],
     ['floodlight', -21.5, -15, 180],
     ['bladder', -32, -8.4, 0],
     ['stores', -22, -9, 20],

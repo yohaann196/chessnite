@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BloomEffect, EffectComposer, EffectPass, Pass, RenderPass, SMAAEffect, SMAAPreset } from 'postprocessing';
+import { BloomEffect, DepthOfFieldEffect, EffectComposer, EffectPass, Pass, RenderPass, SMAAEffect, SMAAPreset } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { airU } from '../fx/sheets';
 import { Film } from './film';
@@ -60,6 +60,8 @@ export class Renderer {
   private composer: EffectComposer | null = null;
   readonly film = new Film();
   private key = '';
+  private dof: { pass: EffectPass; fx: DepthOfFieldEffect } | null = null;
+  private sharp = { at: 0, range: 4, size: 0 };
   private size: { w: number; h: number; dpr: number } | null = null;
   scale = 1;
   exposure = 1;
@@ -113,6 +115,13 @@ export class Renderer {
       c.addPass(ao);
     }
     if (apart) c.addPass(new AirPass(air, cam));
+    this.dof = null;
+    if (q.ao && q.bloom) {
+      const f = new DepthOfFieldEffect(cam, { bokehScale: 3, resolutionScale: 0.5 });
+      this.dof = { fx: f, pass: new EffectPass(cam, f) };
+      c.addPass(this.dof.pass);
+      this.focus(this.sharp.at, this.sharp.range, this.sharp.size);
+    }
     const fx: import('postprocessing').Effect[] = [];
     if (q.bloom) {
       const b = new BloomEffect({
@@ -129,6 +138,17 @@ export class Renderer {
     c.addPass(new EffectPass(cam, ...fx));
     if (q.aa) c.addPass(new EffectPass(cam, new SMAAEffect({ preset: SMAAPreset.MEDIUM })));
     return apart;
+  }
+  /** Only what is this far away is sharp, as through a long lens; 0: everything. For scenes that are composed, not for play. */
+  focus(at: number, range = 4, size = 3) {
+    this.sharp = { at, range, size };
+    if (!this.dof) return;
+    this.dof.pass.enabled = at > 0;
+    if (!at) return;
+    this.dof.fx.cocMaterial.worldFocusDistance = at;
+    this.dof.fx.cocMaterial.worldFocusRange = range;
+    // as wide in a small window as on a large screen
+    this.dof.fx.bokehScale = (size * this.gl.domElement.height) / 1080;
   }
   /**
    * Have the shaders for the next pictures made in the background. A graphics driver can take half a second for each,
@@ -245,6 +265,7 @@ export class Renderer {
       gl.setSize(s.w, s.h, false);
       c.setSize(s.w, s.h, false);
       this.size = null;
+      this.focus(this.sharp.at, this.sharp.range, this.sharp.size);
     }
     gl.info.reset();
     this.film.set('exposure', this.exposure);
