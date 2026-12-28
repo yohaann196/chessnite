@@ -4,6 +4,7 @@ import { N8AOPostPass } from 'n8ao';
 import { airU } from '../fx/sheets';
 import { Film } from './film';
 import type { Quality } from './quality';
+import { Squeezer } from './squeeze';
 
 type Program = NonNullable<THREE.WebGLRenderer['info']['programs']>[number] & { isReady(): boolean };
 /** Shadows are drawn from the back of things. */
@@ -65,8 +66,14 @@ export class Renderer {
   private size: { w: number; h: number; dpr: number } | null = null;
   scale = 1;
   exposure = 1;
+  /** the name of the graphics card */ readonly card: string;
+  /** a test wants pictures packed or not, whatever draws them */ static packs: boolean | null = null;
+  private squeeze: Promise<Squeezer | null> | null = null;
+  private plain = new THREE.MeshBasicMaterial();
+  private point = new THREE.WebGLRenderTarget(1, 1);
+  private nobody = new THREE.PerspectiveCamera();
   private made = new WeakSet<Program>();
-  private shades = new Map<THREE.Side, THREE.MeshDepthMaterial>();
+  private shades = new Map<string, THREE.MeshDepthMaterial>();
   private quad = new THREE.Mesh(new THREE.PlaneGeometry().deleteAttribute('normal'));
   private sync: WebGLSync | null = null;
   private asked = 0;
@@ -84,6 +91,36 @@ export class Renderer {
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     this.gl.toneMapping = THREE.NoToneMapping;
     this.gl.info.autoReset = false;
+    const c = this.gl.getContext(),
+      e = c.getExtension('WEBGL_debug_renderer_info');
+    this.card = String(e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER)).toLowerCase();
+  }
+  /** Drawn by the processor, without a graphics card. */
+  get soft() {
+    return /swiftshader|llvmpipe|software|basic render/.test(this.card);
+  }
+  /** What packs pictures, or null where that is not possible or would take too long. */
+  squeezer() {
+    return (this.squeeze ??= (Renderer.packs ?? !this.soft) ? Squeezer.make(this.gl) : Promise.resolve(null));
+  }
+  /** Hand pictures and shapes to the graphics card before they are seen, and let go of the pictures in memory. */
+  async take(pictures: THREE.Texture[], shapes: THREE.BufferGeometry[]) {
+    const s = await this.squeezer();
+    for (const t of pictures) {
+      await pause(0); // each takes a few milliseconds
+      if (s) s.pack(t);
+      else this.gl.initTexture(t);
+      (t.image as Partial<ImageBitmap>).close?.();
+    }
+    await pause(0);
+    // three.js sends a shape when it is drawn, so draw these on a single point
+    const { gl } = this,
+      was = gl.getRenderTarget(),
+      all = new THREE.Scene();
+    for (const g of shapes) all.add(Object.assign(new THREE.Mesh(g, this.plain), { frustumCulled: false }));
+    gl.setRenderTarget(this.point);
+    gl.render(all, this.nobody);
+    gl.setRenderTarget(was);
   }
   /** `air` holds what floats; true comes back when it is drawn separately, otherwise it belongs into the scene. */
   configure(q: Quality, scene: THREE.Scene, cam: THREE.PerspectiveCamera, w: number, h: number, air?: THREE.Scene): boolean {
@@ -99,8 +136,12 @@ export class Renderer {
     if (q.ao) {
       const ao = new N8AOPostPass(scene, cam, w, h) as unknown as {
         configuration: Record<string, unknown>;
+        autoDetectTransparency: boolean;
       } & import('postprocessing').Pass;
+      // water needs no special care, and looking for it takes longer than the shading
+      ao.autoDetectTransparency = false;
       Object.assign(ao.configuration, {
+        transparencyAware: false,
         aoRadius: 1.4,
         distanceFalloff: 1.1,
         intensity: 2.1,
@@ -184,6 +225,12 @@ export class Renderer {
       gl.compile(this.quad, cam);
     }
     gl.setRenderTarget(target);
+    const seen = new Set<THREE.Material>();
+    for (const s of [scene, air])
+      s?.traverse((o) => {
+        for (const m of [(o as THREE.Mesh).material ?? []].flat()) seen.add(m);
+      });
+    this.send(seen);
 
     const left = new Set((gl.info.programs as Program[]).filter((p) => !this.made.has(p))),
       all = left.size;
@@ -216,13 +263,23 @@ export class Renderer {
   keepAll() {
     for (const p of this.gl.info.programs as Program[]) if (!this.made.has(p)) this.keep(p);
   }
+  /** The pictures these materials use, so that the first smoke does not have to wait for them. */
+  private send(all: Iterable<THREE.Material>) {
+    const props = this.gl.properties as { get(m: THREE.Material): { uniforms?: Record<string, { value: unknown }> } };
+    for (const m of all)
+      for (const value of [...Object.values(m), ...Object.values(props.get(m).uniforms ?? {}).map((u) => u.value)])
+        for (const t of [value].flat() as (THREE.Texture | undefined)[])
+          if (t?.isTexture && t.version > 0 && t.image && !t.isRenderTargetTexture) this.gl.initTexture(t);
+  }
   /** What three.js puts on a mesh to draw its shadow. */
   private shade(m: THREE.Mesh, worn: THREE.Material) {
-    const side = worn.shadowSide ?? TURNED[worn.side];
-    if (m.customDepthMaterial) return Object.assign(m.customDepthMaterial, { side });
-    let s = this.shades.get(side);
-    if (!s) this.shades.set(side, (s = new THREE.MeshDepthMaterial({ side })));
-    return s;
+    const { map = null, alphaMap = null, alphaTest, shadowSide } = worn as THREE.MeshStandardMaterial,
+      look = { side: shadowSide ?? TURNED[worn.side], map, alphaMap, alphaTest };
+    if (m.customDepthMaterial) return Object.assign(m.customDepthMaterial, look);
+    const key = `${look.side}${!!map}${!!alphaMap}${alphaTest > 0}`;
+    let s = this.shades.get(key);
+    if (!s) this.shades.set(key, (s = new THREE.MeshDepthMaterial()));
+    return Object.assign(s, look);
   }
   private fence() {
     const c = this.gl.getContext() as WebGL2RenderingContext,

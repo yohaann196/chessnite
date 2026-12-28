@@ -19,6 +19,8 @@ export class GearLibrary {
   private loader!: GLTFLoader;
   /** 1 full size, 0.5 half */
   detail = 1;
+  /** what to do with pictures and shapes that have arrived */
+  take: (t: THREE.Texture[], shapes: THREE.BufferGeometry[]) => Promise<void> = async () => {};
   init(loader: GLTFLoader) {
     this.loader = loader;
   }
@@ -62,6 +64,7 @@ export class GearLibrary {
     }
     m.multiplyScalar(1 / Math.max(1, n));
     const a: GearAsset = { id, lods, tex: { color, surface }, box, muzzle: m };
+    await this.take([color, surface], lods);
     this.assets.set(id, a);
     return a;
   }

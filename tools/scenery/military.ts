@@ -1,6 +1,7 @@
 /** Forward base, airfield, radar, dam: what an army and its engineers put into a valley. */
 import { BERM } from './berm.ts';
 import { ammoCrate, packingCase } from './crates.ts';
+import { crater as hit, heap } from './debris.ts';
 import { type Hole, type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
 import { beam, deck, door, IRON, rail, roof, shadeOf, stairs, wallLamp, win, type WinStyle } from './parts.ts';
 import { chair, shelf, shell, sign, table, text } from './shell.ts';
@@ -2313,117 +2314,11 @@ export const silo: Plan = (k) => {
 
 // ------------------------------------------------------------------ what the fighting left
 /** Heap of brick, slabs and beams. */
-export const rubble: Plan = (k) => heap(k, 2.6, 1.15, 90, '#a8705a'),
-  rubble2: Plan = (k) => heap(k, 1.6, 0.6, 46, '#b4a48c');
-function heap(k: Kit, R: number, H: number, n: number, tone: string) {
-  const g = [9, 7, 5][k.lod];
-  // the body of the heap
-  const v: { p: V3; n: V3; u: number; v: number }[] = [],
-    t: number[] = [],
-    ph = k.rnd() * 9;
-  for (let j = 0; j <= 4; j++)
-    for (let i = 0; i <= g * 2; i++) {
-      const a = (i / (g * 2)) * 2 * Math.PI,
-        r = (1 - j / 4) * R * (0.86 + 0.2 * Math.sin(a * 3 + ph) + 0.08 * Math.sin(a * 7 + ph)),
-        y = H * (j / 4) ** 0.8 * (0.86 + 0.2 * Math.sin(a * 2 + j + ph)) - (j ? 0 : 0.12);
-      v.push({
-        p: [Math.sin(a) * r, y, Math.cos(a) * r],
-        n: [Math.sin(a) * 0.6, 0.75, Math.cos(a) * 0.6],
-        u: Math.sin(a) * r,
-        v: Math.cos(a) * r,
-      });
-      if (i < g * 2 && j < 4) {
-        const b = j * (g * 2 + 1) + i;
-        t.push(b, b + 1, b + g * 2 + 2, b, b + g * 2 + 2, b + g * 2 + 1);
-      }
-    }
-  k.mesh(v, t, P('rubble', '#b5a590', { u: 0.7 }));
-  const m = [n, Math.round(n * 0.35), 5][k.lod],
-    yAt = (r: number) => H * Math.max(0, 1 - r / R) ** 0.8;
-  for (let i = 0; i < m; i++) {
-    const a = k.rnd() * 2 * Math.PI,
-      r = Math.sqrt(k.rnd()) * R * 1.12,
-      y = yAt(r) + 0.03;
-    k.box([0.23, 0.075, 0.11], [Math.sin(a) * r, y, Math.cos(a) * r], P('brick', shadeOf(tone, 0.8 + k.rnd() * 0.5), { u: 0.5 }), {
-      cut: false,
-      ry: k.rnd() * 360,
-      rx: k.rnd() * 60 - 30,
-      rz: k.rnd() * 60 - 30,
-    });
-  }
-  for (let i = 0; i < 6; i++) {
-    const a = k.rnd() * 2 * Math.PI,
-      r = k.rnd() * R * 0.8,
-      s = 0.5 + k.rnd() * 0.8;
-    k.box(
-      [s, 0.14 + k.rnd() * 0.1, s * (0.5 + k.rnd() * 0.5)],
-      [Math.sin(a) * r, yAt(r) + 0.12, Math.cos(a) * r],
-      P('concrete', shadeOf('#c3beb1', 0.85 + k.rnd() * 0.25)),
-      { cut: false, ry: k.rnd() * 360, rx: k.rnd() * 50 - 25, rz: k.rnd() * 50 - 25 },
-    );
-  }
-  for (let i = 0; i < 4; i++) {
-    const a = k.rnd() * 360;
-    k.at(0, H * 0.55, 0, a, () =>
-      k.box([0.12, 0.14, R * 1.5], [k.rnd() * 0.8 - 0.4, 0.1, R * 0.35], P('planks', '#6d5a48'), { cut: false, rx: 18 + k.rnd() * 14 }),
-    );
-  }
-  if (k.lod === 0)
-    for (let i = 0; i < 7; i++) {
-      const a = k.rnd() * 6.28,
-        r = k.rnd() * R * 0.7;
-      k.rod(
-        [Math.sin(a) * r, yAt(r) - 0.1, Math.cos(a) * r],
-        [Math.sin(a) * r + k.rnd() * 0.8 - 0.4, yAt(r) + 0.35 + k.rnd() * 0.5, Math.cos(a) * r + k.rnd() * 0.8 - 0.4],
-        0.009,
-        P('rust', '#a98a78'),
-        4,
-      );
-    }
-  k.ccyl(R * 0.66, H * 0.75, [0, H * 0.32, 0], 8);
-}
-export const crater: Plan = (k) => {
-  const n = [22, 14, 9][k.lod],
-    v: { p: V3; n: V3; u: number; v: number }[] = [],
-    t: number[] = [],
-    ring: [number, number, number][] = [
-      [3.4, -0.06, 0.3],
-      [2.6, 0.18, 0.5],
-      [2.1, 0.36, 0],
-      [1.6, 0.16, -0.7],
-      [1.0, 0.05, -0.4],
-      [0, 0.03, 0],
-    ];
-  ring.forEach(([r, y, s], j) => {
-    for (let i = 0; i <= n; i++) {
-      const a = (i / n) * 2 * Math.PI,
-        q = r * (1 + 0.12 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 5));
-      v.push({
-        p: [Math.sin(a) * q, y * (1 + 0.35 * Math.sin(a * 2 + 2)), Math.cos(a) * q],
-        n: [Math.sin(a) * s, 0.85, Math.cos(a) * s],
-        u: Math.sin(a) * q,
-        v: Math.cos(a) * q,
-      });
-      if (i < n && j < ring.length - 1) {
-        const b = j * (n + 1) + i;
-        t.push(b, b + 1, b + n + 2, b, b + n + 2, b + n + 1);
-      }
-    }
-  });
-  // thrown-up earth, darker towards the middle where it burnt
-  ['#a3937a', '#92836c', '#766a58', '#574f43', '#423c34'].forEach((c, j) => k.mesh(v, t.slice(n * 6 * j, n * 6 * (j + 1)), P('gravel', c)));
-  if (k.lod < 2)
-    for (let i = 0; i < 26; i++) {
-      const a = k.rnd() * 6.28,
-        r = 1.7 + k.rnd() * 2.6;
-      k.box(
-        [0.12 + k.rnd() * 0.25, 0.1 + k.rnd() * 0.12, 0.12 + k.rnd() * 0.2],
-        [Math.sin(a) * r, 0.1 + Math.max(0, 0.3 - Math.abs(r - 2.1) * 0.3), Math.cos(a) * r],
-        P('gravel', shadeOf('#8a7c68', 0.8 + k.rnd() * 0.4)),
-        { cut: false, ry: k.rnd() * 360, rx: k.rnd() * 60 },
-      );
-    }
-};
+const RED = ['#7b4a3c', '#895848', '#6e4439', '#91705f', '#64443b'],
+  GREY = ['#8f8574', '#9d9381', '#7f7566', '#857a6a'];
+export const rubble: Plan = (k) => heap(k, 2.6, 1.15, 90, RED),
+  rubble2: Plan = (k) => heap(k, 1.6, 0.6, 46, GREY),
+  crater: Plan = hit;
 /** What is left of a terraced house: party walls, a chimney stack, half a floor. */
 const wreck =
   (W: number, D: number, tops: number[][], face: Paint, seed: number): Plan =>
@@ -2478,8 +2373,8 @@ const wreck =
         0.18,
         P('planks', '#5f4f41'),
       );
-    k.at(X * 0.45, 0, -Z * 0.2, 30, () => heap(k, 1.9, 0.95, 70, '#a8705a'));
-    k.at(-X * 0.35, 0, Z + 1.2, 110, () => heap(k, 1.5, 0.5, 50, '#a8705a'));
+    k.at(X * 0.45, 0, -Z * 0.2, 30, () => heap(k, 1.9, 0.95, 70, RED));
+    k.at(-X * 0.35, 0, Z + 1.2, 110, () => heap(k, 1.5, 0.5, 50, RED));
     k.box([1.3, 7.4, 0.7], [-X + 0.35 + 0.3, 3.4, -Z * 0.35], face, { fix: true, col: true, ry: 90 });
     k.spot(-X + 1.3, 0.06, -Z + 1.4, 40);
     k.spot(-X + 1.5, y + 0.01, -Z + 2.4, 90);

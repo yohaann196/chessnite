@@ -17,10 +17,12 @@ import { GRADES } from '../data/types';
 import { weapon } from '../data/weapons';
 import { placeName } from '../data/world';
 import { Fx } from '../fx/fx';
+import { disc } from '../modes/chopper';
 import { caseTable, dropName, Loot, supplyTable, type Chest, type Drop } from '../modes/loot';
 import { Overlay } from '../ui/overlay';
 import { hearRadio, resetHud, toast, ui, type ModeId } from '../ui/state';
 import { fogU } from '../world/fog';
+import { settleSurfaces, sharpenSurfaces } from '../world/surfaces';
 import { loadWorldAssets, World, WORLD_STEPS } from '../world/world';
 import { CameraRig } from './cameraRig';
 import { Governor, SLOW } from './governor';
@@ -174,13 +176,17 @@ export class Game {
     const step = (t: string) => () => onStep(++n / total, t);
     const renderer = new Renderer(canvas),
       s = save.data.settings,
-      guess = force ?? (s.quality === 'auto' ? detect(renderer.gl) : s.quality),
+      guess = force ?? (s.quality === 'auto' ? detect(renderer) : s.quality),
       q = QUALITY[guess];
+    canvas.addEventListener('webglcontextlost', () => Game.onLost());
     const people = new PeopleLibrary(),
       gear = new GearLibrary(),
       gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
       fx = new Fx();
-    people.detail = q.people;
+    const packs = renderer.squeezer();
+    people.take = gear.take = (t, shapes) => renderer.take(t, shapes);
+    // unpacked, full size is for strong computers only
+    people.detail = gear.detail = q.ao || (await packs) ? q.people : 0.5;
     gear.init(gl);
     const [wa] = await Promise.all([
       loadWorldAssets(step('Loading the valley')),
@@ -188,12 +194,20 @@ export class Game {
       gear.need(['case', 'frag', 'spade', 'parachute']).then(step('Loading equipment')),
     ]);
     await breathe();
+    settleSurfaces(renderer.gl, await packs);
+    await breathe();
     const world = new World(wa, q);
     step('Building the valley')();
     await breathe();
     await fx.load(world.water.height16, world.noise, gear, q.fx);
     step('Loading effects')();
     world.scene.add(fx.ground);
+    // the hours to come, too
+    for (const t of Object.values(wa.skies)) {
+      renderer.gl.initTexture(t);
+      (t.image as ImageBitmap).close();
+      await breathe();
+    }
     const sim = new Sim(world, fx, { people, gear });
     world.scene.add(sim.root);
     const loot = new Loot(sim),
@@ -266,11 +280,7 @@ export class Game {
     let done = 0;
     await Promise.all(
       jobs.map(async (j) => {
-        const { tex } = await j;
-        for (const t of Object.values(tex) as THREE.Texture[]) {
-          await breathe();
-          this.renderer.gl.initTexture(t);
-        }
+        await j;
         onStep(++done / jobs.length);
       }),
     );
@@ -314,11 +324,17 @@ export class Game {
    * Resolves with the time one picture takes, in milliseconds, or 0 if there was no way to tell.
    */
   async ready(onStep: (k: number) => void = () => {}): Promise<number> {
-    const me = ++this.making;
+    const me = ++this.making,
+      { scene } = this.world,
+      spare = this.world.scenery.spare(this.world.solidMat, this.world.leafMat);
     try {
       this.frame(1 / 60, false); // puts everybody on stage
+      // and what may come up later
+      spare.add(disc());
+      scene.add(spare);
+      this.sim.player?.view?.outline();
       for (;;) {
-        await this.renderer.warm(this.world.scene, this.rig.cam, onStep, this.fx.air);
+        await this.renderer.warm(scene, this.rig.cam, onStep, this.fx.air);
         let ms = 0;
         // the first picture also sends all the models and textures over, so it does not count
         for (let i = 0; i < 3; i++) {
@@ -336,12 +352,22 @@ export class Game {
           this.resize();
         }
         if (ms) this.pace.ms = ms;
+        void this.sharpen();
         return ms;
       }
     } finally {
+      scene.remove(spare);
       if (me === this.making) this.making = 0;
     }
   }
+  /** Finer pictures of walls and ground come in while one plays. */
+  private async sharpen() {
+    const s = await this.renderer.squeezer(),
+      frugal = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (s && this.quality.sharp && !frugal) await sharpenSurfaces(s);
+  }
+  /** The graphics card has given up on the page; it does not come back by itself. */
+  static onLost: () => void = () => {};
   /** Not 0 while ready() is at work; the loop waits for it. */
   private making = 0;
   private cheaper() {
@@ -622,11 +648,9 @@ export class Game {
   }
 }
 /** First guess at a quality preset from the graphics card's name. ready() lowers it if the pictures take too long. */
-function detect(gl: THREE.WebGLRenderer): QualityId {
-  const c = gl.getContext();
-  const e = c.getExtension('WEBGL_debug_renderer_info');
-  const n = String(e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER)).toLowerCase();
-  if (/swiftshader|llvmpipe|software|basic render/.test(n)) return 'low';
+function detect(r: Renderer): QualityId {
+  const n = r.card;
+  if (r.soft) return 'low';
   if (matchMedia('(pointer: coarse)').matches) return /apple|adreno \(tm\) [78]|mali-g7|xclipse/.test(n) ? 'medium' : 'low';
   if (/rtx|rx [5-9]\d{3}|radeon pro|apple|geforce gtx 1[06][678]0|arc\(tm\) a/.test(n)) return 'high';
   return /mali|powervr|adreno \(tm\) [1-6]/.test(n) ? 'low' : 'medium';

@@ -37,6 +37,7 @@ export class Ribbons {
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       uniforms: { uTime: worldU.uTime, ...airU },
       vertexShader:
         /* glsl */ `attribute vec4 aA, aB, aC; attribute vec3 aT; uniform float uTime; varying vec2 vP; varying vec4 vC; varying float vK, vZ; flat varying float vThin;

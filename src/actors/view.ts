@@ -307,16 +307,7 @@ export class ActorView {
     u.uFade.value = a.alive ? 0 : clamp((a.deadT - (a.data.keep ? 1e9 : FADE_AFTER)) / 1.2, 0, 1);
     // seen through walls
     const seen = a.alive && a.has('mark') && !this.preview;
-    if (seen && !this.shape) {
-      this.shape = new THREE.SkinnedMesh(this.body.geometry, spottedMaterial);
-      this.shape.bind(this.body.skeleton, this.body.bindMatrix);
-      this.shape.frustumCulled = false;
-      this.shape.renderOrder = 5;
-      this.body.parent!.add(this.shape);
-      this.shape.position.copy(this.body.position);
-      this.shape.quaternion.copy(this.body.quaternion);
-      this.shape.scale.copy(this.body.scale);
-    }
+    if (seen) this.outline();
     if (this.shape) this.shape.visible = seen;
     const c = Math.cos(this.yaw),
       s = Math.sin(this.yaw),
@@ -326,6 +317,19 @@ export class ActorView {
     this.swayX += (-lx * 0.035 - this.swayX) * k;
     this.swayZ += (-lz * 0.06 - this.swayZ) * k;
     u.uCape.value.set(this.swayX, clamp(-b.vel.y * 0.035, -0.2, 0.55), Math.max(-0.75, this.swayZ));
+  }
+  /** What shows through the walls of somebody who has been spotted. */
+  outline() {
+    if (this.shape) return;
+    const { body } = this,
+      s = (this.shape = new THREE.SkinnedMesh(body.geometry, spottedMaterial));
+    s.bind(body.skeleton, body.bindMatrix);
+    s.frustumCulled = s.visible = false;
+    s.renderOrder = 5;
+    s.position.copy(body.position);
+    s.quaternion.copy(body.quaternion);
+    s.scale.copy(body.scale);
+    body.parent!.add(s);
   }
   /** Weapons and tools go where the body has put them. */
   private place(dt: number) {

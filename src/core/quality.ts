@@ -12,6 +12,7 @@ export interface Quality {
   aa: boolean;
   terrain: number;
   /** size of the pictures people and equipment wear */ people: number;
+  /** surfaces of 1024 pixels instead of 512, where the graphics card packs them */ sharp: boolean;
   fx: 1024 | 512;
   /** steps a ray takes from the water to find the shore; 0: hills only */ mirror: number;
 }
@@ -29,6 +30,7 @@ export const QUALITY: Record<QualityId, Quality> = {
     aa: false,
     terrain: 0.75,
     people: 0.5,
+    sharp: false,
     fx: 512,
     mirror: 0,
   },
@@ -44,7 +46,8 @@ export const QUALITY: Record<QualityId, Quality> = {
     bloom: true,
     aa: true,
     terrain: 1,
-    people: 0.5,
+    people: 1,
+    sharp: true,
     fx: 1024,
     mirror: 10,
   },
@@ -61,6 +64,7 @@ export const QUALITY: Record<QualityId, Quality> = {
     aa: true,
     terrain: 1.15,
     people: 1,
+    sharp: true,
     fx: 1024,
     mirror: 16,
   },
@@ -77,6 +81,7 @@ export const QUALITY: Record<QualityId, Quality> = {
     aa: true,
     terrain: 1.4,
     people: 1,
+    sharp: true,
     fx: 1024,
     mirror: 24,
   },

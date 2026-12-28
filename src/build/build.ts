@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Actor, MatId } from '../actors/actor';
 import type { Sim, Structure } from '../combat/sim';
+import { Batch } from '../world/batch';
 import type { Shape } from '../world/physics';
 
 /** `low` is a chest-high position to shoot over. */
@@ -72,7 +73,7 @@ export function edgesOf(s: Pick<Spot, 'kind' | 'i' | 'j' | 'k' | 'rot'>): string
 /** Field works on a four-metre grid: cover, walls, platforms and ramps. */
 export class BuildSystem {
   readonly pieces: Piece[] = [];
-  private batch: THREE.BatchedMesh;
+  private batch: Batch;
   private geo: Record<string, number> = {};
   private ghost = new THREE.Mesh();
   private ghostMat: THREE.ShaderMaterial;
@@ -89,11 +90,9 @@ export class BuildSystem {
       nv += g.attributes.position.count;
       ni += g.index!.count;
     }
-    this.batch = new THREE.BatchedMesh(760, nv, ni, sim.world.solidMat);
+    this.batch = new Batch(760, names.length, nv, ni, sim.world.solidMat);
     for (const n of names) this.geo[n] = this.batch.addGeometry(sc.geometry(n).meshes[0]);
     this.batch.castShadow = this.batch.receiveShadow = true;
-    this.batch.frustumCulled = false;
-    this.batch.sortObjects = false;
     sim.root.add(this.batch);
     // a pale outline of the thing, its edges a little stronger
     this.ghostMat = new THREE.ShaderMaterial({

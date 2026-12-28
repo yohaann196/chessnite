@@ -3,6 +3,7 @@ import { LAYOUT } from '../data/layout';
 import { NATURE, NATURE_IDS, PROPS, type Mat } from '../data/props';
 import LEAFMEAN from '../data/leafmeans.json';
 import { biomeAt, mulberry, PEAK, type Biome } from '../data/world';
+import { Batch } from './batch';
 import type { Island } from './island';
 import type { PackEntry } from './meshpack';
 import { placeMatrix } from './place';
@@ -74,8 +75,8 @@ export class Scenery {
   readonly items: Item[] = [];
   /** told when something is destroyed or stands again */
   onToggle: ((it: Item, on: boolean) => void) | null = null;
-  readonly solid: THREE.BatchedMesh;
-  readonly leaf: THREE.BatchedMesh;
+  readonly solid: Batch;
+  readonly leaf: Batch;
   readonly blades = new THREE.Group();
   private cursor = 0;
   private geoSolid = new Map<string, number[]>();
@@ -97,27 +98,29 @@ export class Scenery {
     let vs = 0,
       is = 0,
       vl = 0,
-      il = 0;
+      il = 0,
+      ns = 0,
+      nl = 0;
     const e = [...used].map((n) => packs.get(n)!).filter(Boolean);
     for (const p of e) {
       for (const g of p.meshes) {
         vs += g.attributes.position.count;
         is += g.index!.count;
+        ns++;
       }
       for (const g of p.leaves) {
         vl += g.attributes.position.count;
         il += g.index!.count;
+        nl++;
       }
     }
     const nP = isl.plants.length,
       nB = LAYOUT.length;
-    this.solid = new THREE.BatchedMesh(nP + nB + 32, vs, is, solidMat);
-    this.leaf = new THREE.BatchedMesh(nP + 16 + LAYOUT.filter((l) => packs.get(l.p)?.leaves.length).length, vl, il, leafMat);
+    this.solid = new Batch(nP + nB + 32, ns, vs, is, solidMat);
+    this.leaf = new Batch(nP + 16 + LAYOUT.filter((l) => packs.get(l.p)?.leaves.length).length, nl, vl, il, leafMat);
     this.leaf.customDepthMaterial = leafDepth;
     for (const b of [this.solid, this.leaf]) {
       b.castShadow = b.receiveShadow = true;
-      b.frustumCulled = false;
-      b.sortObjects = false;
     }
     for (const p of e) {
       if (p.meshes.length)
@@ -131,6 +134,9 @@ export class Scenery {
           p.leaves.map((g) => this.leaf.addGeometry(g)),
         );
     }
+    // the graphics card keeps the only copy
+    for (const { geometry: g } of [this.solid, this.leaf])
+      for (const a of [g.index!, ...Object.values(g.attributes)] as THREE.BufferAttribute[]) a.onUpload(empty);
     const statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [];
     const at = (x: number, z: number) => isl.field.at(x, z),
       rnd = mulberry(5);
@@ -384,6 +390,20 @@ export class Scenery {
   geometry(name: string) {
     return this.packs.get(name)!;
   }
+  /** One tree as it falls, out of sight: what draws it differs from what draws the forest. */
+  spare(solidMat: THREE.Material, leafMat: THREE.Material) {
+    const g = this.ghost(
+      this.items.find((i) => i.kind === 'tree')!,
+      solidMat,
+      leafMat,
+    );
+    g.position.y -= 400;
+    return g;
+  }
+}
+/** Lets go of numbers that have been handed over. The kind of the array still tells how they are stored. */
+function empty(this: THREE.BufferAttribute) {
+  this.array = new (this.array.constructor as Uint32ArrayConstructor)(0) as unknown as THREE.TypedArray;
 }
 /** how much snow lies here */
 const snowAt = (x: number, y: number, z: number) =>

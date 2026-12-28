@@ -223,11 +223,27 @@ export class Kit {
     else this.tri.push(a, b, c, cut);
   }
   /** Curved surfaces: every corner has its own normal. */
-  mesh(v: { p: V3; n: V3; u: number; v: number }[], tris: number[], paint: Paint, cut = false) {
+  mesh(
+    v: { p: V3; n: V3; u: number; v: number; /** its own colour, red to blue from 0 to 1 */ c?: V3 }[],
+    tris: number[],
+    paint: Paint,
+    cut = false,
+  ) {
     const l = LAYER.get(paint.s)!,
       s = 1 / (SIZE[l] * (paint.u ?? 1)),
       rgb = new THREE.Color(paint.c).convertLinearToSRGB(),
-      b = v.map((q) => this.vert(q.p, q.n, (paint.t ? q.v : q.u) * s, (paint.t ? q.u : q.v) * s, paint, rgb, l)),
+      own = new THREE.Color(),
+      b = v.map((q) =>
+        this.vert(
+          q.p,
+          q.n,
+          (paint.t ? q.v : q.u) * s,
+          (paint.t ? q.u : q.v) * s,
+          paint,
+          q.c ? own.setRGB(...q.c, THREE.LinearSRGBColorSpace) : rgb,
+          l,
+        ),
+      ),
       flip = this.m.determinant() < 0;
     for (let i = 0; i < tris.length; i += 3) this.push(b[tris[i]], b[tris[i + 1]], b[tris[i + 2]], cut ? 1 : 0, flip);
   }

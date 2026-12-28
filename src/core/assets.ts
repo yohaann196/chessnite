@@ -39,6 +39,12 @@ async function pixels(path: string): Promise<ImageData> {
   return g.getImageData(0, 0, c.width, c.height);
 }
 
+/** The graphics card keeps the only copy of this picture. */
+export function letGo(t: THREE.Texture) {
+  t.onUpdate = () => {
+    (t.image as { data: unknown }).data = null;
+  };
+}
 function arrayTexture(data: Uint8Array | Uint8ClampedArray, size: number, layers: number, srgb: boolean) {
   const t = new THREE.DataArrayTexture(
     new Uint8Array(data.buffer, data.byteOffset, data.byteLength) as Uint8Array<ArrayBuffer>,
@@ -55,6 +61,7 @@ function arrayTexture(data: Uint8Array | Uint8ClampedArray, size: number, layers
   t.generateMipmaps = true;
   t.anisotropy = 8;
   t.needsUpdate = true;
+  letGo(t);
   return t;
 }
 

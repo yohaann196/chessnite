@@ -7,7 +7,7 @@ import { installFog } from './fog';
 import { Grass, Mown } from './grass';
 import { decodeIsland, type Island } from './island';
 import { leafDepthMaterial, leafMaterial, worldU } from './materials';
-import type { PackEntry } from './meshpack';
+import { PackEntry } from './meshpack';
 import { noiseTexture } from './noise';
 import { Physics } from './physics';
 import { Range } from './range';
@@ -46,7 +46,7 @@ export async function loadWorldAssets(onStep: () => void): Promise<WorldAssets> 
   // hedges are built in one pack and grow their leaves in the other
   for (const [n, e] of na.entries) {
     const base = st.entries.get(n);
-    if (base) packs.set(n, { ...base, leaves: e.leaves });
+    if (base) packs.set(n, new PackEntry(n, { ...base.from, leaves: e.from.leaves }));
   }
   return {
     island,
@@ -104,6 +104,7 @@ export class World {
       distant,
       this.physics,
     );
+    for (const e of assets.packs.values()) e.rest();
     this.lamps = this.island.lamps ? new Lamps(this.island.lamps, this.island.head.lamps ?? 0) : null;
     this.scenery.onToggle = (it, on) => it.layout >= 0 && this.lamps?.set(it.layout, on);
     this.water = makeWater(

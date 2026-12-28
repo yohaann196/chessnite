@@ -1,11 +1,31 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-export interface PackEntry {
-  name: string;
-  meshes: THREE.BufferGeometry[];
-  leaves: THREE.BufferGeometry[];
-  col: THREE.BufferGeometry | null;
+type Make = () => THREE.BufferGeometry;
+/**
+ * One model. Its shapes are unpacked when they are first asked for; `rest()` lets go of them again, so that only the
+ * packed form stays in memory while the graphics card has its own copy.
+ */
+export class PackEntry {
+  private made: { meshes?: THREE.BufferGeometry[]; leaves?: THREE.BufferGeometry[]; col?: THREE.BufferGeometry | null } = {};
+  readonly name: string;
+  readonly from: { meshes: Make[]; leaves: Make[]; col: Make | null };
+  constructor(name: string, from: PackEntry['from'] = { meshes: [], leaves: [], col: null }) {
+    this.name = name;
+    this.from = from;
+  }
+  get meshes() {
+    return (this.made.meshes ??= this.from.meshes.map((f) => f()));
+  }
+  get leaves() {
+    return (this.made.leaves ??= this.from.leaves.map((f) => f()));
+  }
+  get col() {
+    return this.made.col === undefined ? (this.made.col = this.from.col?.() ?? null) : this.made.col;
+  }
+  rest() {
+    this.made = {};
+  }
 }
 interface Head {
   step: number;
@@ -22,8 +42,8 @@ export interface Pack {
   /** chest places of each building: x, y, z and turn in degrees */ spots: Record<string, number[][]>;
 }
 
-/** Reader for tools/scenery/meshpack.mjs. Also used by the offline tools. */
-export async function parsePack(buf: ArrayBuffer): Promise<Pack> {
+/** The numbers of a whole pack, still in the compact form in which they are stored. */
+async function unpack(buf: ArrayBuffer) {
   await MeshoptDecoder.ready;
   const len = new DataView(buf).getUint32(0, true),
     head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as Head;
@@ -38,59 +58,82 @@ export async function parsePack(buf: ArrayBuffer): Promise<Pack> {
     if (n) MeshoptDecoder.decodeVertexBuffer(t, n, size, sec[s]);
     return t;
   };
-  const pos = new Int16Array(dec(0, head.total, 8).buffer),
-    nor = new Int8Array(dec(1, head.full, 4).buffer),
-    uv = new Int16Array(dec(2, head.full, 4).buffer),
-    data = dec(3, head.full, 4),
-    col = dec(4, head.shades ?? head.full, 4),
-    all: THREE.BufferGeometry[] = [],
+  return {
+    head,
+    pos: new Int16Array(dec(0, head.total, 8).buffer),
+    nor: new Int8Array(dec(1, head.full, 4).buffer),
+    uv: new Int16Array(dec(2, head.full, 4).buffer),
+    data: dec(3, head.full, 4),
+    col: dec(4, head.shades ?? head.full, 4),
+    index: sec[5].slice(),
+  };
+}
+/** Reader for tools/scenery/meshpack.mjs. Also used by the offline tools. */
+export async function parsePack(buf: ArrayBuffer): Promise<Pack> {
+  return sort(await unpack(buf));
+}
+function sort({ head, pos, nor, uv, data, col, index }: Awaited<ReturnType<typeof unpack>>): Pack {
+  const all: Make[] = [],
     out = new Map<string, PackEntry>();
+  /** Shapes that share their corners with another keep them shared for as long as both are unpacked. */
+  const shape = (e: Head['list'][number], v: number, a: number, at: number): Make => {
+    let kept: WeakRef<THREE.BufferGeometry> | null = null;
+    return () => {
+      const had = kept?.deref();
+      if (had) return had;
+      const g = new THREE.BufferGeometry(),
+        p = new Float32Array(e.v * 3),
+        wide = e.v > 65535,
+        ix = wide ? new Uint32Array(e.i) : new Uint16Array(e.i);
+      for (let q = 0; q < e.v; q++) for (let c = 0; c < 3; c++) p[q * 3 + c] = pos[(v + q) * 4 + c] * head.step;
+      MeshoptDecoder.decodeIndexBuffer(new Uint8Array(ix.buffer), e.i, wide ? 4 : 2, index.subarray(at, at + e.b));
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      g.setIndex(new THREE.BufferAttribute(ix, 1));
+      if (e.k !== 'col') {
+        const u = new Float32Array(e.v * 2);
+        for (let q = 0; q < e.v * 2; q++) u[q] = uv[a * 2 + q] / head.uv;
+        g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(a * 4, (a + e.v) * 4), 4, true));
+        g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
+        g.setAttribute('_data', new THREE.BufferAttribute(data.slice(a * 4, (a + e.v) * 4), 4));
+      }
+      g.computeBoundingSphere();
+      g.computeBoundingBox();
+      kept = new WeakRef(g);
+      return g;
+    };
+  };
   let v = 0,
     a = 0,
     h = 0,
     at = 0;
-  const file = (e: Head['list'][number], g: THREE.BufferGeometry) => {
-    all.push(g);
-    let t = out.get(e.n);
-    if (!t) out.set(e.n, (t = { name: e.n, meshes: [], leaves: [], col: null }));
-    if (e.k === 'col') t.col = g;
-    else if (e.k === 'leaf') t.leaves[e.l] = g;
-    else t.meshes[e.l] = g;
-  };
-  const shade = (n: number) => new THREE.BufferAttribute(col.slice(h * 4, (h += n) * 4), 4, true);
   for (const e of head.list) {
-    const g = new THREE.BufferGeometry();
-    if (e.s !== undefined) {
-      const o = all[e.s];
-      for (const k of ['position', 'normal', 'uv', '_data']) g.setAttribute(k, o.getAttribute(k));
-      g.setIndex(o.index);
-      g.setAttribute('color', shade(e.v));
-      g.boundingBox = o.boundingBox!.clone();
-      g.boundingSphere = o.boundingSphere!.clone();
-      file(e, g);
-      continue;
+    const own = h,
+      same = e.s === undefined ? shape(e, v, a, at) : all[e.s],
+      make: Make =
+        e.k === 'col'
+          ? same
+          : () => {
+              const o = same(),
+                g = new THREE.BufferGeometry();
+              for (const k of ['position', 'normal', 'uv', '_data']) g.setAttribute(k, o.getAttribute(k));
+              g.setIndex(o.index);
+              g.setAttribute('color', new THREE.BufferAttribute(col.slice(own * 4, (own + e.v) * 4), 4, true));
+              g.boundingBox = o.boundingBox!.clone();
+              g.boundingSphere = o.boundingSphere!.clone();
+              return g;
+            };
+    all.push(same);
+    if (e.k !== 'col') h += e.v;
+    if (e.s === undefined) {
+      v += e.v;
+      at += e.b;
+      if (e.k !== 'col') a += e.v;
     }
-    const p = new Float32Array(e.v * 3);
-    for (let q = 0; q < e.v; q++) for (let c = 0; c < 3; c++) p[q * 3 + c] = pos[(v + q) * 4 + c] * head.step;
-    const wide = e.v > 65535,
-      ix = wide ? new Uint32Array(e.i) : new Uint16Array(e.i);
-    MeshoptDecoder.decodeIndexBuffer(new Uint8Array(ix.buffer), e.i, wide ? 4 : 2, sec[5].subarray(at, at + e.b));
-    at += e.b;
-    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    g.setIndex(new THREE.BufferAttribute(ix, 1));
-    if (e.k !== 'col') {
-      const u = new Float32Array(e.v * 2);
-      for (let q = 0; q < e.v * 2; q++) u[q] = uv[a * 2 + q] / head.uv;
-      g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(a * 4, (a + e.v) * 4), 4, true));
-      g.setAttribute('uv', new THREE.BufferAttribute(u, 2));
-      g.setAttribute('color', shade(e.v));
-      g.setAttribute('_data', new THREE.BufferAttribute(data.slice(a * 4, (a + e.v) * 4), 4));
-      a += e.v;
-    }
-    v += e.v;
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
-    file(e, g);
+    let t = out.get(e.n);
+    if (!t) out.set(e.n, (t = new PackEntry(e.n)));
+    if (e.k === 'col') t.from.col = make;
+    else if (e.k === 'leaf') t.from.leaves[e.l] = make;
+    else t.from.meshes[e.l] = make;
   }
   return { entries: out, spots: head.spots ?? {} };
 }

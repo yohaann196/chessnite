@@ -29,6 +29,8 @@ export class PeopleLibrary {
   private loader!: GLTFLoader;
   /** 1 full size, 0.5 half */
   detail = 1;
+  /** what to do with pictures and shapes that have arrived */
+  take: (t: THREE.Texture[], shapes: THREE.BufferGeometry[]) => Promise<void> = async () => {};
 
   async init(loader: GLTFLoader) {
     this.loader = loader;
@@ -78,6 +80,7 @@ export class PeopleLibrary {
     let back = -0.1;
     for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.15 && Math.abs(p.getY(i) - 1.26) < 0.14) back = Math.min(back, p.getZ(i));
     const a: PersonAsset = { id, template: scene, lods, tex: { color, surface }, back: Math.max(back, -0.3), ...moves };
+    await this.take([color, surface], lods);
     this.assets.set(id, a);
     return a;
   }

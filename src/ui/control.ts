@@ -138,20 +138,29 @@ function rest() {
   if (g && ui.screen.value === 'lobby')
     g.asleep = !ui.live.value || !!ui.plan.value || ui.tab.value === 'record' || ui.tab.value === 'settings';
 }
+const LOST = 'graphics card lost';
 function fail(e: unknown) {
   console.error(e);
   const m = String((e as Error)?.message ?? e);
   batch(() => {
-    ui.error.value = /webgl|context/i.test(m)
-      ? 'This browser could not start WebGL 2. Turn on hardware acceleration in its settings, or use a recent Chrome, Edge, Firefox or Safari.'
-      : /fetch|network|load|import/i.test(m)
-        ? 'Some files of the game did not arrive. Check the connection, then load the page again.'
-        : `The game stopped with an error: ${m}`;
+    ui.error.value =
+      m === LOST
+        ? 'The graphics card let go of the game. That happens when its memory runs out or its driver restarts. Your progress is saved.'
+        : /webgl|context/i.test(m)
+          ? 'This browser could not start WebGL 2. Turn on hardware acceleration in its settings, or use a recent Chrome, Edge, Firefox or Safari.'
+          : /fetch|network|load|import/i.test(m)
+            ? 'Some files of the game did not arrive. Check the connection, then load the page again.'
+            : `The game stopped with an error: ${m}`;
     ui.starting.value = null;
     ui.fade.value = 0;
   });
 }
 function hooks(g: Game) {
+  app.engine!.Game.onLost = () => {
+    g.halt();
+    save.write();
+    fail(new Error(LOST));
+  };
   g.input.onLost = () => {
     if (ui.screen.value === 'game' && !ui.overlay.value && g.input.enabled && g.input.device === 'kbm') g.pause();
   };

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BASE } from '../core/assets';
+import { BASE, letGo } from '../core/assets';
 import { worldU } from '../world/light';
 
 /** The moving pictures: an explosion, a puff of smoke, a flame, and one sheet of small things. */
@@ -59,6 +59,7 @@ export async function loadSheets(size: 1024 | 512): Promise<THREE.DataArrayTextu
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
   t.needsUpdate = true;
+  letGo(t);
   return t;
 }
 

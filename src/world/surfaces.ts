@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import SURF from '../data/surfaces.json';
-import { BASE } from '../core/assets';
+import { BASE, letGo } from '../core/assets';
+import type { Squeezer } from '../core/squeeze';
 import { withFog } from './fog';
 import { farU, SUNLIT, worldU } from './light';
 
@@ -10,22 +11,23 @@ const N = SURF.length,
   COLS = 4,
   /** from here on: pages of scanned props, whose corners say how metallic they are instead of how much they glow */
   SCAN = SURF.findIndex((s) => 'scan' in s);
-/** Every material points at these, so the sharper pictures can take over while playing. */
+/** Every material points at these. */
 export const surfU = {
   uSurfC: { value: null as THREE.DataArrayTexture | null },
   uSurfN: { value: null as THREE.DataArrayTexture | null },
 };
 
-function stack(data: Uint8Array<ArrayBuffer> | null, size: number, srgb: boolean) {
+function stack(data: Uint8Array<ArrayBuffer>, size: number, srgb: boolean) {
   const t = new THREE.DataArrayTexture(data, size, size, N);
   t.format = THREE.RGBAFormat;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = data !== null;
+  t.generateMipmaps = true;
   t.anisotropy = 8;
-  if (data) t.needsUpdate = true;
+  t.needsUpdate = true;
+  letGo(t);
   return t;
 }
 const bitmap = async (path: string) => {
@@ -57,47 +59,37 @@ export async function loadSurfaces() {
   surfU.uSurfN.value = n;
 }
 
+/** Hand both stacks to the graphics card, packed where it can. */
+export function settleSurfaces(r: THREE.WebGLRenderer, s: Squeezer | null) {
+  for (const { value: t } of Object.values(surfU)) {
+    r.initTexture(t!);
+    s?.packStack(t!);
+  }
+}
+
 let sharp: Promise<void> | null = null;
-/** Bring in pictures of four times the size, one by one, and switch over when all have arrived. */
-export function sharpen(r: THREE.WebGLRenderer) {
+/** Bring in pictures of four times the size while the game runs, and switch over when all have arrived. */
+export function sharpenSurfaces(s: Squeezer) {
   return (sharp ??= (async () => {
-    const gl = r.getContext() as WebGL2RenderingContext,
-      big = [stack(null, 1024, true), stack(null, 1024, false)] as const;
-    for (const t of big) {
-      // room first, pictures later
-      t.source.dataReady = false;
-      t.generateMipmaps = true;
-      t.needsUpdate = true;
-      r.initTexture(t);
-    }
-    const bind = (t: THREE.Texture, f: () => void) => {
-      const h = (r.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture;
-      r.resetState();
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, h);
-      f();
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-      r.resetState();
-    };
+    const both = [surfU.uSurfC, surfU.uSurfN].map((u) => s.sharper(u.value!, 1024));
     let next = 0;
     const one = async () => {
       while (next < N * 2) {
         const i = next++,
           b = await bitmap(`${SURF[i >> 1].id}_${i & 1 ? 'n' : 'c'}.webp`);
-        bind(big[i & 1], () => {
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-          gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i >> 1, 1024, 1024, 1, gl.RGBA, gl.UNSIGNED_BYTE, b);
-        });
-        b.close();
         await new Promise(requestAnimationFrame);
+        both[i & 1].put(i >> 1, b);
+        b.close();
       }
     };
-    await Promise.all([one(), one(), one()]);
-    for (const t of big) bind(t, () => gl.generateMipmap(gl.TEXTURE_2D_ARRAY));
-    const old = [surfU.uSurfC.value, surfU.uSurfN.value];
-    [surfU.uSurfC.value, surfU.uSurfN.value] = big;
-    for (const t of old) t?.dispose();
+    try {
+      await Promise.all([one(), one()]);
+      for (const b of both) b.swap();
+    } catch (e) {
+      next = N * 2;
+      for (const b of both) b.drop();
+      throw e;
+    }
   })().catch((e) => {
     sharp = null;
     console.warn('sharper surfaces did not load', e);

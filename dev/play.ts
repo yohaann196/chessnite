@@ -1,6 +1,7 @@
 // The game without its menus, driven step by step: /dev/play.html?mode=sandbox&hero=mulan&x=50&z=262&yaw=3.1&foes=rifleman:3:16&q=low
 import { Fighter } from '../src/ai/fighter';
 import { newSquad, Soldier } from '../src/ai/soldier';
+import { Renderer } from '../src/core/renderer';
 import { Game, type Mode } from '../src/core/game';
 import type { QualityId } from '../src/core/quality';
 import { SaveFile } from '../src/core/save';
@@ -209,6 +210,8 @@ if (q.get('mode') === 'campaign') {
   if (q.has('x')) c.pos = [n('x', 50), 0, n('z', 240)];
 }
 const t0 = performance.now();
+// pack=1 packs the pictures even where the processor draws, pack=0 leaves them as they are
+if (q.has('pack')) Renderer.packs = q.get('pack') !== '0';
 try {
   const g = await Game.load(
     document.getElementById('view') as HTMLCanvasElement,

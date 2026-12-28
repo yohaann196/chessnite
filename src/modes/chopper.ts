@@ -14,7 +14,7 @@ const SEATS: [number, number, number][] = [
 ];
 let blur: THREE.MeshBasicMaterial | null = null;
 /** Four blades at three hundred turns a minute are a grey disc with a few darker streaks in it. */
-function disc() {
+export function disc() {
   if (!blur) {
     const N = 256,
       px = new Uint8Array(N * N * 4);
@@ -39,7 +39,14 @@ function disc() {
     t.colorSpace = THREE.SRGBColorSpace;
     t.magFilter = t.minFilter = THREE.LinearFilter;
     t.needsUpdate = true;
-    blur = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, name: 'rotor' });
+    blur = new THREE.MeshBasicMaterial({
+      map: t,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+      name: 'rotor',
+    });
     blur.onBeforeCompile = withFog;
   }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(16.3, 16.3).rotateX(-Math.PI / 2), blur);
