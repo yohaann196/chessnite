@@ -276,6 +276,12 @@ export class Sheet {
         const a = X(x),
           b = Y(z);
         if (a < -20 || b < 0 || a > w || b > h) continue;
+        // not under the name of a place
+        if (
+          names &&
+          POIS.some((p) => Math.abs(X(p.x) - a - 10) < 24 + p.name.length * 5 && Math.abs(Y(p.z + (LABEL[p.id] ?? -p.r - 9)) - b) < 17)
+        )
+          continue;
         g.fillRect(a - 1, b - 1, 2, 2);
         g.fillText(String(y), a + 5, b);
       }

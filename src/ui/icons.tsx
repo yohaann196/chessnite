@@ -35,7 +35,12 @@ export function Icon({ id, class: c = '', label }: { id: string; class?: string;
 export function Outline({ id, m = 1.25 }: { id: string; m?: number }) {
   const s = shape(id);
   return (
-    <svg class="outline" viewBox={s ? `0 0 ${s[0]} ${s[1]}` : '0 0 1 1'} style={{ width: `${s ? Math.min(100, (s[0] / 4200 / m) * 100) : 0}%` }} aria-hidden="true">
+    <svg
+      class="outline"
+      viewBox={s ? `0 0 ${s[0]} ${s[1]}` : '0 0 1 1'}
+      style={{ width: `${s ? Math.min(100, (s[0] / 4200 / m) * 100) : 0}%` }}
+      aria-hidden="true"
+    >
       {s && <path d={s[2]} fill-rule="evenodd" />}
     </svg>
   );

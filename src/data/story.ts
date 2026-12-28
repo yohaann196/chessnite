@@ -1219,7 +1219,7 @@ export const BANTER: [string, string][][] = [
 ];
 /** Small things worth knowing, each said once. `@` stands for the key. */
 export const HINTS: Record<string, { text: string; keys: string[] }> = {
-  swim: { text: 'Swim', keys: ['fwd'] },
+  swim: { text: 'Swim. They hardly see you in the water', keys: ['fwd'] },
   sneak: { text: 'Stay low. They notice you later', keys: ['crouch'] },
   sight: { text: 'Look through the sight', keys: ['aim'] },
   gadgets: { text: 'Equipment', keys: ['q', 'f'] },

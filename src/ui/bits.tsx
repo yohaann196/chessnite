@@ -104,7 +104,17 @@ export function Slide({
   );
 }
 /** Something on top of the game that wants an answer before it goes on. */
-export function Page({ title, sub, class: c = '', children }: { title?: string; sub?: string; class?: string; children: ComponentChildren }) {
+export function Page({
+  title,
+  sub,
+  class: c = '',
+  children,
+}: {
+  title?: string;
+  sub?: string;
+  class?: string;
+  children: ComponentChildren;
+}) {
   return (
     <section class={`sheet ${c}`} role="dialog" aria-label={title}>
       {title && (

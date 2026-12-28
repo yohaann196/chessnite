@@ -61,7 +61,8 @@ async function photograph({ n, open }) {
     lens[2] = ((((i * 0.7549) % 1) - 0.5) * 2) / w;
     lens[3] = ((((i * 0.5698) % 1) - 0.5) * 2) / h;
     g.step(1e-5, 1, true);
-    if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h || w !== 1920) throw new Error(`the picture became ${gl.drawingBufferWidth} wide`);
+    if (gl.drawingBufferWidth !== w || gl.drawingBufferHeight !== h || w !== 1920)
+      throw new Error(`the picture became ${gl.drawingBufferWidth} wide`);
     // nothing in it moves
     g.renderer.gl.shadowMap.autoUpdate = false;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

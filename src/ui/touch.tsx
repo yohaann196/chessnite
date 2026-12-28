@@ -14,7 +14,14 @@ export function Touch() {
     const el = zone.current,
       i = app.game?.input;
     if (!el || !i) return;
-    const m = nipplejs.create({ zone: el, mode: 'dynamic', color: '#e8e8e3', size: 116, fadeTime: 120, restOpacity: 0 } as never) as unknown as {
+    const m = nipplejs.create({
+      zone: el,
+      mode: 'dynamic',
+      color: '#e8e8e3',
+      size: 116,
+      fadeTime: 120,
+      restOpacity: 0,
+    } as never) as unknown as {
       on(e: string, f: (evt: unknown, d: { vector?: { x: number; y: number } }) => void): void;
       destroy(): void;
     };

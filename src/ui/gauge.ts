@@ -60,7 +60,7 @@ export function drawCompass(c: HTMLCanvasElement, game: Game, now: number) {
     rem = parseFloat(getComputedStyle(c).fontSize),
     /** pixels for a degree */ s = w / 130,
     head = (180 - (p === game.sim.player ? game.rig.yaw : p.yaw) * DEG + 720) % 360,
-    X = (b: number) => w / 2 + ((((b - head) % 360) + 540) % 360 - 180) * s,
+    X = (b: number) => w / 2 + (((((b - head) % 360) + 540) % 360) - 180) * s,
     line = h * 0.62;
   g.textAlign = 'center';
   g.textBaseline = 'alphabetic';
@@ -204,7 +204,10 @@ export function drawMini(c: HTMLCanvasElement, game: Game, now: number, dt: numb
       if (a < edge || b < edge || a > w - edge || b > h - edge) {
         if (!stay) return;
         // along the line from the middle, so that it shows the right way
-        const f = Math.min((w / 2 - edge) / Math.abs(a - w / 2 || 1e-6), ((b < h * 0.6 ? h * 0.6 : h * 0.4) - edge) / Math.abs(b - h * 0.6 || 1e-6));
+        const f = Math.min(
+          (w / 2 - edge) / Math.abs(a - w / 2 || 1e-6),
+          ((b < h * 0.6 ? h * 0.6 : h * 0.4) - edge) / Math.abs(b - h * 0.6 || 1e-6),
+        );
         a = w / 2 + (a - w / 2) * f;
         b = h * 0.6 + (b - h * 0.6) * f;
       }

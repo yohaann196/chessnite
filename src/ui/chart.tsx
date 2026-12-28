@@ -37,13 +37,18 @@ export interface Mark {
 }
 export interface Drawing {
   marks?: Mark[];
-  /** a way in: from the edge of the picture to a point */ routes?: { from: [number, number]; to: [number, number]; tone: keyof typeof TONE }[];
+  /** a way in: from the edge of the picture to a point */ routes?: {
+    from: [number, number];
+    to: [number, number];
+    tone: keyof typeof TONE;
+  }[];
   rings?: { x: number; z: number; r: number; tone: keyof typeof TONE; fill?: boolean; dash?: boolean }[];
   /** everything outside this circle is under fire */ safe?: { x: number; z: number; r: number } | null;
 }
 let sheet: Promise<Sheet> | null = null;
 /** The map, once the typeface for its names is there as well. */
-export const getSheet = () => (sheet ??= Promise.all([Sheet.load(), document.fonts.load(`600 14px ${FACE}`).catch(() => {})]).then(([s]) => s));
+export const getSheet = () =>
+  (sheet ??= Promise.all([Sheet.load(), document.fonts.load(`600 14px ${FACE}`).catch(() => {})]).then(([s]) => s));
 
 interface Print {
   c: HTMLCanvasElement;
@@ -59,6 +64,10 @@ const print = (s: Sheet, w: number, h: number, v: View, q: number, o: Parameters
 };
 /** The whole sheet, small. Everybody shares it. */
 let whole: Print | null = null;
+
+/** Metres the sheet covers. */
+const WIDE = 1560,
+  HIGH = 948;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -78,6 +87,7 @@ export class Chart {
   private h = 1;
   private dpr = 1;
   /** the first view is simply there */ private fresh = true;
+  /** pixels that panels cover, from each edge */ private pad = { l: 0, r: 0, t: 0, b: 0 };
   drawing: Drawing = {};
   /** seconds, for things that blink */ clock = 0;
   onView: ((v: View) => void) | null = null;
@@ -105,9 +115,33 @@ export class Chart {
     this.near = null;
     this.redo();
   }
-  /** Look somewhere else. */
-  go(v: View, ms = 900) {
+  /** Which part of the map can be seen: everything marked `data-panel` beside it lies on top. */
+  private measure() {
+    const m = this.el.getBoundingClientRect(),
+      p = { l: 0, r: 0, t: 0, b: 0 };
+    for (const e of this.el.parentElement?.querySelectorAll('[data-panel]') ?? []) {
+      const r = e.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      if (r.height > m.height * 0.7 && r.width < m.width * 0.75) {
+        if (r.left - m.left < m.right - r.right) p.l = Math.max(p.l, r.right - m.left);
+        else p.r = Math.max(p.r, m.right - r.left);
+      } else if (r.width > m.width * 0.7 && r.height < m.height * 0.85) {
+        if (r.top - m.top < m.bottom - r.bottom) p.t = Math.max(p.t, r.bottom - m.top);
+        else p.b = Math.max(p.b, m.bottom - r.top);
+      }
+    }
+    this.pad = p;
+  }
+  /** Put a piece of ground into the middle of what panels leave free. */
+  show(l: Look, ms?: number) {
+    this.measure();
+    const { l: a, r: b, t, b: c } = this.pad,
+      k = Math.max(Math.min(Math.max(80, this.w - a - b), Math.max(80, this.h - t - c)) / l.span, this.least);
+    this.go({ x: l.x - (a - b) / 2 / k, z: l.z - (t - c) / 2 / k, k }, ms);
+  }
+  private go(v: View, ms = 900) {
     const { to } = this;
+    this.keep(v);
     if (!this.fresh && Math.hypot(v.x - to.x, v.z - to.z) < 0.5 && Math.abs(v.k / to.k - 1) < 0.003) return;
     this.from = { ...this.view };
     this.to = { ...v };
@@ -127,16 +161,29 @@ export class Chart {
       k = Math.max(this.least, Math.min(6, v.k * f)),
       wx = v.x + (cx - this.w / 2) / v.k,
       wz = v.z + (cy - this.h / 2) / v.k;
-    v.x = Math.max(-520, Math.min(520, wx - (cx - this.w / 2) / k - dx / k));
-    v.z = Math.max(-420, Math.min(420, wz - (cy - this.h / 2) / k - dy / k));
+    v.x = wx - (cx - this.w / 2) / k - dx / k;
+    v.z = wz - (cy - this.h / 2) / k - dy / k;
     v.k = k;
+    this.keep(v);
     this.to = { ...v };
     this.t = 1;
     this.redo(140);
   }
-  /** So far out that the glen just fills the picture. */
+  /** So far out that the sheet just fills what can be seen. */
   get least() {
-    return Math.max(this.w / 1560, this.h / 948) * 0.98;
+    const { l, r, t, b } = this.pad;
+    return Math.max((this.w - l - r) / WIDE, (this.h - t - b) / HIGH);
+  }
+  /** Not past the edge of the paper. */
+  private keep(v: View) {
+    const { l, r, t, b } = this.pad,
+      into = (at: number, half: number, size: number, a: number, c: number) => {
+        const lo = (size / 2 - a) / v.k - half,
+          hi = half - (size / 2 - c) / v.k;
+        return lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, at));
+      };
+    v.x = into(v.x, WIDE / 2, this.w, l, r);
+    v.z = into(v.z, HIGH / 2, this.h, t, b);
   }
   at(px: number, py: number): [number, number] {
     const { x, z, k } = this.view;
@@ -271,7 +318,8 @@ export class Chart {
       g.fill();
     }
     g.textBaseline = 'middle';
-    const names: [string, number, number, string, boolean][] = [];
+    const names: { t: string; a: number; b: number; r: number; m: Mark }[] = [],
+      taken: number[][] = [];
     for (const m of marks) {
       const [a, b] = this.on(m.x, m.z);
       if (a < -40 || b < -40 || a > w + 40 || b > h + 40) continue;
@@ -301,18 +349,32 @@ export class Chart {
         }
       }
       g.restore();
-      if (m.label) names.push([m.label, a + (m.n !== undefined ? 10 : s / 2) + 6, b, TONE[m.tone], !!m.dim]);
+      const r = m.n !== undefined ? 10 : s / 2;
+      taken.push([a - r, b - r, a + r, b + r]);
+      if (m.label) names.push({ t: m.label, a, b, r, m });
     }
     g.textAlign = 'left';
     g.font = `600 13px ${FACE}`;
     g.lineJoin = 'round';
-    for (const [t, a, b, c, dim] of names) {
-      g.globalAlpha = dim ? 0.6 : 1;
+    // objectives first; a name that finds no free place beside its sign is left out
+    names.sort((p, q) => +(q.m.tone === 'task') - +(p.m.tone === 'task'));
+    for (const { t, a, b, r, m } of names) {
+      const l = g.measureText(t).width,
+        at = [
+          [a + r + 6, b],
+          [a - r - 6 - l, b],
+          [a - l / 2, b + r + 11],
+          [a - l / 2, b - r - 11],
+        ].find(([x, y]) => !taken.some((q) => x - 3 < q[2] && x + l + 3 > q[0] && y - 8 < q[3] && y + 8 > q[1]));
+      if (!at) continue;
+      const [x, y] = at;
+      taken.push([x, y - 8, x + l, y + 8]);
+      g.globalAlpha = m.dim ? 0.6 : 1;
       g.lineWidth = 3.4;
       g.strokeStyle = 'rgba(14,16,12,.85)';
-      g.strokeText(t, a, b + 0.5);
-      g.fillStyle = c;
-      g.fillText(t, a, b + 0.5);
+      g.strokeText(t, x, y + 0.5);
+      g.fillStyle = TONE[m.tone];
+      g.fillText(t, x, y + 0.5);
     }
     g.globalAlpha = 1;
   }
@@ -323,26 +385,11 @@ export class Chart {
   }
 }
 
-/** The part of the window that panels leave free, and the piece of ground that should fill it. */
+/** A piece of ground that should be in the picture. */
 export interface Look {
   x: number;
   z: number;
   /** metres across */ span: number;
-  /** what panels cover, in rem */ left?: number;
-  right?: number;
-  bottom?: number;
-}
-const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
-export function viewOf(l: Look, w: number, h: number): View {
-  const r = rem(),
-    wide = w > h * 1.05,
-    a = wide ? (l.left ?? 0) * r : 0,
-    b = wide ? (l.right ?? 0) * r : 0,
-    c = wide ? 0 : (l.bottom ?? 0) * r,
-    fw = Math.max(80, w - a - b),
-    fh = Math.max(80, h - c),
-    k = Math.max(Math.min(fw, fh) / l.span, Math.max(w / 1560, h / 948) * 0.98);
-  return { x: l.x - (a - b) / 2 / k, z: l.z + c / 2 / k, k };
 }
 /** The map as the ground of a page. */
 export function MapGround({
@@ -364,7 +411,7 @@ export function MapGround({
   useEffect(() => {
     const c = (ch.current = new Chart(el.current!)),
       size = () => c.size();
-    if (from) c.go(viewOf(from, innerWidth, innerHeight));
+    if (from) c.show(from);
     addEventListener('resize', size);
     return () => {
       removeEventListener('resize', size);
@@ -373,7 +420,7 @@ export function MapGround({
   }, []);
   useEffect(() => {
     const c = ch.current!,
-      go = () => c.go(viewOf(look, innerWidth, innerHeight), ms);
+      go = () => c.show(look, ms);
     go();
     addEventListener('resize', go);
     return () => removeEventListener('resize', go);

@@ -83,6 +83,8 @@ export class Brain {
     if (!t.alive || t.hidden || a.has('blind')) return false;
     if (a.has('lost')) far = Math.min(far, 7);
     if (t.has('ghost')) far = Math.min(far, t === this.target ? 10 : 5);
+    // only a head above the water
+    if (t.body.swim && t.lastFire > 2) far = Math.min(far, t === this.target ? 24 : 12);
     if (d > far || Math.abs(t.pos.y - a.pos.y) > 45) return false;
     if (d > 2.6 && (t !== this.target || this.lost > 2.5)) {
       const f = a.facing(v0),

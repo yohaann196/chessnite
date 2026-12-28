@@ -135,7 +135,8 @@ async function alive(force = false) {
 /** Where a page covers the scene, it stands still. */
 function rest() {
   const g = app.game;
-  if (g && ui.screen.value === 'lobby') g.asleep = !ui.live.value || !!ui.plan.value || ui.tab.value === 'record' || ui.tab.value === 'settings';
+  if (g && ui.screen.value === 'lobby')
+    g.asleep = !ui.live.value || !!ui.plan.value || ui.tab.value === 'record' || ui.tab.value === 'settings';
 }
 function fail(e: unknown) {
   console.error(e);

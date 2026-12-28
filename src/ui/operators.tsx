@@ -86,22 +86,16 @@ export function Operators() {
           {outfitsOf(s.hero).map((x) => {
             const own = d.owned.includes(x.id);
             return (
-              <button key={x.id} type="button" class={`row ${x.id === o.id ? 'on' : ''}`} aria-pressed={x.id === o.id} onClick={() => show(s.hero, x.id)}>
+              <button
+                key={x.id}
+                type="button"
+                class={`row ${x.id === o.id ? 'on' : ''}`}
+                aria-pressed={x.id === o.id}
+                onClick={() => show(s.hero, x.id)}
+              >
                 <b>{x.name}</b>
                 <span>{weapon(x.weapon).name}</span>
-                <i>
-                  {own ? (
-                    d.outfits[s.hero] === x.id ? (
-                      'Worn'
-                    ) : (
-                      'Owned'
-                    )
-                  ) : x.unlock ? (
-                    <Icon id="lock" label="Locked" />
-                  ) : (
-                    count(x.price)
-                  )}
-                </i>
+                <i>{own ? d.outfits[s.hero] === x.id ? 'Worn' : 'Owned' : x.unlock ? <Icon id="lock" label="Locked" /> : count(x.price)}</i>
               </button>
             );
           })}

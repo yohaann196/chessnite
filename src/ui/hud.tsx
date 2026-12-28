@@ -172,14 +172,16 @@ function Hands() {
     <div class="hands" data-hud>
       {tool === 'build' && inv ? (
         <div class="works">
-          <ul>
-            {KINDS.map(([id, name, a]) => (
-              <li key={id} class={ui.kind.value === id ? 'on' : ''}>
-                <ActionKey a={a} />
-                {name}
-              </li>
-            ))}
-          </ul>
+          {!touch() && (
+            <ul>
+              {KINDS.map(([id, name, a]) => (
+                <li key={id} class={ui.kind.value === id ? 'on' : ''}>
+                  <ActionKey a={a} />
+                  {name}
+                </li>
+              ))}
+            </ul>
+          )}
           <ul>
             {MATS.map(([id, name]) => (
               <li key={id} class={ui.mat.value === id ? 'on' : inv[id] < 10 ? 'out' : ''}>
@@ -189,9 +191,11 @@ function Hands() {
               </li>
             ))}
           </ul>
-          <p>
-            <ActionKey a="aim" /> material <ActionKey a="reload" /> turn <ActionKey a="build" /> done
-          </p>
+          {!touch() && (
+            <p>
+              <ActionKey a="aim" /> material <ActionKey a="reload" /> turn <ActionKey a="build" /> done
+            </p>
+          )}
         </div>
       ) : (
         <>
@@ -399,13 +403,19 @@ export function Hud() {
     film = ui.film.value,
     d = ui.dropping.value,
     out = !!ui.dead.value || !!ui.spectate.value;
-  if (o === 'map' || o === 'results' || o === 'tuner') return o === 'results' ? null : <Speech />;
-  if (film || o === 'talk')
+  // a page on top has the picture to itself
+  if (o && o !== 'talk')
+    return o === 'map' || o === 'tuner' ? (
+      <div class="hud over">
+        <Speech />
+      </div>
+    ) : null;
+  if (film || o)
     return (
       <div class="hud">
         {film && <div class="wide" />}
         <Title />
-        <Speech />
+        {film && <Speech />}
         {film && !touch() && (
           <p class="skip">
             <ActionKey a="jump" /> skip
@@ -414,7 +424,7 @@ export function Hud() {
       </div>
     );
   return (
-    <div class={`hud ${ui.mode.value} ${ui.device.value}${o ? ' behind' : ''}`}>
+    <div class={`hud ${ui.mode.value}`}>
       <Glass />
       <Instruments />
       <Orders />
@@ -431,7 +441,7 @@ export function Hud() {
         </>
       )}
       {d && !out && <Drop text={d} />}
-      <Hint />
+      {!out && <Hint />}
       <Speech />
       {ui.needClick.value && <p class="needs">Click to take the controls</p>}
       {saved().settings.fps && <output class="fps">{ui.fps.value}</output>}

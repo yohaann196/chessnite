@@ -31,7 +31,13 @@ export function Top() {
       </h1>
       <nav aria-label="Pages">
         {TABS.map(([id, name]) => (
-          <button key={id} type="button" class={ui.tab.value === id ? 'on' : ''} aria-current={ui.tab.value === id ? 'page' : undefined} onClick={() => tab(id)}>
+          <button
+            key={id}
+            type="button"
+            class={ui.tab.value === id ? 'on' : ''}
+            aria-current={ui.tab.value === id ? 'page' : undefined}
+            onClick={() => tab(id)}
+          >
             {name}
           </button>
         ))}

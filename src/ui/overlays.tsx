@@ -331,7 +331,7 @@ function Results() {
           )}
         </div>
         {r.unlocked.length > 0 && (
-          <ul class="won">
+          <ul class="gain">
             {r.unlocked.map((id) => (
               <li key={id}>
                 <Face look={id} />

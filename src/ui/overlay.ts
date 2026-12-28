@@ -111,7 +111,9 @@ export class Overlay {
     this.panelT -= dt;
     if (this.panelT > 0) return;
     this.panelT = 0.4;
-    this.panels = [...document.querySelectorAll('[data-hud]')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 4 && r.height > 4);
+    this.panels = [...document.querySelectorAll('[data-hud]')]
+      .map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width > 4 && r.height > 4);
   }
   /** Move a marker off the HUD by the shortest way that keeps it on the screen. */
   private aside(x: number, y: number): [number, number] {

@@ -11,7 +11,7 @@ import { ui } from './state';
 
 function Item({ name, text, children }: { name: string; text?: string; children: ComponentChildren }) {
   return (
-    <div class="item">
+    <div class="option">
       <div>
         <b>{name}</b>
         {text && <p>{text}</p>}
@@ -20,7 +20,15 @@ function Item({ name, text, children }: { name: string; text?: string; children:
     </div>
   );
 }
-function Switch({ k, name, text }: { k: { [P in keyof Settings]: Settings[P] extends boolean ? P : never }[keyof Settings]; name: string; text?: string }) {
+function Switch({
+  k,
+  name,
+  text,
+}: {
+  k: { [P in keyof Settings]: Settings[P] extends boolean ? P : never }[keyof Settings];
+  name: string;
+  text?: string;
+}) {
   return (
     <Item name={name} text={text}>
       <Choice
@@ -42,7 +50,14 @@ function Picture() {
     now = app.game?.qualityId;
   return (
     <>
-      <Item name="Quality" text={s.quality === 'auto' && now ? `Automatic keeps the picture smooth. This computer gets ${now} right now.` : 'Automatic keeps the picture smooth.'}>
+      <Item
+        name="Quality"
+        text={
+          s.quality === 'auto' && now
+            ? `Automatic keeps the picture smooth. This computer gets ${now} right now.`
+            : 'Automatic keeps the picture smooth.'
+        }
+      >
         <Choice
           label="Quality"
           value={s.quality}
@@ -85,7 +100,15 @@ function Controls() {
   return (
     <>
       <Item name="Looking around" text="How far the camera turns when you move the mouse, the stick or a finger.">
-        <Slide label="Looking around" value={s.sensitivity} min={0.2} max={3} step={0.05} text={(v) => v.toFixed(2)} onChange={(v) => setting('sensitivity', v)} />
+        <Slide
+          label="Looking around"
+          value={s.sensitivity}
+          min={0.2}
+          max={3}
+          step={0.05}
+          text={(v) => v.toFixed(2)}
+          onChange={(v) => setting('sensitivity', v)}
+        />
       </Item>
       <Switch k="invertY" name="Up is down" text="Pushing forwards looks down." />
       <Item name="Help with aiming" text="For gamepads and touch screens. The sight slows down on a target.">
@@ -100,7 +123,12 @@ function Rules() {
   return (
     <>
       <Item name="Difficulty" text={GRADES_OF[s.level].text}>
-        <Choice label="Difficulty" value={s.level} options={GRADES_OF.map((g, i) => [i as 0 | 1 | 2, g.name] as const)} onPick={(v) => setting('level', v)} />
+        <Choice
+          label="Difficulty"
+          value={s.level}
+          options={GRADES_OF.map((g, i) => [i as 0 | 1 | 2, g.name] as const)}
+          onPick={(v) => setting('level', v)}
+        />
       </Item>
       <Switch k="numbers" name="Damage numbers" text="Every hit shows what it did." />
       <Item name="Hand signal" text="What T shows the others.">
@@ -238,7 +266,10 @@ function Credits() {
 function Progress() {
   const [sure, setSure] = useState(false);
   return (
-    <Item name="Start from nothing" text="Erases cash, training, outfits, the campaign and all records on this device. There is no way back.">
+    <Item
+      name="Start from nothing"
+      text="Erases cash, training, outfits, the campaign and all records on this device. There is no way back."
+    >
       {sure ? (
         <span class="two">
           <button

@@ -24,7 +24,10 @@ export function spotOf(s: Step): At | null {
   return null;
 }
 /** The point the helicopter comes from, `d` metres out. */
-export const inbound = ({ at, from }: Op['lz'], d = 150): At => [at[0] + Math.sin((from * Math.PI) / 180) * d, at[1] + Math.cos((from * Math.PI) / 180) * d];
+export const inbound = ({ at, from }: Op['lz'], d = 150): At => [
+  at[0] + Math.sin((from * Math.PI) / 180) * d,
+  at[1] + Math.cos((from * Math.PI) / 180) * d,
+];
 
 /** Everything to do on the way, as numbers that do not lie on top of each other. */
 function numbers(op: Op): Mark[] {
@@ -43,7 +46,17 @@ function numbers(op: Op): Mark[] {
   return out;
 }
 const sky = (cloud: number, hour: number) =>
-  hour > 20.4 || hour < 5 ? 'clear night' : cloud > 0.6 ? 'heavy cloud' : cloud > 0.25 ? 'broken cloud' : hour > 17.5 ? 'clear evening' : hour < 7 ? 'clear, first light' : 'clear';
+  hour > 20.4 || hour < 5
+    ? 'clear night'
+    : cloud > 0.6
+      ? 'heavy cloud'
+      : cloud > 0.25
+        ? 'broken cloud'
+        : hour > 17.5
+          ? 'clear evening'
+          : hour < 7
+            ? 'clear, first light'
+            : 'clear';
 
 function Crew() {
   const d = saved(),
@@ -55,7 +68,13 @@ function Crew() {
         {([0, 1] as const).map((i) => {
           const h = d.team[i];
           return (
-            <button key={i} type="button" class={open === i ? 'on' : ''} aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}>
+            <button
+              key={i}
+              type="button"
+              class={open === i ? 'on' : ''}
+              aria-expanded={open === i}
+              onClick={() => setOpen(open === i ? null : i)}
+            >
               <Face look={d.outfits[h]} />
               <b>{HERO[h].sign}</b>
               <span>{HERO[h].role}</span>
@@ -116,7 +135,7 @@ function Operations() {
       z0 = Math.min(...all.map((p) => p[1])),
       z1 = Math.max(...all.map((p) => p[1]));
     return [
-      { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.max(x1 - x0, z1 - z0) + 70, left: 24, right: 32, bottom: 30 },
+      { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.max(x1 - x0, z1 - z0) + 70 },
       {
         marks: [...marks, { x: lx, z: lz, icon: 'exfil', tone: 'own', label: 'Landing zone', size: 26 }],
         routes: [{ from: inbound(op.lz), to: op.lz.at, tone: 'own' }],
@@ -126,14 +145,20 @@ function Operations() {
   return (
     <main class="plan">
       <MapGround look={look} drawing={drawing} />
-      <section class="list">
+      <section class="list" data-panel>
         <Head title="Operations" />
         <ul class="scroll">
           {OPS.map((o) => {
             const b = d.ops[o.id];
             return (
               <li key={o.id}>
-                <button type="button" class={`row ${o.id === id ? 'on' : ''}`} aria-pressed={o.id === id} data-first={o.id === id || undefined} onClick={() => setId(o.id)}>
+                <button
+                  type="button"
+                  class={`row ${o.id === id ? 'on' : ''}`}
+                  aria-pressed={o.id === id}
+                  data-first={o.id === id || undefined}
+                  onClick={() => setId(o.id)}
+                >
                   <b>{o.name}</b>
                   <span>{o.place}</span>
                   <i>{b ? <Icon id="check" label={`Done as ${GRADES_OF[b.grade].name.toLowerCase()}`} /> : null}</i>
@@ -143,7 +168,7 @@ function Operations() {
           })}
         </ul>
       </section>
-      <section class="brief">
+      <section class="brief" data-panel>
         <div class="scroll">
           <h2>{op.name}</h2>
           <p class="sub">
@@ -159,7 +184,12 @@ function Operations() {
           </ol>
           <Crew />
           <h3>Difficulty</h3>
-          <Choice label="Difficulty" value={lv} options={GRADES_OF.map((g, i) => [i as 0 | 1 | 2, g.name] as const)} onPick={(v) => setting('level', v)} />
+          <Choice
+            label="Difficulty"
+            value={lv}
+            options={GRADES_OF.map((g, i) => [i as 0 | 1 | 2, g.name] as const)}
+            onPick={(v) => setting('level', v)}
+          />
           <p class="note">{GRADES_OF[lv].text}</p>
           <dl>
             <div>
@@ -206,8 +236,7 @@ function Campaign() {
     }, [m]),
     drawing = useMemo((): Drawing => {
       const marks: Mark[] = [];
-      if (c)
-        for (const r of RELAYS) marks.push({ x: r.x, z: r.z, icon: 'relay', tone: c.relays.includes(r.id) ? 'own' : 'foe', size: 18 });
+      if (c) for (const r of RELAYS) marks.push({ x: r.x, z: r.z, icon: 'relay', tone: c.relays.includes(r.id) ? 'own' : 'foe', size: 18 });
       if (c) for (const k of CAMPS) if (c.camps[k.id] !== undefined) marks.push({ x: k.x, z: k.z, icon: 'bed', tone: 'own', size: 18 });
       if (now > 0 || !c) marks.push({ x: CAMP.x, z: CAMP.z, icon: 'exfil', tone: 'own', size: 24 });
       marks.push({ x: at[0], z: at[1], icon: 'task', tone: 'task', size: 26 });
@@ -215,8 +244,8 @@ function Campaign() {
     }, [c, at]);
   return (
     <main class="plan">
-      <MapGround look={{ x: at[0], z: at[1], span: 330, left: 24, right: 32, bottom: 26 }} drawing={drawing} />
-      <section class="list">
+      <MapGround look={{ x: at[0], z: at[1], span: 330 }} drawing={drawing} />
+      <section class="list" data-panel>
         <Head title="Campaign" />
         <ul class="scroll">
           {STORY.map((s, i) => {
@@ -240,12 +269,17 @@ function Campaign() {
           })}
         </ul>
       </section>
-      <section class="brief">
+      <section class="brief" data-panel>
         <div class="scroll">
           <h2>{m.name}</h2>
           <p class="sub">{m.place}</p>
           <p>{m.line}</p>
-          {!c && <p>You start alone, in the water, without a weapon worth mentioning. The other eight are somewhere in the glen. Find them, and they come along.</p>}
+          {!c && (
+            <p>
+              You start alone, in the water, without a weapon worth mentioning. The other eight are somewhere in the glen. Find them, and
+              they come along.
+            </p>
+          )}
           {c && (
             <dl>
               <div>
@@ -271,7 +305,12 @@ function Campaign() {
             </dl>
           )}
           <h3>Difficulty</h3>
-          <Choice label="Difficulty" value={d.settings.level} options={GRADES_OF.map((g, i) => [i as 0 | 1 | 2, g.name] as const)} onPick={(v) => setting('level', v)} />
+          <Choice
+            label="Difficulty"
+            value={d.settings.level}
+            options={GRADES_OF.map((g, i) => [i as 0 | 1 | 2, g.name] as const)}
+            onPick={(v) => setting('level', v)}
+          />
           <p class="note">{GRADES_OF[d.settings.level].text}</p>
         </div>
         {sure ? (
@@ -312,11 +351,11 @@ function LastSquad() {
     s = d.stats;
   return (
     <main class="plan">
-      <MapGround look={{ x: 0, z: 0, span: 840, left: 0, right: 32, bottom: 24 }} drawing={{}} />
+      <MapGround look={{ x: 0, z: 0, span: 840 }} drawing={{}} />
       <section class="list bare">
         <Head title="Last Squad" />
       </section>
-      <section class="brief">
+      <section class="brief" data-panel>
         <div class="scroll">
           <h2>The last one flies home</h2>
           {RULES.map((r) => (
@@ -350,11 +389,11 @@ export function Plan({ mode }: { mode: ModeId }) {
 }
 
 const TIPS = [
-  'Hold sprint and crouch to slide. It is a good way to reach a wall.',
+  'Crouch while you sprint and you slide. It is a good way to reach a wall.',
   'Shots in the back of a helmet count as headshots.',
-  'Nobody hears you while you crouch. Nearly nobody.',
+  'They hear a carbine at ninety-five metres. An arrow at nine.',
   'Plates stop bullets, not falls.',
-  'Doors, windows and fences do not stop a heavy round.',
+  'A shotgun does all its damage up to nine metres. After that it is mostly loud.',
   'Two mates and a wall beat a better rifle.',
   'Reload before you open the door.',
   'The compass has your next objective on it.',
@@ -376,19 +415,18 @@ export function Loading({ onStay }: { onStay: () => void }) {
       }
       return { x: 0, z: 0, span: 700 };
     }, []),
-    drawing: Drawing = op ? { marks: [{ x: op.lz.at[0], z: op.lz.at[1], icon: 'exfil', tone: 'own', size: 30 }], routes: [{ from: inbound(op.lz), to: op.lz.at, tone: 'own' }] } : {};
+    drawing: Drawing = op
+      ? {
+          marks: [{ x: op.lz.at[0], z: op.lz.at[1], icon: 'exfil', tone: 'own', size: 30 }],
+          routes: [{ from: inbound(op.lz), to: op.lz.at, tone: 'own' }],
+        }
+      : {};
   return (
     <section class="loading" role="dialog" aria-label="Loading">
       <MapGround look={look} drawing={drawing} ms={5200} from={{ x: 0, z: 0, span: 900 }} />
       <div class="there">
         <h2>{op?.name ?? m?.name ?? 'Last Squad'}</h2>
-        <p>
-          {op
-            ? `${op.place}, ${clock(op.hour)}`
-            : m
-              ? `${m.place}${c ? `, ${clock(c.hour)}` : ''}`
-              : 'Eight squads over the glen'}
-        </p>
+        <p>{op ? `${op.place}, ${clock(op.hour)}` : m ? `${m.place}${c ? `, ${clock(c.hour)}` : ''}` : 'Eight squads over the glen'}</p>
         <p class="tip">{tip}</p>
         <div class="line" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(s.k * 100)}>
           <i style={{ transform: `scaleX(${Math.max(0.01, s.k)})` }} />

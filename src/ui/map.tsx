@@ -3,11 +3,19 @@ import type { Marker } from '../core/game';
 import { POIS } from '../data/world';
 import { ActionKey } from './bits';
 import { app, campaign, click } from './control';
-import { Chart, toneOf, viewOf, type Drawing, type Mark } from './chart';
+import { Chart, toneOf, type Drawing, type Mark } from './chart';
 import { Icon } from './icons';
 import { ui, type Quest } from './state';
 
-const asMark = (m: Marker): Mark => ({ x: m.x, z: m.z, icon: m.icon, tone: toneOf(m), label: m.near || m.icon === 'exfil' ? m.label : undefined, dim: m.dim, size: m.near ? 24 : 19 });
+const asMark = (m: Marker): Mark => ({
+  x: m.x,
+  z: m.z,
+  icon: m.icon,
+  tone: toneOf(m),
+  label: m.near || m.icon === 'exfil' ? m.label : undefined,
+  dim: m.dim,
+  size: m.near ? 24 : 19,
+});
 /** What the signs mean, for those that are on the map right now. */
 const LEGEND: [string, string][] = [
   ['task', 'Objective'],
@@ -27,7 +35,12 @@ function Tasks({ list }: { list: Quest[] }) {
     <ul class="quests">
       {open.map((q) => (
         <li key={q.id}>
-          <button type="button" class={`row ${q.state === 'now' ? 'on' : ''}`} aria-pressed={q.state === 'now'} onClick={() => c?.choose(q.id)}>
+          <button
+            type="button"
+            class={`row ${q.state === 'now' ? 'on' : ''}`}
+            aria-pressed={q.state === 'now'}
+            onClick={() => c?.choose(q.id)}
+          >
             <b>{q.title}</b>
             <span>
               {q.kind === 'job' ? 'Favour, ' : ''}
@@ -55,9 +68,18 @@ export function FieldMap() {
     here = new Set<string>(marks.map((m) => m.icon)),
     drawing: Drawing = {
       marks: [
-        ...stops.map((s): Mark => ({ id: s.id, x: s.x, z: s.z, icon: 'exfil', tone: s.id === stop ? 'task' : 'own', size: s.id === stop ? 30 : 22 })),
+        ...stops.map((s): Mark => ({
+          id: s.id,
+          x: s.x,
+          z: s.z,
+          icon: 'exfil',
+          tone: s.id === stop ? 'task' : 'own',
+          size: s.id === stop ? 30 : 22,
+        })),
         ...marks.map(asMark),
-        ...(me ? [{ x: me.pos.x, z: me.pos.z, icon: 'friend', tone: 'plain' as const, yaw: me === g.sim.player ? g.rig.yaw : me.yaw, size: 28 }] : []),
+        ...(me
+          ? [{ x: me.pos.x, z: me.pos.z, icon: 'friend', tone: 'plain' as const, yaw: me === g.sim.player ? g.rig.yaw : me.yaw, size: 28 }]
+          : []),
       ],
       rings: z && z.nr > 0 ? [{ x: z.nx, z: z.nz, r: z.nr, tone: 'plain' }] : [],
       safe: z && z.r > 0 ? { x: z.x, z: z.z, r: z.r } : null,
@@ -66,7 +88,7 @@ export function FieldMap() {
     const k = (ch.current = new Chart(el.current!)),
       size = () => k.size(),
       wide = ui.mode.value === 'squad';
-    k.go(viewOf({ x: wide ? 0 : (me?.pos.x ?? 0), z: wide ? 0 : (me?.pos.z ?? 0), span: wide ? 820 : 360, left: 26 }, innerWidth, innerHeight));
+    k.show({ x: wide ? 0 : (me?.pos.x ?? 0), z: wide ? 0 : (me?.pos.z ?? 0), span: wide ? 820 : 360 });
     addEventListener('resize', size);
     return () => {
       removeEventListener('resize', size);
@@ -130,7 +152,7 @@ export function FieldMap() {
         }}
         onPointerCancel={(e) => hold.current.delete(e.pointerId)}
       />
-      <aside>
+      <aside data-panel>
         <header>
           <h2>{ui.mode.value === 'squad' ? 'Last Squad' : (t?.title ?? 'Map')}</h2>
           <button type="button" class="back" data-back onClick={() => g.closeOverlay()}>
@@ -151,7 +173,7 @@ export function FieldMap() {
               ))}
             </ol>
           )}
-          {ui.quests.value.length > 0 && <Tasks list={ui.quests.value} />}
+          {ui.quests.value.filter((q) => q.state !== 'done').length > 1 && <Tasks list={ui.quests.value} />}
           {c && (
             <section class="travel">
               <h3>Helicopter and road</h3>
@@ -177,7 +199,7 @@ export function FieldMap() {
                         onClick={() => {
                           click('ui_ok', 0.4);
                           setStop(s.id);
-                          ch.current?.go(viewOf({ x: s.x, z: s.z, span: 300, left: 26 }, innerWidth, innerHeight), 500);
+                          ch.current?.show({ x: s.x, z: s.z, span: 300 }, 500);
                         }}
                       >
                         <b>{s.name}</b>
