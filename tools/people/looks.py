@@ -202,8 +202,8 @@ def nemo_paint(suit, hands='#17191a', tank=None, cap='#1b1d1e'):
     return paint
 
 
-def no_peak(f, k):  # the cap without its peak, or it pokes through the mask
-    return ~((k == 'head') & ((f.c[:, 1] > 1.680) & (f.far > .122) | (f.c[:, 1] > 1.722) & (f.far > .100)))
+def no_peak(f, k):  # the cap without its peak, or it pokes through the mask; the peak has two corners of the picture to itself
+    return ~((k == 'head') & (f.c[:, 2] > .07) & (f.uv[:, 1] > .71) & ((f.uv[:, 0] < .31) | (f.uv[:, 0] > .67)))
 
 
 NEMO = (scan('Fire_Male_07', ['body', 'mask']), scan('Male_Adult_17', ['head'], keep=no_peak))
