@@ -132,6 +132,12 @@ node tools/ui/pictures.mjs http://localhost:5173
 node tools/ui/stills.mjs http://localhost:5173
 ```
 
+The pictures of the main README, once the menu photographs are done:
+
+```bash
+node tools/ui/shots.mjs http://localhost:5173
+```
+
 ## Sound
 
 ```bash

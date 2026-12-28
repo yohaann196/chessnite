@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Marker } from '../core/game';
+import { clockText } from '../data/text';
 import { POIS } from '../data/world';
 import { ActionKey } from './bits';
 import { app, campaign, click } from './control';
@@ -50,6 +51,28 @@ function Tasks({ list }: { list: Quest[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+/** How a round of Last Squad stands, seen from where one is. */
+function Round({ at }: { at: { x: number; z: number } | null }) {
+  const r = ui.ring.value,
+    z = ui.circle.value,
+    way = at && z && z.nr > 0 ? Math.round(Math.hypot(at.x - z.nx, at.z - z.nz) - z.nr) : null,
+    rows: [string, string][] = [
+      ['Squads left', `${ui.squads.value}`],
+      ['People left', `${ui.alive.value}`],
+    ];
+  if (r && r.t > 0) rows.push([r.text, clockText(r.t)]);
+  if (way !== null) rows.push(['Next circle', way > 0 ? `${way} m away` : 'You are inside']);
+  return (
+    <dl>
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 /** The map, with everything one knows, and what there is to do. */
@@ -160,6 +183,7 @@ export function FieldMap() {
           </button>
         </header>
         <div class="scroll">
+          {ui.mode.value === 'squad' && <Round at={me?.pos ?? null} />}
           {t && (
             <ol class="steps">
               {t.steps.map((s) => (

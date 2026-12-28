@@ -346,10 +346,10 @@ const cases = {
       for (const h of ['mulan', 'hood', 'red', 'nemo', 'drac', 'frost', 'henry', 'bunyan', 'icarus'])
         for (const o of [h, `${h}_2`, `${h}_3`]) {
           await g.mode.show(h, o);
-          for (let i = 0; i < 100 && g.mode.actor?.outfit !== o; i++) await new Promise((r) => setTimeout(r, 40));
+          for (let i = 0; i < 100 && g.mode.actor?.outfit?.id !== o; i++) await new Promise((r) => setTimeout(r, 40));
           g.step(1 / 30, 170, false);
           const a = g.mode.actor;
-          out.push([o, a.outfit === o, a.shots, Math.round(a.damageDone)]);
+          out.push([o, a.outfit.id === o, a.shots, Math.round(a.damageDone)]);
         }
       return out;
     });
@@ -803,7 +803,7 @@ await Promise.all(
         await cases[n](p);
       } catch (e) {
         p.failed.push(`stopped: ${e.message.split('\n')[0]}`);
-        await page.screenshot({ path: join(shots ?? '.', `${n}-stopped.png`) }).catch(() => {});
+        if (shots) await page.screenshot({ path: join(shots, `${n}-stopped.png`) }).catch(() => {});
       }
       const wrong = [...p.failed, ...new Set(p.problems)];
       bad += wrong.length;
