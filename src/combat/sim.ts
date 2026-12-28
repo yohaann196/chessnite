@@ -637,9 +637,9 @@ export class Sim {
       this.abilities.melee(a);
     }
     // pressed a moment too early: it follows as soon as the feet are free
-    const wait = a.meleeT > 0 || (!!a.motion && a.motion.dur - a.motion.t < 0.6);
+    const wait = a.meleeT > 0 || !!a.motion;
     for (const k of ['q', 'f', 'x'] as const)
-      if (i[k] && !wait) {
+      if (i[k] && !(wait && this.abilities.ready(a, k))) {
         i[k] = false;
         this.abilities.cast(a, k);
       }

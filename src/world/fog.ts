@@ -48,7 +48,12 @@ export function installFog() {
     `#if defined( FAR_SUN_AT ) && NUM_DIR_LIGHTS > 0
     {
       IncidentLight sunLight = directLight; vec3 lampL, lampC = lampAt(FAR_SUN_AT, inverseTransformDirection(geometryNormal, viewMatrix), lampL);
-      if (dot(lampC, lampC) > 0.) { directLight.direction = normalize((viewMatrix * vec4(lampL, 0.)).xyz); directLight.color = lampC; RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); directLight = sunLight; }
+      if (dot(lampC, lampC) > 0.) { directLight.direction = normalize((viewMatrix * vec4(lampL, 0.)).xyz); directLight.color = lampC;
+        // wrinkles on the far side of a wall or a tent do not catch the lamp inside
+        #ifdef LAMP_FACE
+        directLight.color *= smoothstep(0., .15, dot(LAMP_FACE, directLight.direction));
+        #endif
+        RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); directLight = sunLight; }
     }
     #endif
     #if defined( RE_IndirectDiffuse )`,

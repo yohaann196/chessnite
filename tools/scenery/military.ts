@@ -46,8 +46,8 @@ const arcOf = (r: number, a0: number, a1: number): [number, number, number][] =>
   });
 };
 /** A bulging cell of felt and wire mesh, full of earth. */
-function cell(k: Kit, x: number, y: number, z: number, w: number, h: number, d: number, ends: number[] = []) {
-  const felt = P('cloth', shadeOf('#a89c80', 0.9 + k.rnd() * 0.18), { u: 1.8 }),
+function cell(k: Kit, x: number, y: number, z: number, w: number, h: number, d: number) {
+  const felt = P('gabion', shadeOf('#b3a688', 0.9 + k.rnd() * 0.18)),
     n = k.lod === 0 ? 4 : k.lod === 1 ? 2 : 1,
     b = 0.07 + k.rnd() * 0.05;
   k.at(x, y, z, 0, () => {
@@ -71,25 +71,22 @@ function cell(k: Kit, x: number, y: number, z: number, w: number, h: number, d: 
             }
           }
         k.mesh(v, t, felt);
-        if (k.lod === 0 && (s % 2 === 0 || ends.includes(s))) {
-          const wire = P('flat', '#77776f');
-          for (let i = 0; i <= 6; i++) k.poly([[(i / 6 - 0.5) * L - 0.004, 0, D / 2 + 0.012 + b * 4 * (i / 6) * (1 - i / 6) * 0.9], [(i / 6 - 0.5) * L + 0.004, 0, D / 2 + 0.012 + b * 4 * (i / 6) * (1 - i / 6) * 0.9], [(i / 6 - 0.5) * L + 0.004, h + 0.02, D / 2 + 0.012 + b * 4 * (i / 6) * (1 - i / 6) * 0.9], [(i / 6 - 0.5) * L - 0.004, h + 0.02, D / 2 + 0.012 + b * 4 * (i / 6) * (1 - i / 6) * 0.9]], wire, { cut: false });
-          for (let j = 1; j <= 7; j++) k.poly([[-L / 2, (j / 7) * h - 0.004, D / 2 + 0.014 + b * 3.4 * (j / 7) * (1 - j / 7)], [L / 2, (j / 7) * h - 0.004, D / 2 + 0.014 + b * 3.4 * (j / 7) * (1 - j / 7)], [L / 2, (j / 7) * h + 0.004, D / 2 + 0.014 + b * 3.4 * (j / 7) * (1 - j / 7)], [-L / 2, (j / 7) * h + 0.004, D / 2 + 0.014 + b * 3.4 * (j / 7) * (1 - j / 7)]], wire, { cut: false });
-        }
       });
     }
     k.poly([[-w / 2, h - 0.06, d / 2], [w / 2, h - 0.06, d / 2], [w / 2, h - 0.06, -d / 2], [-w / 2, h - 0.06, -d / 2]], soil, { cut: false });
     if (k.lod < 2) k.lathe([[w * 0.44, 0], [w * 0.3, 0.09], [0, 0.13 + k.rnd() * 0.08]], [0, h - 0.07, 0], soil, 8, { ry: k.rnd() * 90 });
+    // coils that join one cell to the next
+    if (k.lod === 0) for (const s of [-1, 1]) for (const e of [-1, 1]) k.rod([(s * w) / 2, 0, (e * d) / 2], [(s * w) / 2, h + 0.03, (e * d) / 2], 0.013, P('rust', '#c9c3b8'), 5);
   });
 }
 export const hesco: Plan = (k) => {
-    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 0, 0, 1.0, 1.4, 1.06, i === 0 ? [3] : i === 3 ? [1] : []);
+    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 0, 0, 1.0, 1.4, 1.06);
     k.cbox([4, 1.7, 1.1], [0, 0.55, 0]);
   },
   /** two rows below, one above */
   hesco2: Plan = (k) => {
-    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 0, 0, 1.0, 1.4, 1.5, i === 0 ? [3] : i === 3 ? [1] : []);
-    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 1.36, 0, 1.0, 1.35, 1.06, i === 0 ? [3] : i === 3 ? [1] : []);
+    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 0, 0, 1.0, 1.4, 1.5);
+    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 1.36, 0, 1.0, 1.35, 1.06);
     k.cbox([4, 1.7, 1.56], [0, 0.55, 0]);
     k.cbox([4, 1.35, 1.1], [0, 2.04, 0]);
   },
@@ -1043,7 +1040,7 @@ export const windsock: Plan = (k) => {
   k.cbox([0.12, 6.4, 0.12], [0, 3.2, 0]);
   k.at(0.05, 6.1, 0, 0, () => {
     for (let i = 0; i < 5; i++) k.lathe([[0.34 - i * 0.045, 0], [0.34 - (i + 1) * 0.045, 0.62]], [0.1 + i * 0.6, -i * i * 0.035, 0], P('cloth', i % 2 ? '#e6e2d6' : '#cf5b2c', { u: 1 }), 12, { rz: -90 - i * 5 });
-    for (let i = 0; i < 5; i++) k.lathe([[0.33 - (i + 1) * 0.045, -0.62], [0.33 - i * 0.045, 0]], [0.1 + i * 0.6, -i * i * 0.035, 0], P('cloth', '#8f4a30', { u: 1 }), 12, { rz: 90 - i * 5 });
+    for (let i = 0; i < 5; i++) k.lathe([[0.33 - (i + 1) * 0.045, 0.62], [0.33 - i * 0.045, 0]], [0.1 + i * 0.6, -i * i * 0.035, 0], P('cloth', i % 2 ? '#a9a598' : '#94421f', { u: 1 }), 12, { rz: -90 - i * 5 });
   });
 };
 
@@ -1164,7 +1161,7 @@ export const intake: Plan = (k) => {
       else if (i % 3 === 1 && i !== 1) h.push({ x: w / 2, y: 1.6, w: 0.9, h: 1.1, fill: win({ frame: '#454b48', nx: 1, ny: 2, recess: 0.2 }) });
       k.wall([-w / 2, R], [w / 2, R], -4, H, 0.4, P('blocks', '#c3bdae'), P('concrete', '#c9c5b9'), h);
     });
-  for (const [y0, y1, by] of [[-4, 0.5, 0.35], [4.1, 4.4, 0.16], [H, H + 0.4, 0.5]]) k.lathe([[R * 1.035 + by, y0], [R * 1.035 + by, y1], [R - 0.2, y1 + 0.06]], [0, 0, 0], conc2, seg, { ry: 15 });
+  for (const [y0, y1, by] of [[-4, 0.5, 0.35], [4.1, 4.4, 0.16], [H, H + 0.4, 0.5]]) k.lathe([[R - 0.2, y0], [R * 1.035 + by, y0], [R * 1.035 + by, y1], [R - 0.2, y1 + 0.06]], [0, 0, 0], conc2, seg, { ry: 15 });
   k.lathe([[0, 0.03], [R, 0.03]], [0, 0, 0], P('floortile', '#a9a599'), seg);
   k.ccyl(R, 0.6, [0, -0.27, 0], 12);
   // floor above, with a stair along the wall

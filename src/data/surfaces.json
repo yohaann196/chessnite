@@ -19,7 +19,7 @@
   {"id": "paint", "from": "shipPaint", "m": 1.8, "grey": 0.7},
   {"id": "corrugated", "from": "zinc", "m": 2.0, "metal": 0.7},
   {"id": "profile", "from": "profile", "m": 2.4, "grey": 0.62, "metal": 0.25},
-  {"id": "shutter", "from": "shutter", "m": 2.0, "grey": 0.66, "metal": 0.3},
+  { "id": "gabion", "from": "cloth", "m": 0.92, "grey": 0.6, "mesh": 12 },
   {"id": "rust", "from": "rust", "m": 2.0, "metal": 0.35},
   {"id": "plating", "from": "plating", "m": 2.0, "metal": 0.75},
   {"id": "concrete", "from": "concrete", "m": 3.0},

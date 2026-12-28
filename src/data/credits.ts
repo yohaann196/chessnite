@@ -73,6 +73,7 @@ export const CREDITS: { title: string; list: Credit[] }[] = [
         licence: 'MIT',
         url: 'https://github.com/dgreenheck/ez-tree',
       },
+      { what: 'Body of the jeep', who: 'artie31', licence: CC0, url: `${OGA}soviet-military-off-road-vehicle` },
       { what: 'Fern', who: 'Yughues', licence: 'CC BY 3.0', url: `${OGA}free-fern-plant`, note: 'Simplified and recoloured.' },
       { what: 'Grass and weeds', who: 'Yughues', licence: CC0, url: `${OGA}grass-pack-02` },
     ],

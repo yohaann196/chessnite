@@ -43,7 +43,11 @@ export function railing(k: Kit, a: [number, number], b: [number, number], y = 0,
   k.at(a[0], y, a[1], ry, () => {
     if (col) k.cbox([L, h, 0.07], [L / 2, h / 2, 0]);
     for (const yy of [0.12, h - 0.1]) k.box([L, 0.035, 0.045], [L / 2, yy, 0], p, { cut: false });
-    if (k.lod === 2) return k.box([L, h - 0.3, 0.012], [L / 2, h / 2, 0], p, { cut: false });
+    if (k.lod === 2) {
+      const n = Math.max(2, Math.round(L / 0.34));
+      for (let i = 0; i <= n; i++) k.poly([[(L * i) / n - 0.017, 0.12, 0], [(L * i) / n + 0.017, 0.12, 0], [(L * i) / n + 0.017, h - 0.1, 0], [(L * i) / n - 0.017, h - 0.1, 0]], p, { cut: false });
+      return;
+    }
     const n = Math.max(1, Math.round(L / (k.lod ? 0.36 : 0.13)));
     for (let i = 0; i <= n; i++) {
       const x = (L * i) / n,

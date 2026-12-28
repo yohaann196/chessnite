@@ -305,8 +305,9 @@ class Shop:
         with self.at(*at, rx=-lean):
             self.lathe([(.045, 0), (.045, .02), (.026, .035), (.024, .09), (0, .09)], role=role, seg=12, lod=1)
             if self.lod == 0: self.tube([(.017 * math.cos(i * 1.2), .09 + i * .004, .017 * math.sin(i * 1.2)) for i in range(26)], .005, 'steel', 4, lod=0)
-            self.cyl(.009, (0, .1, 0), (0, h * .55, 0), role, 6, lod=1)
-            self.cyl(.0055, (0, h * .55, 0), (0, h, -.02), role, 5, lod=1)
+            f = 1.7 if self.lod else 1.15  # thicker from far away, or it would break up into dashes
+            self.cyl(.009 * f, (0, .1, 0), (0, h * .55, 0), role, 6, lod=1)
+            self.cyl(.0062 * f, (0, h * .55, 0), (0, h, -.02), role, 5, lod=1)
 
     def can(self, at, ry=0, role='body2'):
         """a jerrycan"""

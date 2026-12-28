@@ -507,23 +507,42 @@ const plant = (name, f, h = 0.6) => {
   info[name] = { h, r: 0, crown: 0.4 };
 };
 plant('fern', (g, lod, r) => {
-  const n = [11, 7, 4][lod];
+  const n = [12, 8, 5][lod],
+    seg = [6, 3, 2][lod];
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.283 + r() * 0.5,
-      len = 0.75 + r() * 0.35,
-      w = 0.3,
-      seg = [4, 2, 1][lod],
-      b = g.n,
-      up = 0.75 + r() * 0.5;
+    // the outer fronds lie low, the inner ones stand
+    const inner = i % 3 === 0,
+      a = (i * 2.4 + r() * 0.7) % 6.283,
+      len = (inner ? 0.62 : 0.86) + r() * 0.3,
+      w = len * (0.3 + r() * 0.06),
+      lean = inner ? 0.12 + r() * 0.2 : 0.42 + r() * 0.35,
+      bow = inner ? 1.2 + r() * 0.35 : 1.25 + r() * 0.4,
+      roll = (r() - 0.5) * 0.5,
+      out = V(Math.cos(a), 0, Math.sin(a)),
+      side = V(-Math.sin(a), 0, Math.cos(a)),
+      tone = 0.82 + r() * 0.2,
+      at = out.clone().multiplyScalar(0.02 + r() * 0.05),
+      b = g.n;
+    at.y = -0.03;
     for (let j = 0; j <= seg; j++) {
       const t = j / seg,
-        d = 0.05 + len * (t * 0.95),
-        y = len * up * (Math.sin(t * 2.2) * 0.62),
-        c = Math.cos(a),
-        s = Math.sin(a);
-      for (const e of [-1, 1]) g.v(V(c * d - s * e * w * 0.5, y - 0.02 + Math.abs(e) * 0.0, s * d + c * e * w * 0.5), V(c * t * 0.6, 1, s * t * 0.6).normalize(), e > 0 ? 0.76 : 0.24, 0.02 + t * 0.96, 0.45 + 0.55 * t, [L.fern, t * 120, 255 * (0.4 + 0.6 * t), 0]);
+        th = lean + bow * t ** 1.25,
+        along = out.clone().multiplyScalar(Math.sin(th)).add(V(0, Math.cos(th), 0)),
+        up = out.clone().multiplyScalar(-Math.cos(th)).add(V(0, Math.sin(th), 0)),
+        // short leaflets near the ground, the longest in the middle; the picture itself runs to a point
+        half = (w / 2) * Math.min(1, 0.16 + t * 2.1),
+        wing = side.clone().multiplyScalar(Math.cos(roll)).addScaledVector(up, Math.sin(roll));
+      for (const e of [-1, 0, 1]) {
+        const p = at.clone().addScaledVector(wing, e * half).addScaledVector(up, e ? -half * 0.22 : 0),
+          m = V(0, 0.75, 0).addScaledVector(up, 0.6).addScaledVector(side, e * 0.3).addScaledVector(out, 0.2).normalize();
+        g.v(p, m, 0.485 + e * 0.455, 0.01 + t * 0.98, (0.42 + 0.58 * Math.min(1, t * 1.6)) * tone, [L.fern, t * 130, 255 * (0.35 + 0.65 * Math.min(1, t * 1.5)), 0]);
+      }
+      at.addScaledVector(along, len / seg);
     }
-    for (let j = 0; j < seg; j++) g.index.push(b + j * 2, b + j * 2 + 2, b + j * 2 + 1, b + j * 2 + 1, b + j * 2 + 2, b + j * 2 + 3);
+    for (let j = 0; j < seg; j++) for (const k of [0, 1]) {
+      const q = b + j * 3 + k;
+      g.index.push(q, q + 3, q + 1, q + 1, q + 3, q + 4);
+    }
   }
 }, 0.7);
 const cards = (g, r, n, spread, w, h, layer, uv, o) => {

@@ -435,8 +435,8 @@ const LIST: WeaponInfo[] = [
     hero: 'henry',
     name: 'Drumfire Airburst',
     text: 'Goes off in the air next to people. Cover does not help them.',
-    blast: { r: 3.6, dmg: 54 },
-    fuse: 2.6,
+    blast: { r: 4, dmg: 70 },
+    fuse: 1.9,
   },
   {
     ...LAUNCHER,

@@ -68,6 +68,7 @@ export interface Mesh {
 export interface Built {
   name: string;
   lods: Mesh[];
+  /** faces given a second side and faces turned round, for each level of detail */ healed: number[][];
   col: { pos: Float32Array; index: Uint32Array } | null;
   spots: Spot[];
 }
@@ -90,6 +91,7 @@ export class Kit {
   private count = 0;
   /** colliders are only made once */
   solid = true;
+  healed = [0, 0];
   /** Mud thrown up from the road: everything below this height takes on its colour. */
   mud: { to: number; c: THREE.Color } | null = null;
   readonly lod: 0 | 1 | 2;
@@ -674,6 +676,76 @@ export class Kit {
     g.setIndex(ix);
     return g;
   }
+  /**
+   * Faces have one side only. Where somebody can look at the back of one, it gets a second side; where only its back can be
+   * seen, it was made inside out and is turned round.
+   */
+  heal(ground: boolean) {
+    const eye = new Backs(this.geometry(), ground),
+      { p, tri } = this,
+      t = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()],
+      n = new THREE.Vector3(),
+      m = new THREE.Vector3(),
+      q = new THREE.Vector3(),
+      twin = new Map<number, number>(),
+      other = (i: number) => {
+        let k = twin.get(i);
+        if (k === undefined) {
+          k = this.p.length / 3;
+          for (let c = 0; c < 3; c++) {
+            this.p.push(this.p[i * 3 + c]);
+            this.n.push(-this.n[i * 3 + c]);
+            this.c.push(this.c[i * 3 + c]);
+          }
+          this.uv.push(this.uv[i * 2], this.uv[i * 2 + 1]);
+          this.d.push(this.d[i * 2], this.d[i * 2 + 1]);
+          twin.set(i, k);
+        }
+        return k;
+      },
+      end = tri.length;
+    let two = 0,
+      turned = 0;
+    for (let i = 0; i < end; i += 4) {
+      t.forEach((v, k) => v.fromArray(p, tri[i + k] * 3));
+      n.subVectors(t[1], t[0]).cross(m.subVectors(t[2], t[0]));
+      const area = n.length() / 2;
+      if (area < 2e-5) continue;
+      n.normalize();
+      m.copy(n).negate();
+      let back = 0,
+        front = 0,
+        seen = 0;
+      const at = area > 0.5 ? CORNERS : CORNERS.slice(0, 1);
+      for (const w of at) {
+        q.set(0, 0, 0);
+        t.forEach((v, k) => q.addScaledVector(v, w[k]));
+        if (eye.covered(q, n)) continue;
+        seen++;
+        back = Math.max(back, eye.open(q, m));
+        if (back >= 0.16) front = Math.max(front, eye.open(q, n));
+        if (front > 0) break;
+      }
+      if (!seen || back < 0.16) continue;
+      // before a face is turned round, no spot on it may be in view from the front
+      for (let u = 1; !front && u < 9; u++)
+        for (let w = 1; !front && u + w < 10; w++) {
+          q.set(0, 0, 0).addScaledVector(t[0], u / 10).addScaledVector(t[1], w / 10).addScaledVector(t[2], 1 - (u + w) / 10);
+          front = eye.open(q, n);
+        }
+      const [a, b, c] = [tri[i], tri[i + 1], tri[i + 2]].map(other);
+      if (front === 0) {
+        tri[i] = a;
+        tri[i + 1] = c;
+        tri[i + 2] = b;
+        turned++;
+      } else {
+        tri.push(a, c, b, tri[i + 3]);
+        two++;
+      }
+    }
+    return [two, turned];
+  }
   /** Bake how much sky every corner sees and how much lamp light reaches it, then weld. */
   finish(limit: number, shade: Shade, rays: number): Mesh {
     if (limit < 1e3) this.refine(limit);
@@ -828,6 +900,55 @@ export function arch(h: { w: number; h: number; arch?: Hole['arch'] }, n = 10): 
   return o;
 }
 
+/** Where on a triangle to look from. */
+const CORNERS = [[1 / 3, 1 / 3, 1 / 3], [0.7, 0.15, 0.15], [0.15, 0.7, 0.15], [0.15, 0.15, 0.7]];
+/** Tells from which side the faces of one shape can be looked at. */
+class Backs {
+  private bvh: MeshBVH;
+  private ray = new THREE.Ray();
+  private q = new THREE.Quaternion();
+  private dirs: THREE.Vector3[] = [];
+  private floor: number;
+  /** a gap as wide as this counts in full */ private room: number;
+  constructor(g: THREE.BufferGeometry, ground: boolean) {
+    this.bvh = new MeshBVH(g, { strategy: SAH, targetLeafSize: 6 } as never);
+    g.computeBoundingBox();
+    this.room = THREE.MathUtils.clamp(g.boundingBox!.getSize(new THREE.Vector3()).length() * 0.2, 0.2, 1.2);
+    this.floor = ground ? Math.min(0, g.boundingBox!.min.y) : -1e9;
+    for (let i = 0; i < 24; i++) {
+      const u = (i + 0.5) / 24,
+        a = i * 2.399963,
+        r = Math.sqrt(1 - (1 - u) ** 2);
+      this.dirs.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, 1 - u));
+    }
+  }
+  private hit(far: number) {
+    return this.bvh.raycastFirst(this.ray, THREE.DoubleSide, 0, far) as THREE.Intersection | null;
+  }
+  /** Another face lies right behind this one and looks the other way. */
+  covered(p: THREE.Vector3, n: THREE.Vector3) {
+    this.ray.origin.copy(p).addScaledVector(n, -0.02);
+    this.ray.direction.copy(n);
+    return (this.bvh.raycast(this.ray, THREE.DoubleSide, 0, 0.0205) as THREE.Intersection[]).some((h) => h.face!.normal.dot(n) < -0.5);
+  }
+  /** How much of the half space above a point is room where somebody could be: 0 inside something solid. */
+  open(p: THREE.Vector3, n: THREE.Vector3) {
+    this.q.setFromUnitVectors(Z, n);
+    this.ray.origin.copy(p).addScaledVector(n, 0.004);
+    const y = this.ray.origin.y;
+    let s = 0;
+    for (const v of this.dirs) {
+      const d = this.ray.direction.copy(v).applyQuaternion(this.q),
+        g = d.y < -1e-3 ? (y - this.floor) / -d.y : 1e9,
+        h = this.hit(400);
+      if (h && h.distance < g) {
+        if (h.face!.normal.dot(d) < 0 && h.distance > this.room * 0.1) s += Math.min(1, h.distance / this.room);
+      } else if (g > 1e8) s++;
+      else if (y - this.floor > 1.2 && g > 1) s++;
+    }
+    return s / this.dirs.length;
+  }
+}
 /** Ray tests against the finished building standing on level ground. */
 export class Shade {
   private bvh: MeshBVH;
@@ -896,6 +1017,7 @@ export function build(name: string, plan: Plan, o: { seed?: number; cell?: numbe
     const k = new Kit(l, o.seed ?? 1);
     k.solid = l === 0;
     plan(k);
+    k.healed = k.heal(o.ground !== false);
     return k;
   });
   const shade = new Shade(kits[0].geometry(), kits[0].lamps, o.ground !== false),
@@ -903,5 +1025,5 @@ export function build(name: string, plan: Plan, o: { seed?: number; cell?: numbe
     rays = o.rays ?? 32,
     lods = kits.map((k, i) => k.finish([cell, cell * 2.6, 1e4][i], shade, rays));
   const k = kits[0];
-  return { name, lods, col: k.ci.length ? { pos: Float32Array.from(k.cp), index: Uint32Array.from(k.ci) } : null, spots: k.spots };
+  return { name, lods, healed: kits.map((q) => q.healed), col: k.ci.length ? { pos: Float32Array.from(k.cp), index: Uint32Array.from(k.ci) } : null, spots: k.spots };
 }

@@ -171,7 +171,7 @@ export class Loot {
     chestSpots(w.assets.spots).forEach((s, i) => {
       const tier = pick(s, i);
       if (tier === false) return;
-      const m = placeMatrix({ p: 'case', x: s.x, z: s.z, ry: s.ry, y: s.y }, (x, z) => w.island.field.at(x, z)),
+      const m = placeMatrix({ p: 'case', x: s.x, z: s.z, ry: s.ry, y: s.y, abs: s.abs }, (x, z) => w.island.field.at(x, z)),
         y = w.physics.floor(s.x, m.elements[13] + 0.4, s.z, 0.8, 2.2);
       this.solid(this.box('case', new THREE.Vector3(s.x, y, s.z), s.ry, tier, i));
     });

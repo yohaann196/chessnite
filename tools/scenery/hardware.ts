@@ -205,14 +205,16 @@ export const jeep: Plan = (k) => jeepBody(k, OD),
   jeep_grey: Plan = (k) => jeepBody(k, GREY);
 
 /** Eight wheels, a wedge of a bow, a small turret. */
-export const apc: Plan = (k) => {
+function apcBody(k: Kit, c: string) {
   k.dirty(1.5);
-  k.body('apc', dress(GREY));
-  signs(k, GREY, 0.3, [[1.9, 1.68, 2.05, 90], [-1.9, 1.68, 2.05, -90]]);
+  k.body('apc', dress(c));
+  signs(k, c, 0.3, [[1.9, 1.68, 2.05, 90], [-1.9, 1.68, 2.05, -90]]);
   k.cbox([2.8, 1.7, 5.4], [0, 1.35, -0.8]);
   k.cbox([2.5, 1.0, 1.9], [0, 1.15, 2.8]);
   k.cbox([1.6, 0.75, 2.2], [0, 2.55, -0.6]);
-};
+}
+export const apc: Plan = (k) => apcBody(k, GREY),
+  apc_tan: Plan = (k) => apcBody(k, TAN);
 /** After a fire: rust, scale and ash. */
 const burnt: Record<string, Paint> = {
   plate: P('rust', '#d6bfae'),
@@ -653,9 +655,9 @@ export const uav: Plan = (k) => {
 };
 
 // ------------------------------------------------------------------ guns
-export const howitzer: Plan = (k) => {
+function gunBody(k: Kit, c: string) {
   k.dirty(1.2);
-  k.body('howitzer', dress(OD));
+  k.body('howitzer', dress(c));
   k.at(0, 1.45, -0.16, 0, () => {
     k.cbox([0.44, 0.6, 3.6], [0, 0.05, 0.4]);
     k.cbox([0.32, 0.32, 3.6], [0, 0.06, 3.8]);
@@ -663,7 +665,9 @@ export const howitzer: Plan = (k) => {
   k.cbox([2.5, 1.1, 1.2], [0, 0.55, 0]);
   k.cbox([1.9, 1.0, 0.16], [0, 1.4, 0.4]);
   for (const s of [-1, 1]) k.at(s * 0.4, 0.62, -0.42, 180 - s * 15.5, () => k.cbox([0.24, 0.6, 4.4], [0, -0.3, 2.2]));
-};
+}
+export const howitzer: Plan = (k) => gunBody(k, OD),
+  howitzer_grey: Plan = (k) => gunBody(k, GREY);
 const CAN = P('paint', '#565a41');
 export const mortar: Plan = (k) => {
   k.body('mortar', dress(OD, { can: CAN, yellow: P('flat', '#b08f34'), canvas: P('cloth', '#6b6a52') }));

@@ -56,10 +56,11 @@ The operators' own weapons, their gear and the helicopter are models of this pro
 |---|---|---|---|
 | Surfaces, skies, small objects | [Poly Haven](https://polyhaven.com) | Poly Haven and its artists | CC0 |
 | Trees and bushes | Grown with [ez-tree](https://github.com/dgreenheck/ez-tree), with its bark and leaves | Daniel Greenheck | [MIT](licences/ez-tree.txt) |
+| Body of the jeep | [Soviet Military Off-Road Vehicle](https://opengameart.org/content/soviet-military-off-road-vehicle) | artie31 | CC0. Wheels, gun and kit are ours |
 | Fern | [Free Fern Plant](https://opengameart.org/content/free-fern-plant) | Yughues | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Changed: simplified and recoloured |
 | Grass and weeds | [Grass Pack 02](https://opengameart.org/content/grass-pack-02), [Grass Pack 03](https://opengameart.org/content/grass-pack-03), [Tiny Weeds 2](https://opengameart.org/content/tiny-weeds-2) | Yughues | CC0 |
 
-Buildings, mountains, smoke, fire, icons and the map are made by the programs in [tools](tools/README.md).
+Buildings, vehicles, mountains, smoke, fire, icons and the map are made by the programs in [tools](tools/README.md).
 
 ## Letters
 

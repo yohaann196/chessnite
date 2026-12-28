@@ -30,7 +30,7 @@ const PLACE: Record<string, [kind: Post['kind'], side: number, front: number, tu
   ops_tent: ['desk', 1.4, 4.4, 0],
   cabin: ['desk', -1.7, 2.6, 0],
   stores: ['gear', 0, 1.7, 180],
-  howitzer: ['gear', 1.8, -1.4, 0],
+  howitzer_grey: ['gear', 1.8, -1.4, 0],
   mortar: ['gear', 0.9, -0.9, 0],
   truck_grey: ['gear', 2.1, 1.2, 90],
   truck_tan: ['gear', 2.1, 1.2, 90],

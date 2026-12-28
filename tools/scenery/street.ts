@@ -144,7 +144,14 @@ export const fence: Plan = (k) => {
 export const ironfence: Plan = (k) => {
   k.box([4, 0.42, 0.34], [0, 0.1, 0], P('blocks', '#d5cbb8'), { fix: true });
   k.cbox([4, 1.75, 0.2], [0, 0.87, 0]);
-  if (k.lod === 2) return k.box([4, 1.2, 0.02], [0, 0.95, 0], P('flat', '#2f2f2e'), { cut: false });
+  if (k.lod === 2) {
+    for (const y of [0.5, 1.45]) k.poly([[-2, y - 0.03, 0], [2, y - 0.03, 0], [2, y + 0.03, 0], [-2, y + 0.03, 0]], iron, { cut: false });
+    for (let i = 0; i < 14; i++) {
+      const x = -1.86 + i * 0.286;
+      k.poly([[x - 0.02, 0.3, 0], [x + 0.02, 0.3, 0], [x + 0.02, 1.66, 0], [x, 1.8, 0], [x - 0.02, 1.66, 0]], iron, { cut: false });
+    }
+    return;
+  }
   for (const y of [0.5, 1.45]) k.box([4, 0.035, 0.035], [0, y, 0], iron, { cut: false });
   for (let i = 0; i < 27; i++) {
     const x = -1.93 + i * 0.1485;
@@ -209,13 +216,11 @@ export const wheelbarrow: Plan = (k) => {
   for (const r of [1, -1]) {
     const g = f.map(([x, y, z]): V3 => [x, y, z * r]);
     k.poly(r > 0 ? g : [...g].reverse(), worn, { cut: false });
-    k.poly(r > 0 ? [...g].reverse() : g, worn, { cut: false });
   }
   k.poly([[-0.35, 0.5, 0.24], [-0.35, 0.5, -0.24], [0.42, 0.42, -0.2], [0.42, 0.42, 0.2]].reverse() as V3[], worn, { cut: false });
   for (const q of [[0.42, 0.42, 0.2, 0.6, 0.78, 0.34], [-0.35, 0.5, 0.24, -0.52, 0.78, 0.38]]) {
     const g: V3[] = [[q[0], q[1], q[2]], [q[0], q[1], -q[2]], [q[3], q[4], -q[5]], [q[3], q[4], q[5]]];
     k.poly(g, worn, { cut: false });
-    k.poly([...g].reverse(), worn, { cut: false });
   }
   if (k.lod < 2) k.lathe([[0.4, 0], [0.3, 0.1], [0, 0.16]], [0.05, 0.66, 0], P('soil', '#a08a78'), 8);
 };

@@ -152,7 +152,7 @@ export function surfaceMaterial(noise: THREE.Texture) {
         );
     s.fragmentShader = `${SURF_GLSL}\nuniform sampler2D uNoise; uniform float uLamp;\nflat in int vLayer; in float vGlow, vSky, vWarm; in vec2 vSUv; in vec3 vWPos;
 const float SF_METAL[${N}] = ${list((q) => q.metal ?? 0)};
-vec3 sfN; float sfSnow, sfDirt;\n${SUNLIT}${s.fragmentShader}`
+vec3 sfN; float sfSnow, sfDirt;\n#define LAMP_FACE nonPerturbedNormal\n${SUNLIT}${s.fragmentShader}`
       .replace(
         '#include <color_fragment>',
         /* glsl */ `

@@ -136,7 +136,7 @@ at('anvil');
     ['mrap', 8.4, -28, 0],
     ['mrap', 13, -28.4, 3],
     ['truck', 18, -28.2, -2],
-    ['apc', 23.6, -28, 0],
+    ['apc_tan', 23.6, -28, 0],
     ['camonet', 15, -12, 4],
     ['jeep', 13.4, -12, 92],
     ['toolcart', 26.6, -14.6, 40],
@@ -388,7 +388,7 @@ oz = 0;
     ['truck_grey', 100, -318, 80],
     ['mrap_grey', 109, -326, 250],
     ['mrap_grey', 116, -325, 252],
-    ['apc', 84, -323, 160, { tint: '#8f9698' }],
+    ['apc', 84, -323, 160],
     ['jeep_grey', 141, -316, 200],
     ['jeep_grey', 138, -360.6, 90],
     ['stores', 73, -313, 10, { y: 0.06 }],
@@ -539,7 +539,7 @@ all([
   ['notice', -9.4, -4.2, 20],
   ['barrel', 12.4, 17, 0],
   ['wheelbarrow', -21, 11, 300],
-  ['apc', 6.4, -4.6, 60, { tint: '#8f9698' }],
+  ['apc', 6.4, -4.6, 60],
   ['nest', -14, -1, 262],
   ['nest', 12, 9, 60],
   ['sandwall', 8.4, 13, 100],
@@ -643,7 +643,7 @@ at('harrow');
     ['cottage2', 48, 34, 250],
     // the old front line runs across the square
     ['tankwreck', 7, -14.5, 28],
-    ['apc', -30, -2.4, 96, { tint: '#8f9698' }],
+    ['apc', -30, -2.4, 96],
     ['twall', -13.4, 3.2, 90],
     ['twall', -13.4, -3.2, 90],
     ['nest', 14, 1.4, 262],
@@ -792,8 +792,8 @@ all([
   ['stores', -10, -5.4, 30],
   ['ammobox', -8, -4.6, 60],
   ['camonet', 3.6, -8, 0],
-  ['howitzer', -13, 9, 262],
-  ['howitzer', -13.6, 16, 258],
+  ['howitzer_grey', -13, 9, 262],
+  ['howitzer_grey', -13.6, 16, 258],
   ['sandwall', -19.4, 9, 90],
   ['sandwall', -19.8, 16, 88],
   ['stores', -8.4, 12.4, 80],
@@ -934,7 +934,7 @@ at('gair');
     ['iso_open', -22, -10, 90, { tint: '#8a5a48' }],
     ['shed', 21, -20, 300],
     ['dish', -20, -20.6, 60],
-    ['apc', 9.6, 20, 200, { tint: '#8f9698' }],
+    ['apc', 9.6, 20, 200],
     ['truck_grey', -9, 19, 176],
     ['jeep_grey', 14.6, 2, 210],
     ['floodlight', -7, 23.6, 20],
@@ -1193,6 +1193,7 @@ export interface Spot {
   z: number;
   y: number;
   ry: number;
+  /** y is a height over the loch, as for its owner */ abs?: boolean;
   owner: number;
 }
 /**
@@ -1212,8 +1213,9 @@ export function chestSpots(spots: Record<string, number[][]>): Spot[] {
       list.push({
         x: b.x + Math.cos(a) * X + Math.sin(a) * Z,
         z: b.z - Math.sin(a) * X + Math.cos(a) * Z,
-        y: y * s[1],
+        y: (b.y ?? 0) + y * s[1],
         ry: b.ry + yaw,
+        ...(b.abs || b.tag === 'bridge' || b.tag === 'flat' ? { abs: true } : null),
         owner: i,
       });
     }

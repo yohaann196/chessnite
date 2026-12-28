@@ -58,7 +58,55 @@ async function surface(s) {
     n[k + 1] = nor[k + 1];
     n[k + 2] = arm[k + 1];
   }
+  if (s.mesh) wires(c, n, s.mesh);
   return { c, n };
+}
+/** Welded wire over the cloth, `count` squares to a side. The cloth swells between the wires. */
+function wires(c, n, count) {
+  const cell = S / count,
+    r = 2.5;
+  let a = 3;
+  const rnd = () => ((a = (Math.imul(a, 1103515245) + 12345) >>> 0) / 2 ** 32),
+    jit = Array.from({ length: count * 2 }, () => (rnd() - 0.5) * 2.4),
+    dull = Array.from({ length: count * count * 2 }, () => 0.72 + rnd() * 0.4);
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const k = (y * S + x) * 3,
+        gx = Math.floor(x / cell),
+        gy = Math.floor(y / cell),
+        // nearest upright and cross wire, a little out of true
+        near = (q, g, j) => {
+          let best = 1e9;
+          for (const e of [g, g + 1]) {
+            const d = q + 0.5 - (e * cell + jit[(e % count) + j]);
+            if (Math.abs(d) < Math.abs(best)) best = d;
+          }
+          return best;
+        },
+        dx = near(x, gx, 0),
+        dy = near(y, gy, count),
+        u = ((x + 0.5) / cell - gx) * 2 - 1,
+        v = ((y + 0.5) / cell - gy) * 2 - 1,
+        up = Math.abs(dx) <= r,
+        over = Math.abs(dy) <= r;
+      if (up || over) {
+        const d = over ? dy : dx,
+          t = d / r,
+          w = dull[gy * count + gx + (over ? count * count : 0)],
+          knot = up && over ? 1.12 : 1;
+        for (let q = 0; q < 3; q++) c[k + q] = Math.min(255, 196 * w * knot * (1 - 0.35 * t * t));
+        n[k] = 128 + (over ? 0 : t * 92);
+        n[k + 1] = 128 + (over ? t * 92 : 0);
+        n[k + 2] = 120;
+      } else {
+        // the pressed line beside each wire lies in shade and holds dirt
+        const e = Math.min(Math.abs(dx), Math.abs(dy)) - r,
+          shade = 1 - 0.55 * Math.exp(-e / 3.2) - 0.1 * Math.max(Math.abs(u), Math.abs(v)) ** 4;
+        for (let q = 0; q < 3; q++) c[k + q] *= shade;
+        n[k] = Math.max(0, Math.min(255, n[k] + 58 * u ** 3 + 10 * u));
+        n[k + 1] = Math.max(0, Math.min(255, n[k + 1] + 58 * v ** 3 + 10 * v));
+      }
+    }
 }
 const rows = Math.ceil(LIST.length / COLS),
   small = { c: [], n: [] },
@@ -102,5 +150,5 @@ for (const q of ['c', 'n']) {
       .toFile(p);
   sizes.push(`${i.width}x${i.height} ${(i.size / 1e6).toFixed(2)} MB`);
 }
-writeFileSync(path.join(ROOT, 'src/data/surfacemeans.json'), JSON.stringify(mean) + '\n');
+writeFileSync(path.join(ROOT, 'src/data/surfacemeans.json'), JSON.stringify(Object.fromEntries(LIST.map((s) => [s.id, mean[s.id]]))) + '\n');
 console.log(LIST.length, 'surfaces', (bytes / 1e6).toFixed(1), 'MB at 1024;', 'sheets', sizes.join(', '));

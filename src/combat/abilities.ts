@@ -424,14 +424,16 @@ export class Abilities {
   }
 
   // ---------------------------------------------------------------- putting things up
-  private spotAhead(a: Actor, dist: number): THREE.Vector3 | null {
+  private spotAhead(a: Actor, dist: number, over = false): THREE.Vector3 | null {
     const f = a.facing(new THREE.Vector3()),
       ph = this.sim.world.physics,
-      e = a.centre(new THREE.Vector3());
+      e = over ? a.eye(new THREE.Vector3()) : a.centre(new THREE.Vector3());
     const p = a.pos.clone().addScaledVector(f, dist);
-    if (!ph.clear(e, v.copy(p).setY(e.y))) return null;
+    if (!over && !ph.clear(e, v.copy(p).setY(e.y))) return null;
     const y = ph.floor(p.x, a.pos.y, p.z, 1.3, 2.4);
     if (Math.abs(y - a.pos.y) > 1.5 || y < -0.2) return null;
+    // over the top of something low, down to the far side of it
+    if (over && !(ph.clear(e, v.copy(p).setY(y + 1.25)) && ph.clear(v, w.copy(p).setY(y + 0.3)))) return null;
     return p.setY(y);
   }
   private put(a: Actor, what: Placed['what'], names: string[], at: THREE.Vector3, yaw: number, hp: number, life: number, mat: Mat, rise: number): Placed {
@@ -496,7 +498,7 @@ export class Abilities {
   }
   /** A gun that looks for targets by itself. */
   post(a: Actor): string | void {
-    const at = this.spotAhead(a, 1.5),
+    const at = this.spotAhead(a, 1.5) ?? this.spotAhead(a, 2.5, true),
       sim = this.sim;
     if (!at) return 'No room for it here';
     const c = this.put(a, 'post', ['post_base', 'post_gun'], at, a.yaw, 260, 18, 'metal', 1.1),

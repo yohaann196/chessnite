@@ -7,7 +7,7 @@ const oak = P('planks', OAKEN);
 
 /** Ten metres of pavement with its kerb towards +z. */
 export const pave: Plan = (k) => {
-  k.box([10, 0.35, 2.3], [0, -0.045, -0.1], P('slab', '#d2ccbf'), { fix: true, skip: 'yzxX' });
+  k.box([10, 0.35, 2.3], [0, -0.045, -0.1], P('slab', '#d2ccbf'), { fix: true, skip: 'yZxX' });
   for (let i = 0; i < 10; i++) k.box([0.985, 0.36, 0.2], [-4.5 + i, -0.05, 1.15], P('granite', shadeOf('#c9c4b8', 0.94 + k.rnd() * 0.1)), { skip: 'yz' });
   if (k.solid) k.cbox([10, 0.35, 2.5], [0, -0.045, 0]);
 };

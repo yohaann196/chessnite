@@ -251,8 +251,8 @@ export class LastSquad implements Mode, Match {
     a.yaw = Math.atan2(j.to.x - p.x, j.to.z - p.z);
     a.inv.wood = 40 + Math.floor(R() * 60);
     a.inv.mini = 2;
-    a.dmgMul = mine ? 0.8 : (0.56 + j.skill * 0.24) * this.soft;
-    if (mine) a.takenMul = 0.75;
+    a.dmgMul = mine ? 0.6 : (0.56 + j.skill * 0.24) * this.soft;
+    if (mine) a.takenMul = 0.9;
     const b = new Rival(mind, a, j.skill, this, j.to);
     if (!mine) b.settle += 14 * this.rookie;
     let l = this.teams.get(j.team);

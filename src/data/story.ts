@@ -889,7 +889,7 @@ export const JOBS: Job[] = [
       { do: 'clear', id: 'quarry', text: 'Clear Dunmore Quarry' },
       {
         do: 'plant',
-        what: 'howitzer',
+        what: 'howitzer_grey',
         at: [267, -114],
         r: 16,
         n: 2,

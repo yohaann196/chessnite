@@ -52,6 +52,7 @@ if (!isMainThread) {
     if (b.col) geoms.push({ ...b.col, name: q, kind: 'col' });
     if (b.spots.length) spots[q] = b.spots.map((s) => Object.values(s).flat().map((v) => +(v as number).toFixed(2)));
     size.push([q, b.lods[0].pos.length / 3, b.ms]);
+    if (process.env.HEALED && todo.includes(q)) console.log(q, 'faces', b.lods.map((m) => m.index.length / 3).join('/'), 'second side', b.healed.map((h) => h[0]).join('/'), 'turned', b.healed.map((h) => h[1]).join('/'));
   }
   writePack(path.join(import.meta.dirname, '../../public/assets/world/structures.bin'), geoms, { spots });
   console.log(`${todo.length} built in ${((Date.now() - t) / 1000).toFixed(1)} s; corners:`, size.sort((a, b) => b[1] - a[1]).slice(0, 12).map((b) => `${b[0]} ${b[1]}`).join(', '));
