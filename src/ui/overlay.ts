@@ -181,6 +181,17 @@ export class Overlay {
     g.fillStyle = color;
     g.fillText(s, x, y);
   }
+  /** Writing that keeps clear of what is written already, line by line upwards, or downwards. */
+  private line(s: string, x: number, y: number, color: string, weight = 600, down = false) {
+    const g = this.g,
+      size = 13 * this.scale,
+      high = 15 * this.scale;
+    g.font = `${weight} ${size}px ${FONT}, sans-serif`;
+    const w = g.measureText(s).width / 2 + 4 * this.scale;
+    for (const o of this.words) if (Math.abs(o.x - x) < o.w + w && Math.abs(o.y - y) < high) y = o.y + (down ? high : -high);
+    this.words.push({ x, y, w });
+    this.text(s, x, y, size, color, weight);
+  }
   private diamond(x: number, y: number, r: number, color: string, hollow = false) {
     const g = this.g;
     g.beginPath();
@@ -257,7 +268,7 @@ export class Overlay {
         if (!hurt && !aimed) continue;
         const q = this.above(cam, t, d);
         if (!q || this.covered(q.x, q.y, 60)) continue;
-        if (aimed) this.text(t.name, q.x, q.y - 10 * S, 13 * S, TONE.foe, 600);
+        if (aimed) this.line(t.name, q.x, q.y - 10 * S, TONE.foe);
         if (hurt) {
           const W = 46 * S * Math.max(0.6, Math.min(1, 24 / d)),
             f = Math.max(0, t.hp / t.maxHp);
@@ -286,7 +297,7 @@ export class Overlay {
       tri(g, q.x, q.y + 1, 6.5 * S);
       g.fillStyle = TONE.own;
       tri(g, q.x, q.y, 5 * S);
-      if (d < 45) this.text(t.name, q.x, q.y - 14 * S, 13 * S, TONE.own, 600);
+      if (d < 45) this.line(t.name, q.x, q.y - 14 * S, TONE.own);
     }
   }
   private lying(cam: THREE.PerspectiveCamera, l: Label, a: Actor | null) {
@@ -300,16 +311,7 @@ export class Overlay {
     g.fillRect(q.x - 3 * S, q.y - 3 * S, 6 * S, 6 * S);
     g.fillStyle = l.color;
     g.fillRect(q.x - 2 * S, q.y - 2 * S, 4 * S, 4 * S);
-    if (d < 5.5) {
-      // things that lie side by side: one line above the other
-      let y = q.y - 13 * S;
-      g.font = `500 ${13 * S}px ${FONT}, sans-serif`;
-      const wide = g.measureText(l.text).width / 2 + 4 * S,
-        high = 15 * S;
-      for (const o of this.words) if (Math.abs(o.x - q.x) < o.w + wide && Math.abs(o.y - y) < high) y = o.y - high;
-      this.words.push({ x: q.x, y, w: wide });
-      this.text(l.text, q.x, y, 13 * S, l.color, 500);
-    }
+    if (d < 5.5) this.line(l.text, q.x, q.y - 13 * S, l.color, 500);
     g.globalAlpha = 1;
   }
   private way(cam: THREE.PerspectiveCamera, w: Waypoint, a: Actor | null, through: boolean) {
@@ -338,8 +340,8 @@ export class Overlay {
     // out of the way of the sights, unless it is about somebody
     this.g.globalAlpha = Math.min(1, (w.tone === 'foe' ? 0.75 : 0.45) + Math.hypot(sx - this.w / 2, sy - this.h / 2) / (160 * S));
     this.diamond(sx, sy, 6.5 * S, c);
-    this.text(`${Math.round(d)} m`, sx, sy + 19 * S, 13 * S, TONE.plain, 600);
-    if (w.label) this.text(w.label, sx, sy - 19 * S, 13 * S, c, 600);
+    this.line(`${Math.round(d)} m`, sx, sy + 19 * S, TONE.plain, 600, true);
+    if (w.label) this.line(w.label, sx, sy - 19 * S, c);
     this.g.globalAlpha = 1;
   }
   /** What is going on around: fire from outside the picture, eyes that turn, things about to go off. */

@@ -386,7 +386,8 @@ function tree(name, o) {
             (j / seg) * turns,
             run / m,
             [mix(tint.r, tint2.r, h), mix(tint.g, tint2.g, h), mix(tint.b, tint2.b, h)],
-            [bark, 0, 255 * clamp(0.12 + sky * 0.9), 0],
+            // how thick a branch is, in millimetres: right in front of the lens it draws in, like its leaves
+            [bark, b.level && rad < 0.16 ? Math.round(rad * 1000) : 0, 255 * clamp(0.12 + sky * 0.9), 0],
           );
         }
       });
@@ -517,6 +518,8 @@ function rock(name, o) {
       ];
     }),
     wob = [0, 1, 2].map(() => [V(r() * 6, r() * 6, r() * 6), 1.4 + r() * 1.6]);
+  // it has come to rest on its flattest side
+  planes.push([V(0, -1, 0), 0.5]);
   // weld first: the geometry repeats its corners per face
   const map = new Map(),
     at = [],
@@ -532,43 +535,45 @@ function rock(name, o) {
     let R = 1;
     for (const [n, q] of planes) {
       const c = d.dot(n);
-      if (c > 0.05) R = -0.055 * Math.log(Math.exp(-R / 0.055) + Math.exp(-(q / c) / 0.055)); // soft minimum: worn edges
+      if (c > 0.05) R = -0.04 * Math.log(Math.exp(-R / 0.04) + Math.exp(-(q / c) / 0.04)); // soft minimum: worn edges
     }
     for (const [f, w] of wob) R += 0.045 * Math.sin(d.x * w * 2 + f.x) * Math.sin(d.y * w * 2.3 + f.y) * Math.sin(d.z * w * 1.9 + f.z);
     R += 0.014 * Math.sin(d.x * 19 + d.y * 7) * Math.sin(d.y * 23 + d.z * 11);
     v.multiplyScalar(R);
     v.set(v.x * o.s[0], v.y * o.s[1], v.z * o.s[2]);
   }
-  const lo = Math.min(...at.map((v) => v.y)),
-    nor = at.map(() => V());
-  for (let i = 0; i < ix.length; i += 3) {
-    const [a, b, c] = [at[ix[i]], at[ix[i + 1]], at[ix[i + 2]]],
-      n = b.clone().sub(a).cross(c.clone().sub(a));
-    for (const q of [ix[i], ix[i + 1], ix[i + 2]]) nor[q].add(n);
-  }
-  nor.forEach((n) => n.normalize());
-  for (const v of at) v.y -= lo + o.s[1] * 0.5;
+  const lo = Math.min(...at.map((v) => v.y));
+  for (const v of at) v.y -= lo + o.s[1] * 0.3;
   const pf = Float32Array.from(at.flatMap((v) => [v.x, v.y, v.z]));
   [o.t, o.t * 0.28, o.t * 0.07].forEach((n, lod) => {
     const [q] = MeshoptSimplifier.simplify(Uint32Array.from(ix), pf, 3, Math.floor(n) * 3, 0.4),
       G = new Geo(),
-      seen = new Map();
+      seen = new Map(),
+      face = [],
+      round = new Map();
     for (let i = 0; i < q.length; i += 3) {
-      const t = [q[i], q[i + 1], q[i + 2]],
-        f = V();
-      for (const k of t) f.add(nor[k]);
-      f.normalize();
+      const [a, b, c] = [at[q[i]], at[q[i + 1]], at[q[i + 2]]];
+      face.push(b.clone().sub(a).cross(c.clone().sub(a)));
+      for (let e = 0; e < 3; e++) round.set(q[i + e], [...(round.get(q[i + e]) ?? []), i / 3]);
+    }
+    for (let i = 0; i < q.length; i += 3) {
+      const own = face[i / 3],
+        f = own.clone().normalize();
       const ax = Math.abs(f.y) > 0.62 ? 1 : Math.abs(f.x) > Math.abs(f.z) ? 0 : 2,
         s = ax === 1 && f.y > 0 && o.moss ? o.moss : o.surf,
         m = SIZE[s] * (o.u ?? 1);
-      for (const k of t) {
-        const key = `${k}|${ax}|${s}`;
+      for (const k of [q[i], q[i + 1], q[i + 2]]) {
+        // light has to fall on the faces that are there, or they would throw shadows on each other: round over blunt edges only
+        const n = V();
+        for (const t of round.get(k)) if (face[t].angleTo(own) < 0.6) n.add(face[t]);
+        n.normalize();
+        const key = `${k}|${ax}|${s}|${n.toArray().map((v) => Math.round(v * 20))}`;
         let v = seen.get(key);
         if (v === undefined) {
           const a = at[k],
             uv = ax === 1 ? [a.x, -a.z] : ax === 0 ? [a.z * (f.x > 0 ? -1 : 1), a.y] : [a.x * (f.z > 0 ? 1 : -1), a.y],
-            sky = clamp(0.35 + a.y / (o.s[1] * 0.8), 0.3, 1) * (0.72 + 0.28 * nor[k].y);
-          v = G.v(a, nor[k], uv[0] / m, uv[1] / m, 1, [LAYER[s], 0, 255 * clamp(sky + 0.12), 0]);
+            sky = clamp(0.4 + a.y / (o.s[1] * 0.8), 0.3, 1) * (0.72 + 0.28 * n.y);
+          v = G.v(a, n, uv[0] / m, uv[1] / m, 1, [LAYER[s], 0, 255 * clamp(sky + 0.12), 0]);
           seen.set(key, v);
         }
         G.index.push(v);
@@ -581,9 +586,9 @@ function rock(name, o) {
 }
 rock('rock1', { seed: 3, cuts: 13, s: [1.7, 1.25, 1.35], t: 620, surf: 'rock', moss: 'mossrock' });
 rock('rock2', { seed: 8, cuts: 11, s: [1.35, 1.0, 1.6], t: 560, surf: 'mossrock' });
-rock('rock3', { seed: 21, cuts: 15, s: [1.15, 1.5, 1.2], t: 620, surf: 'rock', moss: 'mossrock' });
-rock('crag1', { seed: 34, cuts: 17, s: [2.6, 3.4, 2.1], t: 1100, surf: 'rock', u: 1.5 });
-rock('crag2', { seed: 55, cuts: 16, s: [3.2, 2.2, 2.5], t: 1100, surf: 'rock', u: 1.5 });
+rock('rock3', { seed: 21, cuts: 15, s: [1.35, 1.35, 1.2], t: 620, surf: 'rock', moss: 'mossrock' });
+rock('crag1', { seed: 34, cuts: 17, s: [3.2, 2.8, 2.5], t: 1500, surf: 'rock', u: 1.5 });
+rock('crag2', { seed: 55, cuts: 16, s: [3.5, 2.2, 2.6], t: 1500, surf: 'rock', u: 1.5 });
 rock('stone1', { seed: 5, cuts: 9, s: [0.3, 0.2, 0.25], t: 90, surf: 'rock', u: 0.6 });
 rock('stone2', { seed: 6, cuts: 8, s: [0.2, 0.13, 0.24], t: 70, surf: 'rock', u: 0.6 });
 

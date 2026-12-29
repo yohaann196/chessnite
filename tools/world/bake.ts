@@ -368,33 +368,56 @@ log('roads');
   log(`${filled} hollows silted up, the deepest had ${deepest.toFixed(1)} m`);
 }
 {
-  // the edge of a wall that runs across the grid looks like a saw: draw its contours straight, and leave it as steep as it is
   const keep = (x: number, z: number, q: number) =>
     smooth(3.2, 5.5, roadD[q]) *
     smooth(44, 58, Math.hypot(x - W.DAM.x, z - W.DAM.z)) *
     smooth(14, 24, Math.hypot(x - W.FALLS.x, z - W.FALLS.z)) *
     smooth(0, 6, inStrip(x, z));
-  for (let n = 0; n < 14; n++) {
-    const was = H.slice();
-    for (let j = 1; j < N - 1; j++)
-      for (let i = 1; i < N - 1; i++) {
-        const q = j * N + i,
-          e = was[q + 1],
-          w = was[q - 1],
-          s = was[q + N],
-          o = was[q - N],
-          h = was[q],
-          hx = (e - w) / 2,
-          hz = (s - o) / 2,
-          g = hx * hx + hz * hz,
-          tip = h - Math.max(e, w, s, o),
-          pit = Math.min(e, w, s, o) - h;
-        if (g < 1 && tip < 1 && pit < 1) continue;
-        const hxz = (was[q + N + 1] + was[q - N - 1] - was[q - N + 1] - was[q + N - 1]) / 4,
-          bend = tip > 1 ? -2 * tip : pit > 1 ? 2 * pit : ((e + w - 2 * h) * hz * hz - 2 * hx * hz * hxz + (s + o - 2 * h) * hx * hx) / g,
-          k = tip > 1 || pit > 1 ? 1 : smooth(1, 2, Math.sqrt(g));
-        H[q] += 0.22 * k * bend * keep(i - H2, j - H2, q);
+  const free = new Float32Array(N * N);
+  for (let q = 0; q < N * N; q++) free[q] = keep((q % N) - H2, Math.floor(q / N) - H2, q);
+  // which way a slope faces shows from a few steps away, not from one point of the grid to the next
+  const way = new Heightfield(new Float32Array(N * N), N, H2),
+    was = new Heightfield(new Float32Array(N * N), N, H2),
+    blur = (from: Float32Array, to: Float32Array, step: number) => {
+      for (let q = 2 * N + 2; q < N * N - 2 * N - 2; q++)
+        to[q] = (from[q - 2 * step] + from[q - step] + from[q] + from[q + step] + from[q + 2 * step]) / 5;
+    };
+  blur(H, was.data, 1);
+  blur(was.data, way.data, N);
+  // the edge of a wall that runs across the grid looks like a saw. Its contours are drawn straight, those of its rim and its foot
+  // as well, and it stays as steep as it is.
+  for (const reach of [1, 1.42, 2, 1]) {
+    was.data.set(H);
+    for (let j = 6; j < N - 6; j++)
+      for (let i = 6; i < N - 6; i++) {
+        const q = j * N + i;
+        if (!free[q]) continue;
+        const gx = (way.data[q + 1] - way.data[q - 1]) / 2,
+          gz = (way.data[q + N] - way.data[q - N]) / 2,
+          g = Math.hypot(gx, gz);
+        if (g < 0.4) continue;
+        const x = i - H2,
+          z = j - H2,
+          tx = (-gz / g) * reach,
+          tz = (gx / g) * reach,
+          along = (was.at(x + tx, z + tz) + was.at(x - tx, z - tz)) / 2;
+        H[q] += 0.5 * smooth(0.4, 0.8, g) * free[q] * (along - was.data[q]);
       }
+  }
+  // then frost takes the points off: neither a crest nor a crease is sharper than this
+  const SHARP = 0.6,
+    h = was.data;
+  for (let n = 0; n < 40; n++) {
+    h.set(H);
+    for (let q = 6 * N; q < N * N - 6 * N; q++) {
+      const i = q % N;
+      if (i < 6 || i >= N - 6 || !free[q]) continue;
+      const near = h[q + 1] + h[q - 1] + h[q + N] + h[q - N],
+        far = h[q + N + 1] + h[q + N - 1] + h[q - N + 1] + h[q - N - 1],
+        off = h[q] - (near * 4 + far) / 20,
+        over = Math.abs(off) - SHARP;
+      if (over > 0) H[q] -= Math.sign(off) * over * 0.7 * free[q];
+    }
   }
   log('walls');
 }
@@ -730,11 +753,23 @@ const wAt = (k: number, x: number, z: number) =>
   wt[k][Math.max(0, Math.min(M - 1, Math.floor((z + H2) / S))) * M + Math.max(0, Math.min(M - 1, Math.floor((x + H2) / S)))];
 const roadAt = (x: number, z: number) =>
   roadD[Math.max(0, Math.min(N - 1, Math.round(z + H2))) * N + Math.max(0, Math.min(N - 1, Math.round(x + H2)))];
+/** Nothing with roots grows out of a yard. A boulder keeps clear of walls and roads, and never lies across a crest. */
+const rests = (name: string, x: number, z: number, s: number) => {
+  if (NATURE[name].kind !== 'rock') return wAt(PATH, x, z) < 0.5 || roadAt(x, z) < 4;
+  const r = size[name].crown * s * 0.85;
+  if (!clearOf(x, z, r) || roadAt(x, z) < r + 1.5) return false;
+  for (let a = 0; a < 4 && r > 0.7; a++) {
+    const c = Math.cos((a * Math.PI) / 4) * r,
+      d = Math.sin((a * Math.PI) / 4) * r;
+    if ((field.at(x + c, z + d) + field.at(x - c, z - d)) / 2 < field.at(x, z) - 0.2 * r) return false;
+  }
+  return true;
+};
 const add = (name: string, x: number, z: number, s: number, pad = 1, near = 1.2) => {
   const t = NATURE_IDS.indexOf(name);
   if (t < 0) throw new Error(`no plant ${name}`);
   const p: Plant = { t, x, z, ry: rnd(), s, v: rnd() };
-  if (!clearOf(x, z, near) || !free(p, pad)) return false;
+  if (!clearOf(x, z, near) || !free(p, pad) || !rests(name, x, z, s)) return false;
   plants.push(p);
   const k = key(x, z);
   (grid.get(k) ?? grid.set(k, []).get(k)!).push(p);

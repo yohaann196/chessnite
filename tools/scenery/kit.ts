@@ -520,6 +520,10 @@ export class Kit {
     seg = 16,
     o: { col?: boolean; rx?: number; rz?: number; ry?: number; hard?: boolean; arc?: [number, number]; cut?: boolean } = {},
   ) {
+    const wide = Math.max(0.02, ...prof.map((q) => q[0])),
+      part = o.arc ? Math.abs(o.arc[1] - o.arc[0]) / 360 : 1;
+    // more than eight sides are meant to look round: then no side may lie further than 6 mm from the curve
+    if (seg > 8) seg = Math.max(seg, Math.min(40, Math.ceil((Math.PI / Math.acos(1 - 0.006 / wide)) * part)));
     if (this.lod) seg = Math.max(5, Math.round(seg * (this.lod === 1 ? 0.6 : 0.4)));
     this.at(
       x,
@@ -1324,17 +1328,24 @@ export class Kit {
       warm = new Float32Array(V),
       a = new THREE.Vector3(),
       nn = new THREE.Vector3(),
-      cen = new THREE.Vector3();
+      cen = new THREE.Vector3(),
+      at = (q: number) => new THREE.Vector3().fromArray(p, q * 3),
+      way = (q: number) => new THREE.Vector3().fromArray(n, q * 3);
     for (let i = 0; i < tri.length; i += 4) {
       const v = [tri[i], tri[i + 1], tri[i + 2]];
       cen.set(0, 0, 0);
       for (const q of v) cen.add(a.fromArray(p, q * 3));
       cen.multiplyScalar(1 / 3);
+      // the flat faces of a coarse round thing lie this far under the skin of the fine one
+      const under = this.lod
+        ? Math.max(...v.map((q, k) => (at(q).distanceTo(at(v[(k + 1) % 3])) / 2) * Math.tan(way(q).angleTo(way(v[(k + 1) % 3])) / 4)))
+        : 0;
       for (const q of v) {
         if (wgt[q] >= 3) continue;
         a.fromArray(p, q * 3).lerp(cen, 0.14);
         nn.fromArray(n, q * 3);
-        const s = shade.sky(a, nn, rays);
+        let s = shade.sky(a, nn, rays);
+        for (let k = 0; k < 3 && under > 0.003; k++) s = Math.max(s, shade.sky(a.addScaledVector(nn, under * 0.6), nn, rays));
         if (s < 0) continue;
         sky[q] += s;
         warm[q] += shade.warm(a, nn);

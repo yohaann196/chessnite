@@ -133,7 +133,14 @@ export function surfaceMaterial(noise: THREE.Texture) {
       `attribute vec4 _data;\nflat out int vLayer; out float vGlow, vSky, vWarm; out vec2 vSUv; out vec3 vWPos;\n${s.vertexShader}`
         .replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\nvLayer = int(_data.x + .5); vGlow = _data.y / 255.; vSky = _data.z / 255.; vWarm = _data.w / 255.; vSUv = uv;',
+          `#include <begin_vertex>\nvLayer = int(_data.x + .5); vGlow = _data.y / 255.; vSky = _data.z / 255.; vWarm = _data.w / 255.; vSUv = uv;
+        #ifdef USE_BATCHING
+        if (vLayer == ${SURFACE.bark}) {
+          // a branch right in front of the lens draws in to nothing, like its leaves; for bark the second number is how thick it is
+          transformed -= normal * _data.y * .001 * smoothstep(2.8, 1.5, distance((modelMatrix * batchingMatrix * vec4(position, 1.)).xyz, cameraPosition));
+          vGlow = 0.;
+        }
+        #endif`,
         )
         .replace(
           '#include <project_vertex>',

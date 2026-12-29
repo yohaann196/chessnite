@@ -47,6 +47,9 @@
 - The loch mirrors its shores without drawing them twice: `src/world/mirror.ts` keeps a plan of the valley, heights and
   colours, and the water follows each ray across it.
 - Smoke, fire and explosions are short films made with a small fluid simulation (`tools/fx/fluid.py`).
+- Pictures travel as WebP and are packed on the graphics card when they arrive (`src/core/squeeze.ts`): BC7 on computers,
+  ASTC on phones, a quarter of the memory either way. Each one is compared with its original before it takes over, because
+  drivers make mistakes; after the first one the pictures stay unpacked.
 - `src/core/quality.ts` has four levels. `governor.ts` watches the frame time and first lowers the resolution, then the
   level. A machine that draws in software is found out at the start and gets the lowest level.
 - Shaders are compiled behind the loading page (`Renderer.warm`), so that nothing stops the game later.
