@@ -7,7 +7,7 @@
  *   npm run test:speed -- --place harrow --parts    what each part costs; --parts shadow asks only for those
  *   npm run test:speed -- --size 1440x900@2         the window, and how sharp the screen is
  *   npm run test:speed -- --gl metal                metal, d3d11, d3d11-warp, gl, vulkan or swiftshader
- *   npm run test:speed -- --browser webkit          Safari's engine instead of Chrome
+ *   npm run test:speed -- --browser webkit          Safari's engine instead of Chrome's; or firefox
  *   npm run test:speed -- --play 15                 what a visitor gets: on automatic, how evenly pictures come for so many seconds
  *   npm run test:speed -- --look                    no times: pictures instead, as text that can be taken from a log
  *   npm run test:speed -- --pack                    pack textures on the graphics card even if there is none
@@ -233,25 +233,83 @@ async function measure({ quality, places, parts, seconds, look }) {
   return result;
 }
 
-/** Also in the page: lets the game run as it does for everybody, and notes when each picture comes. */
+/** In the page as well: writes down what the game does and when, to explain long pictures later. */
+async function follow() {
+  const g = game.app.game,
+    notes = (globalThis.notes = []),
+    note = (what, ms = 0) => notes.push({ t: performance.now(), what, ms }),
+    /** what `o` does under this name, with its time if it is long enough */
+    on = (o, does, name = does, least = 0) => {
+      const f = o[does];
+      o[does] = function (...a) {
+        const t = performance.now(),
+          r = f.apply(this, a),
+          ms = performance.now() - t;
+        if (ms >= least) note(typeof name === 'function' ? name(a) : name, ms);
+        return r;
+      };
+    };
+  on(g, 'frame', 'own code', 8);
+  on(g.renderer, 'render', 'drawing', 6);
+  on(g, 'setQuality', ([q]) => `preset ${q}`);
+  on(g, 'ready', 'new shaders and pictures behind a preset');
+  on(g, 'resize', () => `resolution ${Math.round(g.renderer.scale * 100)} %`);
+  const s = await g.renderer.squeezer();
+  if (s) on(s, 'begin', 'packing');
+  const c = g.renderer.gl.getContext();
+  for (const f of [
+    'texSubImage2D',
+    'texSubImage3D',
+    'bufferData',
+    'bufferSubData',
+    'linkProgram',
+    'getProgramParameter',
+    'readPixels',
+    'getBufferSubData',
+    'clientWaitSync',
+    'generateMipmap',
+  ])
+    on(c, f, f, 2);
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries())
+        note(
+          `browser: ${e.scripts.map((s) => `${s.invoker}${s.sourceFunctionName ? ` ${s.sourceFunctionName}` : ''} ${Math.round(s.duration)}`).join(', ') || 'no script'}, style ${Math.round(e.startTime + e.duration - (e.styleAndLayoutStart || e.startTime + e.duration))}`,
+          e.duration,
+        );
+    }).observe({ type: 'long-animation-frame' });
+  } catch {}
+}
+/** And here: lets the game run as it does for everybody, and notes when each picture comes. */
 async function watch({ seconds, walk }) {
   const g = game.app.game,
     beats = [],
     each = [],
+    ends = [],
     from = g.sim.player.pos.clone(),
     t0 = performance.now();
   let last = 0,
-    way = 0;
+    way = 0,
+    mark = { s: 0, way: 0 };
   await new Promise((done) => {
     const look = (now) => {
       way += from.distanceTo(g.sim.player.pos);
       from.copy(g.sim.player.pos);
-      if (last) beats.push(now - last);
+      if (last) {
+        beats.push(now - last);
+        ends.push(now);
+      }
       last = now;
       const s = Math.floor((performance.now() - t0) / 1000);
       each[s] = (each[s] ?? 0) + 1;
       if (walk) {
-        // along a wide circle, with a look around now and then
+        // some browsers take the mouse away from a test, and that pauses the game
+        if (game.ui.overlay.value === 'pause') g.closeOverlay();
+        // along a wide circle, with a look around now and then, and away from walls
+        if (s > mark.s) {
+          if (way - mark.way < 1) g.rig.yaw += 2.2;
+          mark = { s, way };
+        }
         g.sim.player.invulnerable = true;
         g.rig.yaw += 0.006 + 0.03 * Math.max(0, Math.sin((now - t0) / 900) - 0.8);
         g.input.press('fwd', true);
@@ -262,6 +320,23 @@ async function watch({ seconds, walk }) {
     requestAnimationFrame(look);
   });
   g.input.press('fwd', false);
+  await new Promise((f) => setTimeout(f, 200));
+  // what went on during the longest ones and right before
+  const why = beats
+    .map((ms, i) => ({ ms, end: ends[i] }))
+    .filter((b) => b.ms > 34)
+    .sort((a, b) => b.ms - a.ms)
+    .slice(0, 9)
+    .sort((a, b) => a.end - b.end)
+    .map(({ ms, end }) => {
+      const list = new Map();
+      for (const n of notes)
+        if (n.t > end - ms - 12 && n.t - n.ms < end + 4) {
+          const had = list.get(n.what) ?? [0, 0];
+          list.set(n.what, [had[0] + 1, had[1] + n.ms]);
+        }
+      return `${((end - t0) / 1000).toFixed(1)} s: ${Math.round(ms)} ms: ${[...list].map(([k, [n, t]]) => `${n > 1 ? `${n} × ` : ''}${k}${t >= 1 ? ` ${t.toFixed(0)} ms` : ''}`).join('; ') || 'nothing of ours'}`;
+    });
   const over = (ms) => (beats.filter((b) => b > ms).length / beats.length) * 100;
   return {
     rate: (beats.length * 1000) / beats.reduce((n, b) => n + b, 0),
@@ -275,17 +350,19 @@ async function watch({ seconds, walk }) {
     work: g.work,
     size: [g.renderer.gl.domElement.width, g.renderer.gl.domElement.height].join('x'),
     way,
+    why,
+    state: [game.ui.screen.value, game.ui.overlay.value ?? 'playing', g.paused ? 'paused' : ''].join(' '),
   };
 }
 
 const pw = await playwright(),
   server = await preview({ logLevel: 'error', preview: { port: 4900 + Math.floor(Math.random() * 90), host: '127.0.0.1' } }),
   url = `http://127.0.0.1:${server.httpServer.address().port}/`,
-  engine = opt('browser', 'chrome'),
+  engine = opt('browser', 'chromium'),
   soft = /swiftshader|warp/.test(gl),
   browser =
-    engine === 'webkit'
-      ? await pw.webkit.launch({ headless: false })
+    engine !== 'chromium'
+      ? await pw[engine].launch({ headless: false })
       : await pw.chromium.launch({
           headless: soft && !opt('head', false),
           channel: opt('channel', undefined),
@@ -355,10 +432,12 @@ if (play) {
   const tell = (what, r) =>
     console.log(
       `${what}: ${r.rate.toFixed(1)} pictures a second, ${r.late.toFixed(1)} % later than 25 ms, ${r.stuck.toFixed(1)} % later than 42 ms, the longest ${r.worst.map((b) => Math.round(b)).join(', ')} ms\n` +
-        `  ${r.preset}, ${r.size} (${Math.round(r.scale * 100)} %), graphics card ${r.card.toFixed(1)} ms, own code ${r.work.toFixed(1)} ms, ${Math.round(r.way)} metres; second by second: ${r.each.join(' ')}`,
+        `  ${r.preset}, ${r.size} (${Math.round(r.scale * 100)} %), graphics card ${r.card.toFixed(1)} ms, own code ${r.work.toFixed(1)} ms, ${Math.round(r.way)} metres, ${r.state}; second by second: ${r.each.join(' ')}\n` +
+        r.why.map((w) => `    ${w.slice(0, 700)}\n`).join(''),
     );
   console.log(await page.evaluate(() => game.app.game.renderer.card));
   const seconds = play === true ? 15 : Number(play);
+  await page.evaluate(follow);
   tell('on the way in', await page.evaluate(watch, { seconds: Math.min(9, seconds), walk: false }));
   for (let i = 0; i < 40 && (await page.evaluate(() => !!game.ui.film.value)); i++) {
     await page.keyboard.down('Space');
