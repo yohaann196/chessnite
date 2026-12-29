@@ -63,7 +63,7 @@ async function measure({ quality, places, parts, seconds }) {
   let anew = false;
   const draw = () => {
     if (anew) w.sky.shadow.touch();
-    r.render(1 / 60);
+    r.render();
   };
   if (g.qualityId !== quality) {
     g.auto = false;
@@ -177,7 +177,8 @@ async function measure({ quality, places, parts, seconds }) {
     });
     if (!parts) continue;
     const { scenery } = w,
-      ps = r.composer.passes,
+      { look } = r.chain,
+      had = { ...look },
       skins = [],
       things = [];
     sim.root.traverse((o) => o.castShadow && (o.isSkinnedMesh ? skins : things).push(o));
@@ -197,13 +198,10 @@ async function measure({ quality, places, parts, seconds }) {
         mountains: see(w.range.group),
         sky: see(w.sky.dome),
         people: see(sim.root),
-        ...Object.fromEntries(
-          ps
-            .map((q, i) => [q, i])
-            .slice(1, -1)
-            .filter(([q]) => q.enabled)
-            .map(([q, i]) => [`effects: ${q.name} ${i}`, [() => (q.enabled = false), () => (q.enabled = true)]]),
-        ),
+        ...((had.ao || had.soft) && {
+          'shade in corners, smoke': [() => (look.ao = look.soft = false), () => Object.assign(look, had)],
+        }),
+        ...(had.bloom && { glow: [() => (look.bloom = false), () => Object.assign(look, had)] }),
       };
     at.parts = {};
     for (const scale of [1, 0.1]) {

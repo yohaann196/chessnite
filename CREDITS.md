@@ -79,12 +79,14 @@ Libraries in the build. Their full licence texts are written to `dist/licences.m
 |---|---|---|
 | [three.js](https://github.com/mrdoob/three.js) | rendering | MIT |
 | [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) | collision and line of sight | MIT |
-| [postprocessing](https://github.com/pmndrs/postprocessing) | bloom, grading, anti-aliasing | Zlib |
-| [N8AO](https://github.com/N8python/n8ao) | ambient occlusion | CC0 |
 | [Preact](https://github.com/preactjs/preact) and [signals](https://github.com/preactjs/signals) | interface | MIT |
 | [howler.js](https://github.com/goldfire/howler.js) | audio | MIT |
 | [nipplejs](https://github.com/yoannmoinet/nipplejs) | thumb stick | MIT |
 | [simplex-noise](https://github.com/jwagner/simplex-noise.js) | ground and woods | MIT |
+
+The last steps of a picture are written for this game after published methods: edges after FXAA 3.11 by Timothy Lottes
+(NVIDIA), detail after Contrast Adaptive Sharpening by AMD, colours after AgX by Troy Sobotka in the short form by
+Benjamin Wrensch.
 
 Building it uses Vite, TypeScript, Vitest, Playwright, Prettier, sharp, glTF-Transform, meshoptimizer and Blender's
 `bpy`.

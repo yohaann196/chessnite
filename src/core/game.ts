@@ -262,7 +262,7 @@ export class Game {
     this.h = Math.max(1, innerHeight);
     this.rig.cam.aspect = this.w / this.h;
     this.rig.cam.updateProjectionMatrix();
-    this.fx.soft(this.renderer.configure(q, this.world.scene, this.rig.cam, this.w, this.h, this.fx.air));
+    this.fx.soft(this.renderer.configure(q, this.world.scene, this.rig.cam, this.w, this.h, this.fx));
     this.overlay.resize(this.w, this.h);
     this.fx.particles.budget = q.bloom ? 1 : 0.6;
     this.sim.viewDist = q.lod > 1 ? 210 : q.lod > 0.7 ? 170 : 130;
@@ -339,7 +339,7 @@ export class Game {
       scene.add(spare);
       this.sim.player?.view?.outline();
       for (;;) {
-        await this.renderer.warm(scene, this.rig.cam, onStep, this.fx.air);
+        await this.renderer.warm(scene, this.rig.cam, onStep, this.fx);
         let ms = 0;
         // the first picture also sends all the models and textures over, so it does not count
         for (let i = 0; i < 3; i++) {
@@ -481,7 +481,7 @@ export class Game {
     });
     // last, so the press that closes a menu is over before the player can act on it
     this.menu?.update(dt);
-    if (draw) this.renderer.render(dt);
+    if (draw) this.renderer.render();
   }
   step(dt: number, n = 1, draw = false) {
     for (let i = 0; i < n; i++) this.frame(dt, draw && i === n - 1);

@@ -41,9 +41,9 @@ async function main() {
     const focus = cam.position.clone().addScaledVector(dir, Q.shadowR * 0.6);
     w.update(3.3, cam, focus, true);
     w.prepare(r.gl, cam.position);
-    r.render(0.016);
+    r.render();
     w.update(0.016, cam, focus, true);
-    r.render(0.016);
+    r.render();
     g.drawImage(r.gl.domElement, (i % cols) * W, Math.floor(i / cols) * H, W, H);
     info = { calls: r.gl.info.render.calls, tris: r.gl.info.render.triangles };
   }
@@ -52,7 +52,7 @@ async function main() {
   Object.assign(window as any, { world: w, rend: r, camera: cam, T: THREE });
   /** draw the last view once more, for trying things out from the console */
   (window as any).again = () => {
-    r.render(0.016);
+    r.render();
     g.drawImage(r.gl.domElement, ((views.length - 1) % cols) * W, Math.floor((views.length - 1) / cols) * H, W, H);
   };
   (window as any).ready = true;

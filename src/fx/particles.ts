@@ -76,7 +76,9 @@ export class Particles {
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      blendEquation: THREE.AddEquation,
+      // whatever it hides takes no shade any more, see Chain
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       uniforms: {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         uMap: { value: sheets },

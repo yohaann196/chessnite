@@ -169,8 +169,8 @@ const aim = (d: number, w: number, h: number) => {
   sky.follow(look, cam);
   r.exposure = sky.exposure * num('exp', 1);
   r.configure(Q, scene, cam, w, h);
-  r.render(0.016);
-  r.render(0.016);
+  r.render();
+  r.render();
 };
 sky.shadowRadius = num('sr', 24);
 sky.shadow.fine = num('fine', Q.fine);

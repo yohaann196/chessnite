@@ -36,7 +36,7 @@ async function main() {
   cam.lookAt(x, y + num('ty', 1.4), z);
   cam.updateMatrixWorld();
   w.scene.add(fx.ground);
-  fx.soft(r.configure(Q, w.scene, cam, W, H, fx.air));
+  fx.soft(r.configure(Q, w.scene, cam, W, H, fx));
   fx.floorAt = (p) => w.physics.floor(p.x, p.y + 0.3, p.z, 0.5, 30);
   r.exposure = w.sky.exposure;
   const dir = cam.getWorldDirection(new THREE.Vector3());
@@ -99,7 +99,7 @@ async function main() {
       w.update(dt, cam, focus);
       fx.update(dt, cam);
     }
-    r.render(0.016);
+    r.render();
     g.drawImage(r.gl.domElement, (i % cols) * W, Math.floor(i / cols) * H, W, H);
   }
   r.gl.domElement.remove();

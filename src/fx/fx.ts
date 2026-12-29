@@ -67,6 +67,8 @@ export class Fx {
   flying!: Flying;
   /** what floats in the air; drawn after everything solid */
   readonly air = new THREE.Scene();
+  /** the shade right below people, when it is put together with that in corners */
+  readonly shade = new THREE.Scene();
   /** what lies on the ground, and the light of shots and blasts */
   readonly ground = new THREE.Group();
   private airGroup = new THREE.Group();
@@ -101,11 +103,15 @@ export class Fx {
       if (!!m.defines.SOFT === on && this.airGroup.parent) continue;
       if (on) m.defines.SOFT = 1;
       else delete m.defines.SOFT;
-      m.depthTest = !on;
       m.needsUpdate = true;
     }
     if (!!this.contact.mat.defines.SOFT !== on || !this.contact.mesh.parent) this.contact.soft(on);
-    (on ? this.air : this.ground).add(this.airGroup, this.contact.mesh);
+    (on ? this.air : this.ground).add(this.airGroup);
+    (on ? this.shade : this.ground).add(this.contact.mesh);
+  }
+  /** Nothing hangs in the air. */
+  idle() {
+    return !this.particles.count && this.ribbons.idle;
   }
   /** Take over the light of the day. */
   sky(s: Sky) {

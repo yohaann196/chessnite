@@ -3,7 +3,7 @@ import type { Actor } from '../actors/actor';
 import type { BoneName } from '../actors/rig';
 import { BULK } from '../actors/view';
 import { FAR_SUN, farU } from '../world/light';
-import { airU } from './sheets';
+import { depthU } from '../core/chain';
 
 const N = 32,
   /** so many of BULK keep the sky from the ground; the others only stand in the way of lamps */ OPEN = 9,
@@ -56,7 +56,7 @@ export class Contact {
       blendDst: THREE.SrcColorFactor,
       blendSrcAlpha: THREE.ZeroFactor,
       blendDstAlpha: THREE.OneFactor,
-      uniforms: { ...farU, uWho: { value: this.who }, uH: { value: height16 }, uDepth: airU.uDepth, uView: airU.uView, uDay: this.day },
+      uniforms: { ...farU, uWho: { value: this.who }, uH: { value: height16 }, uDepth: depthU.uDepth, uNear: depthU.uNear, uDay: this.day },
       vertexShader: /* glsl */ `uniform highp sampler2D uWho, uH; flat out int vWho; flat out vec4 vAt, vLie, vLamp; out vec3 vW; out float vZ;
         ${FAR_SUN}
         void main() {
@@ -75,7 +75,7 @@ export class Contact {
           #endif
           vec4 p = viewMatrix * vec4(w, 1.); vW = w; vZ = p.z; gl_Position = projectionMatrix * p;
         }`,
-      fragmentShader: /* glsl */ `uniform highp sampler2D uWho, uDepth, uH; flat in int vWho; flat in vec4 vAt, vLie, vLamp; in vec3 vW; in float vZ; uniform vec4 uView; uniform vec2 uDay;
+      fragmentShader: /* glsl */ `uniform highp sampler2D uWho, uDepth, uH; flat in int vWho; flat in vec4 vAt, vLie, vLamp; in vec3 vW; in float vZ; uniform vec2 uNear, uDay;
         ${FAR_SUN}
         const ivec2 LIMB[${LIMBS.length}] = ivec2[${LIMBS.length}](${LIMBS.map(([a, b]) => `ivec2(${part(a) + 2}, ${part(b) + 2})`).join(', ')});
         const float THIN[${LIMBS.length}] = float[${LIMBS.length}](${LIMBS.map((l) => l[2].toFixed(2)).join(', ')});
@@ -89,7 +89,9 @@ export class Contact {
         void main() {
           vec3 w = vW;
           #ifdef SOFT
-          float d = texture(uDepth, gl_FragCoord.xy * uView.xy).r; w = cameraPosition + (vW - cameraPosition) * (uView.z * uView.w) / ((uView.w - uView.z) * d - uView.w) / vZ;
+          // half the size of the world, and of four places the one furthest away, see Chain
+          ivec2 at = ivec2(gl_FragCoord.xy) * 2, last = textureSize(uDepth, 0) - 1; float d = 0.; for (int i = 0; i < 4; i++) d = max(d, texelFetch(uDepth, min(at + ivec2(i & 1, i >> 1), last), 0).r);
+          w = cameraPosition + (vW - cameraPosition) * (uNear.x * uNear.y) / ((uNear.y - uNear.x) * d - uNear.y) / vZ;
           #endif
           vec2 q = w.xz - vAt.xz; float above = w.y - (vLie.w > .5 ? textureLod(uH, (w.xz + 512.5) / 1025., 0.).r : vAt.y + dot(vLie.xy, q));
           float k = smoothstep(.12, .03, above) * smoothstep(1., .6, length(q) / vAt.w), hid = 0.; vec3 l = vec3(0., 1., 0.);
@@ -114,7 +116,12 @@ export class Contact {
           // a lit room is bright by itself, too, and gets little of the sky
           float room = length(x) - 1., sun = uDay.x * farSun(w, 1.), sky = uDay.y * (1. - .75 * room) + .5 * lamp * room;
           // a little more than there is, the way painters do it
-          float all = max(sun + sky + lamp, 1e-4); gl_FragColor = vec4(vec3(1. - vLie.z * (sky * (1. - pow(open, 1.5)) * k + lamp * hid) / all), 1.);
+          float all = max(sun + sky + lamp, 1e-4); float left = 1. - vLie.z * (sky * (1. - pow(open, 1.5)) * k + lamp * hid) / all;
+          #ifdef SOFT
+          gl_FragColor = vec4(1., left, 1., 1.);
+          #else
+          gl_FragColor = vec4(vec3(left), 1.);
+          #endif
         }`,
     });
     this.mesh = new THREE.Mesh(this.sheet, this.mat);

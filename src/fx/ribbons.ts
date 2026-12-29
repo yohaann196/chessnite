@@ -16,6 +16,7 @@ export class Ribbons {
   private T: THREE.InstancedBufferAttribute;
   private lo = N;
   private hi = -1;
+  private until = -1;
   constructor() {
     this.g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3));
     this.g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -36,6 +37,8 @@ export class Ribbons {
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       side: THREE.DoubleSide,
       forceSinglePass: true,
       uniforms: { uTime: worldU.uTime, ...airU },
@@ -83,8 +86,13 @@ export class Ribbons {
     this.B.setXYZW(i, b.x, b.y, b.z, w1);
     this.C.setXYZW(i, c.r * bright, c.g * bright, c.b * bright, alpha);
     this.T.setXYZ(i, worldU.uTime.value - 1e-4, life, solid ? 1 : 0);
+    this.until = Math.max(this.until, worldU.uTime.value + life);
     this.lo = Math.min(this.lo, i);
     this.hi = Math.max(this.hi, i);
+  }
+  /** none is to be seen */
+  get idle() {
+    return worldU.uTime.value > this.until;
   }
   flush() {
     if (this.hi < 0) return;
@@ -103,6 +111,7 @@ export class Ribbons {
   }
   clear() {
     (this.T.array as Float32Array).fill(-1e6);
+    this.until = -1;
     this.lo = 0;
     this.hi = N - 1;
   }

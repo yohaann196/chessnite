@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BASE, letGo } from '../core/assets';
+import { depthU, KEY } from '../core/chain';
 import { worldU } from '../world/light';
 
 /** The moving pictures: an explosion, a puff of smoke, a flame, and one sheet of small things. */
@@ -64,8 +65,7 @@ export async function loadSheets(size: 1024 | 512): Promise<THREE.DataArrayTextu
 
 /** What everything that floats in the air needs to know. */
 export const airU = {
-  uDepth: { value: null as THREE.Texture | null },
-  /** one divided by the picture's size, near and far */ uView: { value: new THREE.Vector4(1, 1, 0.1, 1000) },
+  uKey: depthU.uKey,
   uSunDir: worldU.uSunDir,
   /** light on a white wall that faces the sun */ uSun: { value: new THREE.Color(1.4, 1.3, 1.1) },
   uSkyLight: { value: new THREE.Color(0.5, 0.6, 0.7) },
@@ -74,8 +74,8 @@ export const airU = {
 /** How much of something at this depth is in front of the world, fading over `soft` metres. */
 export const IN_FRONT = /* glsl */ `
 #ifdef SOFT
-uniform highp sampler2D uDepth; uniform vec4 uView;
-float inFront(float z, float soft) { float d = texture2D(uDepth, gl_FragCoord.xy * uView.xy).r; float w = (uView.z * uView.w) / ((uView.w - uView.z) * d - uView.w); return clamp((z - w) / max(soft, -z * .004), 0., 1.); }
+uniform highp sampler2D uKey; ${KEY}
+float inFront(float z, float soft) { return clamp((keyAt(texelFetch(uKey, ivec2(gl_FragCoord.xy) >> 1, 0).ba) + z) / max(soft, -z * .004), 0., 1.); }
 #else
 float inFront(float z, float soft) { return 1.; }
 #endif

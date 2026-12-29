@@ -91,9 +91,9 @@ export const CREDITS: { title: string; list: Credit[] }[] = [
       },
       { what: 'AgX colours', who: 'Troy Sobotka, Benjamin Wrensch', licence: 'MIT', url: 'https://github.com/sobotka/AgX' },
       {
-        what: 'three.js, three-mesh-bvh, postprocessing, N8AO, Preact, howler.js, nipplejs, simplex-noise',
+        what: 'three.js, three-mesh-bvh, Preact, howler.js, nipplejs, simplex-noise',
         who: 'their contributors',
-        licence: 'MIT, Zlib and CC0',
+        licence: 'MIT',
         url: 'https://threejs.org',
       },
     ],
