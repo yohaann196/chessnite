@@ -5,7 +5,7 @@
   {"id": "stucco", "from": "rosePlaster", "m": 3.2, "grey": 0.7},
   {"id": "flaked", "from": "flakedPlaster", "m": 2.6},
   {"id": "sandstone", "from": "sandstone", "m": 2.4},
-  {"id": "blocks", "from": "blocks", "m": 3.0},
+  {"id": "blocks", "from": "blocks", "m": 3.0, "even": 0.85},
   {"id": "castle", "from": "castle", "m": 2.6},
   {"id": "rubble", "from": "rubbleWall", "m": 2.6},
   {"id": "brick", "from": "oldBrick", "m": 2.75, "sat": 0.6, "even": 0.75},

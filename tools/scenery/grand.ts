@@ -185,11 +185,37 @@ export const manor: Plan = (k) => {
                 ),
               );
           }
+      // the hall's outer wall is an inner wall in here
+      k.film(() => {
+        const x = -s * (WX / 2 - 0.262),
+          z = WZ - 0.5;
+        for (const f of [0, 1])
+          k.wall(
+            [x, s * z],
+            [x, -s * z],
+            f ? h[0] : 0,
+            (f ? y1 : h[0]) - 0.2,
+            0.01,
+            LIME,
+            null,
+            [{ x: z - s * 2.0, y: (f ? h[0] : 0) + 0.02, w: f ? 1.6 : 2.4, h: f ? 2.6 : 3.1 }],
+            {
+              col: false,
+            },
+          );
+      });
       const mid = 0;
       if (s < 0) {
         // library
-        for (const x of [-3.6, -1.8, 0, 1.8, 3.4]) shelf(k, x, -WZ + 0.75, 0, 0.02, 1.7, 3.2, '#5f452f');
-        for (const z of [-3.4, 3.4]) shelf(k, -a + 0.75, z, 90, 0.02, 1.7, 3.2, '#5f452f');
+        for (const [x, w] of [
+          [-4.42, 0.7],
+          [-1.68, 1.75],
+          [1.68, 1.75],
+          [4.42, 0.7],
+        ])
+          shelf(k, x, -WZ + 0.75, 0, 0.02, w, 3.2, '#5f452f');
+        for (const x of [-3.35, 0, 3.35]) shelf(k, x, -WZ + 0.75, 0, 0.02, 1.35, 0.84, '#5f452f');
+        for (const z of [-4.2, 4.2]) shelf(k, -a + 0.75, z, 90, 0.02, 1.5, 3.2, '#5f452f');
         hearth(k, -a + 0.5, 0, 90, 0.02, P('marble', '#ede8dc'), true, h[0]);
         rug(k, mid, 0.4, 5.4, 4.4, '#6a2f2b');
         table(k, 0.4, 0.4, 0, 2.2, 1.1, '#5f452f', 0.02);
@@ -710,7 +736,7 @@ export const keep: Plan = (k) => {
   for (let i = 0; i < 5; i++) for (const q of [-1, 1]) chair(k, 1.6 + q * 0.95, -1.4 + i, q > 0 ? -90 : 90, '#5d4030', 0.02);
   hearth(k, X - 1, 0.4, -90, 0.02, s.dress, true, h[0]);
   rug(k, 1.6, 0.6, 3.2, 6.4, '#5a2a26');
-  for (const z of [-3.8, -1.6, 0.6]) shelf(k, X - 1.2, z, -90, h[0], 1.6, 2.2, '#6d4d36', 'none');
+  for (const z of [-1.7, 0, 1.7]) shelf(k, X - 1.2, z, -90, h[0], 1.6, 2.2, '#6d4d36', 'none');
   bed(k, 2.6, -3.9, 0, h[0] + h[1], true, '#6a2f2b');
   hearth(k, X - 1, 0.4, -90, h[0] + h[1], s.dress, true, h[2]);
   rug(k, 2.2, 0.4, 3.0, 3.4, '#39465a', h[0] + h[1]);

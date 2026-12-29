@@ -1236,8 +1236,8 @@ export const hangar: Plan = (k) => {
       k.lamp(x, H - 0.8, z, 8);
     }
   if (k.lod < 2) {
-    k.box([7, 0.9, 0.9], [8.5, 0.45, -Z + 0.8], P('paint', '#7c8583'), { col: true });
-    k.box([7.1, 0.05, 1.0], [8.5, 0.93, -Z + 0.8], P('timber', '#a58f70'), { cut: false });
+    k.box([0.9, 0.9, 7], [X - 0.8, 0.45, -6], P('paint', '#7c8583'), { col: true });
+    k.box([1.0, 0.05, 7.1], [X - 0.8, 0.93, -6], P('timber', '#a58f70', { t: true }), { cut: false });
     k.scan('metal_tool_chest', 11.2, 0.03, -Z + 2.6, 200, { col: true });
     k.scan('tool_cart', 5.4, 0.03, -Z + 3.2, 30, { col: true });
     for (let i = 0; i < 5; i++) k.scan('metal_jerrycan', -X + 0.8, 0.03, -4 + i * 0.42, 90 + i * 6);
@@ -2598,8 +2598,17 @@ export const dam: Plan = (k) => {
   deck(k, -A, A, -HL, HL, C, 0.55, TAR, conc2);
   for (const s of [-1, 1]) {
     k.box([0.4, 0.95, HL * 2], [s * (A - 0.1), C - 0.4, 0], conc2, { fix: true });
-    k.box([0.35, 1.0, HL * 2], [s * (A - 0.18), C + 0.5, 0], conc, { fix: true, col: true });
-    k.box([0.5, 0.14, HL * 2], [s * (A - 0.18), C + 1.05, 0], conc2, { cut: true });
+    // the parapet leaves room for the doors of the gatehouses
+    for (const [a, b] of s < 0
+      ? [
+          [-HL, -18.5],
+          [-16.5, 16.5],
+          [18.5, HL],
+        ]
+      : [[-HL, HL]]) {
+      k.box([0.35, 1.0, b - a], [s * (A - 0.18), C + 0.5, (a + b) / 2], conc, { fix: true, col: true });
+      k.box([0.5, 0.14, b - a], [s * (A - 0.18), C + 1.05, (a + b) / 2], conc2, { cut: true });
+    }
     k.poly(
       [
         [s * 3.5 - 0.09, C + 0.012, HL],

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { DAM, FALLS, GORGE, TERRAIN } from '../data/world';
 import { withFog } from './fog';
 import type { Heightfield } from './heightfield';
-import { worldU } from './light';
+import { FAR_SUN, farU, worldU } from './light';
 import type { Mirror } from './mirror';
 import type { Sky } from './sky';
 
@@ -11,17 +11,20 @@ const HEAD = /* glsl */ `uniform highp sampler2D uH; uniform highp sampler2D uPl
 #include <fog_pars_fragment>
 vec3 photo(sampler2D t, vec3 m, vec3 d, float soft) { return pow(max(textureLod(t, vec2(atan(d.z, d.x) * .15915494 + .5 + m.x, min(.99, (.5 - asin(clamp(d.y, -1., 1.)) * .31830989) / m.y)), soft).rgb, 0.), vec3(2.4)) * 8. * m.z; }
 vec3 skyAt(vec3 d, float soft) { d.y = max(d.y, .02); vec3 c = photo(uSkyA, uMapA, d, soft) * uTintA; if (uMix > .01) c = mix(c, photo(uSkyB, uMapB, d, soft) * uTintB, uMix); if (uCloud > .01) c = mix(c, photo(uSkyC, uMapC, d, soft) * uTintC, uCloud); return min(c, vec3(6.)); }
-/** a hillside, a wood or a wall as the sun and the sky light it, seen against the way the ray goes */
-vec3 shoreLit(vec3 albedo, vec2 dir, float d, vec3 R) {
-  float sun = max(.12, dot(normalize(vec3(-dir.x * .55, .8, -dir.y * .55)), uSunDir)) * smoothstep(-.02, .1, uSunDir.y);
+#if STEPS > 0
+${FAR_SUN}
+#endif
+/** a hillside, a wood or a wall as the sun (if it gets there) and the sky light it, seen against the way the ray goes */
+vec3 shoreLit(vec3 albedo, vec2 dir, float d, vec3 R, float open) {
+  float sun = max(.12, dot(normalize(vec3(-dir.x * .55, .8, -dir.y * .55)), uSunDir)) * smoothstep(-.02, .1, uSunDir.y) * open;
   return applyFog(albedo * (uSunColor * sun * 1.15 + mix(uZenith, uHorizon, .4) * .75), (viewMatrix * vec4(R, 0.)).xyz * d);
 }
 /** what a ray from the water meets: shore, woods and houses near by, then the mountains, then the sky */
 vec3 mirrored(vec3 at, vec3 R, float soft) {
   R.y = max(abs(R.y), .004); vec3 c = skyAt(R, soft); vec2 dir = normalize(R.xz + 1e-5); float up = R.y / max(length(R.xz), .001), az = atan(R.z, R.x) * .15915494 + .5; vec4 rim = textureLod(uRim, vec2(az, .5), 0.);
   #if STEPS > 0
-    c = mix(c, shoreLit(vec3(.105, .115, .062), dir, 950., R), smoothstep(-.012, .012, rim.r - R.y));
-    vec3 near = vec3(0.); float a = 0., d = 0., len = 2., e0 = 0., h0 = -1.;
+    c = mix(c, shoreLit(vec3(.105, .115, .062), dir, 950., R, 1.), smoothstep(-.012, .012, rim.r - R.y));
+    vec3 near = vec3(0.); float a = 0., d = 0., len = 2., e0 = 0., h0 = -1., open = 1.;
     for (int i = 0; i < STEPS; i++) {
       // is there anything as high as the ray on the next stretch? Then look closer
       float lod = max(0., log2(len * .5));
@@ -30,9 +33,10 @@ vec3 mirrored(vec3 at, vec3 R, float soft) {
           float e = d + len * (float(j) + .5) * .25, wide = .2 + e * .011, x = e; vec2 q = at.xz + dir * e; vec4 m = textureLod(uPlan, (q + 512.) / 1024., max(0., lod - 1.6));
           float h = m.a - at.y - e * up, k = smoothstep(-wide, wide, h) * (1. - a) * step(max(abs(q.x), abs(q.y)), 510.);
           if (k > .004) {
-            // it went in somewhere between the last look and this one: the colour is the one of that place
+            // it went in somewhere between the last look and this one: colour and sunlight are those of that place
             if (h > 0. && h0 < 0.) { x = mix(e0, e, h0 / (h0 - h)); m.rgb = textureLod(uPlan, (at.xz + dir * x + 512.) / 1024., max(0., lod - 1.6)).rgb; }
-            near += shoreLit(m.rgb, dir, x, R) * k; a += k;
+            if (h0 < 0.) open = .28 + .72 * farSun(vec3(at.xz + dir * max(0., x - 1.5), at.y + x * up + .4).xzy, 1.);
+            near += shoreLit(m.rgb, dir, x, R, open) * k; a += k;
           }
           e0 = e; h0 = h;
         }
@@ -42,7 +46,7 @@ vec3 mirrored(vec3 at, vec3 R, float soft) {
     }
     return c * (1. - a) + near;
   #else
-    return mix(c, shoreLit(vec3(.105, .12, .055), dir, 420., R), smoothstep(-.02, .02, rim.g - R.y));
+    return mix(c, shoreLit(vec3(.105, .12, .055), dir, 420., R, 1.), smoothstep(-.02, .02, rim.g - R.y));
   #endif
 }
 `;
@@ -69,7 +73,7 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
     });
     withFog(m);
     const { uSkyA, uSkyB, uSkyC, uMapA, uMapB, uMapC, uTintA, uTintB, uTintC, uMix, uCloud, uZenith, uHorizon } = sky.u;
-    Object.assign(m.uniforms, {
+    Object.assign(m.uniforms, farU, {
       uH: { value: h16 },
       uPlan: { value: mirror.plan },
       uRim: { value: mirror.rim },

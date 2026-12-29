@@ -40,7 +40,7 @@ export const cabin: Plan = (k) => {
     k.scan('classic_laptop', 1.5, 0.83, -0.75, 0, { s: 0.75, far: 2 });
     k.scan('metal_tool_chest', -2.5, 0.05, 0.8, 90, { far: 2 });
     chair(k, 1.4, -0.1, 180, '#4a4f52', 0.05);
-    shelf(k, X - 0.3, 0.2, -90, 0.05, 1.0, 1.9, '#6b7072', 'books');
+    shelf(k, X - 0.3, 0, -90, 0.05, 1.6, 0.9, '#6b7072', 'books');
     k.lamp(0.6, 2.2, 0, 4);
     if (k.lod === 0) k.box([1.2, 0.05, 0.16], [0.4, H - 0.1, 0], P('flat', '#f4f1e6', { g: 0.8 }), { cut: false });
     k.at(1.1, 2.42, Z + 0.03, 0, () => sign(k, ['SITE OFFICE'], 1.7, 0.32, '#3c4542', '#dcdad2', { f: 'sans', size: 0.18 }));
@@ -533,7 +533,7 @@ export const lodge: Plan = (k) => {
   rug(k, 2.4, 0.5, 2.6, 3.0, '#7a3a2a');
   table(k, 0.6, -2.0, 0, 2.0, 0.95, '#b08a62', 0.02);
   for (const x of [0.1, 1.1]) for (const q of [-1, 1]) chair(k, x, -2.0 + q * 0.75, q > 0 ? 180 : 0, '#9a7650', 0.02);
-  shelf(k, -2.4, -Z + 0.5, 0, 0.02, 1.6, 2.2, '#9a7650', 'jars');
+  shelf(k, -1.62, -Z + 0.5, 0, 0.02, 1.4, 2.2, '#9a7650', 'jars');
   for (const x of [1.0, 3.6]) bed(k, x, -1.9, 0, h, false, '#7a3a2a');
   pendant(k, 0.4, h + rise - 0.2, 0, 1.3, 5.5);
   wallLamp(k, -1.1, 2.2, Z + 0.02);

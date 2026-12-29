@@ -376,18 +376,19 @@ function inside(k: Kit, room: NonNullable<Terrace['room']>, X: number, Z: number
     rug(k, 1.3, 1.4, 2.6, 3.0, '#6d2f2c');
     chair(k, 1.5, 0.2, 40, '#5d4030', 0.02);
     chair(k, 1.4, 2.6, 130, '#5d4030', 0.02);
-    shelf(k, 1.4, back, 0, 0.02, 2.4, 2.6, '#5f452f');
+    shelf(k, 1.75, back, 0, 0.02, 1.8, 0.76, '#5f452f');
     table(k, 0.7, -2.6, 0, 1.4, 0.8, '#6d4d36', 0.02);
   } else if (room === 'books') {
     for (const z of [2.6, 0.9, -0.8, -2.5]) shelf(k, r - 0.18, z, -90, 0.02, 1.6, 2.7, '#5f452f');
     for (const z of [1.2, -1.4]) shelf(k, 0.6, z, 90, 0.02, 1.9, 1.5, '#6d4d36');
     counter(k, 0.4, 3.2, 0, 1.4, 0.02, '#5f452f');
-    shelf(k, 1.2, back, 0, 0.02, 2.4, 2.7, '#5f452f');
+    shelf(k, 1.6, back, 0, 0.02, 1.5, 0.76, '#5f452f');
   } else if (room === 'pub') {
     counter(k, 1.0, -1.9, 0, 3.2, 0.02, '#4f3322');
     for (const x of [0, 0.8, 1.6, 2.3]) stool(k, x, -1.1, 0.02);
-    shelf(k, 0.4, back, 0, 0.02, 1.6, 2.4, '#4f3322', 'jars');
-    shelf(k, 2.0, back, 0, 0.02, 1.6, 2.4, '#4f3322', 'jars');
+    // a window between them
+    shelf(k, 1.09, back, 0, 0.02, 0.72, 2.4, '#4f3322', 'jars');
+    shelf(k, 3.08, back, 0, 0.02, 1.0, 2.4, '#4f3322', 'jars');
     for (const z of [1.2, 3.2]) {
       table(k, 1.5, z, 0, 1.0, 0.7, '#6d4d36', 0.02);
       chair(k, 0.75, z, 90, '#5d4030', 0.02);
@@ -417,7 +418,7 @@ function inside(k: Kit, room: NonNullable<Terrace['room']>, X: number, Z: number
   hearth(k, r, 0.4, -90, y[1], P('marble', '#d8d0c4'), true, h[1]);
   bed(k, 1.6, -3.4, 0, y[1], true, k.pick(['#5d3a30', '#3f4f5f', '#5a5f44']));
   rug(k, 1.0, 1.6, 2.4, 2.4, '#5a4634', y[1]);
-  shelf(k, 1.9, Z - 0.52, 180, y[1], 1.0, 2.0, '#5f452f');
+  shelf(k, r - 0.18, 3.7, -90, y[1], 1.2, 2.0, '#5f452f');
   chair(k, 0.6, 2.4, 160, '#5d4030', y[1]);
   table(k, 0.4, 3.6, 0, 1.1, 0.6, '#6d4d36', y[1]);
   pendant(k, 0.9, h[0] - 0.2, 1.8, 0.75, 6);

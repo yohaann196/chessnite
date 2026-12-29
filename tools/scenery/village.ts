@@ -260,13 +260,7 @@ export const cottage2: Plan = (k) => {
     jamb: dressed,
     foot: undefined,
     win: (s) =>
-      s === 0
-        ? { xs: [1.7, 6.9], w: 1.05, h: 1.25, style: sty }
-        : s === 2
-          ? { xs: [2.2, 6.2], w: 1.05, h: 1.25, style: sty }
-          : s === 1
-            ? { n: 1, w: 1.05, h: 1.25, style: sty }
-            : null,
+      s === 0 ? { xs: [1.7, 6.9], w: 1.05, h: 1.25, style: sty } : s === 2 ? { xs: [2.2, 6.2], w: 1.05, h: 1.25, style: sty } : null, // chimneys stand at both ends
     doors: [
       {
         side: 0,
@@ -401,6 +395,23 @@ export const farmhouse: Plan = (k) => {
       { x: 2.1, y: y + 0.02, w: 1.15, h: 2.15, jamb: P('paint', WHITE), fill: door({ kind: 'none', frame: WHITE }) },
     ]);
   }
+  // the hall has painted boards up to the waist; coats hang above them
+  if (k.lod < 2) {
+    const cap = P('paint', '#66756b');
+    for (const [a, b] of [
+      [2.14, Z - 0.37],
+      [-Z + 0.37, 0.78],
+    ]) {
+      const l = b - a,
+        m = (a + b) / 2;
+      k.box([0.02, 1.08, l], [-1.28, 0.56, m], P('paint', '#70806f'), { cut: false });
+      k.box([0.05, 0.045, l], [-1.268, 1.12, m], cap, { cut: false });
+      k.box([0.035, 0.14, l], [-1.272, 0.09, m], cap, { cut: false });
+      if (k.lod === 0) for (let z = a + 0.11; z < b; z += 0.115) k.box([0.008, 0.93, 0.014], [-1.267, 0.63, z], cap, { cut: false });
+    }
+    k.box([0.022, 0.1, 1.7], [-1.279, 1.78, -2.2], P('planks', '#6a5743'), { cut: false });
+    for (let i = 0; i < 6; i++) k.rod([-1.275, 1.78, -2.9 + i * 0.28], [-1.19, 1.81, -2.9 + i * 0.28], 0.009, P('paint', '#3b3a36'), 5);
+  }
   hearth(k, -X + 0.36, 0, 90, 0.02, P('brick', '#d8cbc0'), true, h[0]);
   hearth(k, X - 0.36, 0, -90, 0.02, P('marble', '#e6e0d4'), true, h[0]);
   table(k, -3.2, 1.7, 0, 1.9, 0.95, '#c0a37e', 0.02);
@@ -411,13 +422,14 @@ export const farmhouse: Plan = (k) => {
     [-2.7, 0.95, 0],
   ])
     chair(k, x, z, r, '#a0805e', 0.02);
-  shelf(k, -3.4, -Z + 0.55, 0, 0.02, 1.9, 2.2, '#cfc6b2', 'jars');
-  shelf(k, 3.4, -Z + 0.55, 0, 0.02, 2.2, 2.3, '#7a5d43');
+  // both under a window
+  shelf(k, -3.2, -Z + 0.55, 0, 0.02, 1.9, 0.76, '#cfc6b2', 'jars');
+  shelf(k, 3.2, -Z + 0.55, 0, 0.02, 2.1, 0.76, '#7a5d43');
   rug(k, 3.3, 0.9, 2.4, 2.8, '#5a4a5e');
   table(k, 3.3, 2.4, 0, 1.2, 0.6, '#7a5d43', 0.02);
   bed(k, -3.4, -1.5, 0, h[0], true, '#8a9a8c');
   bed(k, 4.0, -1.6, 0, h[0], true, '#8a5a4a');
-  shelf(k, 4.2, Z - 0.55, 180, h[0], 1.4, 1.9);
+  shelf(k, 4.55, Z - 0.55, 180, h[0], 0.9, 1.9);
   rug(k, -3.4, 0.6, 2.2, 1.5, '#6a5a44', h[0]);
   k.spot(-4.6, 0.02, 3.0, 140);
   k.spot(3.2, h[0], 2.9, 180);
@@ -648,7 +660,7 @@ export const colonial: Plan = (k) => {
     chair(k, x, -0.9, 180, '#6f543c', 0.02);
     chair(k, x, -2.3, 0, '#6f543c', 0.02);
   }
-  shelf(k, 3.6, -Z + 0.46, 0, 0.02, 1.5, 2.1);
+  shelf(k, 3.85, -Z + 0.46, 0, 0.02, 1.0, 2.1);
   rug(k, 3.1, 0.3, 1.9, 2.8, '#5d3a30');
   bed(k, -3.1, 1.6, 180, h[0], true, '#8a4a3a');
   bed(k, 3.3, -2.0, 0, h[0], true, '#4a5a6a');

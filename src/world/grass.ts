@@ -149,7 +149,10 @@ export class Grass {
     this.add('tufts', cell, count, hole, pos, root, ix, r, {
       place: /* glsl */ `
         k *= smoothstep(.34, .55, t0.a + (aInst.z - .5) * .12); float ht = (.16 + .62 * t0.a) * (.6 + .6 * aInst.w) * (.6 + .8 * nz.r) * k, t = aRoot.y; vec3 p = position; p.xz = mat2(cs, sn, -sn, cs) * p.xz; vec3 off = vec3(p.x, p.y * ht, p.z); off.xz *= (.55 + .75 * aInst.w) * step(.001, k);
+        // a card is wide, so its foot follows the slope; seen from above two crossed ones are an X: they lean back until they show their faces
+        float foot = dot(gN.xz, off.xz) / gN.y; vec3 eye = cameraPosition - vec3(c.x, hy, c.y); off.xz -= normalize(eye.xz + 1e-4) * off.y * 1.2 * smoothstep(.2, .9, eye.y / max(length(eye), .01));
         ${BEND}
+        transformed.y -= foot;
         float dry = smoothstep(.45, .8, nf.r + (aInst.w - .5) * .5); vPick = dry > .5 ? 1 : 0; vCard = vec2(fract(aInst.w * 13.7) > .5 ? aRoot.x : 1. - aRoot.x, aRoot.y); vFlat = max(smoothstep(4., 30., R), .3 * smoothstep(.4, .0, t));
         vCol = (dry > .5 ? mix(t0.rgb, vec3(.42, .33, .17), .55) : t0.rgb * vec3(.95, 1.05, .85)) * mix(mix(.46, 1.14, t), .97, vFlat) * (.84 + .34 * nf.g);`,
       pars: 'flat VARY int vPick; VARY vec2 vCard; VARY float vFlat;',

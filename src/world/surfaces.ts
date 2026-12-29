@@ -238,7 +238,8 @@ vec3 sfN, sfBend; float sfSnow, sfDirt;\n#define LAMP_FACE nonPerturbedNormal\n$
         .replace(
           '#include <emissivemap_fragment>',
           /* glsl */ `
-        totalEmissiveRadiance += diffuseColor.rgb * vWarm * vec3(1., .75, .53) * (.9 + .8 * uLamp);
+        // by day nobody needs the lamp in a room with windows
+        totalEmissiveRadiance += diffuseColor.rgb * vWarm * vec3(1., .75, .53) * (.9 + .8 * uLamp) * (1. - .62 * (1. - uLamp) * smoothstep(.02, .3, vSky));
         if (vLayer < ${SCAN}) totalEmissiveRadiance += diffuseColor.rgb * max(vGlow, 0.) * vGlow * (vLayer == ${SURFACE.glass} ? 17.5 * max(0., uLamp - .2) : .35 + uLamp * 5.);`,
         );
   };
