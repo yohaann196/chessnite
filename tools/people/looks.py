@@ -6,7 +6,7 @@ paint: colours, camouflage, patches and dirt, see paint.py
 """
 import numpy as np
 from mathutils import Matrix, Vector
-from paint import patch, rgb, step, tape
+from paint import patch, rgb, step, tape, wreath
 
 LOOKS = {}
 
@@ -54,18 +54,21 @@ def fatigues(c, cloth, gear=None, gloves='#2b2a25', boots='#4a3b2a', piece=('bod
     c.cloth(c.on('foot', piece='body'), boots, folds=1.1, rough=.75)
 
 
-def badges(c, name, back='#3e4031', fore='#b9b293', arm=True, chest=None):
+def badges(c, name=None, back='#3e4031', fore='#b9b293', arm=True, chest=None, kind='north'):
     """name tape on the chest, the unit's patch on the sleeve"""
     t = c.marks.get('tape')
-    if t:
+    if t and name:
         c.decal(tape(name, back, fore), t[0], t[1], .105, .024, reach=.03)
-    elif chest:
+    elif chest and name:
         c.decal(tape(name, back, fore), chest, (0, .05, 1), .105, .024, reach=.05)
-    if arm:
+    if arm and 'sleeve' in c.marks:  # where the scan has a panel for it
+        p, n, up = c.marks['sleeve']
+        c.decal(patch(kind, back, fore), p, n, .056, .064, up=up, reach=.03)
+    elif arm:
         a, b = c.joints['L UpperArm'], c.joints['L Forearm']
         p = a + (b - a) * .42
         out = np.array((.62, .55, .25)); out /= np.linalg.norm(out)
-        c.decal(patch(back=back, fore=fore), p + out * .06, out, .058, .067, up=-(b - a), reach=.05)
+        c.decal(patch(kind, back, fore), p + out * .06, out, .058, .067, up=-(b - a), reach=.05)
 
 
 # ================================================================ HOOD, recon, bow
@@ -138,7 +141,7 @@ def mulan_hair(c):
     c.paint(c.grow(neck & (c.lum > .17), 2) & neck, '#2a2420', rough=.8)
     x, y, z = np.moveaxis(c.m.pos, -1, 0)
     hair = c.on(piece='head') & (c.lum < .17) & ~((z > .02) & (y < 1.65) & (np.abs(x) < .064))
-    c.strands(hair * (.35 + .65 * step(.03, -.05, z)), (0, -.06), lean=lambda y: 1.1 * step(1.50, 1.36, y))
+    c.strands(hair * (.35 + .65 * step(.03, -.05, z)), (0, 0, -.06), lean=lambda y: 1.1 * step(1.50, 1.36, y))
 
 
 look('mulan', scan('Military_Female_02', ['body', 'equipment']), scan('Female_Adult_03', ['head', 'opacity'], keep=lashes), gear=mulan_gear, gear_size=(384, 256))(
@@ -205,7 +208,6 @@ def nemo_gear(k, web, down=False, straps=False, metal='paintmetal#4c5048', glass
 
 def nemo_paint(suit, hands='#17191a', tank=None, cap='#1b1d1e'):
     def paint(c):
-        old = c.tex('body', (.128, .575, .184, .645), (.822, .572, .882, .645)); c.erase(old, 1); c.iron(old, 1)  # fire brigade
         c.cloth(c.tex('head', (.2, .8, 1, 1), (.28, .7, 1, .8)), cap, folds=.9, blur=3)
         cyl = c.tex('body', (.27, .12, .38, .46), (.61, .12, .73, .46))
         b = c.on(piece='body') & ~c.on('hand', 'foot', piece='body')
@@ -365,27 +367,56 @@ def icarus_gear(k, scarf, headset='polymer#50524f', web='webbing#2f2d28'):
     return make
 
 
-def icarus_paint(jacket, legs, boots='#3b2d20', gloves='#2b2823', shirt=None):
+def tied(f, k):
+    """without the loose strips around the bun and the earrings of the scan"""
+    x, y, z = np.abs(f.c[:, 0]), f.c[:, 1], f.c[:, 2]
+    return ((k != 'opacity') | (z > .03)) & ~((k == 'body') & (x > .062) & (x < .070) & (y > 1.52) & (y < 1.58))
+
+
+def icarus_hair(c):
+    """tied back tightly: from the hairline to the bun, and wound around it"""
+    line = np.array(((0, 1.706, .033), (.034, 1.709, .015), (.054, 1.698, -.007), (.071, 1.676, -.032), (.077, 1.654, -.044), (.074, 1.630, -.056),
+                     (.069, 1.605, -.066), (.060, 1.584, -.077), (.041, 1.564, -.095), (.023, 1.549, -.098), (0, 1.536, -.101)), np.float32)
+    s = c.on(piece='head', y=(1.50, 2)); p = c.m.pos[s].copy(); p[:, 0] = np.abs(p[:, 0]); y, way = p[:, 1], np.full(len(p), 9., np.float32)
+    for a, b in zip(line, line[1:]):
+        t = np.clip((p - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)[:, None]; way = np.minimum(way, np.linalg.norm(p - a - (b - a) * t, axis=1))
+    behind = (p[:, 2] < np.interp(y, line[::-1, 1], line[::-1, 2])) | (y > 1.709)
+    hair = np.zeros(s.shape, np.float32); hair[s] = behind * step(.002, .030, way)
+    bun = c.tex('head', (.66, .62, 1, 1)) & c.on(piece='head', y=(1.6, 2)); hair[bun] = 1
+    c.comb(hair, wide=14)
+    c.strands(hair * ~bun, (0, 1.70, -.165), (0, .5, -.86), k=.42, gain=.74, rough=.62)
+    c.strands(bun, (0, 1.705, -.165), (1, 0, 0), k=.42, gain=.70, rough=.62, seed=9)
+
+
+def icarus_paint(jacket, legs, boots='#3b2d20', gloves='#2b2823', shirt='#3a3c34'):
     def paint(c):
         c.cloth(c.on(*CLOTH, piece='legs'), legs, blur=1, tones=3, folds=1.15)
         c.cloth(c.on('foot', piece='legs'), boots, folds=1.1, rough=.7)
-        c.cloth(c.on('hand', piece='body') & c.hue('#d09a80', .10), gloves, folds=1.3, rough=.7)
-        coat = c.on(*TOP, 'hand', piece='body') & c.hue('#4a2018', .16, .012)
+        hands = c.tex('body', (0, 0, .21, .24), (.79, 0, 1, .24))
+        chest = c.grow(c.tex('body', (.44, .45, .56, .53)) & c.hue('#d09a80', .14, .36), 1) & c.on(piece='body')
+        c.cloth(hands, gloves, folds=1.3, rough=.7)
+        c.cloth(chest | c.on(piece='head', y=(1.3, 1.462)), shirt, folds=.8)
+        coat = c.on(piece='body') & ~hands & ~chest & ~(c.tex('body', (.41, .30, .59, .53)) & (c.lum < .03))
         if jacket: c.cloth(coat, jacket, folds=1.15, rough=.5)
         else: c.grade(coat, .8, .9)
+        icarus_hair(c)
         badges(c, 'KALLAS')
         c.mud(.4, .5)
     return paint
 
 
-ICARUS = (scan('Military_Female_01', ['body'], name='legs', keep=lower(1.03), size={'body': 700}), scan('Female_Adult_04', keep=lambda f, k: (k != 'body') | upper(.985)(f, k), size={'body': 860}))
+ICARUS = (scan('Military_Female_01', ['body'], name='legs', keep=lower(1.03), size={'body': 700}), scan('Female_Adult_04', keep=lambda f, k: ((k != 'body') | upper(.985)(f, k)) & tied(f, k), size={'body': 860}))
 look('icarus', *ICARUS, gear=icarus_gear('cordura#4b4a40', 'scarf#8b7f66'))(icarus_paint(None, '#5a5240'))
-look('icarus_2', *ICARUS, gear=icarus_gear('cordura#222426', 'scarf#3a4046', 'polymer', BLACK))(icarus_paint('#1c1c1e', '#2a2c2f', '#1c1b1b', '#17181a'))
-look('icarus_3', *ICARUS, gear=icarus_gear('cordura#7a6a48', 'scarf#5d6350', 'tan_polymer', 'webbing#6a5c40'))(icarus_paint('#6b5a3c', 'arid', '#5a4630', '#4a3d2a'))
+look('icarus_2', *ICARUS, gear=icarus_gear('cordura#222426', 'scarf#3a4046', 'polymer', BLACK))(icarus_paint('#1c1c1e', '#2a2c2f', '#1c1b1b', '#17181a', '#26282a'))
+look('icarus_3', *ICARUS, gear=icarus_gear('cordura#7a6a48', 'scarf#5d6350', 'tan_polymer', 'webbing#6a5c40'))(icarus_paint('#6b5a3c', 'arid', '#5a4630', '#4a3d2a', '#4a4536'))
 
 
 # ================================================================ Meridian Group: the other side
 SLATE, STEEL = 'wolf', 'cordura#2b2e31'
+
+
+def meridian(c):
+    badges(c, back='#212427', fore='#9aa1a4', kind='meridian')
 
 
 def rifleman_gear(g):
@@ -393,7 +424,7 @@ def rifleman_gear(g):
 
 
 look('rifleman', scan('Military_Male_04', ['body', 'head', 'helmet', 'equipment']), gear=rifleman_gear, gear_size=(320, 160))(
-    lambda c: (fatigues(c, 'wolf', '#2e3134', '#1f2123', '#26272a'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#3a3e41', blur=1, tones=3), c.mud(.45, .5)))
+    lambda c: (fatigues(c, 'wolf', '#2e3134', '#1f2123', '#26272a'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#3a3e41', blur=1, tones=3), meridian(c), c.mud(.45, .5)))
 
 
 def cap(c):
@@ -418,7 +449,7 @@ def scout_gear(g):
 
 
 look('scout', scan('Military_Male_05'), gear=scout_gear, gear_size=(800, 480))(
-    lambda c: (c.cloth(cap(c), '#33373a', blur=1, tones=3), fatigues(c, 'wolf', None, '#1f2123', '#26272a', 'body'), c.mud(.45, .5)))
+    lambda c: (c.cloth(cap(c), '#33373a', blur=1, tones=3), fatigues(c, 'wolf', None, '#1f2123', '#26272a', 'body'), meridian(c), c.mud(.45, .5)))
 
 
 def bomber_gear(g):
@@ -429,7 +460,13 @@ def bomber_gear(g):
 
 
 look('bomber', scan('Military_Male_02', ['body']), scan('Fire_Male_07', ['mask']), scan('Military_Male_01', ['head', 'helmet']), gear=bomber_gear)(
-    lambda c: (fatigues(c, 'wolf', None, '#1f2123', '#26272a', 'body'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#3a3e41', blur=1, tones=3), c.grade(c.on(piece='mask'), .7, .4), c.mud(.45, .5)))
+    lambda c: (fatigues(c, 'wolf', None, '#1f2123', '#26272a', 'body'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#3a3e41', blur=1, tones=3), c.grade(c.on(piece='mask'), .7, .4), meridian(c), c.mud(.45, .5)))
+
+
+def bare(f, k):
+    """a head without the goggles that were pushed up on its helmet"""
+    low = np.full(f.part.max() + 1, 9.); np.minimum.at(low, f.part, f.c[:, 1])
+    return low[f.part] < 1.73
 
 
 def marksman_gear(g):
@@ -440,7 +477,7 @@ def marksman_gear(g):
     g.belt(BLACK)
 
 
-look('marksman', scan('Military_Male_06', ['body']), scan('Military_Male_01', ['head']), gear=marksman_gear, gear_size=(1100, 640))(lambda c: (fatigues(c, 'urban', None, '#26282a', '#26272a', 'body'), c.mud(.6, .6)))
+look('marksman', scan('Military_Male_06', ['body']), scan('Military_Male_01', ['head'], keep=bare), gear=marksman_gear, gear_size=(1100, 640))(lambda c: (fatigues(c, 'urban', None, '#26282a', '#26272a', 'body'), c.mud(.6, .6)))
 
 
 def heavy_gear(g):
@@ -463,11 +500,17 @@ def officer_gear(g):
 def officer_paint(c):
     c.erase(c.on('torso', piece='body') & (c.lum > .30), 3, 14)
     c.cloth(c.on(*CLOTH, piece='body') & ~c.hue('#c08a70', .08, .2), '#3f4448', folds=1.4)
-    c.cloth(c.on(piece='head') & c.hue('#8a1f26', .16), '#1d1f22', folds=1.0)
+    c.cloth(c.tex('head', (.54, .62, 1, 1)) & c.hue('#8a1f26', .16), '#1d1f22', folds=1.0)  # the beret, not the ears
     c.mud(.3, .3)
 
 
-look('officer', scan('Police_Male_04', ['body', 'head', 'equipment'], keep=lambda f, k: ~((k == 'equipment') & (f.c[:, 2] > .10) & (f.c[:, 1] > 1.15) & (abs(f.c[:, 0]) < .13))), gear=officer_gear, gear_size=(320, 160))(officer_paint)
+def no_pass(f, k):
+    """without what hung on the chest: a pass on a red ribbon"""
+    x, y, z = np.abs(f.c[:, 0]), f.c[:, 1], f.c[:, 2]; ribbon = (f.uv[:, 0] > .70) & (f.uv[:, 1] < .30)
+    return ~((k == 'equipment') & (((z > .10) & (y > 1.15) & (x < .13)) | ribbon))
+
+
+look('officer', scan('Police_Male_04', ['body', 'head', 'equipment'], keep=no_pass), gear=officer_gear, gear_size=(320, 160))(officer_paint)
 
 
 # ---------------------------------------------------------------- its leaders
@@ -504,9 +547,17 @@ def bluebeard_gear(g):
     for s in (1, -1): g.shoulder_pad(s, 'paintmetal#2b3440', 'black_leather')
 
 
-look('bluebeard', scan('Gardener_Male_01'), gear=bluebeard_gear)(
+def bluebeard_hair(c):
+    """cropped short; the beard has gone the blue of steel"""
+    grey = 1 - step(.05, .15, np.ptp(c.src, axis=-1))
+    beard = grey * c.tex('head', (.24, .30, .76, .60)); hair = grey * c.tex('head', (0, 0, 1, .42)) * (1 - step(.30, .42, c.lum)) * (beard == 0)
+    s = beard > 0; c.tint(s, '#38475c', .72 * beard[s][:, None])
+    s = hair > 0; c.tint(s, '#3a4452', .60 * hair[s][:, None])
+
+
+look('bluebeard', scan('Gardener_Male_01', ['body', 'head']), gear=bluebeard_gear)(
     lambda c: (c.cloth(c.on(*CLOTH, piece='body') & ~c.hue('#b8902a', .1, .3), '#26303c', folds=1.2), c.cloth(c.on('calf', 'foot', piece='body') & c.hue('#b8902a', .14, .25), '#1b1c1e', folds=1.0, rough=.6), c.cloth(c.on('hand', piece='body'), '#1f2022', folds=1.3, rough=.7),
-               c.tint(c.on(piece=('head', 'opacity')) & (np.ptp(c.src, axis=-1) < .10) & c.on(piece=('head', 'opacity'), y=(1.50, 1.68)), '#3d4c66', .9), c.mud(.5, .4)))
+               bluebeard_hair(c), c.mud(.5, .4)))
 
 
 def mordred_gear(g):
@@ -517,7 +568,8 @@ def mordred_gear(g):
 
 
 look('mordred', scan('Police_Male_02', ['body', 'head', 'equipment', 'helmet']), gear=mordred_gear)(
-    lambda c: (c.erase(c.on('torso', piece='body') & (c.src[..., 0] - c.src[..., 2] > .12), 3), c.grade(c.on(piece=('body', 'equipment')), .8), c.mud(.35, .3)))
+    lambda c: (c.erase(c.on('torso', piece='body') & (c.src[..., 0] - c.src[..., 2] > .12), 3), c.grade(c.on(piece=('body', 'equipment')), .8),
+               c.erase(c.on(piece='head', z=(-1, .02)) & (c.lum > .26), 2), c.mud(.35, .3)))
 
 
 def ahab_gear(g):
@@ -533,6 +585,10 @@ def ahab_paint(c):
     shirt = c.on('torso', 'upperarm', 'neck', 'pelvis', piece='body') & (np.ptp(c.src, axis=-1) < .10) & (c.lum > .22)
     c.cloth(shirt, '#1c232e', folds=1.3, blur=1)
     c.grade(c.on(piece='head') & (c.lum > .42) & (np.ptp(c.src, axis=-1) < .09) & c.on('head', piece='head', y=(1.70, 2.)), .74, .7)
+    # an anchor in a wreath; the scan's badge was that of a real navy
+    x, y = .1762, .6820; badge = c.panel('head', x, y - .010, .108, .118) & ~c.panel('head', x, y, .0410, .0560) & (c.lum < .75)
+    c.a[badge, :3] = rgb('#111413'); c.nor[badge, :2] = .5; c.rough[badge] = .85
+    c.stamp('head', wreath(), x, y, .082, .096, raised=.0009, rough=.45)
     c.mud(.5, .5)
 
 
@@ -540,7 +596,7 @@ look('ahab', scan('Pilot_Male_03'), gear=ahab_gear, gear_size=(900, 480))(ahab_p
 
 
 def moriarty_gear(g):
-    g.shoulder_rig()
+    g.collar(); g.shoulder_rig()
 
 
 look('moriarty', scan('Business_Male_04'), gear=moriarty_gear, gear_size=(512, 320))(lambda c: (c.cloth(c.on('hand', piece='body'), '#17171a', folds=1.3, rough=.55), c.grade(c.on(*CLOTH, piece='body'), .8)))
@@ -585,23 +641,24 @@ def trooper_gear(g):
 
 
 look('trooper', scan('Military_Male_01', ['body', 'head', 'helmet', 'equipment']), gear=trooper_gear, gear_size=(320, 160))(
-    lambda c: (fatigues(c, 'ranger', '#585844', '#3b382c', '#4a3b2a'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#5a5c45', blur=1, tones=3), c.mud(.45, .5)))
+    lambda c: (fatigues(c, 'ranger', '#585844', '#3b382c', '#4a3b2a'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#5a5c45', blur=1, tones=3), badges(c), c.mud(.45, .5)))
 
 
 def trooper2_paint(c):
     """sleeves rolled up, dark glasses"""
-    skin = c.hue('#c08a70', .085, .10) & c.on('forearm', piece='body')
+    skin = c.hue('#c08a70', .085, .10) & c.on('upperarm', 'forearm', piece='body')
     was = c.a[skin].copy()
     fatigues(c, 'ranger', '#585844', '#3b382c', '#4a3b2a')
     c.a[skin] = was
     c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#5a5c45', blur=1, tones=3)
+    badges(c)
     c.mud(.5, .5)
 
 
 look('trooper_2', scan('Military_Male_03', ['body', 'head', 'helmet', 'equipment', 'opacity']), gear=trooper_gear, gear_size=(320, 160))(trooper2_paint)
 
 look('trooper_3', scan('Military_Female_02', ['body', 'head', 'helmet', 'equipment']), gear=trooper_gear, gear_size=(320, 160))(
-    lambda c: (fatigues(c, 'ranger', '#55543f', '#33312a', '#4a3b2a'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#5a5c45', blur=1, tones=3), c.mud(.45, .5)))
+    lambda c: (c.cloth(c.tex('head', (.125, .63, .23, .85)), '#1b1917', folds=.4), fatigues(c, 'ranger', '#55543f', '#33312a', '#4a3b2a'), c.cloth(c.on(piece='helmet') & c.hue('#8a8f86', .06, .28), '#5a5c45', blur=1, tones=3), badges(c), c.mud(.45, .5)))
 
 
 def trooper4_gear(g):
@@ -611,7 +668,7 @@ def trooper4_gear(g):
 
 
 look('trooper_4', scan('Military_Male_02', ['body', 'head']), gear=trooper4_gear, gear_size=(480, 320))(
-    lambda c: (uniform(c, 'ranger', '#4a3b2a'), c.cloth(cap(c), 'ranger', blur=1, tones=3), c.mud(.5, .55)))
+    lambda c: (uniform(c, 'ranger', '#4a3b2a'), c.cloth(cap(c), 'ranger', blur=1, tones=3), badges(c), c.mud(.5, .55)))
 
 
 def crew_gear(g):

@@ -345,6 +345,26 @@ def contact(person, w, h, samples=20, reach=.35):
     return px.reshape(h, w, 4)[::-1, :, 0].copy()
 
 
+# what real forces and services left on the scans: flags, crests, names, words. Centre, width and height in the photograph of the body,
+# turned by degrees. They are blanked before anything is painted; `sleeve` and `tape` are where the game's own go.
+_R, _L, _TAPE, _RANK = (.1687, .577, .056, .090, 13), (.8333, .5745, .048, .088, -8), (.4274, .5561, .050, .012, -2), (.504, .6032, .031, .031)
+WORN = {
+    'Military_Male_01': dict(blank=(_R, _L), sleeve=(.8352, .5904, -8)), 'Military_Male_04': dict(blank=(_R, _L), sleeve=(.8352, .5904, -8)),
+    'Military_Female_01': dict(blank=(_R, _L), sleeve=(.8352, .5904, -8)), 'Military_Female_02': dict(blank=(_R, _L), sleeve=(.8352, .5904, -8)),
+    'Military_Male_02': dict(blank=(_R, (.8292, .5745, .048, .088, -7), (.422, .5561, .040, .012, -1), _RANK), sleeve=(.8308, .5955, -7)),
+    'Military_Male_03': dict(blank=((.175, .5522, .056, .090, 20), (.8231, .5471, .048, .088, -21)), sleeve=(.8301, .5669, -21)),
+    'Military_Male_05': dict(blank=((.168, .5592, .056, .090, 11), (.8314, .5554, .054, .092, -9), _TAPE, _RANK), sleeve=(.8359, .5764, -9), tape=_TAPE),
+    'Military_Male_06': dict(blank=((.1706, .5802, .056, .090, 9), (.8314, .5764, .048, .088, -8), _TAPE, _RANK), sleeve=(.834, .5986, -8), tape=_TAPE),
+    'Police_Male_02': dict(blank=((.498, .284, .130, .060), (.439, .445, .090, .042))),
+    'Police_Male_04': dict(blank=((.420, .517, .075, .034, -8), (.580, .583, .046, .056), (.351, .548, .040, .046), (.642, .548, .040, .046), (.144, .467, .042, .024), (.859, .463, .042, .024))),
+    'Police_Male_07': dict(blank=((.501, .290, .120, .052), (.541, .580, .066, .032), (.196, .034, .036, .046))),
+    'Police_Female_01': dict(blank=((.477, .445, .086, .036), (.150, .535, .066, .032), (.857, .534, .066, .032), (.541, .903, .066, .150, 8))),
+    'Medical_Female_03': dict(blank=((.496, .309, .210, .060, -2), (.572, .514, .050, .058), (.854, .541, .048, .058))),
+    'Security_Female_01': dict(blank=((.499, .251, .146, .046, 1), (.407, .482, .062, .034, 10))),
+    'Fire_Male_07': dict(blank=((.156, .610, .058, .072), (.852, .6085, .062, .075))),
+}
+
+
 def build(root, look):
     t0 = time.time()
     p = Person(root)
@@ -386,6 +406,13 @@ def build(root, look):
         if s['kind'] == 'head':
             near = np.minimum(*(np.linalg.norm(c.m.pos - c.joints[e], axis=-1) for e in ('LEye', 'REye'))) < .035
             c.rough[c.tex(n, EYE.get(s['avatar'], (.19, .84, .36, 1))) & near] = .16
+        elif s['kind'] == 'body' and s['avatar'] in WORN:
+            worn = WORN[s['avatar']]
+            for q in worn['blank']:
+                a = c.panel(n, *q)
+                if a.any(): c.erase(a, 1, 5); c.iron(a, 1, 5)
+            for k in ('sleeve', 'tape'):
+                if k in worn and k not in c.marks and (at := c.place(n, worn[k][0], worn[k][1], worn[k][-1])): c.marks[k] = at
     if look.get('paint'):
         look['paint'](c)
     if 'gaiter' in c.marks:  # the face below a mask of cloth takes its colour, so nothing can shine through
