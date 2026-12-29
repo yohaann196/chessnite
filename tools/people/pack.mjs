@@ -188,7 +188,8 @@ async function pack(name) {
     wt = new Uint8Array(N * 4),
     data = new Uint8Array(N * 4),
     nf = new Float32Array(N * 3);
-  const index = [];
+  const index = [],
+    seen = [];
   let o = 0;
   for (const p of prims) {
     const g = (k) => p.getAttribute(k),
@@ -198,7 +199,8 @@ async function pack(name) {
       J = g('JOINTS_0'),
       W = g('WEIGHTS_0'),
       part = g('_PART'),
-      sway = g('_SWAY');
+      sway = g('_SWAY'),
+      spare = g('_SPARE');
     const e = [];
     for (let i = 0; i < P.getCount(); i++) {
       const v = o + i;
@@ -237,6 +239,10 @@ async function pack(name) {
     }
     const I = p.getIndices().getArray();
     for (let i = 0; i < I.length; i++) index.push(I[i] + o);
+    // linings and what is covered anyway only count from close by
+    for (let i = 0; i < I.length; i += 3)
+      if (!spare || spare.getScalar(I[i]) + spare.getScalar(I[i + 1]) + spare.getScalar(I[i + 2]) < 2.5)
+        seen.push(I[i] + o, I[i + 1] + o, I[i + 2] + o);
     o += P.getCount();
   }
   // simplify with normals and uvs in the error, so faces keep their features
@@ -244,13 +250,17 @@ async function pack(name) {
   for (let i = 0; i < N; i++) {
     attr.set([nf[i * 3], nf[i * 3 + 1], nf[i * 3 + 2], (uv[i * 2] / 65535) * 1, (uv[i * 2 + 1] / 65535) * 1], i * 5);
   }
-  const full = new Uint32Array(index);
+  // corners where three pieces of the picture meet may go too, otherwise the coarse levels stay full of straps and buckles
+  const full = new Uint32Array(index),
+    outer = new Uint32Array(seen);
   const cut = (share, err) => {
     const want = Math.floor((full.length * share) / 3) * 3;
-    const [ix] = MeshoptSimplifier.simplifyWithAttributes(full, pos, 3, attr, 5, [0.35, 0.35, 0.35, 1.5, 1.5], null, want, err, []);
+    const [ix] = MeshoptSimplifier.simplifyWithAttributes(outer, pos, 3, attr, 5, [0.35, 0.35, 0.35, 1.5, 1.5], null, want, err, [
+      'Permissive',
+    ]);
     return ix;
   };
-  const lods = [full, cut(0.42, 0.02), cut(0.13, 0.08)];
+  const lods = [full, cut(0.4, 0.02), cut(0.12, 0.08)];
   // reorder for the GPU
   const [remap, unique] = MeshoptEncoder.reorderMesh(new Uint32Array(full), true, true);
   const move = (a, n) => {

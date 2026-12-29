@@ -8,6 +8,7 @@ import bpy, bmesh
 import numpy as np
 from mathutils import Matrix, Vector, Euler
 from PIL import Image
+import unwrap
 
 TEX = os.environ.get('POLYHAVEN', '/home/user/thatxliner/sniper-pro-max/public/tex')  # CC0 pictures from Poly Haven
 
@@ -194,8 +195,9 @@ class Forge:
         return out
 
     # ------------------------------------------------------------ finishing
-    def join(self, name='gear', shape=1.):
-        """all parts as one, unwrapped for a picture that is `shape` times as wide as high"""
+    def join(self, name='gear', size=None, near=()):
+        """All parts as one, unwrapped. size: pixels of the picture if it has to be used to the last corner, near: what the
+        gear lies on, as BVH trees, to find faces that nobody sees."""
         for o in bpy.data.objects: o.select_set(False)
         dg = bpy.context.evaluated_depsgraph_get()
         for o in self.parts:
@@ -222,21 +224,30 @@ class Forge:
         ids = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', ids); tied = np.isin(ids, shared)
         bpy.context.tool_settings.mesh_select_mode = (False, False, True)
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
-        me.polygons.foreach_set('select', ~tied)
-        bpy.ops.object.mode_set(mode='EDIT')
-        bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.006, area_weight=.2, correct_aspect=False)
-        gap = .006 if shape == 1 else .0032
-        if shape != 1:
-            # pieces as narrow as the picture will be stretched, and then none may be turned
-            bpy.ops.object.mode_set(mode='OBJECT')
-            uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['bake'].data.foreach_get('uv', uv); uv[::2] /= shape; me.uv_layers['bake'].data.foreach_set('uv', uv)
+        unseen = np.zeros(len(ids), bool)
+        if size:
+            # what lies on something is never seen, what only hangs in front of it sometimes, and not from afar
+            unseen, lies = unwrap.hidden(me, near); stay = ~lies | tied
+            bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+            bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.flatnonzero(~stay)], context='FACES'); bm.to_mesh(me); bm.free()
+            ids, tied, unseen = ids[stay], tied[stay], unseen[stay]
+            spare = unseen.astype(np.float32); a = me.attributes.get('lining')
+            if a: inside = np.empty(len(ids), np.int32); a.data.foreach_get('value', inside); spare = np.maximum(spare, inside); me.attributes.remove(a)
+            me.attributes.new('_spare', 'FLOAT', 'FACE').data.foreach_set('value', spare.astype(np.float32))
+        for some in (~tied & ~unseen, ~tied & unseen):
+            if not some.any(): continue
+            me.polygons.foreach_set('select', some)
             bpy.ops.object.mode_set(mode='EDIT')
-        bpy.ops.uv.pack_islands(rotate=shape == 1, margin=gap)
-        bpy.ops.object.mode_set(mode='OBJECT')
+            bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.006, area_weight=.2, correct_aspect=False)
+            if not size: bpy.ops.uv.pack_islands(rotate=True, margin=.006)
+            bpy.ops.object.mode_set(mode='OBJECT')
+        band = 48 if size else .10
+        if size: unwrap.lay_out(me, unseen, size[0], size[1] - (band if tied.any() else 0), ~tied)
         if tied.any():
+            if size: band /= size[1]
             n = len(me.loops); uv = np.empty(n * 2, np.float32); own = uv.copy(); total = np.empty(len(ids), np.int32); me.polygons.foreach_get('loop_total', total)
             me.uv_layers['bake'].data.foreach_get('uv', uv); me.uv_layers['own'].data.foreach_get('uv', own); uv, own = uv.reshape(-1, 2), own.reshape(-1, 2)
-            of = np.repeat(ids, total); band = max(.05, min(.10, .05 * shape))
+            of = np.repeat(ids, total)
             uv[~np.repeat(tied, total), 1] *= 1 - band
             for k, i in enumerate(shared):
                 l = of == i; uv[l, 0] = (k + .03 + .94 * own[l, 0]) / len(shared); uv[l, 1] = 1 - band + .008 + (band - .016) * own[l, 1]
@@ -305,7 +316,8 @@ def _calm(o, w, h):
     p, q = v.reshape(-1, 3)[iv].reshape(-1, 3, 3), (uv.reshape(-1, 2) * (w, h))[il].reshape(-1, 3, 2)
     a, b, c, d = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0], q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]
     area, seen = np.linalg.norm(np.cross(a, b), axis=1), np.abs(c[:, 0] * d[:, 1] - c[:, 1] * d[:, 0])
-    pixel = math.sqrt(area.sum() / max(1e-9, seen.sum()))  # metres
+    ratio = area / np.maximum(seen, 1e-9); by = np.argsort(ratio); total = np.cumsum(seen[by])
+    pixel = math.sqrt(ratio[by[np.searchsorted(total, total[-1] / 2)]])  # metres, for the usual pixel
     for m in me.materials:
         t, k = m.node_tree.nodes.get('HEIGHT'), m.node_tree.nodes.get('PORES')
         if k: k.outputs[0].default_value *= min(1, max(0, (.0016 - pixel) / .0010))

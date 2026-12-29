@@ -127,13 +127,17 @@ def mulan3_gear(g):
     g.nvg('lens_green', tubes=2)
 
 
-HAIR = lambda f, k: ~((k == 'opacity') & (f.c[:, 1] > 1.70))
+def nape(c):
+    """the collar of the T-shirt that the head was scanned in"""
+    c.erase(c.on(piece='head', y=(1.38, 1.54), z=(-.30, -.03)) & (c.src.min(-1) > .38), 3)
+
+
 look('mulan', scan('Military_Female_02', ['body', 'equipment']), scan('Female_Adult_03', ['head', 'opacity']), gear=mulan_gear, gear_size=(384, 256))(
-    lambda c: (fatigues(c, 'mtp', '#6a6146'), badges(c, 'LIN', chest=(-.075, 1.345, .13)), c.mud(.4, .5)))
+    lambda c: (nape(c), fatigues(c, 'mtp', '#6a6146'), badges(c, 'LIN', chest=(-.075, 1.345, .13)), c.mud(.4, .5)))
 look('mulan_2', scan('Military_Female_02', ['body', 'equipment', 'helmet']), scan('Female_Adult_03', ['head']), gear=mulan2_gear, gear_size=(384, 256))(
-    lambda c: (fatigues(c, 'urban', '#3c4144', '#232527', '#26272a'), c.cloth(c.on(piece='helmet') & (c.lum > .2), 'urban', blur=1, tones=3), badges(c, 'LIN', '#2f3335', '#a9adad', chest=(-.075, 1.345, .13)), c.mud(.4, .4)))
+    lambda c: (nape(c), fatigues(c, 'urban', '#3c4144', '#232527', '#26272a'), c.cloth(c.on(piece='helmet') & (c.lum > .2), 'urban', blur=1, tones=3), badges(c, 'LIN', '#2f3335', '#a9adad', chest=(-.075, 1.345, .13)), c.mud(.4, .4)))
 look('mulan_3', scan('Military_Female_02', ['body', 'equipment']), scan('Female_Adult_03', ['head', 'opacity']), gear=mulan3_gear, gear_size=(512, 384))(
-    lambda c: (fatigues(c, 'night', '#1d1f22', '#151617', '#17181a'), badges(c, 'LIN', '#1f2123', '#7d8488', chest=(-.075, 1.345, .13)), c.mud(.35, .35)))
+    lambda c: (nape(c), fatigues(c, 'night', '#1d1f22', '#151617', '#17181a'), badges(c, 'LIN', '#1f2123', '#7d8488', chest=(-.075, 1.345, .13)), c.mud(.35, .35)))
 
 
 # ================================================================ RED, breacher, shotgun

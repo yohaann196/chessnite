@@ -181,8 +181,9 @@ class Gear(Forge):
         """one field of a thick cloth, both sides split along the same diagonal: otherwise the lining pokes through where the cloth is twisted"""
         if (o[0].co - o[2].co).length > (o[1].co - o[3].co).length:
             o, i = o[1:] + o[:1], i[1:] + i[:1]
+        lining = bm.faces.layers.int.get('lining') or bm.faces.layers.int.new('lining')
         for a, b, c in ((0, 1, 2), (0, 2, 3)):
-            bm.faces.new((o[a], o[b], o[c])); bm.faces.new((i[c], i[b], i[a]))
+            bm.faces.new((o[a], o[b], o[c])); bm.faces.new((i[c], i[b], i[a]))[lining] = 1
 
     def sheet(self, P, t, mat, close=False, hem=0., out=None, bevel=0):
         """a thick cloth from a grid of points on its outer side; hem: how far the rim curls in (share of t)"""
@@ -1226,7 +1227,7 @@ class Gear(Forge):
         x, y, w, h = rect
         rules = self.rules
         for tree, centre in self.covers: self._tuck(mesh, tree, centre)
-        o = self.join('gear', w / h)
+        o = self.join('gear', (w, h), (self.tree(),))
         k = 2 if os.environ.get('DRAFT') else 1  # a quick look while working on a piece
         c, n = self.bake(o, w // k, h // k, gather=.4)
         if k > 1:
