@@ -256,9 +256,23 @@ const pw = await playwright(),
 page.setDefaultTimeout(400000);
 page.on('pageerror', (e) => console.log('page error:', e.message));
 page.on('console', (m) => /warn|error/.test(m.type()) && console.log(`${m.type()}: ${m.text().slice(0, 1500)}`));
-await page.addInitScript(() =>
-  document.addEventListener('webglcontextlost', (e) => console.error(`the graphics card is lost: ${e.statusMessage}`), true),
-);
+await page.addInitScript(() => {
+  document.addEventListener('webglcontextlost', (e) => console.error(`the graphics card is lost: ${e.statusMessage}`), true);
+  // how long nothing could be clicked, and how long nothing moved
+  const still = (globalThis.still = { page: 0, picture: 0 }),
+    watch = (key, again) => {
+      let last = performance.now();
+      const look = () => {
+        const now = performance.now();
+        still[key] = Math.max(still[key], now - last);
+        last = now;
+        again(look);
+      };
+      again(look);
+    };
+  watch('page', (f) => setTimeout(f, 5));
+  watch('picture', requestAnimationFrame);
+});
 await page.addInitScript(([q]) => localStorage.setItem('grid-north.save.v1', JSON.stringify({ settings: { quality: q } })), [qualities[0]]);
 const t0 = Date.now(),
   took = () => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
@@ -284,7 +298,9 @@ await page.locator('.home .go').click();
 await page.waitForFunction(() => globalThis.game?.app.game?.mode?.id === 'operation');
 const loaded = took();
 await page.waitForFunction(() => game.ui.screen.value === 'game' && !game.ui.starting.value);
+const { page: stuck, picture: frozen } = await page.evaluate(() => still);
 console.log(`the engine was there after ${loaded}, the operation after ${took()}`);
+console.log(`meanwhile the page stood still for at most ${Math.round(stuck)} ms, and the picture for ${Math.round(frozen)} ms`);
 const about = await page.evaluate(async () => {
   const g = game.app.game,
     c = g.renderer.gl.getContext();

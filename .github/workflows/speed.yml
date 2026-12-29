@@ -50,9 +50,9 @@ jobs:
           - name: pictures in Edge
             run: node tests/speed/run.mjs --gl d3d11 --channel msedge --head --look --size 480x300 --quality low,high --place woods,harrow
           - name: play, first half
-            run: ANGLE=d3d11-warp WORKERS=2 node tests/e2e/run.mjs menus outfits range operation quiet campaign squad
+            run: ANGLE=d3d11-warp WORKERS=1 node tests/e2e/run.mjs menus outfits range operation quiet campaign squad
           - name: play, second half
-            run: ANGLE=d3d11-warp WORKERS=2 node tests/e2e/run.mjs gamepad phone private ready screen update nowebgl
+            run: ANGLE=d3d11-warp WORKERS=1 node tests/e2e/run.mjs gamepad phone private ready screen update nowebgl
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:

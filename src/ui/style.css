@@ -529,6 +529,12 @@ input[type='range']::-moz-range-thumb {
   margin-top: 0.45rem;
   color: #c2c4bc;
 }
+/* phones always have one, and there would be no room for it */
+@media (max-height: 560px), (max-width: 760px) {
+  .nocard {
+    display: none;
+  }
+}
 .home .who {
   position: absolute;
   right: var(--side);
