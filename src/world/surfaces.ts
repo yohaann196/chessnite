@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import SURF from '../data/surfaces.json';
 import { BASE, letGo } from '../core/assets';
+import type { Answer, Order } from '../core/packer.worker';
 import type { Squeezer } from '../core/squeeze';
 import { breathe, inTurns } from '../core/turns';
 import { withFog } from './fog';
@@ -88,24 +89,45 @@ export function slant(r: THREE.WebGLRenderer, n: number) {
   }
 }
 
+/** Another thread, which loads and packs pictures one after the other. */
+function helper() {
+  const w = new Worker(new URL('../core/packer.worker.ts', import.meta.url), { type: 'module' });
+  return {
+    pack: (o: Order) =>
+      new Promise<ArrayBuffer>((yes, no) => {
+        w.onmessage = ({ data: a }: MessageEvent<Answer>) => ('error' in a ? no(new Error(a.error)) : yes(a.blocks));
+        w.onerror = (e) => no(new Error(e.message || 'no second thread'));
+        w.postMessage(o, { transfer: o.room ? [o.room] : [] });
+      }),
+    stop: () => w.terminate(),
+  };
+}
 let sharp: Promise<void> | null = null;
-/** Bring in pictures of four times the size while the game runs, and switch over when all have arrived. */
-export function sharpenSurfaces(s: Squeezer) {
+/**
+ * Bring in pictures of four times the size while the game runs, and switch over when all have arrived. Whatever takes
+ * long happens on another thread; the card gets them in small pieces, each when `turn` says so. False there: stop.
+ */
+export function sharpenSurfaces(s: Squeezer, turn: () => Promise<boolean>) {
   return (sharp ??= (async () => {
     const both = [surfU.uSurfC, surfU.uSurfN].map((u) => s.sharper(u.value!, 1024));
     let next = 0;
     const one = async () => {
-      while (next < N * 2) {
-        const i = next++,
-          b = await bitmap(`${SURF[i >> 1].id}_${i & 1 ? 'n' : 'c'}.webp`);
-        await new Promise(requestAnimationFrame);
-        const done = both[i & 1].put(i >> 1, b);
-        b.close();
-        await done;
+      const h = helper();
+      try {
+        for (let i = next++, room: ArrayBuffer | undefined; i < N * 2; i = next++) {
+          const url = new URL(`${BASE}surfaces/${SURF[i >> 1].id}_${i & 1 ? 'n' : 'c'}.webp`, document.baseURI).href;
+          room = await h.pack({ url, srgb: !(i & 1), kind: s.kind, room });
+          for (const piece = both[i & 1].put(i >> 1, new Uint8Array(room)); ;) {
+            if (!(await turn())) throw new Error('not wanted any more');
+            if (piece.next().done) break;
+          }
+        }
+      } finally {
+        h.stop();
       }
     };
     try {
-      await Promise.all([one(), one()]);
+      await Promise.all(Array.from({ length: navigator.hardwareConcurrency > 7 ? 2 : 1 }, one));
       for (const b of both) b.swap();
     } catch (e) {
       next = N * 2;

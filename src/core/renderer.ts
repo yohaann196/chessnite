@@ -215,7 +215,7 @@ export class Renderer {
   }
   private done(s: WebGLSync) {
     const c = this.gl.getContext() as WebGL2RenderingContext;
-    if (c.clientWaitSync(s, 0, 0) === c.TIMEOUT_EXPIRED) return false;
+    if (!c.isContextLost() && c.getSyncParameter(s, c.SYNC_STATUS) !== c.SIGNALED) return false;
     c.deleteSync(s);
     return true;
   }
@@ -243,7 +243,32 @@ export class Renderer {
     this.asked = now;
     this.sync = this.fence();
   }
-  render() {
+  /**
+   * One picture with everything in it, seen or not. Many drivers finish a shader only when it draws for the first time,
+   * and again for every way to mix colours and every layout of corners. The first shot of a round must not wait for that.
+   */
+  renderAll(extras: Extras | null = null) {
+    const back: (() => void)[] = [],
+      set = <T extends object, K extends keyof T>(o: T, k: K, v: T[K]) => {
+        const was = o[k];
+        if (was === v) return;
+        o[k] = v;
+        back.push(() => (o[k] = was));
+      };
+    for (const s of [this.chain!.scene, extras?.air, extras?.shade])
+      s?.traverse((o) => {
+        const m = o as THREE.InstancedMesh,
+          g = m.geometry as THREE.InstancedBufferGeometry | undefined;
+        set(o, 'visible', true);
+        set(o, 'frustumCulled', false);
+        if (m.isInstancedMesh && !m.count) set(m, 'count', 1);
+        if (g?.isInstancedBufferGeometry && !g.instanceCount) set(g, 'instanceCount', 1);
+      });
+    set(Batch, 'always', true);
+    this.render(true);
+    for (const f of back) f();
+  }
+  render(all = false) {
     const { gl, size: s } = this,
       c = this.chain!;
     if (s) {
@@ -263,7 +288,7 @@ export class Renderer {
     if (!c.cam.parent) c.cam.updateMatrixWorld();
     this.before?.(gl);
     for (const b of Batch.all) if (b.visible) b.ready(gl, c.cam, false);
-    c.render();
+    c.render(all);
     this.watch.stop();
   }
 }

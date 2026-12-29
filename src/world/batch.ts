@@ -53,6 +53,7 @@ const m4 = new THREE.Matrix4(),
 
 export class Batch extends THREE.BatchedMesh {
   /** each one there is */ static readonly all: Batch[] = [];
+  /** draw one triangle even where there is nothing to see, see Renderer.renderAll */ static always = false;
   /** shape to use for shadows, by shape: for sharp ones, and for those far and wide */ readonly shade: Uint16Array;
   readonly shadeFar: Uint16Array;
   private readonly heads: number;
@@ -212,8 +213,15 @@ export class Batch extends THREE.BatchedMesh {
     return this.geometry.index!.array instanceof Uint32Array;
   }
   private issue(r: THREE.WebGLRenderer, material: THREE.Material) {
-    const { calls: n, counts, offsets, many } = this.now;
-    if (!n) return;
+    const { counts, offsets, many } = this.now;
+    let { calls: n } = this.now;
+    if (!n) {
+      if (!Batch.always) return;
+      n = 1;
+      counts[0] = 3;
+      offsets[0] = 0;
+      many[0] = 1;
+    }
     const gl = r.getContext() as WebGL2RenderingContext,
       type = this.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
       multi = r.extensions.get('WEBGL_multi_draw') as MultiDraw | null;

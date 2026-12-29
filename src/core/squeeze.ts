@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Kind } from './blocks';
 
 /**
  * Packs pictures on the graphics card once they have arrived: a quarter of the memory, and a quarter to read for every
@@ -6,7 +7,6 @@ import * as THREE from 'three';
  * Drivers have been known to promise more than they do, so every packed picture is compared with the one it was made from
  * before it takes its place. After the first mistake, or on a card that knows neither format, pictures stay as they are.
  */
-type Kind = 'bc7' | 'astc';
 
 const VERT = /* glsl */ `#version 300 es
 void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.); }`;
@@ -145,7 +145,7 @@ const fits = (w: number, h: number) => w % 4 === 0 && h % 4 === 0;
 const sizes = (w: number, h = w) => Math.floor(Math.log2(Math.max(w, h))) + 1;
 
 /** Rows spread over the picture, over all layers and over all sizes in which it can still be told from another. */
-function spread(w: number, h: number, layers: number, first: number) {
+function spread(w: number, h: number, layers: number) {
   const n = Math.max(16, layers),
     levels = Math.max(1, sizes(Math.min(w, h)) - 4),
     rows = new Int32Array(n * 4);
@@ -153,7 +153,7 @@ function spread(w: number, h: number, layers: number, first: number) {
     const l = i % levels,
       x = Math.max(0, (w >> l) - WIDE) * ((i * 0.7549 + 0.5) % 1),
       y = (h >> l) * ((i * 0.618 + 0.5) % 1);
-    rows.set([Math.floor(x), Math.floor(y), l, first + (i % layers)], i * 4);
+    rows.set([Math.floor(x), Math.floor(y), l, i % layers], i * 4);
   }
   return rows;
 }
@@ -163,7 +163,7 @@ function spread(w: number, h: number, layers: number, first: number) {
  * with the right number, and no further apart than packing explains, which is little against the contrast of the picture itself.
  * Measured with every picture of the game: right ones reach .84 of the limit at most, the most similar strangers start at 1.09.
  */
-export function alike(d: Uint8Array, count: number, sign: number, room = 1) {
+export function alike(d: Uint8Array, count: number, sign: number) {
   const step = WIDE * 4,
     packed = count * step;
   for (let i = packed * 2; i < packed * 2 + step; i++) if (d[i] !== sign) return false;
@@ -184,8 +184,8 @@ export function alike(d: Uint8Array, count: number, sign: number, room = 1) {
       off += b;
     }
     const limit = own * 0.17 + 1.7 * WIDE;
-    if (off > limit * 5 * room) return false;
-    left += limit * room - off;
+    if (off > limit * 5) return false;
+    left += limit - off;
   }
   return left >= 0;
 }
@@ -316,11 +316,11 @@ export class Squeezer {
    * Between `begin` and `end`: does the packed picture look like the original? The original is read straight from memory, not
    * looked at as a texture: a driver has been seen to go on showing an old one. The answer comes later, nobody waits for the card.
    */
-  private async right(from: WebGLTexture, to: WebGLTexture, srgb: boolean, w: number, h: number, stacks: 0 | 1 | 2, layers = 1, first = 0) {
+  private async right(from: WebGLTexture, to: WebGLTexture, srgb: boolean, w: number, h: number, layers = 0) {
     const { gl } = this,
-      { program, at } = this.shows[stacks ? 'stack' : 'flat'],
+      { program, at } = this.shows[layers ? 'stack' : 'flat'],
       sign = (this.asked = (this.asked % 255) + 1),
-      rows = spread(w, h, layers, first),
+      rows = spread(w, h, layers || 1),
       count = rows.length / 4,
       step = WIDE * 4,
       answer = gl.createBuffer()!,
@@ -329,14 +329,14 @@ export class Squeezer {
     gl.bufferData(gl.PIXEL_PACK_BUFFER, d.length, gl.STREAM_READ);
     for (let r = 0; r < count; r++) {
       const [x, y, l, layer] = rows.subarray(r * 4);
-      if (stacks === 2) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, from, l, layer);
+      if (layers) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, from, l, layer);
       else gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, from, l);
       gl.readPixels(x, y, Math.min(WIDE, w >> l), 1, gl.RGBA, gl.UNSIGNED_BYTE, r * step);
     }
     gl.useProgram(program);
     this.into(this.small);
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
-    gl.bindTexture(stacks ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, to);
+    gl.bindTexture(layers ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, to);
     gl.uniform1i(at.curve, srgb ? 1 : 0);
     for (let r = 0; r <= count; r++) {
       const last = r === count,
@@ -356,8 +356,7 @@ export class Squeezer {
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     gl.deleteBuffer(answer);
     gl.deleteSync(sync);
-    // a single picture of a stack has less to go by
-    const ok = alike(d, count, sign, stacks === 1 ? 2 : 1);
+    const ok = alike(d, count, sign);
     if (!ok && this.sound) {
       this.sound = false;
       if (!gl.isContextLost()) console.warn(`${this.kind} came out wrong, pictures stay as they are from now on`);
@@ -414,7 +413,7 @@ export class Squeezer {
         gl.compressedTexSubImage2D(gl.TEXTURE_2D, l, 0, 0, lw, lh, format, bytes, 0);
       });
     }
-    const ok = this.right(from, to, srgb, w, h, 0);
+    const ok = this.right(from, to, srgb, w, h);
     this.end();
     return this.replace(t, from, to, await ok);
   }
@@ -430,9 +429,9 @@ export class Squeezer {
     this.begin(stack, gl.TEXTURE_2D_ARRAY, from, srgb);
     for (let layer = 0; layer < n; layer++) {
       gl.uniform1i(stack.at.layer, layer);
-      this.levels(stack, gl.TEXTURE_2D_ARRAY, from, to, s, layer, srgb);
+      this.levels(stack, from, to, s, layer, srgb);
     }
-    const ok = this.right(from, to, srgb, s, s, 2, n);
+    const ok = this.right(from, to, srgb, s, s, n);
     this.end();
     return this.replace(t, from, to, await ok);
   }
@@ -444,12 +443,12 @@ export class Squeezer {
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, sizes(s), this.formats[srgb ? 1 : 0], s, s, n);
     return to;
   }
-  private levels(t: Tool, target: number, from: WebGLTexture, to: WebGLTexture, s: number, layer: number, srgb: boolean) {
+  private levels(t: Tool, from: WebGLTexture, to: WebGLTexture, s: number, layer: number, srgb: boolean) {
     const { gl } = this,
       format = this.formats[srgb ? 1 : 0];
     for (let l = 0; s >> l; l++) {
       const w = s >> l;
-      gl.bindTexture(target, from);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, from);
       this.write(t, l, w, w, (bytes) => {
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, to);
         gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, layer, w, w, 1, format, bytes, 0);
@@ -457,36 +456,55 @@ export class Squeezer {
     }
   }
   /**
-   * A sharper stack to take the place of `old`, filled one picture at a time. The caller hands in the pictures; when all are
-   * there, `swap` puts the new stack where the old one was.
+   * A sharper stack to take the place of `old`, from pictures that have been packed elsewhere. When all are there, `swap`
+   * puts the new stack where the old one was.
    */
   sharper(old: THREE.DataArrayTexture, s: number) {
     const { gl } = this,
+      { state } = this.r,
       p = this.handle(old),
       srgb = old.colorSpace === THREE.SRGBColorSpace,
-      to = this.room(s, old.image.depth, srgb, p.__webglTexture!);
+      format = this.formats[srgb ? 1 : 0],
+      to = this.room(s, old.image.depth, srgb, p.__webglTexture!),
+      put = (l: number, y: number, layer: number, w: number, h: number, blocks: Uint8Array) =>
+        gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, y, layer, w, h, 1, format, blocks);
+    // The first piece of a size has the browser wipe all of it, which takes a while, so get that over with.
+    for (let l = 0; s >> l; l++) put(l, 0, 0, Math.min(4, s >> l), Math.min(4, s >> l), new Uint8Array(16));
     this.r.resetState();
     return {
-      /** Takes the picture right away; done once it is packed, and fails if that went wrong. */
-      put: async (layer: number, b: ImageBitmap) => {
-        this.r.resetState();
-        const from = gl.createTexture()!;
-        gl.bindTexture(gl.TEXTURE_2D, from);
-        gl.texStorage2D(gl.TEXTURE_2D, sizes(s), srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, s, s);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, s, s, gl.RGBA, gl.UNSIGNED_BYTE, b);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        this.begin(this.tools.flat, gl.TEXTURE_2D, from, srgb);
-        this.levels(this.tools.flat, gl.TEXTURE_2D, from, to, s, layer, srgb);
-        const ok = this.right(from, to, srgb, s, s, 1, 1, layer);
-        this.end();
-        const fine = await ok;
-        gl.deleteTexture(from);
-        if (!fine) throw new Error(`${this.kind} came out wrong`);
+      /** Hands over one picture with all its smaller sizes, a quarter of a megabyte at a time. */
+      *put(layer: number, blocks: Uint8Array) {
+        let at = 0,
+          sent = 0;
+        for (let l = 0; s >> l; l++) {
+          const w = s >> l,
+            line = Math.ceil(w / 4) * 16;
+          for (let y = 0; y < w; y += 256) {
+            const h = Math.min(256, w - y),
+              n = Math.ceil(h / 4) * line;
+            if (sent + n > 1 << 18) {
+              sent = 0;
+              yield;
+            }
+            state.bindTexture(gl.TEXTURE_2D_ARRAY, to);
+            put(l, y, layer, w, h, blocks.subarray(at, at + n));
+            state.unbindTexture();
+            at += n;
+            sent += n;
+          }
+        }
       },
       swap: () => {
+        const any = gl.getExtension('EXT_texture_filter_anisotropic');
+        // that may have been changed meanwhile
+        state.bindTexture(gl.TEXTURE_2D_ARRAY, to);
+        if (any)
+          gl.texParameterf(
+            gl.TEXTURE_2D_ARRAY,
+            any.TEXTURE_MAX_ANISOTROPY_EXT,
+            Math.min(old.anisotropy, this.r.capabilities.getMaxAnisotropy()),
+          );
+        state.unbindTexture();
         gl.deleteTexture(p.__webglTexture!);
         p.__webglTexture = to;
       },

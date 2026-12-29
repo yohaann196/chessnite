@@ -409,6 +409,12 @@ export class ActorView {
     s.frustumCulled = s.visible = false;
     s.renderOrder = 5;
   }
+  /** This body as it looks when hardly to be seen, whose shaders have to be there before that happens. */
+  ghost() {
+    const m = new BodyMaterial({ color: this.mat.map!, surface: this.mat.normalMap! });
+    m.transparent = true;
+    return this.twin(this.body.geometry, m);
+  }
   /** Another body on the same bones. */
   private twin(shape: THREE.BufferGeometry, m: THREE.Material) {
     const { body } = this,

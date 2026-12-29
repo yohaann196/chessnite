@@ -111,12 +111,30 @@ async function fetchGame(): Promise<Game> {
     hooks(g);
     app.game = g;
     ui.progress.value = 1;
+    void ahead(g);
     if (!ui.starting.value) void alive();
     return g;
   } catch (e) {
     fail(e);
     throw e;
   }
+}
+/** What the next round needs comes in while one is still in the menus, and only then finer pictures of walls and ground. */
+async function ahead(g: Game) {
+  try {
+    if (!ui.starting.value) await g.provide(round(g, next()).needs());
+  } catch {
+    // play() asks for it again, and says so if it fails
+  }
+  await g.sharpen();
+}
+function round(g: Game, r: Start) {
+  const e = app.engine!;
+  return r.mode === 'operation'
+    ? new e.Operation(g, OP[r.id!], save.data.settings.level)
+    : r.mode === 'campaign'
+      ? new e.Campaign(g)
+      : new e.LastSquad(g);
 }
 /**
  * The scene in the photograph, moving. Only where it draws easily: everybody else keeps the picture, and menus that
@@ -139,8 +157,8 @@ async function alive(force = false) {
     const strong = (/high|ultra/.test(g.qualityId) || /apple/.test(g.renderer.card)) && ui.device.value !== 'touch';
     if (ui.live.value || (!strong && !force)) return;
     const l = g.mode,
-      ms = await g.ready();
-    if (g.mode !== l || (!force && (ms > SLOW || g.pace.card > 15))) return;
+      smooth = await g.ready(undefined, force ? 'find' : 'ask');
+    if (g.mode !== l || (!force && !smooth)) return;
     ui.live.value = true;
     rest();
     g.run();
@@ -376,24 +394,18 @@ export async function play(r: Start) {
   save.touch();
   try {
     const files = setInterval(() => step(ui.progress.value * 0.5), 120),
-      g = await game().finally(() => clearInterval(files)),
-      e = app.engine!;
+      g = await game().finally(() => clearInterval(files));
     if (me !== turn) return;
     ui.live.value = false;
     g.asleep = true;
-    const m =
-      r.mode === 'operation'
-        ? new e.Operation(g, OP[r.id!], save.data.settings.level)
-        : r.mode === 'campaign'
-          ? new e.Campaign(g)
-          : new e.LastSquad(g);
+    const m = round(g, r);
     await Promise.all([g.provide(m.needs(), (k) => step(0.5 + k * 0.25)), printMini()]);
     if (me !== turn) return;
     // long enough to see where one is going
-    await wait(1100 - (performance.now() - began));
+    await wait(500 - (performance.now() - began));
     if (me !== turn) return;
     ui.fade.value = 1;
-    await wait(260);
+    await wait(200);
     g.start(m);
     ui.fade.value = 1;
     await g.ready((k) => step(0.75 + k * 0.25));

@@ -359,7 +359,8 @@ export class Chain {
     gl.clear(true, false, false);
     gl.render(tri, this.eye);
   }
-  render() {
+  /** @param all whether to draw what floats in the air even if nothing does */
+  render(all = false) {
     const { gl, u, cam, steps: s, from, extras, look, world } = this,
       p = cam.projectionMatrix.elements;
     u.uNear.value.set(cam.near, cam.far);
@@ -382,7 +383,7 @@ export class Chain {
       }
       if (extras) gl.render(extras.shade, cam);
       depthU.uKey.value = key.texture;
-      if (extras && !extras.idle()) {
+      if (extras && (all || !extras.idle())) {
         gl.setRenderTarget(world);
         gl.render(extras.air, cam);
       }

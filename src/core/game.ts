@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Actor } from '../actors/actor';
+import { BodyMaterial } from '../actors/bodyMaterial';
+import { BowString } from '../actors/bowstring';
 import { GearLibrary } from '../actors/gear';
 import { PeopleLibrary } from '../actors/people';
 import { ActorView } from '../actors/view';
@@ -27,7 +29,7 @@ import { Whirl } from '../world/whirl';
 import { loadWorldAssets, World, WORLD_STEPS } from '../world/world';
 import { CameraRig } from './cameraRig';
 import { Eyes } from './eyes';
-import { Governor, SLOW } from './governor';
+import { COARSE, fit, Governor, inTime, LEAST, rehearse, SLOW } from './governor';
 import { Input } from './input';
 import { PlayerController, type Interactable } from './player';
 import { breathe, inTurns } from './turns';
@@ -71,7 +73,10 @@ export interface Mode {
 
 /** Presets, cheapest first. */
 const STEPS: QualityId[] = ['low', 'medium', 'high', 'ultra'],
-  tmp = new THREE.Vector3();
+  tmp = new THREE.Vector3(),
+  sum = (a: number[]) => a.reduce((x, y) => x + y, 0),
+  /** the time of the next picture, or 0 if nobody is looking */
+  nextPicture = () => Promise.race([new Promise<number>(requestAnimationFrame), new Promise<0>((r) => setTimeout(r, 1000, 0))]);
 
 /** Owns every system and runs the frame. */
 export class Game {
@@ -87,7 +92,7 @@ export class Game {
   private frames = 0;
   readonly pace = new Governor();
   /** how long our own code takes for a frame, in milliseconds */ work = 0;
-  /** how many pictures the graphics card had been timed with */ private timed = 0;
+  /** the preset for the next round on automatic, as far as the last ones have shown */ private best: QualityId = 'low';
   private eyes = new Eyes();
   private raf = 0;
   private w = 1;
@@ -232,6 +237,7 @@ export class Game {
       fx.contact.send(gl);
     };
     const g = new Game(canvas, renderer, world, fx, sim, loot, build, items, input, rig, player, overlay, nav, save, guess);
+    g.best = detect(renderer);
     g.forced = !!force;
     g.auto = s.quality === 'auto' && !force;
     g.applySettings();
@@ -251,11 +257,10 @@ export class Game {
     this.audio.volume(s.music, s.sfx);
     const auto = s.quality === 'auto';
     if (!this.forced && (auto !== this.auto || (!auto && s.quality !== this.qualityId))) {
-      this.pace.reset();
       this.renderer.scale = 1;
-      this.setQuality(s.quality === 'auto' ? this.qualityId : s.quality);
+      this.setQuality(s.quality === 'auto' ? this.best : s.quality);
       this.auto = auto;
-      void this.ready();
+      void this.ready(undefined, this.mode?.id === 'lobby' ? 'make' : 'find');
     }
   }
   setQuality(id: QualityId) {
@@ -333,56 +338,102 @@ export class Game {
     this.slowT = t;
   }
   /**
-   * Behind a curtain: have the shaders made, draw the first pictures and, on automatic, step the quality down until
-   * this computer keeps up. All of that would otherwise freeze the page while the player looks at it and clicks.
-   * Resolves with the time one picture takes, in milliseconds, or 0 if there was no way to tell.
+   * Behind a curtain: have the shaders made and draw the first pictures, which would otherwise freeze the page while the
+   * player looks at it and clicks. Then `find` the quality with which this computer keeps up, if that is on automatic,
+   * or just `ask` whether it does. False if pictures come late, or if something else has been started meanwhile.
    */
-  async ready(onStep: (k: number) => void = () => {}): Promise<number> {
+  async ready(onStep: (k: number) => void = () => {}, then: 'find' | 'ask' | 'make' = 'find'): Promise<boolean> {
     const me = ++this.making,
       { scene } = this.world,
-      spare = this.world.scenery.spare(this.world.solidMat, this.world.leafMat);
+      { pace, renderer: r } = this,
+      spare = this.world.scenery.spare(this.world.solidMat, this.world.leafMat),
+      find = this.auto && then === 'find';
+    let ghost: THREE.Object3D | undefined;
     try {
+      if (find) {
+        // the scene in the menu says little about a round
+        if (this.mode?.id !== 'lobby' && this.qualityId !== this.best) this.setQuality(this.best);
+        this.sharpness(1);
+      }
+      pace.reset(r.scale);
       this.frame(1 / 60, false); // puts everybody on stage
       // and what may come up later
       for (const k of ['rotor', 'tail', 'prop'] as const) spare.add(new Whirl(k, [0, 0, 0]));
+      const spade = this.sim.assets.gear.get('spade'),
+        worn = [false, true].map((transparent) => Object.assign(new BodyMaterial(spade.tex, 'gear'), { transparent }));
+      spare.add(...worn.flatMap((m) => [new THREE.Mesh(spade.lods[0], m), new BowString(spade, m)]));
+      ghost = this.sim.player?.view?.ghost();
       scene.add(spare);
       this.sim.player?.view?.outline();
       for (;;) {
-        await this.renderer.warm(scene, this.rig.cam, onStep, this.fx);
-        let ms = 0,
-          card = 0;
+        await r.warm(scene, this.rig.cam, onStep, this.fx);
+        r.renderAll(this.fx);
+        ghost?.removeFromParent();
         // The first picture also sends all the models and textures over, so it does not count. And a graphics card that
         // had nothing to do needs a moment to get going.
-        for (let i = 0, t0 = performance.now(); i < 3 || (i < 12 && performance.now() - t0 < 200); i++) {
-          if (me !== this.making) return 0;
+        let card = Infinity;
+        const t0 = performance.now(),
+          enough = then !== 'make' && (r.watch.tells || r.soft) ? 12 : 2;
+        for (let i = 0; i < 2 || (i < enough && performance.now() - t0 < 200); i++) {
+          if (me !== this.making) return false;
           const t = performance.now(),
-            took = await this.renderer.watch.time(() => this.frame(1 / 60));
-          await this.renderer.finished();
-          if (!i || document.hidden) continue;
-          ms = Math.min(ms || Infinity, performance.now() - t);
-          if (took) card = Math.min(card || Infinity, took);
+            took = await r.watch.time(() => this.frame(1 / 60));
+          await r.finished();
+          if (i) card = Math.min(card, took ?? (r.soft ? performance.now() - t : Infinity));
         }
-        this.renderer.keepAll();
-        if (me !== this.making) return 0;
-        if (this.auto && ms) {
-          if (!this.pace.fit(card || ms, this.qualityId !== 'low') && this.cheaper()) continue;
-          this.renderer.scale = this.pace.scale;
-          this.resize();
+        r.keepAll();
+        if (me !== this.making) return false;
+        const canCut = this.qualityId !== 'low',
+          look = (k: number) => this.show(k, me);
+        let s = card < Infinity ? fit(card, canCut) : 1,
+          smooth = true;
+        if (then === 'ask') smooth = !!s && s >= 0.8 && inTime(await look(s));
+        else if (find && !document.hidden) {
+          if (s && !r.soft) s = await rehearse(look, s, canCut);
+          if (me !== this.making) return false;
+          if (!s && this.cheaper()) continue;
+          this.sharpness(s ?? LEAST);
         }
-        if (ms) this.pace.ms = ms;
+        if (me !== this.making) return false;
+        pace.reset(r.scale);
         void this.sharpen();
-        return ms;
+        return smooth;
       }
     } finally {
       scene.remove(spare);
+      ghost?.removeFromParent();
       if (me === this.making) this.making = 0;
     }
   }
-  /** Finer pictures of walls and ground come in while one plays. */
-  private async sharpen() {
+  /** Draws the same picture for a moment at this resolution, and says how far apart they came, in milliseconds. */
+  private async show(scale: number, me: number) {
+    this.sharpness(scale);
+    const gaps: number[] = [];
+    for (let last = 0, t0 = performance.now(), t = t0; t - t0 < 1500 && (gaps.length < 5 || t - t0 < 400); last = t) {
+      t = await nextPicture();
+      // the first ones also have to make room for the new size
+      if (last && t - t0 > 150) gaps.push(t - last);
+      if (!t || me !== this.making) return 0;
+      this.renderer.render();
+    }
+    // the longest is most likely none of ours
+    return gaps.length > 2 ? (sum(gaps) - Math.max(...gaps)) / (gaps.length - 1) : sum(gaps) / gaps.length || 1500;
+  }
+  private sharpness(scale: number) {
+    this.renderer.scale = scale;
+    this.resize();
+  }
+  /** Finer pictures of walls and ground come in while one is in the menus or plays. */
+  async sharpen() {
     const s = await this.renderer.squeezer(),
       frugal = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (s?.sound && this.quality.sharp && !frugal) await sharpenSurfaces(s);
+    if (s?.sound && this.quality.sharp && !frugal) await sharpenSurfaces(s, () => this.leisure());
+  }
+  /** Comes back when there is time for a little something else: after a picture, and seldom while they are late. False if finer pictures are not wanted any more. */
+  private async leisure() {
+    const late = this.running && !this.asleep && !this.pace.smooth;
+    for (let n = late ? 4 : 1; n > 0 || this.making || this.pace.trying; n--) await new Promise(requestAnimationFrame);
+    return this.quality.sharp && !this.stopped;
   }
   /** The graphics card has given up on the page; it does not come back by itself. */
   static onLost: () => void = () => {};
@@ -394,12 +445,16 @@ export class Game {
   private cheaper() {
     const i = STEPS.indexOf(this.qualityId);
     if (!i) return false;
-    const { dpr } = this.quality,
+    const id = STEPS[i - 1],
       sharp = (d: number) => Math.min(d, devicePixelRatio || 1);
-    this.pace.reset(Math.min(1, (this.pace.scale * sharp(dpr)) / sharp(QUALITY[STEPS[i - 1]].dpr)));
-    this.renderer.scale = this.pace.scale;
-    this.setQuality(STEPS[i - 1]);
+    this.renderer.scale = Math.max(COARSE, Math.min(1, (this.pace.scale * sharp(this.quality.dpr)) / sharp(QUALITY[id].dpr)));
+    if (this.mode?.id !== 'lobby') this.best = id;
+    this.setQuality(id);
     return true;
+  }
+  /** pictures have been drawn one after the other */
+  get running() {
+    return this.frames > 30;
   }
   run() {
     if (this.raf) return;
@@ -439,23 +494,13 @@ export class Game {
   }
   /** Keep the frame rate steady while the player leaves the quality on automatic. */
   private adapt(ms: number) {
-    const v = this.pace,
-      { watch } = this.renderer;
     if (document.hidden) return;
-    const card = watch.count === this.timed ? null : watch.ms,
-      say = this.auto ? v.tick(ms, this.qualityId !== 'low', card, this.work) : null;
-    this.timed = watch.count;
-    if (!this.auto) {
-      v.ms += (ms - v.ms) * 0.05;
-      if (card !== null) v.card += (Math.min(card, v.ms) - v.card) * 0.2;
-    }
+    const v = this.pace,
+      card = this.renderer.watch.take(),
+      say = this.auto ? v.tick(ms, this.qualityId !== 'low', card, this.work) : v.note(ms, card);
     if (++this.frames % 30 === 0) ui.fps.value = Math.round(1000 / v.ms);
-    if (!say) return;
-    if (say === 'cut' && this.cheaper()) void this.ready();
-    else {
-      this.renderer.scale = v.scale;
-      this.resize();
-    }
+    if (say === 'cut' && this.cheaper()) void this.ready(undefined, 'make');
+    else if (say) this.sharpness(v.scale);
   }
   /** One frame of everything. Tests call this directly with a fixed dt. */
   frame(dt: number, draw = true) {
