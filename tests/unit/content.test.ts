@@ -300,23 +300,28 @@ describe('words', () => {
 });
 
 describe('plants', () => {
-  const WEARS: [RegExp, string][] = [
-    [/^oak[123]|^bush1/, 'oak'],
-    [/^oak[45]|^bush2/, 'ash'],
-    [/^beech/, 'aspen'],
-    [/^pine|^gorse/, 'pine'],
+  // near by, on the larger cards further away, and in the distance
+  const WEARS: [RegExp, string, string?, string?][] = [
+    [/^oak[123]/, 'oakBough', 'oakCrown'],
+    [/^oak[45]/, 'ashBough', 'ashCrown'],
+    [/^beech/, 'aspenBough', 'aspenCrown'],
+    [/^pine[1-4]/, 'spruce', 'spruce', 'pineCrown'],
+    [/^pine5/, 'pineBough', 'pineCrown'],
+    [/^bush1/, 'oak'],
+    [/^bush2/, 'ash'],
+    [/^gorse/, 'pine'],
     [/^reeds/, 'reed'],
     [/^yarrow/, 'yarrow'],
   ];
   it('each wears its own leaves, near and far', () => {
     let n = 0;
     for (const [name, e] of nature.entries) {
-      const leaf = WEARS.find(([r]) => r.test(name))?.[1];
+      const [, leaf, crown = leaf, far = crown] = WEARS.find(([r]) => r.test(name)) ?? [];
       if (!leaf) continue;
       n++;
       e.leaves.forEach((g, lod) => {
         const kind = g.attributes._data;
-        for (let i = 0; i < kind.count; i += 97) expect(LEAVES.list[kind.getX(i)], `${name}, level ${lod}`).toBe(leaf);
+        for (let i = 0; i < kind.count; i += 97) expect(LEAVES.list[kind.getX(i)], `${name}, level ${lod}`).toBe([leaf, crown, far][lod]);
       });
     }
     expect(n).toBeGreaterThan(18);

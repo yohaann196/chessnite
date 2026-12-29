@@ -3,6 +3,7 @@ import { BERM } from './berm.ts';
 import { ammoCrate, packingCase } from './crates.ts';
 import { crater as hit, heap } from './debris.ts';
 import { type Hole, type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
+import { broken, type Gap } from './masonry.ts';
 import { beam, deck, door, IRON, rail, roof, shadeOf, stairs, wallLamp, win, type WinStyle } from './parts.ts';
 import { chair, shelf, shell, sign, table, text } from './shell.ts';
 
@@ -2483,139 +2484,144 @@ const RED = ['#7b4a3c', '#895848', '#6e4439', '#91705f', '#64443b'],
 export const rubble: Plan = (k) => heap(k, 2.6, 1.15, 90, RED),
   rubble2: Plan = (k) => heap(k, 1.6, 0.6, 46, GREY),
   crater: Plan = hit;
-/** What is left of a terraced house: party walls, a chimney stack, half a floor. */
+/** What is left of a terraced house: walls bitten down brick by brick, a chimney, half a floor and the timbers that came down. */
 const wreck =
-  (W: number, D: number, tops: number[][], face: Paint): Plan =>
+  (
+    W: number,
+    D: number,
+    tops: number[][],
+    o: { seed: number; stack: number; out?: Paint; rooms: [string, string]; /** which side wall still carries the floor */ side: 1 | -1 },
+  ): Plan =>
   (k) => {
     const X = W / 2,
       Z = D / 2,
-      inn = P('plaster', '#cfc3ab'),
-      C: [number, number][] = [
-        [-X, Z],
-        [X, Z],
-        [X, -Z],
-        [-X, -Z],
-      ];
-    for (let s = 0; s < 4; s++) {
-      const L = s % 2 ? D : W,
-        holes: Hole[] = [];
-      if (s === 0) holes.push({ x: 1.5, y: 0.02, w: 1.2, h: 2.4 }, { x: W - 2.2, y: 0.9, w: 1.7, h: 1.6 });
-      if (s === 2) holes.push({ x: W * 0.55, y: 0.02, w: 1.4, h: 2.3 });
-      if (Math.max(...tops[s]) > 5 && s % 2 === 0)
-        for (const x of [L * 0.25, L * 0.72]) if (topAt(tops[s], x / L) > 5.9) holes.push({ x, y: 3.9, w: 1.1, h: 1.7 });
-      wreckWall(k, C[s], C[(s + 1) % 4], tops[s], 0.3, face, inn, holes);
-    }
+      T = 0.34,
+      Y = 3.05,
+      { seed, out, rooms, side: e } = o,
+      wood = P('planks', '#75634f'),
+      brick = P('brick', out ? '#d8bfb0' : '#e6cfc2'),
+      inn: [Paint, number, number][] = [
+        [P('plaster', rooms[0]), -0.2, Y - 0.24],
+        [P('plaster', rooms[1]), Y + 0.02, 99],
+      ],
+      hit = (s: number, a: [number, number], b: [number, number], gaps: Gap[], ends?: Parameters<typeof broken>[3]['ends']) =>
+        broken(k, a, b, { t: T, top: tops[s], gaps, out, inn, brick, seed: seed + s, ends }),
+      high = (s: number) =>
+        [W * 0.25, W * 0.72].filter((x) => topAt(tops[s], x / W) > 5.9).map((x): Gap => ({ x, y: 3.9, w: 1.05, h: 1.65 })),
+      front = hit(0, [-X, Z], [X, Z], [{ x: 1.5, y: 0, w: 1.15, h: 2.35 }, { x: W - 2.2, y: 0.9, w: 1.7, h: 1.6 }, ...high(0)]),
+      back = hit(2, [X, -Z], [-X, -Z], [{ x: W * 0.55, y: 0, w: 1.25, h: 2.3 }, ...high(2)]),
+      // one board: a single plank out of the photograph
+      board = (w: number, l: number, at: V3, turn: { ry?: number; rz?: number }) => {
+        const size = w / (1.6 * 0.104),
+          seam = k.pick([0.061, 0.168, 0.279, 0.394, 0.504, 0.616, 0.729, 0.841]);
+        k.box([w - 0.005, 0.03, l], at, P('planks', shadeOf('#96806a', 0.86 + k.rnd() * 0.26), { u: size }), {
+          ...turn,
+          from: [(seam + 0.004) * 1.6 * size + w / 2, k.rnd() * 7],
+          cut: l > 1.6,
+        });
+      };
+    hit(1, [X, Z], [X, -Z], [], [front, back]);
+    hit(3, [-X, -Z], [-X, Z], [], [back, front]);
     k.poly(
       [
-        [-X, 0.04, Z],
-        [X, 0.04, Z],
-        [X, 0.04, -Z],
-        [-X, 0.04, -Z],
+        [-X + 0.1, 0.04, Z - 0.1],
+        [X - 0.1, 0.04, Z - 0.1],
+        [X - 0.1, 0.04, -Z + 0.1],
+        [-X + 0.1, 0.04, -Z + 0.1],
       ],
-      P('timber', '#8d7a66'),
+      P('planks', '#7d6b59'),
     );
     k.cbox([W, 0.4, D], [0, -0.16, 0]);
-    // half of the upper floor still hangs on
-    const y = 3.05;
-    deck(k, -X + 0.3, X * 0.1, -Z + 0.3, Z * 0.35, y, 0.2, P('timber', '#8d7a66'), P('plaster', '#cbbfa9'));
-    if (k.lod < 2)
+    // half of the floor above still hangs on: joists, and boards across them
+    const u0 = X - T,
+      u1 = -X * 0.1,
+      z0 = -Z + T,
+      z1 = Z * 0.35;
+    k.cbox([u0 - u1, 0.2, z1 - z0], [(e * (u0 + u1)) / 2, Y - 0.1, (z0 + z1) / 2]);
+    if (k.lod === 2) k.box([u0 - u1, 0.2, z1 - z0], [(e * (u0 + u1)) / 2, Y - 0.1, (z0 + z1) / 2], P('planks', '#7f6d5a'), { cut: false });
+    else {
+      const n = k.lod ? 6 : 12,
+        m = k.lod ? 9 : Math.round((u0 - u1) / 0.16),
+        w = (u0 - u1) / m;
+      for (let i = 0; i < n; i++) {
+        const l = u0 - u1 + (k.rnd() - 0.4) * 0.9;
+        k.box([l, 0.17, 0.065], [e * (u0 - l / 2), Y - 0.12, z0 + 0.1 + ((z1 - z0 - 0.2) * i) / (n - 1)], wood, { cut: false });
+      }
+      for (let i = 0; i < m; i++) {
+        const open = Math.max(0, (i / m - 0.62) / 0.38); // towards the hole boards are short, or gone
+        if (k.rnd() < open * 0.5) continue;
+        const l = (z1 - z0) * (1 - open * 0.35 * k.rnd()) - k.rnd() * 0.45;
+        board(w, l, [e * (u0 - w * (i + 0.5)), Y - 0.015, z0 + l / 2], { rz: k.rnd() * 1.6 - 0.8 });
+      }
       for (let i = 0; i < 6; i++)
-        k.box([0.9 + k.rnd() * 0.9, 0.05, 0.16], [X * 0.1 + 0.4, y - 0.05 - k.rnd() * 0.1, -Z + 0.8 + i * 0.75], P('planks', '#7d6a56'), {
-          cut: false,
-          rz: -6 - k.rnd() * 14,
-          ry: k.rnd() * 10,
-        });
+        k.at(
+          e * (u1 - 0.35),
+          Y - 0.08 - k.rnd() * 0.1,
+          z0 + 0.5 + i * 0.75,
+          90 + k.rnd() * 14 - 7,
+          () => board(0.16, 0.9 + k.rnd() * 0.9, [0, 0, 0], {}),
+          -e * (8 + k.rnd() * 16),
+        );
+    }
+    // what came down with the roof
     for (let i = 0; i < 4; i++)
       beam(
         k,
-        [X * 0.1 + 0.3, y - 0.25, -Z + 0.9 + i * 1.3],
-        [X * (0.55 + k.rnd() * 0.3), 0.35, -Z + 1.1 + i * 1.2],
-        0.12,
-        0.18,
+        [e * (u1 - 0.3), Y - 0.25, z0 + 0.6 + i * 1.3],
+        [-e * X * (0.55 + k.rnd() * 0.3), 0.35, z0 + 0.8 + i * 1.2],
+        0.1,
+        0.17,
         P('planks', '#5f4f41'),
       );
-    k.at(X * 0.45, 0, -Z * 0.2, 30, () => heap(k, 1.9, 0.95, 70, RED));
+    for (let i = 0; i < 3; i++)
+      beam(
+        k,
+        [e * (u0 - 0.1), Y + 3.0 - i * 0.5, z0 + 2.7 + i * 0.7],
+        [e * (u0 - 2.4 - k.rnd() * 0.9), Y + 0.08, z0 + 1.6 + i * 1.1],
+        0.08,
+        0.15,
+        P('planks', '#574a3e'),
+      );
+    chimneyStack(k, -X + T, -Z * 0.35, 90, o.stack, brick, seed);
+    k.at(-e * X * 0.45, 0, -Z * 0.2, 30, () => heap(k, 1.9, 0.95, 70, RED));
     k.at(-X * 0.35, 0, Z + 1.2, 110, () => heap(k, 1.5, 0.5, 50, RED));
-    k.box([1.3, 7.4, 0.7], [-X + 0.35 + 0.3, 3.4, -Z * 0.35], face, { fix: true, col: true, ry: 90 });
-    k.spot(-X + 1.3, 0.06, -Z + 1.4, 40);
-    k.spot(-X + 1.5, y + 0.01, -Z + 2.4, 90);
+    k.spot(e * (X - 1.3), 0.06, -Z + 1.4, -e * 40);
+    k.spot(e * (X - 1.5), Y + 0.01, -Z + 2.4, -e * 90);
   };
+/** A chimney that outlived its house, with a fireplace on each floor; its back is at x, z. */
+function chimneyStack(k: Kit, x: number, z: number, ry: number, h: number, brick: Paint, seed: number) {
+  const w = 0.65,
+    d = 0.6,
+    side = { t: 0.118, brick, jag: 0.16 };
+  k.at(x, 0, z, ry, () => {
+    broken(k, [-w, d], [w, d], {
+      ...side,
+      top: [h, h + 0.12, h - 0.25],
+      seed: seed + 5,
+      gaps: [
+        { x: w, y: 0, w: 0.86, h: 0.84 },
+        { x: w, y: 3.12, w: 0.6, h: 0.66 },
+      ],
+      stone: P('blocks', '#cfc6b4'),
+      frame: undefined,
+    });
+    broken(k, [w, d - 0.118], [w, 0], { ...side, top: [h - 0.25, h - 0.1], seed: seed + 6 });
+    broken(k, [w, 0], [-w, 0], { ...side, top: [h - 0.1, h + 0.2, h], seed: seed + 7 });
+    broken(k, [-w, 0], [-w, d - 0.118], { ...side, top: [h, h], seed: seed + 8 });
+    for (const [y, a, b] of [
+      [0, 0.86, 0.84],
+      [3.12, 0.6, 0.66],
+    ]) {
+      k.box([a + 0.1, b + 0.05, 0.02], [0, y + b / 2, d - 0.42], P('flat', '#17120f'), { cut: false });
+      k.box([a + 0.5, 0.06, 0.2], [0, y + b + 0.24, d + 0.08], P('blocks', '#cfc6b4'), { cut: false });
+    }
+  });
+}
 const topAt = (t: number[], f: number) => {
   const q = f * (t.length - 1),
     i = Math.min(t.length - 2, Math.floor(q));
   return t[i] + (t[i + 1] - t[i]) * (q - i);
 };
-function wreckWall(k: Kit, a: [number, number], b: [number, number], top: number[], t: number, p: Paint, inn: Paint, holes: Hole[]) {
-  const L = Math.hypot(b[0] - a[0], b[1] - a[1]),
-    ry = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI,
-    st = k.lod === 2 ? 1.4 : k.lod ? 0.7 : 0.42;
-  k.at(a[0], 0, a[1], ry, () => {
-    const out: [number, number][] = [
-        [0, -1],
-        [L, -1],
-      ],
-      n = Math.round(L / st);
-    let last = 0;
-    for (let i = n; i >= 0; i--) {
-      const x = (i / n) * L,
-        y = Math.max(0.35, topAt(top, i / n) + (k.rnd() - 0.5) * 0.7);
-      // broken along the courses: steps, not slopes
-      if (i < n) out.push([x + st * 0.5 * (k.rnd() * 0.6 + 0.2), last]);
-      out.push([i === n ? L : x + st * 0.2, y]);
-      last = y;
-    }
-    out.push([0, Math.max(0.35, last)]);
-    const loops = holes.map((h): [number, number][] => [
-      [h.x - h.w / 2, h.y],
-      [h.x + h.w / 2, h.y],
-      [h.x + h.w / 2, h.y + h.h],
-      [h.x - h.w / 2, h.y + h.h],
-    ]);
-    k.slab(out, 0.02, p, { holes: loops, back: false });
-    k.at(0, 0, -t + 0.02, 0, () => k.slab(out, 0.02, inn, { holes: loops }));
-    // the broken edge shows brick
-    const br = P('brick', '#b9937f');
-    for (let i = 1; i < out.length - 1; i++) {
-      const [ax, ay] = out[i],
-        [bx, by] = out[i + 1];
-      k.poly(
-        [
-          [ax, ay, 0],
-          [ax, ay, -t],
-          [bx, by, -t],
-          [bx, by, 0],
-        ],
-        br,
-        { cut: false },
-      );
-    }
-    for (const h of holes)
-      for (const [x, s] of [
-        [h.x - h.w / 2, 1],
-        [h.x + h.w / 2, -1],
-      ]) {
-        const q: V3[] = [
-          [x, h.y, -t],
-          [x, h.y, 0],
-          [x, h.y + h.h, 0],
-          [x, h.y + h.h, -t],
-        ];
-        k.poly(s > 0 ? q.reverse() : q, br, { cut: false });
-      }
-    const xs = [...new Set([0, L, ...holes.flatMap((h) => [h.x - h.w / 2, h.x + h.w / 2]), L * 0.33, L * 0.66])].sort((q, r) => q - r);
-    for (let i = 0; i < xs.length - 1; i++) {
-      const x = (xs[i] + xs[i + 1]) / 2,
-        hh = holes.filter((h) => Math.abs(h.x - x) < h.w / 2),
-        T0 = Math.max(0.4, topAt(top, x / L));
-      let y0 = -1;
-      for (const h of [...hh].sort((q, r) => q.y - r.y)) {
-        if (h.y > y0 + 0.05) k.cbox([xs[i + 1] - xs[i], h.y - y0, t], [x, (h.y + y0) / 2, -t / 2]);
-        y0 = h.y + h.h;
-      }
-      if (T0 > y0) k.cbox([xs[i + 1] - xs[i], T0 - y0, t], [x, (T0 + y0) / 2, -t / 2]);
-    }
-  });
-}
 export const ruin1 = wreck(
     8.4,
     8,
@@ -2625,7 +2631,7 @@ export const ruin1 = wreck(
       [3.8, 5.6, 7.2, 7.4],
       [7.4, 8.2, 7.8, 6.6],
     ],
-    P('brick', '#d9c3b4'),
+    { seed: 11, stack: 8.9, rooms: ['#cfc3ab', '#a7b0a0'], side: -1 },
   ),
   ruin2 = wreck(
     9.6,
@@ -2636,7 +2642,7 @@ export const ruin1 = wreck(
       [7.2, 6.8, 4.0, 1.6, 1.2],
       [1.2, 0.9, 1.4],
     ],
-    P('stucco', '#cfc3ab'),
+    { seed: 31, stack: 6.9, out: P('stucco', '#cfc3ab'), rooms: ['#c9c1ae', '#b99f8c'], side: 1 },
   );
 /** Net on four poles: patches of cloth that let half of the sun through. */
 export const camonet: Plan = (k) => {

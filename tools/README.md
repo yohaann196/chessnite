@@ -72,6 +72,9 @@ node tools/scenery/sky.mjs <folder with the .hdr files>
 node tools/scenery/nature.mjs <ez-tree package> <folder with the plant packs>
 ```
 
+The plant pictures show single twigs. `boughs.mjs` lays them out as whole boughs for the trees, so that leaves keep their
+true size on the large cards further away. The broken walls of the ruins come from `masonry.ts`, brick by brick.
+
 Bake the valley again after any of these. `/dev/kit.html?name=cottage` shows a single piece while `npm run dev` runs.
 
 ## People

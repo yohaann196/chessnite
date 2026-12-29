@@ -2,6 +2,8 @@
  * Photo-scanned surfaces (Poly Haven, CC0) for walls, roofs and ground, as listed in src/data/surfaces.json.
  *   node tools/scenery/surfaces.mjs <folder with <name>_{diff,nor,arm}.webp> <folder written by scans.mjs>
  * Writes one colour and one normal+roughness picture per surface at 1024 px, and small 512 px sheets of all of them.
+ * In the list: `m` metres across, `sat` how much of its colour stays, `grey` no colour but this brightness, `metal`,
+ * `mesh` wires to a side, `even` how far large patches are taken out, `fired` red brick burnt yellow instead.
  */
 import sharp from 'sharp';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,7 +25,8 @@ const raw = async (name, kind) =>
       .toBuffer(), // first row at the bottom
   toLin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4),
   toS = (v) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055),
-  LIN = Float32Array.from({ length: 256 }, (_, i) => toLin(i));
+  LIN = Float32Array.from({ length: 256 }, (_, i) => toLin(i)),
+  light = (d, i) => 0.2126 * LIN[d[i * 3]] + 0.7152 * LIN[d[i * 3 + 1]] + 0.0722 * LIN[d[i * 3 + 2]];
 
 /** Plain paint and metal: hardly any structure, the colour comes from the mesh. */
 function plain() {
@@ -58,9 +61,11 @@ async function surface(s) {
   let sum = 0;
   const lum = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) {
-    lum[i] = 0.2126 * LIN[d[i * 3]] + 0.7152 * LIN[d[i * 3 + 1]] + 0.0722 * LIN[d[i * 3 + 2]];
+    lum[i] = light(d, i);
     sum += lum[i];
   }
+  if (s.even) even(d, lum, s.even);
+  if (s.fired) fire(d, lum);
   // surfaces that take any colour are stored grey, all equally bright on average
   const gain = s.grey ? toLin(s.grey * 255) / (sum / (S * S)) : 1;
   for (let i = 0; i < S * S; i++) {
@@ -73,6 +78,85 @@ async function surface(s) {
   }
   if (s.mesh) wires(c, n, s.mesh);
   return { c, n };
+}
+/** Take large patches of another shade out of a photo, so that a wall does not show how often it repeats. */
+function even(d, lum, much) {
+  const N = 32,
+    B = S / N;
+  for (let c = 0; c < 3; c++) {
+    const low = new Float32Array(N * N);
+    for (let i = 0; i < S * S; i++) low[Math.floor(i / S / B) * N + Math.floor((i % S) / B)] += LIN[d[i * 3 + c]] / (B * B);
+    const soft = low.map((_, i) => {
+        let [v, w] = [0, 0];
+        for (let y = -4; y <= 4; y++)
+          for (let x = -4; x <= 4; x++) {
+            const g = Math.exp(-(x * x + y * y) / 5);
+            v += g * low[((Math.floor(i / N) + y + N) % N) * N + (((i % N) + x + N) % N)];
+            w += g;
+          }
+        return v / w;
+      }),
+      mean = low.reduce((a, b) => a + b, 0) / (N * N),
+      at = (a, b) => soft[(b % N) * N + (a % N)];
+    for (let y = 0; y < S; y++)
+      for (let x = 0; x < S; x++) {
+        const [u, v] = [(x + 0.5) / B - 0.5 + N, (y + 0.5) / B - 0.5 + N],
+          [i, j] = [Math.floor(u), Math.floor(v)],
+          [f, g] = [u - i, v - j],
+          l = (at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - g) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * g,
+          q = (y * S + x) * 3 + c;
+        d[q] = toS(LIN[d[q]] * (mean / l) ** much);
+      }
+  }
+  for (let i = 0; i < S * S; i++) lum[i] = light(d, i);
+}
+/** The same wall laid in yellow stocks: what is red in the photo is brick, and each brick comes out of the kiln in its own shade. */
+function fire(d, lum) {
+  const red = lum.map((_, i) => {
+      const [r, g, b] = [LIN[d[i * 3]], LIN[d[i * 3 + 1]], LIN[d[i * 3 + 2]]];
+      return (r - g) / (r + g + b + 1e-6);
+    }),
+    own = new Int32Array(S * S),
+    step = (a, b, v) => Math.min(1, Math.max(0, (v - a) / (b - a))),
+    luck = (n, k) => {
+      const v = Math.sin(n * 127.1 + k * 311.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+  let n = 0;
+  for (let i = 0; i < S * S; i++) {
+    if (own[i] || red[i] < 0.36) continue;
+    n++;
+    const todo = [i];
+    own[i] = n;
+    while (todo.length) {
+      const q = todo.pop(),
+        [x, y] = [q % S, Math.floor(q / S)];
+      for (const [a, b] of [
+        [x + 1, y],
+        [x + S - 1, y],
+        [x, y + 1],
+        [x, y + S - 1],
+      ]) {
+        const w = (b % S) * S + (a % S);
+        if (!own[w] && red[w] >= 0.36) {
+          own[w] = n;
+          todo.push(w);
+        }
+      }
+    }
+  }
+  for (let i = 0; i < S * S; i++) {
+    const brick = step(0.16, 0.36, red[i]),
+      [a, b, c] = own[i] ? [luck(own[i], 1), luck(own[i], 2), luck(own[i], 3)] : [0.5, 0.5, 0.5],
+      burnt = c > 0.9 ? 0.55 : 0,
+      tone = [0.33 - 0.05 * b, 0.235 - 0.03 * b, 0.135 + 0.02 * b].map((v, q) => v * (0.72 + 0.5 * a) * (1 - burnt * [0.75, 0.8, 0.7][q])),
+      k = Math.min(2, (lum[i] / 0.05) ** 0.7);
+    for (let q = 0; q < 3; q++) {
+      const joint = LIN[d[i * 3 + q]] * [1.25, 1.18, 1.1][q];
+      d[i * 3 + q] = toS(joint + (tone[q] * k - joint) * brick);
+    }
+    lum[i] = light(d, i);
+  }
 }
 /** Welded wire over the cloth, `count` squares to a side. The cloth swells between the wires. */
 function wires(c, n, count) {

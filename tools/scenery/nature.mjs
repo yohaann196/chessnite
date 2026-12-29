@@ -13,6 +13,7 @@ import sharp from 'sharp';
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { writePack } from './meshpack.mjs';
+import { bough, spruce } from './boughs.mjs';
 
 const [EZ, PLANTS] = process.argv.slice(2),
   ROOT = path.join(import.meta.dirname, '../..'),
@@ -56,8 +57,13 @@ const hash = (n) => {
 
 // ------------------------------------------------------------------ leaf pictures
 const S = 512,
-  LEAVES = ['oak', 'ash', 'aspen', 'pine', 'fern', 'tuft', 'reed', 'straw', 'clover', 'yarrow', 'horsetail', 'field'],
-  L = Object.fromEntries(LEAVES.map((n, i) => [n, i]));
+  LEAVES = [
+    ...['oak', 'ash', 'aspenBough', 'pine', 'fern', 'tuft', 'reed', 'straw', 'clover', 'yarrow', 'horsetail', 'field'],
+    ...['oakBough', 'ashBough', 'pineBough', 'spruce', 'oakCrown', 'ashCrown', 'aspenCrown', 'pineCrown'],
+  ],
+  L = Object.fromEntries(LEAVES.map((n, i) => [n, i])),
+  // below this share of solid a pixel is a gap
+  CUT = 0.5;
 {
   const leaf = (n) => path.join(EZ, `src/lib/assets/leaves/${n}_color.png`),
     p = (f) => path.join(PLANTS, f),
@@ -86,25 +92,42 @@ const S = 512,
         .raw()
         .toBuffer();
     };
+  // seed and colour of the wood, twigs on a slim bough and on a round one
+  const HABIT = {
+      oak: [3, [92, 80, 66], 9, 11],
+      ash: [8, [70, 66, 62], 10, 13],
+      aspen: [5, [128, 92, 58], 10, 13],
+      pine: [12, [104, 78, 54], 8, 9],
+    },
+    grown = (n, round = false) => bough(leaf(n), { seed: HABIT[n][0], wood: HABIT[n][1], twigs: HABIT[n][round ? 3 : 2], round });
   const pics = await Promise.all([
     fit(leaf('oak')),
     fit(leaf('ash')),
-    fit(leaf('aspen')),
+    grown('aspen'),
     fit(leaf('pine')),
     fit(p('free_fern_pack/REDUX/Fern_Diffuse.png'), { fit: 'fill' }),
     fit(p('grass_02/grass_04/diffus.png')),
     fit(p('grass_02/grass_05/diffus.png')),
     fit(p('grass_02/grass_06/diffus.png')),
-    fit(p('tiny_weeds_2/01-02-03-diffuse.png')),
+    fit(p('tiny_weeds_2/01-02-03-diffuse.png')).then(lift),
     fit(p('tiny_weeds_2/04-diffuse.png'), { fit: 'fill' }),
     pair(p('tiny_weeds_2/06-07-diffuse.png'), p('tiny_weeds_2/05-diffuse.png')),
     sharp(Buffer.from(field())).resize(S, S).ensureAlpha().raw().toBuffer(),
+    grown('oak'),
+    grown('ash'),
+    grown('pine'),
+    spruce(leaf('pine')),
+    grown('oak', true),
+    grown('ash', true),
+    grown('aspen', true),
+    grown('pine', true),
   ]);
   const cols = 4,
     rows = Math.ceil(pics.length / cols),
     rgb = Buffer.alloc(cols * S * rows * S * 3),
     al = Buffer.alloc(cols * S * rows * S * 3),
-    means = {};
+    means = {},
+    keep = {};
   const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
   pics.forEach((d, k) => {
     // colour bleeds out into the empty part, so that edges stay clean at a distance
@@ -124,6 +147,7 @@ const S = 512,
       }
     }
     means[LEAVES[k]] = m.map((v) => +(v / n).toFixed(4));
+    keep[LEAVES[k]] = open(d);
     let front = [];
     for (let i = 0; i < S * S; i++) if (w[i]) front.push(i);
     while (front.length) {
@@ -163,8 +187,48 @@ const S = 512,
   const o = { raw: { width: cols * S, height: rows * S, channels: 3 } },
     a = await sharp(rgb, o).webp({ quality: 82, effort: 5 }).toFile(path.join(ROOT, 'public/assets/world/leaves_c.webp')),
     b = await sharp(al, o).greyscale().webp({ quality: 70, effort: 5 }).toFile(path.join(ROOT, 'public/assets/world/leaves_a.webp'));
-  writeFileSync(path.join(ROOT, 'src/data/leafmeans.json'), JSON.stringify({ list: LEAVES, mean: means }) + '\n');
+  writeFileSync(path.join(ROOT, 'src/data/leafmeans.json'), JSON.stringify({ list: LEAVES, mean: means, cut: CUT, keep }) + '\n');
   console.log('leaves', a.size, b.size);
+}
+/** Leaves that lay in black shade when they were photographed come out as light as the others. */
+function lift(pic) {
+  for (let i = 0; i < pic.length; i += 4) {
+    const l = Math.max(6, 0.3 * pic[i] + 0.6 * pic[i + 1] + 0.1 * pic[i + 2]),
+      k = l < 92 ? (92 / l) ** 0.75 : 1;
+    // black has no colour of its own: take that of the lit leaves
+    const own = clamp((l - 10) / 40),
+      green = [0.62, 1.16, 0.3];
+    for (let c = 0; c < 3; c++) pic[i + c] = Math.min(255, k * mix(l * green[c], pic[i + c], own));
+  }
+  return pic;
+}
+/**
+ * Each level of a picture seen from afar averages the leaves with the gaps between them, and all of a sudden a crown is bare or
+ * one solid clump. This is by how much to raise or lower the levels 0, 2, 4 and 6, so that as much of them stays as near by.
+ */
+function open(pic) {
+  let a = Float32Array.from({ length: S * S }, (_, i) => pic[i * 4 + 3] / 255),
+    n = S;
+  const share = a.reduce((s, v) => s + (v > CUT ? 1 : 0), 0) / a.length,
+    out = [];
+  for (let level = 0; level < 7; level++) {
+    if (level % 2 === 0) {
+      // between two levels the graphics card mixes them, which evens the picture out a little more
+      const next = level ? half(a, n) : null,
+        soft = a.map((v, i) => (next ? (v + next[((i / n) >> 1) * (n >> 1) + ((i % n) >> 1)]) / 2 : v)).sort();
+      out.push(+clamp(CUT / Math.max(0.01, soft[Math.round((1 - share) * (soft.length - 1))]), 0.7, 1.7).toFixed(3));
+    }
+    a = half(a, n);
+    n /= 2;
+  }
+  return out;
+}
+function half(a, n) {
+  const h = n / 2;
+  return Float32Array.from({ length: h * h }, (_, i) => {
+    const q = Math.floor(i / h) * 2 * n + (i % h) * 2;
+    return (a[q] + a[q + 1] + a[q + n] + a[q + n + 1]) / 4;
+  });
 }
 /** Ears of wheat on the left; poppy, daisy, cornflower and buttercup heads on the right. */
 function field() {
@@ -312,13 +376,14 @@ function tree(name, o) {
   }
   const cen = leafs.reduce((s, l) => s.add(l.mid), V()).multiplyScalar(1 / Math.max(1, leafs.length)),
     thick = new Thick(),
-    size = leafs.length ? leafs[0].root.distanceTo(leafs[0].mid) * 2 : 1;
+    size = leafs.length ? (leafs.reduce((s, l) => s + l.root.distanceTo(l.mid), 0) / leafs.length) * 2 : 1;
   for (const l of leafs) thick.add(l.mid, (l.root.distanceToSquared(l.mid) * 4) / 0.8);
   // branches again from their rings, coarser from afar
   const bark = LAYER.bark,
     m = SIZE.bark * (o.barkU ?? 1),
     tint = new THREE.Color(o.bark).convertLinearToSRGB(),
     tint2 = new THREE.Color(o.bark2 ?? o.bark).convertLinearToSRGB();
+  const cards = [];
   for (const lod of [0, 1, 2]) {
     const g = new Geo();
     for (const b of t.list) {
@@ -404,7 +469,9 @@ function tree(name, o) {
     const want = Math.round([o.n0 ?? 1300, o.n1 ?? 380, o.n2 ?? 80][lod]),
       sorted = [...leafs].sort((a, b) => a.z - b.z).slice(0, want),
       grow = Math.min([1.4, 2.4, 4.4][lod], Math.sqrt(leafs.length / sorted.length)) * [0.96, 1, 1.06][lod],
-      gl = new Geo();
+      gl = new Geo(),
+      pic = L[(lod > 1 && o.far) || (lod && o.crown) || o.leaf];
+    cards.push((size * grow).toFixed(1));
     for (const l of sorted) {
       const ring = lod === 2 ? 1 : 2;
       for (let f = 0; f < ring; f++) {
@@ -425,11 +492,12 @@ function tree(name, o) {
           round.normalize();
           const n = round
               .multiplyScalar(1.5)
-              .add(face.clone().multiplyScalar(face.dot(round) < 0 ? -0.45 : 0.45))
+              // large cards further away take the light of the whole crown, or each would show
+              .add(face.clone().multiplyScalar((face.dot(round) < 0 ? -1 : 1) * [0.45, 0.2, 0.1][lod]))
               .normalize(),
             ao = clamp(0.24 + 0.86 * thick.see(q, 0.35)),
             sway = clamp((q.distanceTo(l.root) / (size * grow)) * 0.5 + (q.y / o.h) * 0.5);
-          gl.v(q, n, mir ? 1 - uv[j][0] : uv[j][0], uv[j][1], ao, [L[o.leaf], sway * 255, 255 * ao, 0]);
+          gl.v(q, n, mir ? 1 - uv[j][0] : uv[j][0], uv[j][1], ao, [pic, sway * 255, 255 * ao, 0]);
         });
         gl.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
@@ -454,25 +522,35 @@ function tree(name, o) {
       .join('/');
   console.log(
     name.padEnd(9),
-    `${o.h} m, trunk ${rad.toFixed(2)}, crown ${info[name].crown}, twigs ${leafs.length}`,
+    `${o.h} m, trunk ${rad.toFixed(2)}, crown ${info[name].crown}, twigs ${leafs.length} of ${cards.join('/')} m`,
     'wood',
     c('mesh'),
     'leaves',
     c('leaf'),
   );
 }
-const OAK = { preset: 'oak_medium', leaf: 'oak', bark: '#b3a797', n0: 1500, n1: 420, n2: 90 };
+const OAK = { preset: 'oak_medium', leaf: 'oakBough', crown: 'oakCrown', bark: '#b3a797', n0: 1500, n1: 420, n2: 90 };
 tree('oak1', { ...OAK, seed: 35729, h: 11.5 });
 tree('oak2', { ...OAK, seed: 1206, h: 10.2, set: { branch: { angle: { 1: 60 }, start: { 1: 0.4 } } } });
 tree('oak3', { ...OAK, seed: 877, h: 13.5, preset: 'oak_large' });
-tree('oak4', { ...OAK, preset: 'ash_medium', leaf: 'ash', seed: 412, h: 12.5, n0: 1500 });
-tree('oak5', { ...OAK, preset: 'ash_small', leaf: 'ash', seed: 9021, h: 8.2, n0: 1200 });
-const BEECH = { preset: 'ash_large', leaf: 'aspen', bark: '#cfcabf', barkU: 1.6, n0: 1600, n1: 460, n2: 96 };
+tree('oak4', { ...OAK, preset: 'ash_medium', leaf: 'ashBough', crown: 'ashCrown', seed: 412, h: 12.5, n0: 1500 });
+tree('oak5', { ...OAK, preset: 'ash_small', leaf: 'ashBough', crown: 'ashCrown', seed: 9021, h: 8.2, n0: 1200 });
+const BEECH = { preset: 'ash_large', leaf: 'aspenBough', crown: 'aspenCrown', bark: '#cfcabf', barkU: 1.6, n0: 1600, n1: 460, n2: 96 };
 tree('beech1', { ...BEECH, seed: 29919, h: 17 });
 tree('beech2', { ...BEECH, seed: 5521, h: 15 });
 tree('beech3', { ...BEECH, preset: 'ash_medium', seed: 7177, h: 13.5 });
 tree('beech4', { ...BEECH, preset: 'aspen_large', seed: 31, h: 14.5, n0: 1300 });
-const PINE = { preset: 'pine_medium', leaf: 'pine', evergreen: true, bark: '#b39c88', bark2: '#c98a5c', n0: 1500, n1: 420, n2: 90 };
+const PINE = {
+  preset: 'pine_medium',
+  leaf: 'spruce',
+  far: 'pineCrown',
+  evergreen: true,
+  bark: '#b39c88',
+  bark2: '#c98a5c',
+  n0: 1500,
+  n1: 420,
+  n2: 90,
+};
 tree('pine1', { ...PINE, seed: 13977, h: 14 });
 tree('pine2', { ...PINE, preset: 'pine_large', seed: 44166, h: 19, n0: 1800 });
 tree('pine3', { ...PINE, preset: 'pine_small', seed: 511, h: 9.5, n0: 1000 });
@@ -481,7 +559,8 @@ tree('pine4', { ...PINE, preset: 'pine_large', seed: 1033, h: 16.5, n0: 1700 });
 tree('pine5', {
   ...PINE,
   preset: 'oak_medium',
-  leaf: 'pine',
+  leaf: 'pineBough',
+  crown: 'pineCrown',
   evergreen: false,
   seed: 640,
   h: 14.5,
@@ -503,7 +582,15 @@ tree('dead2', { ...BARE, preset: 'ash_medium', seed: 303, h: 9.5 });
 tree('dead3', { ...BARE, preset: 'oak_small', seed: 12, h: 6.5, set: crooked({ 0: 0.12, 1: 0.3, 2: 0.2, 3: 0.16 }) });
 const BUSH = { n0: 210, n1: 80, n2: 18, bark: '#9a8d7c' };
 tree('bush1', { ...BUSH, preset: 'bush_1', leaf: 'oak', seed: 45590, h: 1.9 });
-tree('bush2', { ...BUSH, preset: 'bush_2', leaf: 'ash', seed: 81, h: 2.3 });
+// this preset is all stalks with a tuft on top: let it branch from the ground
+tree('bush2', {
+  ...BUSH,
+  preset: 'bush_2',
+  leaf: 'ash',
+  seed: 81,
+  h: 2.3,
+  set: { branch: { start: { 1: 0.12, 2: 0.15 }, angle: { 1: 40, 2: 50 }, children: { 0: 11, 1: 5 } } },
+});
 tree('gorse', { ...BUSH, preset: 'bush_3', leaf: 'pine', seed: 19, h: 1.4, n0: 240 });
 
 // ------------------------------------------------------------------ rocks

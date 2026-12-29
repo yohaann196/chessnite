@@ -187,6 +187,10 @@ export class Sky {
         #define SK(x, y) textureLod(t, vec2(x, clamp(y, .001, .995)), 0.).rgb
         vec3 c = SK(b.x, a.y) * (w12.x * w0.y) + SK(a.x, b.y) * (w0.x * w12.y) + SK(b.x, b.y) * (w12.x * w12.y) + SK(e.x, b.y) * (w3.x * w12.y) + SK(b.x, e.y) * (w12.x * w3.y);
         c /= w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+        // eight bits are few for the hue of an even sky: there it comes from a softer level, where their steps average out
+        vec3 soft = textureLod(t, vec2(uv.x, clamp(uv.y, .001, .98)), 3.).rgb, L = vec3(.2126, .7152, .0722);
+        float even = max(dot(c, L), 0.) / max(dot(soft, L), .002);
+        c = mix(c, soft * even, .9 * smoothstep(.14, .03, abs(even - 1.)));
         return pow(max(c, 0.), vec3(2.4)) * 8. * m.z;
       }
       void main() {

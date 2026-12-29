@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import LEAF from '../data/leafmeans.json';
 import { parsePack } from '../world/meshpack.ts';
 import { inTurns } from './turns.ts';
 
@@ -74,7 +75,7 @@ export async function loadLeaves() {
 function* leaves(c: ImageData, a: ImageData) {
   const size = 512,
     cols = c.width / size,
-    n = cols * (c.height / size),
+    n = LEAF.list.length,
     out = new Uint8Array(size * size * 4 * n);
   for (let k = 0; k < n; k++) {
     for (let y = 0; y < size; y++) {

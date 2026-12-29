@@ -4,7 +4,7 @@ import MEANS from '../../src/data/surfacemeans.json' with { type: 'json' };
 import { type Kit, P, type Paint, type V3 } from './kit.ts';
 import { shadeOf } from './parts.ts';
 
-function seeded(a: number) {
+export function seeded(a: number) {
   return () => {
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);

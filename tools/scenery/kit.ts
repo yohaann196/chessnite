@@ -421,13 +421,13 @@ export class Kit {
   // ------------------------------------------------------------------ solids
   /**
    * A box by size and centre. `skip` names faces nobody sees: x X y Y z Z (small letter: the negative side).
-   * Each one takes its pattern from a different place, along its longest side.
+   * Each one takes its pattern from a different place, along its longest side; `from` says which.
    */
   box(
     [sx, sy, sz]: V3,
     [cx, cy, cz]: V3,
     paint: Paint,
-    o: { skip?: string; col?: boolean; ry?: number; rx?: number; rz?: number; cut?: boolean; fix?: boolean } = {},
+    o: { skip?: string; col?: boolean; ry?: number; rx?: number; rz?: number; cut?: boolean; fix?: boolean; from?: [number, number] } = {},
   ) {
     const go = () => {
       const x = sx / 2,
@@ -435,7 +435,7 @@ export class Kit {
         z = sz / 2,
         k = o.skip ?? '',
         long = sx >= sy && sx >= sz ? 0 : sy >= sz ? 1 : 2,
-        off: [number, number] = o.fix ? [0, 0] : [this.rnd() * 7, this.rnd() * 7],
+        off: [number, number] = o.fix ? [0, 0] : (o.from ?? [this.rnd() * 7, this.rnd() * 7]),
         cut = o.cut ?? Math.max(sx, sy, sz) > 1.6;
       const f = (id: string, pts: V3[], a: number, b: number) => {
         if (k.includes(id)) return;

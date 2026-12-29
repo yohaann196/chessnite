@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import LEAF from '../data/leafmeans.json';
 import { withFog } from './fog';
 import { farU, SUNLIT, worldU } from './light';
 
@@ -16,28 +17,31 @@ vec3 wmWind(vec3 p, vec3 root, float w) {
  * (baked per corner), and whatever comes close to the camera dissolves, so that crowns never block the view.
  */
 export function leafMaterial(leaves: THREE.DataArrayTexture) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, alphaTest: 0.5 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, alphaTest: LEAF.cut }),
+    keep = LEAF.list.map((n) => new THREE.Vector4(...(LEAF.keep as Record<string, number[]>)[n]));
   m.onBeforeCompile = (s) => {
     withFog(s);
-    Object.assign(s.uniforms, farU, { uLeaves: { value: leaves }, uTime: worldU.uTime, uWind: worldU.uWind });
+    Object.assign(s.uniforms, farU, { uLeaves: { value: leaves }, uKeep: { value: keep }, uTime: worldU.uTime, uWind: worldU.uWind });
     s.vertexShader =
-      `attribute vec4 _data;\nuniform float uTime; uniform vec3 uWind;\nflat out int vLayer; out vec2 vLUv; out vec3 vWPos; out float vSky;\n${WIND}\n${s.vertexShader}`
+      `attribute vec4 _data;\nuniform float uTime; uniform vec3 uWind; uniform vec4 uKeep[${keep.length}];\nflat out int vLayer; flat out vec4 vKeep; out vec2 vLUv; out vec3 vWPos; out float vSky;\n${WIND}\n${s.vertexShader}`
         .replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\nvLayer = int(_data.x + .5); vLUv = uv; vSky = _data.z / 255.; float wmW = _data.y / 255.;',
+          '#include <begin_vertex>\nvLayer = int(_data.x + .5); vKeep = uKeep[vLayer]; vLUv = uv; vSky = _data.z / 255.; float wmW = _data.y / 255.;',
         )
         .replace(
           '#include <project_vertex>',
           LEAF_PROJECT.replace('mvPosition = modelViewMatrix', 'vWPos = (modelMatrix * mvPosition).xyz; mvPosition = modelViewMatrix'),
         );
     s.fragmentShader =
-      `precision highp sampler2DArray;\nuniform sampler2DArray uLeaves;\nflat in int vLayer; in vec2 vLUv; in vec3 vWPos; in float vSky;\n${SUNLIT}${s.fragmentShader}`
+      `precision highp sampler2DArray;\nuniform sampler2DArray uLeaves;\nflat in int vLayer; flat in vec4 vKeep; in vec2 vLUv; in vec3 vWPos; in float vSky;\n${SUNLIT}${s.fragmentShader}`
         .replace(
           '#include <color_fragment>',
           /* glsl */ `
         if (smoothstep(.9, 3.2, distance(vWPos, cameraPosition)) < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard;
-        vec4 lf = texture(uLeaves, vec3(vLUv, float(vLayer))); vec2 dq = fwidth(vLUv) * 512.; float lod = log2(max(max(dq.x, dq.y), 1.));
-        diffuseColor.rgb *= lf.rgb * vColor.rgb; diffuseColor.a = lf.a * (1. + lod * .15);`,
+        vec4 lf = texture(uLeaves, vec3(vLUv, float(vLayer))); vec2 dq = fwidth(vLUv) * 512.;
+        // from afar as much of a crown stays solid as near by, see tools/scenery/nature.mjs
+        float lod = clamp(log2(max(max(dq.x, dq.y), 1.)) * .5, 0., 2.99); int l0 = int(lod);
+        diffuseColor.rgb *= lf.rgb * vColor.rgb; diffuseColor.a = lf.a * mix(vKeep[l0], vKeep[l0 + 1], lod - float(l0));`,
         )
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
         .replace(
