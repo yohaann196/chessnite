@@ -109,11 +109,16 @@ void main() {
 #endif
 }`;
 
-/** Draws chosen rows of a packed picture, up to 64 pixels each, to be compared with the original; and a number that signs them. */
+/**
+ * Draws one row of a packed picture, up to 64 pixels, to be compared with the original, or a number that signs the answer.
+ * One row at a time: not every driver keeps rows of different sizes apart when they lie next to each other.
+ */
 const WIDE = 64,
   ROWS = 64;
 const SHOW = /* glsl */ `
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
+/** where the row starts, its size (0 is the full one), its layer */
+uniform ivec4 row;
 #ifdef STACK
 uniform sampler2DArray src;
 #define TEXEL(p) texelFetch(src, ivec3(p, row.w), row.z)
@@ -121,18 +126,12 @@ uniform sampler2DArray src;
 uniform sampler2D src;
 #define TEXEL(p) texelFetch(src, p, row.z)
 #endif
-/** where a row starts, its size (0 is the full one), its layer */
-uniform ivec4 rows[${ROWS}];
-uniform int count;
 uniform bool curve;
 uniform float sign;
 out vec4 c;
 void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy);
-  if (at.y >= count) { c = vec4(sign); return; }
-  ivec4 row = rows[at.y];
-  ivec2 p = row.xy + ivec2(at.x, 0);
-  c = p.x < textureSize(src, row.z).x ? TEXEL(p) : vec4(0.);
+  if (sign > 0.) { c = vec4(sign); return; }
+  c = TEXEL(row.xy + ivec2(gl_FragCoord.x, 0));
   if (curve) c.rgb = mix(c.rgb * 12.92, 1.055 * pow(max(c.rgb, vec3(1e-5)), vec3(1. / 2.4)) - .055, step(vec3(.0031308), c.rgb));
 }`;
 
@@ -232,7 +231,7 @@ export class Squeezer {
       stacked = '#define STACK\n',
       pack = head + (this.kind === 'astc' ? '#define ASTC\n' : ''),
       ins = ['level', 'curve', 'layer'],
-      asks = ['rows', 'count', 'curve', 'sign'],
+      asks = ['row', 'curve', 'sign'],
       [flat, stack, one, many] = await Promise.all([
         this.tool(pack + FRAG, ins),
         this.tool(pack + stacked + FRAG, ins),
@@ -336,13 +335,17 @@ export class Squeezer {
     }
     gl.useProgram(program);
     this.into(this.small);
-    gl.viewport(0, 0, WIDE, count + 1);
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
     gl.bindTexture(stacks ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, to);
-    gl.uniform4iv(at.rows, rows);
-    gl.uniform1i(at.count, count);
     gl.uniform1i(at.curve, srgb ? 1 : 0);
-    gl.uniform1f(at.sign, sign / 255);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (let r = 0; r <= count; r++) {
+      const last = r === count,
+        [x, y, l, layer] = rows.subarray(last ? 0 : r * 4);
+      gl.viewport(0, r, last ? WIDE : Math.min(WIDE, w >> l), 1);
+      gl.uniform4i(at.row, x, y, l, layer);
+      gl.uniform1f(at.sign, last ? sign / 255 : 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     gl.readPixels(0, 0, WIDE, count + 1, gl.RGBA, gl.UNSIGNED_BYTE, count * step);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
