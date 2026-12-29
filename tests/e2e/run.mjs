@@ -739,10 +739,11 @@ const cases = {
     await p.wait(2.5);
     await p.tap('Space');
     await p.shot('air');
-    for (let i = 0; i < 70 && !(await p.state()).ground; i++) await p.wait(1);
+    for (let i = 0; i < 70 && !(await p.state()).ground && (await p.state()).move !== 'swim'; i++) await p.wait(1);
     await p.wait(1);
     const l = await p.state();
-    p.check('jumping out and landing works', l.ground && l.hp > 0, l);
+    // the aeroplane comes from anywhere, so it can be the loch
+    p.check('jumping out and landing works', (l.ground || l.move === 'swim') && l.hp > 0, l);
     await p.shot('landed');
     const a = await p.eval(() => ({ people: game.ui.alive.value, squads: game.ui.squads.value, cases: game.app.game.loot.chests.length }));
     p.check('eight squads and plenty of cases', a.people > 18 && a.squads === 8 && a.cases > 60, a);

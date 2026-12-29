@@ -176,7 +176,7 @@ export class Batch extends THREE.BatchedMesh {
    * More shapes in place of stand-ins. They go to new places in the graphics card's memory, in small pieces, while it goes on
    * drawing from the old ones: writing into what it is using would make everybody wait.
    */
-  *grow(r: THREE.WebGLRenderer, s: NearShapes, ids: Map<string, number>, piece = 1 << 20): Generator<void, void, void> {
+  *grow(r: THREE.WebGLRenderer, s: NearShapes, ids: Map<string, number>, piece = 1 << 18): Generator<void, void, void> {
     const { geometry: g } = this,
       c = r.getContext() as WebGL2RenderingContext,
       made: THREE.GLBufferAttribute[] = [],
