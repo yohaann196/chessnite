@@ -22,5 +22,7 @@ export function addPropShape(ph: Physics, name: string, e: PackEntry, m: THREE.M
   if (info.shape === 'cyl') return ph.addCylinder(c.x, c.y - h.y, c.z, Math.max(0.12, Math.min(h.x, h.z)), h.y * 2, info.mat, ref);
   h.x = Math.max(h.x, 0.08);
   h.z = Math.max(h.z, 0.08);
-  return ph.addBox(c, h, q, info.mat, ref);
+  const shape = ph.addBox(c, h, q, info.mat, ref);
+  shape.open = info.open;
+  return shape;
 }

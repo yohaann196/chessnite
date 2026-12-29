@@ -87,6 +87,8 @@ export interface Built {
   /** slots closed after lifting, for each level of detail */ sealed: number[];
   /** what was put on what in the finest level because both shared a plane */ laid: Kit['laid'];
   col: { pos: Float32Array; index: Uint32Array } | null;
+  /** the same for fences and railings, which can be shot through */
+  net: { pos: Float32Array; index: Uint32Array } | null;
   spots: Spot[];
 }
 
@@ -111,6 +113,9 @@ export class Kit {
   /** what ended up on what where two pieces shared a plane */ readonly laid: { area: number; up: string; on: string; at: V3 }[] = [];
   readonly cp: number[] = [];
   readonly ci: number[] = [];
+  /** the same for what stops people but neither shots nor eyes: fences, railings, wire */
+  readonly np: number[] = [];
+  readonly ni: number[] = [];
   readonly spots: Spot[] = [];
   readonly lamps: { at: THREE.Vector3; r: number }[] = [];
   readonly glims: Glim[] = [];
@@ -842,12 +847,15 @@ export class Kit {
       cut: false,
     });
   }
-  cbox([sx, sy, sz]: V3, [cx, cy, cz]: V3) {
+  /** A solid box; an `open` one stops people, but can be seen and shot through. */
+  cbox([sx, sy, sz]: V3, [cx, cy, cz]: V3, open = false) {
     if (!this.solid) return;
-    const b = this.cp.length / 3;
+    const cp = open ? this.np : this.cp,
+      ci = open ? this.ni : this.ci,
+      b = cp.length / 3;
     for (let i = 0; i < 8; i++) {
       const q = this.point(cx + ((i & 1) - 0.5) * sx, cy + (((i >> 1) & 1) - 0.5) * sy, cz + (((i >> 2) & 1) - 0.5) * sz);
-      this.cp.push(q.x, q.y, q.z);
+      cp.push(q.x, q.y, q.z);
     }
     for (const [a, c, d, e] of [
       [0, 2, 3, 1],
@@ -857,7 +865,7 @@ export class Kit {
       [0, 4, 6, 2],
       [1, 3, 7, 5],
     ])
-      this.ci.push(b + a, b + c, b + d, b + a, b + d, b + e);
+      ci.push(b + a, b + c, b + d, b + a, b + d, b + e);
   }
   ccyl(r: number, h: number, [x, y, z]: V3, n = 10) {
     if (!this.solid) return;
@@ -2038,6 +2046,7 @@ export function build(
     laid: k.laid,
     sealed: kits.map((q) => q.sealed),
     col: k.ci.length ? { pos: Float32Array.from(k.cp), index: Uint32Array.from(k.ci) } : null,
+    net: k.ni.length ? { pos: Float32Array.from(k.np), index: Uint32Array.from(k.ni) } : null,
     spots: k.spots,
   };
 }

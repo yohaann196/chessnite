@@ -338,7 +338,7 @@ export const chainlink: Plan = (k) => {
     if (k.lod === 0) links(k, -2, 0.04, 2, H - 0.05, 0.11, 0.0028);
     if (k.lod < 2)
       for (let i = 0; i < 3; i++) k.rod([-2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], [2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], 0.004, g, 3);
-    k.cbox([4, H + 0.3, 0.06], [0, H / 2, 0]);
+    k.cbox([4, H + 0.3, 0.06], [0, H / 2, 0], true);
   },
   chaingate: Plan = (k) => {
     const g = galv;
@@ -369,7 +369,7 @@ export const chainlink: Plan = (k) => {
         k.at(-s * 1.4, 1.5, 0.04, 0, () =>
           sign(k, ['RESTRICTED AREA', 'KEEP OUT'], 0.9, 0.5, '#d9d6cc', '#8d231c', { f: 'sans', size: 0.085 }),
         );
-        k.cbox([2.8, 2.3, 0.06], [-s * 1.4, 1.2, 0]);
+        k.cbox([2.8, 2.3, 0.06], [-s * 1.4, 1.2, 0], true);
       });
       k.cbox([0.16, 3, 0.16], [s * 3, 1.4, 0]);
     }
@@ -655,8 +655,8 @@ export const ops_tent: Plan = (k) =>
     mapAt(k, 0, 0.6, 0.04, 0);
     screens(k, -2.55, -1.4, 0.04, 90, 2);
     screens(k, -2.55, 2.6, 0.04, 90, 2);
-    radioAt(k, 2.5, -1.2, 0.04, -90);
-    board(k, 2.95, 1.9, 0.04, -90);
+    radioAt(k, 2.5, -1.2, 0.04, -90, 0.68);
+    board(k, 2.9, 1.9, 0.04, -90);
     for (const [x, z, r] of [
       [-1.7, -1.4, 100],
       [-1.7, 2.4, 80],
@@ -973,7 +973,7 @@ export function screens(k: Kit, x: number, z: number, y = 0, ry = 0, n = 2, on: 
       });
   });
 }
-export function radioAt(k: Kit, x: number, z: number, y = 0, ry = 0) {
+export function radioAt(k: Kit, x: number, z: number, y = 0, ry = 0, aerial = 1) {
   if (k.lod === 2) return;
   k.at(x, y, z, ry, () => {
     table(k, 0, 0, 0, 1.5, 0.7, '#6d6a5c');
@@ -994,12 +994,16 @@ export function radioAt(k: Kit, x: number, z: number, y = 0, ry = 0) {
       P('paint', '#1d1f20'),
       10,
     );
-    k.rod([-0.55, 1.19, -0.2], [-0.62, 2.2, -0.22], 0.006, dark, 4);
+    k.rod([-0.55, 1.19, -0.2], [-0.55 - 0.07 * aerial, 1.19 + aerial, -0.22], 0.006, dark, 4);
   });
 }
 function board(k: Kit, x: number, z: number, y = 0, ry = 0) {
   if (k.lod === 2) return;
-  k.at(x, y, z, ry, () => {
+  k.at(x, y - 0.18, z, ry, () => {
+    for (const s of [-1, 1]) {
+      k.box([0.05, 1.8, 0.04], [s * 0.8, 1.08, -0.04], P('timber', '#7d6b52'), { cut: false });
+      k.box([0.06, 0.04, 0.5], [s * 0.8, 0.2, -0.02], P('timber', '#7d6b52'), { cut: false });
+    }
     k.box([1.9, 1.15, 0.04], [0, 1.45, 0], P('timber', '#8d7a5e'), { cut: false });
     k.box([1.8, 1.05, 0.01], [0, 1.45, 0.023], P('carpet', '#8a7356'), { cut: false });
     if (k.lod) return;
@@ -1254,14 +1258,14 @@ export const quonset: Plan = (k) => {
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI,
       b = ((i + 1) / n) * Math.PI,
-      q = (t: number, r: number, z: number): V3 => [Math.cos(t) * r, Math.sin(t) * r * 0.98 + 0.12, z],
-      uy: V3 = [-Math.sin((a + b) / 2), Math.cos((a + b) / 2), 0];
-    k.poly([q(a, R, L / 2), q(a, R, -L / 2), q(b, R, -L / 2), q(b, R, L / 2)], c, { ux: [0, 0, 1], uy, o: [0, a * R] });
-    k.poly([q(a, R - 0.07, -L / 2), q(a, R - 0.07, L / 2), q(b, R - 0.07, L / 2), q(b, R - 0.07, -L / 2)], inn, {
-      ux: [0, 0, 1],
-      uy,
-      o: [0, a * R],
-    });
+      q = (t: number, z: number, s: number) => ({
+        p: [Math.cos(t) * (R - (s < 0 ? 0.07 : 0)), Math.sin(t) * (R - (s < 0 ? 0.07 : 0)) * 0.98 + 0.12, z] as V3,
+        n: [Math.cos(t) * s, Math.sin(t) * s, 0] as V3,
+        u: z,
+        v: t * R,
+      });
+    k.mesh([q(a, L / 2, 1), q(a, -L / 2, 1), q(b, -L / 2, 1), q(b, L / 2, 1)], [0, 1, 2, 0, 2, 3], c);
+    k.mesh([q(a, -L / 2, -1), q(a, L / 2, -1), q(b, L / 2, -1), q(b, -L / 2, -1)], [0, 1, 2, 0, 2, 3], inn);
   }
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI,
@@ -1362,7 +1366,7 @@ export const atc: Plan = (k) => {
             P('paint', '#c9a43a'),
             5,
           );
-      k.cbox([G * 2, 1.05, 0.06], [0, y + 0.52, G - 0.06]);
+      k.cbox([G * 2, 1.05, 0.06], [0, y + 0.52, G - 0.06], true);
       for (const x of [-2.6, 2.6]) beam(k, [x, y - 1.1, W / 2], [x, y - 0.12, G - 0.2], 0.16, 0.2, conc2);
       // cab: glass that leans outwards
       const a = 3.0,
@@ -1504,7 +1508,7 @@ export const radome: Plan = (k) => {
       k.box([2 * o * Math.tan(Math.PI / seg), 0.2, 1.7], [0, 5.0, o - 0.85], slab, { col: true });
       k.rod([-1.65, 6.05, o - 0.1], [1.65, 6.05, o - 0.1], 0.025, P('paint', '#c9a43a'), 5);
       if (k.lod < 2) k.rod([1.62, 5.1, o - 0.1], [1.62, 6.05, o - 0.1], 0.025, P('paint', '#c9a43a'), 5);
-      k.cbox([3.3, 1.0, 0.06], [0, 5.6, o - 0.1]);
+      k.cbox([3.3, 1.0, 0.06], [0, 5.6, o - 0.1], true);
     });
   k.lathe(
     [

@@ -19,6 +19,7 @@ export interface Shape {
   stamp: number;
   cells: number[];
   off?: boolean;
+  /** stops people, but can be seen and shot through */ open?: boolean;
 }
 export interface Hit {
   dist: number;
@@ -61,6 +62,8 @@ export const newBody = (r = 0.42, h = 1.8): Body => ({
   wallN: new THREE.Vector3(),
 });
 
+/** Something that never moves: its solid shape and where it stands. */
+type Fixed = { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number };
 const CELL = 8,
   GRID = 128,
   HALF = (CELL * GRID) / 2,
@@ -81,6 +84,7 @@ export const SWIM_DEPTH = 1.12;
 
 export class Physics {
   bvh: MeshBVH | null = null;
+  /** fences and railings: they stop people, but neither shots nor eyes */ nets: MeshBVH | null = null;
   /** first triangle of every static owner, for looking up what was hit */
   private starts: number[] = [];
   private owners: number[] = [];
@@ -91,8 +95,12 @@ export class Physics {
     this.field = field;
   }
 
-  /** Merge every permanent building into one tree. */
-  *setStatic(items: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[]) {
+  /** Merge every permanent building into one tree, and what one can look through into another. */
+  *setStatic(solid: Fixed[], open: Fixed[] = []) {
+    this.bvh = yield* this.merge(solid, true);
+    this.nets = open.length ? yield* this.merge(open, false) : null;
+  }
+  private *merge(items: Fixed[], known: boolean) {
     let nv = 0,
       ni = 0;
     for (const i of items) {
@@ -108,8 +116,10 @@ export class Physics {
     for (const it of items) {
       const a = it.geo.attributes.position as THREE.BufferAttribute,
         I = it.geo.index!;
-      this.starts.push(v);
-      this.owners.push(it.owner);
+      if (known) {
+        this.starts.push(v);
+        this.owners.push(it.owner);
+      }
       for (let i = 0; i < I.count; i++) ix[k++] = I.getX(i) + v;
       for (let i = 0; i < a.count; i++) {
         p.fromBufferAttribute(a, i).applyMatrix4(it.m);
@@ -123,7 +133,7 @@ export class Physics {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(ix, 1));
-    this.bvh = new MeshBVH(g, { strategy: CENTER, targetLeafSize: 6 } as never);
+    return new MeshBVH(g, { strategy: CENTER, targetLeafSize: 6 } as never);
   }
   private ownerOf(face: { a: number } | null | undefined) {
     if (!face) return -1;
@@ -196,8 +206,19 @@ export class Physics {
   }
 
   // ---------------------------------------------------------------- rays
-  /** First thing a ray meets. `dir` must be unit length. */
-  raycast(o: THREE.Vector3, dir: THREE.Vector3, max: number, out: Hit = newHit(), skip?: Shape | null, noGround = false): Hit | null {
+  /**
+   * First thing a ray meets. `dir` must be unit length. Shots and eyes go through fences and railings; what a hand or a
+   * thrown thing would touch as well is found with `nets`.
+   */
+  raycast(
+    o: THREE.Vector3,
+    dir: THREE.Vector3,
+    max: number,
+    out: Hit = newHit(),
+    skip?: Shape | null,
+    noGround = false,
+    nets = false,
+  ): Hit | null {
     let best = max;
     out.shape = null;
     out.owner = -1;
@@ -212,10 +233,10 @@ export class Physics {
         this.field.normal(out.point.x, out.point.z, out.normal);
       }
     }
-    if (this.bvh) {
-      ray.origin.copy(o);
-      ray.direction.copy(dir);
-      const h = this.bvh.raycastFirst(ray, THREE.DoubleSide, 0, best) as THREE.Intersection | null;
+    ray.origin.copy(o);
+    ray.direction.copy(dir);
+    for (const tree of nets ? [this.bvh, this.nets] : [this.bvh]) {
+      const h = tree?.raycastFirst(ray, THREE.DoubleSide, 0, best) as THREE.Intersection | null | undefined;
       if (h && h.distance < best) {
         best = h.distance;
         found = true;
@@ -223,10 +244,10 @@ export class Physics {
         out.point.copy(h.point);
         out.normal.copy(h.face!.normal);
         if (out.normal.dot(dir) > 0) out.normal.negate();
-        out.owner = this.ownerOf(h.face);
+        out.owner = tree === this.bvh ? this.ownerOf(h.face) : -1;
       }
     }
-    const s = this.rayShapes(o, dir, best, out.normal, skip);
+    const s = this.rayShapes(o, dir, best, nets, skip);
     if (s) {
       best = s.t;
       found = true;
@@ -239,13 +260,13 @@ export class Physics {
     out.dist = best;
     return out;
   }
-  /** True when nothing solid is between two points. */
-  clear(a: THREE.Vector3, b: THREE.Vector3, skip?: Shape | null) {
+  /** True when nothing solid is between two points; with `nets`, nothing that would stop somebody walking either. */
+  clear(a: THREE.Vector3, b: THREE.Vector3, skip?: Shape | null, nets = false) {
     const d = tp2.subVectors(b, a),
       l = d.length();
     if (l < 0.01) return true;
     d.multiplyScalar(1 / l);
-    return this.raycast(a, d, l - 0.05, tmpHit, skip) === null;
+    return this.raycast(a, d, l - 0.05, tmpHit, skip, false, nets) === null;
   }
   private rayGround(o: THREE.Vector3, d: THREE.Vector3, max: number) {
     let t = 0,
@@ -273,7 +294,7 @@ export class Physics {
     return 1e9;
   }
   private res = { s: null as unknown as Shape, t: 0, n: new THREE.Vector3() };
-  private rayShapes(o: THREE.Vector3, d: THREE.Vector3, max: number, _n: THREE.Vector3, skip?: Shape | null) {
+  private rayShapes(o: THREE.Vector3, d: THREE.Vector3, max: number, nets: boolean, skip?: Shape | null) {
     const st = ++this.stamp;
     let best = max,
       hit = false;
@@ -289,7 +310,7 @@ export class Physics {
     let t0 = 0;
     for (let g = 0; g < 200 && t0 <= best; g++) {
       for (const s of this.grid[j * GRID + i]) {
-        if (s.stamp === st || s === skip) continue;
+        if (s.stamp === st || s === skip || (s.open && !nets)) continue;
         s.stamp = st;
         const t = s.kind === 'cyl' ? rayCyl(o, d, s, best) : rayBox(o, d, s, best);
         if (t < best) {
@@ -342,7 +363,7 @@ export class Physics {
     // decks above water and ravines
     if (h < -0.85 || tg1.y < 0.757) return this.floor(x, 9, z, 0.5, 12);
     const y = this.floor(x, h, z, 0.8, 0.5);
-    return this.clear(tg1.set(x, y + 0.35, z), tg2.set(x, y + 1.65, z)) ? y : null;
+    return this.clear(tg1.set(x, y + 0.35, z), tg2.set(x, y + 1.65, z), null, true) ? y : null;
   }
   /** Highest floor between y+up and y-down under a point. */
   floor(x: number, y: number, z: number, up: number, down: number, b?: Body): number {
@@ -378,6 +399,7 @@ export class Physics {
       }
     }
     for (const s of this.grid[cellOf(z) * GRID + cellOf(x)]) {
+      if (s.open) continue;
       if (s.kind === 'cyl') {
         const t = s.y + s.hh;
         if (t > g && t <= top && Math.hypot(x - s.x, z - s.z) < s.r) {
@@ -413,7 +435,8 @@ export class Physics {
       let any = false;
       const y0 = b.pos.y + STEP + r,
         y1 = Math.max(y0 + 0.01, b.pos.y + h - r);
-      if (this.bvh) {
+      for (const tree of [this.bvh, this.nets]) {
+        if (!tree) continue;
         seg.start.set(b.pos.x, y0, b.pos.z);
         seg.end.set(b.pos.x, y1, b.pos.z);
         box.makeEmpty().expandByPoint(seg.start).expandByPoint(seg.end).expandByScalar(r);
@@ -421,7 +444,7 @@ export class Physics {
           py = 0,
           pz = 0,
           deepest = 0;
-        this.bvh.shapecast({
+        tree.shapecast({
           intersectsBounds: (q) => q.intersectsBox(box),
           intersectsTriangle: (tri) => {
             const d = (

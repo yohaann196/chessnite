@@ -8,10 +8,15 @@ type Make = () => THREE.BufferGeometry;
  * packed form stays in memory while the graphics card has its own copy.
  */
 export class PackEntry {
-  private made: { meshes?: THREE.BufferGeometry[]; leaves?: THREE.BufferGeometry[]; col?: THREE.BufferGeometry | null } = {};
+  private made: {
+    meshes?: THREE.BufferGeometry[];
+    leaves?: THREE.BufferGeometry[];
+    col?: THREE.BufferGeometry | null;
+    net?: THREE.BufferGeometry | null;
+  } = {};
   readonly name: string;
-  readonly from: { meshes: Make[]; leaves: Make[]; col: Make | null };
-  constructor(name: string, from: PackEntry['from'] = { meshes: [], leaves: [], col: null }) {
+  readonly from: { meshes: Make[]; leaves: Make[]; col: Make | null; net: Make | null };
+  constructor(name: string, from: PackEntry['from'] = { meshes: [], leaves: [], col: null, net: null }) {
     this.name = name;
     this.from = from;
   }
@@ -21,8 +26,13 @@ export class PackEntry {
   get leaves() {
     return (this.made.leaves ??= this.from.leaves.map((f) => f()));
   }
+  /** what is solid */
   get col() {
     return this.made.col === undefined ? (this.made.col = this.from.col?.() ?? null) : this.made.col;
+  }
+  /** what stops people, but neither shots nor eyes: fences and railings */
+  get net() {
+    return this.made.net === undefined ? (this.made.net = this.from.net?.() ?? null) : this.made.net;
   }
   rest() {
     this.made = {};
@@ -34,7 +44,15 @@ interface Head {
   total: number;
   full: number;
   /** corners with a colour: more than `full`, as shapes in several colours are stored once */ shades?: number;
-  list: { n: string; l: number; k: 'mesh' | 'leaf' | 'col'; v: number; i: number; b: number; /** same shape as this entry */ s?: number }[];
+  list: {
+    n: string;
+    l: number;
+    k: 'mesh' | 'leaf' | 'col' | 'net';
+    v: number;
+    i: number;
+    b: number;
+    /** same shape as this entry */ s?: number;
+  }[];
   secs: number[];
   spots?: Record<string, number[][]>;
 }
@@ -86,6 +104,8 @@ export async function parsePack(buf: ArrayBuffer): Promise<Pack> {
   return sort(await inTurns(unpack(buf)));
 }
 type Unpacked = ReturnType<typeof unpack> extends Generator<void, infer T> ? T : never;
+/** Corners and nothing else: only there to be bumped into. */
+const plain = (e: Head['list'][number]) => e.k === 'col' || e.k === 'net';
 function sort({ head, pos, nor, uv, data, col, index }: Unpacked): Pack {
   const all: Make[] = [],
     out = new Map<string, PackEntry>();
@@ -103,7 +123,7 @@ function sort({ head, pos, nor, uv, data, col, index }: Unpacked): Pack {
       MeshoptDecoder.decodeIndexBuffer(new Uint8Array(ix.buffer), e.i, wide ? 4 : 2, index.subarray(at, at + e.b));
       g.setAttribute('position', new THREE.BufferAttribute(p, 3));
       g.setIndex(new THREE.BufferAttribute(ix, 1));
-      if (e.k !== 'col') {
+      if (!plain(e)) {
         const u = new Float32Array(e.v * 2);
         for (let q = 0; q < e.v * 2; q++) u[q] = uv[a * 2 + q] / head.uv;
         g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(a * 4, (a + e.v) * 4), 4, true));
@@ -123,29 +143,28 @@ function sort({ head, pos, nor, uv, data, col, index }: Unpacked): Pack {
   for (const e of head.list) {
     const own = h,
       same = e.s === undefined ? shape(e, v, a, at) : all[e.s],
-      make: Make =
-        e.k === 'col'
-          ? same
-          : () => {
-              const o = same(),
-                g = new THREE.BufferGeometry();
-              for (const k of ['position', 'normal', 'uv', '_data']) g.setAttribute(k, o.getAttribute(k));
-              g.setIndex(o.index);
-              g.setAttribute('color', new THREE.BufferAttribute(col.slice(own * 4, (own + e.v) * 4), 4, true));
-              g.boundingBox = o.boundingBox!.clone();
-              g.boundingSphere = o.boundingSphere!.clone();
-              return g;
-            };
+      make: Make = plain(e)
+        ? same
+        : () => {
+            const o = same(),
+              g = new THREE.BufferGeometry();
+            for (const k of ['position', 'normal', 'uv', '_data']) g.setAttribute(k, o.getAttribute(k));
+            g.setIndex(o.index);
+            g.setAttribute('color', new THREE.BufferAttribute(col.slice(own * 4, (own + e.v) * 4), 4, true));
+            g.boundingBox = o.boundingBox!.clone();
+            g.boundingSphere = o.boundingSphere!.clone();
+            return g;
+          };
     all.push(same);
-    if (e.k !== 'col') h += e.v;
+    if (!plain(e)) h += e.v;
     if (e.s === undefined) {
       v += e.v;
       at += e.b;
-      if (e.k !== 'col') a += e.v;
+      if (!plain(e)) a += e.v;
     }
     let t = out.get(e.n);
     if (!t) out.set(e.n, (t = new PackEntry(e.n)));
-    if (e.k === 'col') t.from.col = make;
+    if (e.k === 'col' || e.k === 'net') t.from[e.k] = make;
     else if (e.k === 'leaf') t.from.leaves[e.l] = make;
     else t.from.meshes[e.l] = make;
   }

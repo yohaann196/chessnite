@@ -76,6 +76,7 @@ if (!isMainThread) {
     const b = deserialize(readFileSync(file(q))) as ReturnType<typeof build> & { ms: number };
     b.lods.forEach((m, lod) => geoms.push({ ...m, name: q, lod, kind: 'mesh' }));
     if (b.col) geoms.push({ ...b.col, name: q, kind: 'col' });
+    if (b.net) geoms.push({ ...b.net, name: q, kind: 'net' });
     if (b.spots.length)
       spots[q] = b.spots.map((s) =>
         Object.values(s)

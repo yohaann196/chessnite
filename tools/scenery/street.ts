@@ -172,12 +172,11 @@ export const tyres: Plan = (k) => {
     k.scan('old_tyre', (k.rnd() - 0.5) * 0.1, 0.085 + i * 0.164, (k.rnd() - 0.5) * 0.1, k.rnd() * 360, {
       rx: 90 + (i ? (k.rnd() - 0.5) * 3 : 0),
     });
-  k.cbox([0.56, 0.66, 0.56], [0, 0.33, 0]);
 };
 /** Barrels, crates and sacks as they come off a cart. */
 export const goods: Plan = (k) => {
-  packingCase(k, -0.55, 0, 0.1, 88);
-  packingCase(k, -0.5, 0.72, 0.05, 74, { w: 0.62, h: 0.44, d: 0.5 });
+  packingCase(k, -0.55, 0, 0.1, 88, { col: false });
+  packingCase(k, -0.5, 0.72, 0.05, 74, { w: 0.62, h: 0.44, d: 0.5, col: false });
   cask(k, 0.55, -0.1, 30, 1.05);
   k.scan('cardboard_box_01', 0.24, 0, 0.72, 10, { s: 1.15, far: 2, c: CARD });
 };
@@ -267,11 +266,13 @@ export const postbox: Plan = (k) => {
   k.lathe(
     [
       [0.27, 0],
-      [0.27, 0.16],
+      [0.27, 0.145],
+      [0.255, 0.165],
+      [0.23, 0.17],
     ],
     [0, 0, 0],
     iron,
-    20,
+    22,
     { cut: true },
   );
   k.lathe(

@@ -159,6 +159,7 @@ export class Scenery {
   private *place(valley: Valley, solidMat: THREE.Material, physics: Physics) {
     const { packs } = this,
       statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [],
+      nets: typeof statics = [],
       at = (x: number, z: number) => valley.field.at(x, z),
       rnd = mulberry(5);
     for (const [i, l] of LAYOUT.entries()) {
@@ -185,9 +186,12 @@ export class Scenery {
       if (info) {
         it.shape = addPropShape(physics, l.p, p, m, it);
         if (info.hp < 1e6) this.breakable.push(it);
-      } else if (p.col) statics.push({ geo: p.col, m, owner: it.id });
+      } else {
+        if (p.col) statics.push({ geo: p.col, m, owner: it.id });
+        if (p.net) nets.push({ geo: p.net, m, owner: it.id });
+      }
     }
-    yield* physics.setStatic(statics);
+    yield* physics.setStatic(statics, nets);
     const q = new THREE.Quaternion(),
       pos = new THREE.Vector3(),
       scl = new THREE.Vector3(),

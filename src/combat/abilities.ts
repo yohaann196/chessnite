@@ -122,7 +122,7 @@ export class Abilities {
         }
         // or a wall, or a thing
         const e = a.eye(new THREE.Vector3()),
-          h = sim.world.physics.raycast(e, a.facing(w), 1.7);
+          h = sim.world.physics.raycast(e, a.facing(w), 1.7, undefined, null, false, true);
         if (h?.shape) sim.hitShape(h.shape, 30, a, h.point.clone());
         if (h) sim.sfx(h.shape?.mat === 'wood' ? 'impact_wood' : 'impact_stone', h.point, 0.5);
       },
@@ -372,7 +372,8 @@ export class Abilities {
     const sim = this.sim,
       e = a.eye(new THREE.Vector3()),
       d = a.intent.aim.clone().sub(e).normalize(),
-      h = sim.world.physics.raycast(e, d, HOOK);
+      // a hook catches on a fence as well
+      h = sim.world.physics.raycast(e, d, HOOK, undefined, null, false, true);
     if (!h || h.dist < 4) return 'Nothing there for the hook to hold';
     const at = h.point.clone(),
       goal = at.clone().addScaledVector(h.normal, 0.75);
@@ -464,11 +465,11 @@ export class Abilities {
       ph = this.sim.world.physics,
       e = over ? a.eye(new THREE.Vector3()) : a.centre(new THREE.Vector3());
     const p = a.pos.clone().addScaledVector(f, dist);
-    if (!over && !ph.clear(e, v.copy(p).setY(e.y))) return null;
+    if (!over && !ph.clear(e, v.copy(p).setY(e.y), null, true)) return null;
     const y = ph.floor(p.x, a.pos.y, p.z, 1.3, 2.4);
     if (Math.abs(y - a.pos.y) > 1.5 || y < -0.2) return null;
     // over the top of something low, down to the far side of it
-    if (over && !(ph.clear(e, v.copy(p).setY(y + 1.25)) && ph.clear(v, w.copy(p).setY(y + 0.3)))) return null;
+    if (over && !(ph.clear(e, v.copy(p).setY(y + 1.25), null, true) && ph.clear(v, w.copy(p).setY(y + 0.3), null, true))) return null;
     return p.setY(y);
   }
   private put(

@@ -7,7 +7,9 @@ import { MeshoptEncoder } from 'meshoptimizer';
 const POS = 1 / 500, // 2 mm steps, up to 65 m from the middle
   UV = 1024;
 await MeshoptEncoder.ready;
-/** geoms: [{ name, lod, kind: 'mesh'|'leaf'|'col', pos, nor?, uv?, data?, color?, index }] */
+/** What bodies bump into has corners and nothing else: 'col' is solid, 'net' can be seen and shot through. */
+const plain = (g) => g.kind === 'col' || g.kind === 'net';
+/** geoms: [{ name, lod, kind: 'mesh'|'leaf'|'col'|'net', pos, nor?, uv?, data?, color?, index }] */
 export function writePack(file, geoms, extra = {}) {
   const list = [],
     index = [];
@@ -17,7 +19,7 @@ export function writePack(file, geoms, extra = {}) {
   const known = new Map();
   const made = geoms.map((g) => {
     // the same shape in other colours: only the colours are written again
-    if (g.kind !== 'col') {
+    if (!plain(g)) {
       const h = createHash('sha1');
       // plain lists of numbers have no bytes of their own
       for (const a of [g.pos, g.nor, g.uv, g.data, g.index]) h.update(new Uint8Array(Float32Array.from(a).buffer));
@@ -40,7 +42,7 @@ export function writePack(file, geoms, extra = {}) {
     index.push(e);
     list.push({ n: g.name, l: g.lod ?? 0, k: g.kind, v: used, i: ix.length, b: e.length });
     total += used;
-    if (g.kind !== 'col') {
+    if (!plain(g)) {
       full += used;
       shades += used;
       known.set(g.key, { at: list.length - 1, from, used });
@@ -58,7 +60,7 @@ export function writePack(file, geoms, extra = {}) {
     q = 0,
     wrapped = 0;
   for (const { g, from, used, twin } of made) {
-    if (g.kind !== 'col')
+    if (!plain(g))
       for (let i = 0; i < used; i++, q++) {
         for (let c = 0; c < 3; c++) col[q * 4 + c] = clamp(g.color[from[i] * 3 + c] * 255, 0, 255);
         col[q * 4 + 3] = 255;
@@ -70,7 +72,7 @@ export function writePack(file, geoms, extra = {}) {
         if (Math.abs(p) > 32767) throw new Error(`${g.name} is too large`);
         pos[v * 4 + c] = p;
       }
-    if (g.kind === 'col') continue;
+    if (plain(g)) continue;
     for (let i = 0; i < used; i++, a++) {
       const s = from[i];
       for (let c = 0; c < 3; c++) nor[a * 4 + c] = clamp(g.nor[s * 3 + c] * 127, -127, 127);

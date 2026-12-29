@@ -30,7 +30,7 @@ export const footbridge: Plan = (k) => {
       beam(k, [s * 0.98, y(a) + 0.95, a], [s * 0.98, y(b) + 0.95, b], 0.09, 0.06, oak);
       if (k.lod < 2) beam(k, [s * 0.98, y(a) + 0.5, a], [s * 0.98, y(b) + 0.5, b], 0.06, 0.05, oak);
       if (i === 5) k.box([0.1, 1.2, 0.1], [s * 0.98, y(b) + 0.4, b], oak);
-      if (k.solid) k.cbox([0.12, 1.3, 1.5], [s * 0.98, (y(a) + y(b)) / 2 + 0.45, (a + b) / 2]);
+      if (k.solid) k.cbox([0.12, 1.3, 1.5], [s * 0.98, (y(a) + y(b)) / 2 + 0.45, (a + b) / 2], true);
     }
   if (k.solid)
     for (let i = 0; i < 6; i++) {

@@ -9,6 +9,7 @@ export interface PropInfo {
   /** material it gives */ gain: number;
   shrink?: number;
   /** height that blocks, when lower than the thing itself */ top?: number;
+  /** in the way of people, not of shots */ open?: boolean;
 }
 const p = (mat: Mat, hp: number, shape: PropInfo['shape'], gain: number, o: Partial<PropInfo> = {}): PropInfo => ({
   mat,
@@ -45,9 +46,10 @@ export const PROPS: Record<string, PropInfo> = {
   logs: p('wood', 260, 'box', 60, { shrink: 0.94 }),
   stump: p('wood', 90, 'cyl', 14, { shrink: 0.7 }),
   hedge: p('plant', 140, 'box', 6),
-  fence: p('wood', 70, 'box', 8),
+  fence: p('wood', 70, 'box', 8, { open: true }),
   drystone: p('stone', 200, 'box', 24),
-  ironfence: p('metal', 160, 'box', 16),
+  ironfence: p('metal', 160, 'box', 16, { open: true }),
+  wire: p('metal', 70, 'box', 6, { open: true }),
   target: p('wood', 90, 'box', 8),
   boat: p('wood', 130, 'box', 18),
   // camps and works

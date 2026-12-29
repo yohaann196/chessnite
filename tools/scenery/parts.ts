@@ -802,7 +802,7 @@ export function rail(k: Kit, a: V3, b: V3, o: { h?: number; post?: string; bar?:
     L = Math.hypot(b[0] - a[0], b[2] - a[2]),
     ry = (Math.atan2(-(b[2] - a[2]), b[0] - a[0]) * 180) / Math.PI;
   k.at(a[0], a[1], a[2], ry, () => {
-    if (o.col !== false) k.cbox([L, h, 0.08], [L / 2, h / 2, 0]);
+    if (o.col !== false) k.cbox([L, h, 0.08], [L / 2, h / 2, 0], true);
     k.box([L, 0.055, 0.07], [L / 2, h - 0.02, 0], wood(o.bar ?? OAK));
     if (k.lod === 2) return;
     for (const x of [0.045, L - 0.045]) k.box([0.09, h + 0.06, 0.09], [x, h / 2 + 0.03, 0], c, { cut: false });

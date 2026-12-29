@@ -320,7 +320,7 @@ export class Brain {
     e0.set(p.x, p.y + 0.8, p.z);
     let n = 0;
     for (const c of this.nav.around(p.x, p.z)) {
-      if (ph.clear(e0, v0.set(c.x, p.y + 0.8, c.z))) return n || !this.nav.walkable(p.x, p.z) ? c : { x: p.x, z: p.z };
+      if (ph.clear(e0, v0.set(c.x, p.y + 0.8, c.z), null, true)) return n || !this.nav.walkable(p.x, p.z) ? c : { x: p.x, z: p.z };
       if (++n > 8) break;
     }
     return { x: p.x, z: p.z };

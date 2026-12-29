@@ -677,12 +677,52 @@ export const boat: Plan = (k) => {
     inn,
     { nor: [0, 0, 1], tris: o.slice(2).flatMap((_, i) => [0, i + 2, i + 1]) },
   );
+  // boards to stand on, a hand above the water outside, and the ribs they lie on
+  const wide = (t: number, y: number) => {
+      const u = Math.max(0, (y - keel(t)) / (sheer(t) - keel(t))) ** (1 / 1.7);
+      return Math.max(0, (half(t) - 0.03) * Math.sin(Math.min(1, u) * Math.PI * 0.5) ** 0.8);
+    },
+    deck = 0.07,
+    m = k.lod ? 8 : 18,
+    plank = P('planks', '#b79a78', { t: true });
+  for (let i = 0; i < m; i++) {
+    const [a, b] = [0.003 + (i / m) * 0.9, 0.003 + ((i + 1) / m) * 0.9],
+      [p, q] = [wide(a, deck), wide(b, deck)],
+      [za, zb] = [-L / 2 + a * L, -L / 2 + b * L];
+    if (p + q < 0.02) continue;
+    k.poly(
+      [
+        [p, deck, za],
+        [-p, deck, za],
+        [-q, deck, zb],
+        [q, deck, zb],
+      ],
+      plank,
+      { nor: [0, 1, 0], cut: false },
+    );
+  }
+  if (k.lod < 2)
+    for (const t of [0.22, 0.32, 0.5, 0.6, 0.78]) {
+      const pts: V3[] = [];
+      for (let j = 0; j <= 6; j++) {
+        const y = deck + (sheer(t) - 0.05 - deck) * (j / 6);
+        pts.push([wide(t, y) - 0.012, y, -L / 2 + t * L]);
+      }
+      for (const s of [1, -1])
+        k.tube(
+          pts.map(([x, y, z]): V3 => [x * s, y, z]),
+          0.017,
+          P('planks', '#a48f7a'),
+          5,
+        );
+      k.box([wide(t, deck) * 1.96, 0.022, 0.05], [0, deck + 0.011, -L / 2 + t * L], P('planks', '#a48f7a'), { cut: false });
+    }
   for (const t of [0.1, 0.4, 0.68]) k.box([half(t) * 1.84, 0.04, 0.27], [0, 0.26, -L / 2 + t * L], P('planks', '#c9ac88'), { cut: false });
   for (const s of [1, -1])
     for (let i = 0; i < n; i++) {
-      const a = prof(i / n, 1, 0.02),
-        b = prof((i + 1) / n, 1, 0.02);
-      k.rod([a[0] * s, a[1], a[2]], [b[0] * s, b[1], b[2]], 0.028, P('planks', '#a48f7a'), 5);
+      const a = prof(i / n, 1, -0.006),
+        b = prof((i + 1) / n, 1, -0.006);
+      k.rod([a[0] * s, a[1], a[2]], [b[0] * s, b[1], b[2]], 0.036, P('planks', '#a48f7a'), 6);
     }
   if (k.lod === 0)
     for (const s of [-1, 1]) {

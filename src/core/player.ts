@@ -345,7 +345,7 @@ export class PlayerController {
         }
       a.eye(o);
       this.rig.forward(d);
-      const h = ph.raycast(o, d, 3.1, hit);
+      const h = ph.raycast(o, d, 3.1, hit, null, false, true);
       let shape: Shape | null = h?.kind === 'shape' ? h.shape : null;
       const p = h ? h.point.clone() : new THREE.Vector3(),
         n = h ? h.normal.clone() : new THREE.Vector3(0, 1, 0);

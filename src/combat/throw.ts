@@ -69,7 +69,7 @@ export class Throwing {
       sim = this.sim,
       from = a.eye(new THREE.Vector3()).addScaledVector(a.facing(v), 0.35);
     from.y -= 0.05;
-    if (!sim.world.physics.clear(a.eye(w), from)) a.eye(from);
+    if (!sim.world.physics.clear(a.eye(w), from, null, true)) a.eye(from);
     const vel = Throwing.aim(from, a.intent.aim, s.speed, new THREE.Vector3());
     vel.x += a.vel.x * 0.4;
     vel.z += a.vel.z * 0.4;
@@ -128,7 +128,7 @@ export class Throwing {
               o.off.copy(o.pos).sub(t.pos).multiplyScalar(0.8);
               this.land(o, s);
             }
-        const h = o.still ? null : ph.raycast(o.pos, d, l + s.size, hit);
+        const h = o.still ? null : ph.raycast(o.pos, d, l + s.size, hit, null, false, true);
         if (h) {
           const n = w.copy(h.normal),
             fast = o.vel.length();

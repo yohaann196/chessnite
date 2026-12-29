@@ -155,6 +155,7 @@ const G = (id: string, m: number) => `${SURFACE[id]}, ${m.toFixed(2)}, ${mean(id
  */
 function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { value: THREE.Vector3 }) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1 });
+  m.defines!.SUN_GROUND = '';
   m.onBeforeCompile = (s) => {
     withFog(s);
     Object.assign(s.uniforms, surfU, farU, {

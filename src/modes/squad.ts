@@ -226,7 +226,7 @@ export class LastSquad implements Mode, Match {
     for (const p of g.nav.around(c.pos.x, c.pos.z)) {
       if (Math.hypot(p.x - c.pos.x, p.z - c.pos.z) > 2.6 + r) break;
       const y = ph.floor(p.x, c.pos.y + 0.6, p.z, 0.6, 2.5);
-      if (Math.abs(y - c.pos.y) > 0.9 || !ph.clear(new THREE.Vector3(p.x, y + 1.1, p.z), top)) continue;
+      if (Math.abs(y - c.pos.y) > 0.9 || !ph.clear(new THREE.Vector3(p.x, y + 1.1, p.z), top, null, true)) continue;
       this.chests.push({ c, by: 0, at: p });
       return;
     }

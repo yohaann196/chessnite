@@ -106,7 +106,7 @@ export function railing(k: Kit, a: [number, number], b: [number, number], y = 0,
     L = Math.hypot(b[0] - a[0], b[1] - a[1]),
     ry = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI;
   k.at(a[0], y, a[1], ry, () => {
-    if (col) k.cbox([L, h, 0.07], [L / 2, h / 2, 0]);
+    if (col) k.cbox([L, h, 0.07], [L / 2, h / 2, 0], true);
     for (const yy of [0.12, h - 0.1]) k.box([L, 0.035, 0.045], [L / 2, yy, 0], p, { cut: false });
     if (k.lod === 2) {
       const n = Math.max(2, Math.round(L / 0.34));

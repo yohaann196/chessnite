@@ -424,7 +424,7 @@ log('roads');
 
 // ---------------------------------------------------------------- 4. level ground under buildings
 const SMALL =
-  /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat|hesco2?|twall|nest|sandwall|wire|chainlink|chaingate|boom|crater|rubble2?|pallet|stores|truck\w*|mrap\w*|jeep\w*|apc|tankwreck|carwreck|howitzer|mortar|sam|mg|relay|windsock|signal|radioset|maptable|opsdesk|cot|heliwreck|heli_parked|mast|camonet\d?|lightpole|supply_point|buffer|shunter|boxcar|tanker|flatcar|barrier|iso|iso_open|uav|airlifter|dish)$/;
+  /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat|hesco2?|twall|nest|sandwall|wire|chainlink|chaingate|boom|crater|rubble2?|pallet|stores|truck\w*|mrap\w*|jeep\w*|apc|tankwreck|carwreck|howitzer|mortar|sam|mg|relay|windsock|signal|radioset|maptable|opsdesk|cot|heliwreck|heli_parked|mast|camonet\d?|lightpole|supply_point|buffer|shunter|boxcar|tanker|flatcar|barrier|iso|iso_open|uav|airlifter|dish|target)$/;
 interface Rect {
   x: number;
   z: number;
@@ -1003,14 +1003,18 @@ log('ambient occlusion');
 // ---------------------------------------------------------------- 8. walk grid
 const phys = new Physics(field);
 const shapes = new Map<number, Shape | null>();
-const statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [];
+const statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [],
+  nets: typeof statics = [];
 LAYOUT.forEach((l, i) => {
   const e = pack.entries.get(l.p)!,
     m = placeMatrix(l, (x, z) => field.at(x, z));
   if (PROPS[l.p]) shapes.set(i, addPropShape(phys, l.p, e, m, i));
-  else if (e.col) statics.push({ geo: e.col, m, owner: i });
+  else {
+    if (e.col) statics.push({ geo: e.col, m, owner: i });
+    if (e.net) nets.push({ geo: e.net, m, owner: i });
+  }
 });
-atOnce(phys.setStatic(statics));
+atOnce(phys.setStatic(statics, nets));
 for (const p of plants) {
   const n = NATURE[NATURE_IDS[p.t]];
   if (n.r && n.kind !== 'bush') phys.addCylinder(p.x, field.at(p.x, p.z) - 0.5, p.z, n.r * p.s, n.h * p.s + 0.5, n.mat, null);
@@ -1094,7 +1098,8 @@ const shut = new Uint8Array(G * G);
         walker.pos.y = y;
       }
       // near enough, but perhaps on the other side of a fence
-      if (far > 0.75 || !phys.clear(a.copy(walker.pos).setY(walker.pos.y + 0.8), b.copy(p).setY(walker.pos.y + 0.8))) return false;
+      if (far > 0.75 || !phys.clear(a.copy(walker.pos).setY(walker.pos.y + 0.8), b.copy(p).setY(walker.pos.y + 0.8), null, true))
+        return false;
     }
     return true;
   };
@@ -1124,7 +1129,7 @@ const shut = new Uint8Array(G * G);
             return;
           }
         }
-        const free = [0.55, 1.25].every((up) => phys.clear(at(i, j, up, a), at(i + u, j + w, up, b)));
+        const free = [0.55, 1.25].every((up) => phys.clear(at(i, j, up, a), at(i + u, j + w, up, b), null, true));
         if (free && Math.abs(stand[q] - stand[t]) < 1.6) return;
         const A = at(i, j, 0.02, new THREE.Vector3()),
           B = at(i + u, j + w, 0.02, new THREE.Vector3()),

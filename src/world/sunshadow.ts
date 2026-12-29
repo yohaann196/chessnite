@@ -138,6 +138,13 @@ const LEFT = new THREE.Vector4(0, 0, 1, 1),
 
 /** For the shaders: reads whichever half is right for a place `c` of the wide one, and fades from one to the other. */
 export const SUN_SHADOW = /* glsl */ `
+// Whether shadows may begin right at the foot of things, in the sharp half and in the wide one: on the ground, which is not
+// in the picture itself, and on what is thick enough not to be taken for its own underside.
+#ifdef SUN_GROUND
+  vec2 sunSink = vec2( 1. );
+#else
+  vec2 sunSink = vec2( 0. );
+#endif
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )
   /** middle of the sharp half within the wide one, and how many times sharper it is; 0: not known */
   uniform vec4 uSunFine;
@@ -150,12 +157,14 @@ export const SUN_SHADOW = /* glsl */ `
     return s * .2;
   }
   float sunShadow( sampler2DShadow map, DirectionalLightShadow l, vec4 c ) {
-    if ( l.shadowIntensity < 1.5 ) return getShadow( map, l.shadowMapSize, 1., l.shadowBias, l.shadowRadius, c );
-    vec2 o = c.xy - .5, q = abs( o ), e = abs( o - uSunFine.xy ) * 2. * uSunFine.z, texel = 1. / l.shadowMapSize;
+    vec2 texel = 1. / l.shadowMapSize, slack = mix( l.shadowBias * vec2( .12, 1. ), vec2( 1e-4, 1.5e-4 ), sunSink );
+    vec4 w = c + vec4( 0., .75 * texel.y * sunSink.y, 0., 0. );
+    if ( l.shadowIntensity < 1.5 ) return getShadow( map, l.shadowMapSize, 1., slack.y, l.shadowRadius, w );
+    vec2 o = c.xy - .5, q = abs( o ), e = abs( o - uSunFine.xy ) * 2. * uSunFine.z;
     if ( max( q.x, q.y ) > .5 || c.z > 1. ) return 1.;
     float k = uSunFine.z < 1.5 ? 1. : smoothstep( .82, .97, max( e.x, e.y ) ), phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2, s = 0.;
-    if ( k < 1. ) s += ( 1. - k ) * sunTaps( map, vec3( ( o - uSunFine.xy ) * uSunFine.z + .5, c.z + l.shadowBias * .12 ), texel, l.shadowRadius, phi, 1. );
-    if ( k > 0. ) s += k * sunTaps( map, vec3( c.xy, c.z + l.shadowBias ), texel, l.shadowRadius, phi, 0. );
+    if ( k < 1. ) s += ( 1. - k ) * sunTaps( map, vec3( ( o - uSunFine.xy ) * uSunFine.z + .5, c.z + slack.x ), texel, l.shadowRadius, phi, 1. );
+    if ( k > 0. ) s += k * sunTaps( map, vec3( w.xy, c.z + slack.y ), texel, l.shadowRadius, phi, 0. );
     return s;
   }
 #endif

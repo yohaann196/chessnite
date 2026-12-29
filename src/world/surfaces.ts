@@ -117,8 +117,11 @@ vec3 sfPerturb(vec3 N, vec3 p, vec2 uv, vec2 n) {
   return normalize(T * (n.x * k) + B * (n.y * k) + N * sqrt(max(.01, 1. - dot(n, n))));
 }`;
 
+/** Sheets and cloth; everything else is at least as thick as a board. */
+const THIN_SHEET = /^(flat|glass|paint|corrugated|profile|gabion|rust|plating|cloth|carpet|bark|scan\d+)$/;
 /** No direct light inside rooms, beyond the reach of shadows. */
-const LIGHT = /* glsl */ `#include <lights_fragment_begin>
+const LIGHT = /* glsl */ `sunSink.x = SF_THICK[vLayer] * step(.97, sfUp);
+#include <lights_fragment_begin>
 { float sm = smoothstep(.03, .2, vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm; }`;
 
 /**
@@ -175,7 +178,7 @@ export function surfaceMaterial(noise: THREE.Texture) {
         );
     s.fragmentShader =
       `${SURF_GLSL}\nuniform sampler2D uNoise; uniform float uLamp;\nflat in int vLayer; in float vGlow, vSky, vWarm; in vec2 vSUv; in vec3 vWPos;
-const float SF_METAL[${N}] = ${list((q) => q.metal ?? 0)};
+const float SF_METAL[${N}] = ${list((q) => q.metal ?? 0)}, SF_THICK[${N}] = ${list((q) => (THIN_SHEET.test(q.id) ? 0 : 1))};
 vec3 sfN, sfBend; float sfSnow, sfDirt;\n#define LAMP_FACE nonPerturbedNormal\n${SUNLIT}${s.fragmentShader}`
         .replace(
           '#include <color_fragment>',
