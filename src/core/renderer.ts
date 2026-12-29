@@ -265,8 +265,11 @@ export class Renderer {
         if (g?.isInstancedBufferGeometry && !g.instanceCount) set(g, 'instanceCount', 1);
       });
     set(Batch, 'always', true);
-    this.render(true);
-    for (const f of back) f();
+    try {
+      this.render(true);
+    } finally {
+      for (const f of back) f();
+    }
   }
   render(all = false) {
     const { gl, size: s } = this,

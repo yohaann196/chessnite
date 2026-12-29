@@ -499,8 +499,11 @@ export class Game {
       card = this.renderer.watch.take(),
       say = this.auto ? v.tick(ms, this.qualityId !== 'low', card, this.work) : v.note(ms, card);
     if (++this.frames % 30 === 0) ui.fps.value = Math.round(1000 / v.ms);
-    if (say === 'cut' && this.cheaper()) void this.ready(undefined, 'make');
-    else if (say) this.sharpness(v.scale);
+    // another preset means other shaders, and the picture stands still while they are made: that has to be worth it
+    if (say === 'cut') {
+      if (v.ms > 30 && this.cheaper()) void this.ready(undefined, 'make');
+      else if (this.mode?.id !== 'lobby') this.best = STEPS[Math.max(0, STEPS.indexOf(this.qualityId) - 1)];
+    } else if (say) this.sharpness(v.scale);
   }
   /** One frame of everything. Tests call this directly with a fixed dt. */
   frame(dt: number, draw = true) {

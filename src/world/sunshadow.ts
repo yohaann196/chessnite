@@ -257,6 +257,8 @@ export class SunShadow extends THREE.LightShadow<THREE.OrthographicCamera> {
       }
       return { s, x, y, off: Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) / (r * SLACK) };
     });
+    // another quality may have taken away the square that was on its way
+    if (this.next && !squares.includes(this.next.of)) this.next = null;
     if (this.rush || want.some((w) => w.off > 4)) {
       this.rush = false;
       this.next = null;

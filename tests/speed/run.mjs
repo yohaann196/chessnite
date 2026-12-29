@@ -420,12 +420,25 @@ if (opt('pack', false))
       },
     }),
   );
+// when each step of the loading was over
+await page.addInitScript(() => {
+  const steps = (globalThis.steps = []);
+  let had = '';
+  setInterval(() => {
+    const u = globalThis.game?.ui;
+    if (!u) return;
+    const s = u.starting.value,
+      now = `${u.step?.value ?? ''} ${Math.round((u.progress?.value ?? 0) * 100)}${s ? `, round ${Math.round(s.k * 20) * 5}` : ''}`;
+    if (now !== had) steps.push(`${(performance.now() / 1000).toFixed(1)} ${(had = now)}`);
+  }, 50);
+});
 await page.goto(url);
 await page.locator('.home .go').click();
 await page.waitForFunction(() => globalThis.game?.app.game?.mode?.id === 'operation');
 const loaded = took();
 await page.waitForFunction(() => game.ui.screen.value === 'game' && !game.ui.starting.value);
 const { page: stuck, picture: frozen } = await page.evaluate(() => still);
+console.log((await page.evaluate(() => steps)).join(' | '));
 console.log(`the engine was there after ${loaded}, the operation after ${took()}`);
 console.log(`meanwhile the page stood still for at most ${Math.round(stuck)} ms, and the picture for ${Math.round(frozen)} ms`);
 if (play) {
