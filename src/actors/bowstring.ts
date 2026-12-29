@@ -39,6 +39,15 @@ export class BowString extends THREE.Mesh {
     g.setAttribute('position', new THREE.BufferAttribute(p, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    // along the string. Without this it would need a shader of its own, made at the moment somebody with a bow comes into sight
+    g.setAttribute(
+      'tangent',
+      new THREE.BufferAttribute(
+        new Int8Array(n * 4).map((_, i) => (i % 2 ? 127 : 0)),
+        4,
+        true,
+      ),
+    );
     g.setIndex(ix);
     super(g, mat);
     this.p = p;

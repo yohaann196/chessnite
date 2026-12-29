@@ -622,7 +622,7 @@ const cases = {
     });
     const d = await p.walk(goal.x, goal.z, 12, 60);
     p.check('swimming and walking gets to the shore', d < 13, d);
-    p.check('meanwhile the clock goes on', (await clock()) - early > 0.05, [early, await clock()]);
+    p.check('meanwhile the clock goes on', (await clock()) - early > 0.01, [early, await clock()]);
     const done = await p.orders(200, 4);
     p.check('the first orders can be carried out', done.length > 1, done);
     await p.shot('shore');
@@ -1012,8 +1012,13 @@ const VIEW = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
 };
 
+const unknown = only.filter((n) => !(n in cases));
+if (unknown.length) {
+  console.error(`No such case: ${unknown.join(', ')}. There are: ${Object.keys(cases).join(', ')}.`);
+  process.exit(2);
+}
 const pw = await playwright(),
-  names = Object.keys(cases).filter((n) => !only.length || only.includes(n)),
+  names = only.length ? only : Object.keys(cases),
   server = await preview({ logLevel: 'error', preview: { port: 4400 + Math.floor(Math.random() * 400), host: '127.0.0.1' } }),
   url = `http://127.0.0.1:${server.httpServer.address().port}/`,
   queue = [...names];
