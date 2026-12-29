@@ -4,7 +4,7 @@
  *   npm run build
  *   npm run test:speed                              every quality at every place
  *   npm run test:speed -- --quality low,medium      only some
- *   npm run test:speed -- --place harrow --parts    leave out one part after the other
+ *   npm run test:speed -- --place harrow --parts    what each part costs; --parts shadow asks only for those
  *   npm run test:speed -- --size 1440x900@2         the window, and how sharp the screen is
  *   npm run test:speed -- --gl metal                metal, d3d11, d3d11-warp, gl, vulkan or swiftshader
  *   npm run test:speed -- --browser webkit          Safari's engine instead of Chrome
@@ -69,34 +69,66 @@ async function measure({ quality, places, parts, seconds }) {
   }
   r.scale = 1;
   g.resize();
-  /** Milliseconds for a picture: as fast as pictures can follow each other, and what the graphics card says itself. */
-  const time = async (f = draw, limit = seconds) => {
-    f();
-    f();
-    sync();
+  /** Draws some pictures; says how long each took: as fast as they can follow each other, or what the graphics card itself says. */
+  const burst = async (n) => {
     const t0 = performance.now(),
       asked = [];
-    let n = 0;
-    while (n < 4 || (performance.now() - t0 < limit * 1000 && n < 60)) {
-      if (timer) {
-        const q = c.createQuery();
-        c.beginQuery(timer.TIME_ELAPSED_EXT, q);
-        f();
-        c.endQuery(timer.TIME_ELAPSED_EXT);
-        asked.push(q);
-      } else f();
-      n++;
-      if (n % 3 === 0) sync();
+    for (let i = 0; i < n; i++) {
+      if (!timer) {
+        draw();
+        continue;
+      }
+      const q = c.createQuery();
+      c.beginQuery(timer.TIME_ELAPSED_EXT, q);
+      draw();
+      c.endQuery(timer.TIME_ELAPSED_EXT);
+      asked.push(q);
     }
     sync();
     const all = (performance.now() - t0) / n,
       card = [];
     for (const q of asked) {
-      for (let i = 0; i < 100 && !c.getQueryParameter(q, c.QUERY_RESULT_AVAILABLE); i++) await pause(4);
+      for (let i = 0; i < 200 && !c.getQueryParameter(q, c.QUERY_RESULT_AVAILABLE); i++) await pause(2);
       if (!c.getParameter(timer.GPU_DISJOINT_EXT)) card.push(c.getQueryParameter(q, c.QUERY_RESULT) / 1e6);
       c.deleteQuery(q);
     }
-    return { all: round(all), card: card.length ? round(middle(card)) : null };
+    return { all, card: card.length ? middle(card) : null };
+  };
+  // Other programs want the graphics card as well, so the quicker half of many short looks counts.
+  const quick = (a) => (a.length ? round(middle(a.sort((x, y) => x - y).slice(0, Math.ceil(a.length / 2)))) : null);
+  const time = async (limit = seconds) => {
+    draw();
+    sync();
+    const all = [],
+      card = [],
+      t0 = performance.now();
+    while (all.length < 2 || performance.now() - t0 < limit * 1000) {
+      const b = await burst(3);
+      all.push(b.all);
+      if (b.card !== null) card.push(b.card);
+    }
+    return { all: quick(all), card: quick(card) };
+  };
+  /** What a part costs: with and without it in turns, compared in pairs. */
+  const versus = async (off, on, limit = seconds) => {
+    const saved = [],
+      n = timer ? 3 : 2,
+      t0 = performance.now(),
+      look = async () => {
+        draw();
+        const b = await burst(n);
+        return b.card ?? b.all;
+      };
+    let before = await look();
+    while (saved.length < 2 || performance.now() - t0 < limit * 1000) {
+      off();
+      const without = await look();
+      on();
+      const after = await look();
+      saved.push((before + after) / 2 - without);
+      before = after;
+    }
+    return round(middle(saved));
   };
   const result = { quality, size: 0, places: {} };
   for (const [name, [x, z, lx, lz]] of Object.entries(places)) {
@@ -116,7 +148,7 @@ async function measure({ quality, places, parts, seconds }) {
     sync();
     const own = [],
       hand = [];
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 60; i++) {
       const t = performance.now();
       g.frame(1 / 60, false);
       own.push(performance.now() - t);
@@ -139,74 +171,44 @@ async function measure({ quality, places, parts, seconds }) {
       people: sim.actors.filter((a) => a.view?.seen).length,
     });
     if (!parts) continue;
-    at.parts = {};
-    const one = async (k, off, on) => {
-        off();
-        at.parts[k] = await time(draw, seconds * 0.6);
-        on();
-      },
-      hide = (k, ...o) => {
-        const was = o.map((q) => q.visible);
-        return one(
-          k,
-          () => o.forEach((q) => (q.visible = false)),
-          () => o.forEach((q, i) => (q.visible = was[i])),
-        );
+    const { scenery } = w,
+      ps = r.composer.passes,
+      skins = [],
+      things = [];
+    sim.root.traverse((o) => o.castShadow && (o.isSkinnedMesh ? skins : things).push(o));
+    const see = (...o) => [() => o.forEach((q) => (q.visible = false)), () => o.forEach((q) => (q.visible = true))],
+      cast = (...o) => [() => o.forEach((q) => (q.castShadow = false)), () => o.forEach((q) => (q.castShadow = true))],
+      cases = {
+        'all shadow pictures': [() => (r.gl.shadowMap.autoUpdate = false), () => (r.gl.shadowMap.autoUpdate = true)],
+        '  shadows of people': cast(...skins, ...things),
+        '  shadows of buildings and trunks': cast(scenery.solid),
+        '  shadows of leaves': cast(scenery.leaf),
+        grass: see(w.grass.group),
+        '  its blades': see(w.grass.group.children[0]),
+        ground: see(w.terrain.mesh),
+        leaves: see(scenery.leaf),
+        'buildings, trunks and rocks': see(scenery.solid),
+        water: see(w.water.mesh),
+        mountains: see(w.range.group),
+        sky: see(w.sky.dome),
+        people: see(sim.root),
+        ...Object.fromEntries(
+          ps
+            .map((q, i) => [q, i])
+            .slice(1, -1)
+            .filter(([q]) => q.enabled)
+            .map(([q, i]) => [`effects: ${q.name} ${i}`, [() => (q.enabled = false), () => (q.enabled = true)]]),
+        ),
       };
-    const ps = r.composer.passes,
-      full = r.scale;
-    await one(
-      'everything',
-      () => {},
-      () => {},
-    );
-    await one(
-      'shadow pictures',
-      () => (r.gl.shadowMap.autoUpdate = false),
-      () => (r.gl.shadowMap.autoUpdate = true),
-    );
-    await hide('grass', w.grass.group);
-    await hide('ground', w.terrain.mesh);
-    await hide('leaves', w.scenery.leaf);
-    await hide('buildings, trunks and rocks', w.scenery.solid);
-    await hide('water', w.water.mesh);
-    await hide('mountains', w.range.group);
-    await hide('sky', w.sky.dome);
-    await hide('people', sim.root);
-    for (let i = 1; i < ps.length - 1; i++)
-      if (ps[i].enabled)
-        await one(
-          `effects: ${ps[i].name} ${i}`,
-          () => (ps[i].enabled = false),
-          () => (ps[i].enabled = true),
-        );
-    await one(
-      'at half the width and height',
-      () => {
-        r.scale = full / 2;
-        g.resize();
-      },
-      () => {
-        r.scale = full;
-        g.resize();
-      },
-    );
-    await one(
-      'at a tenth',
-      () => {
-        r.scale = full / 10;
-        g.resize();
-      },
-      () => {
-        r.scale = full;
-        g.resize();
-      },
-    );
-    await one(
-      'everything, once more',
-      () => {},
-      () => {},
-    );
+    at.parts = {};
+    for (const scale of [1, 0.1]) {
+      r.scale = scale;
+      g.resize();
+      const o = (at.parts[scale] = { all: await time() });
+      for (const [k, [off, on]] of Object.entries(cases)) if (parts === true || k.includes(parts)) o[k] = await versus(off, on);
+    }
+    r.scale = 1;
+    g.resize();
   }
   void ui;
   return result;
@@ -262,7 +264,7 @@ for (const quality of qualities) {
   const r = await page.evaluate(measure, {
     quality,
     places: Object.fromEntries(places.map((p) => [p, PLACES[p]])),
-    parts: !!opt('parts', false),
+    parts: opt('parts', false),
     seconds: Number(opt('seconds', soft ? 4 : 1.2)),
   });
   all.push(r);
@@ -272,13 +274,16 @@ for (const quality of qualities) {
     console.log(
       `  ${name.padEnd(9)} ${String(t.all).padStart(7)} ms a picture${card}, own code ${t.own} (at most ${t.worst}) + ${t.hand} ms, ${t.calls} calls, ${t.triangles} k triangles, ${t.people} people`,
     );
-    for (const [k, v] of Object.entries(t.parts ?? {})) {
-      const a = t.card === null ? t.all : t.card,
-        b = v.card === null ? v.all : v.card;
-      console.log(
-        `      without ${k.padEnd(30)} ${String(b).padStart(7)} ms, saves ${(a - b).toFixed(2).padStart(6)} (${Math.round(((a - b) / a) * 100)} %)`,
-      );
-    }
+    if (!t.parts) continue;
+    const [full, tiny] = [t.parts[1], t.parts[0.1]],
+      whole = (q) => q.all.card ?? q.all.all,
+      ms = (v) => `${v.toFixed(2).padStart(7)} ms`,
+      share = (v, q) => `${Math.round((v / whole(q)) * 100)} %`.padStart(5);
+    console.log(
+      `      ${'what each part costs'.padEnd(38)}   full size       a hundredth of the pixels: ${whole(full)} and ${whole(tiny)} ms`,
+    );
+    for (const k in full)
+      if (k !== 'all') console.log(`      ${k.padEnd(38)}${ms(full[k])} ${share(full[k], full)}    ${ms(tiny[k])} ${share(tiny[k], tiny)}`);
   }
 }
 if (out) writeFileSync(out, JSON.stringify({ about, all }, null, 1));
