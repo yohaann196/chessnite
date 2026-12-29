@@ -54,6 +54,6 @@ cam.lookAt(num('x', 0), num('ty', 0), 0);
 cam.updateMatrixWorld();
 r.configure({ ...QUALITY.high, dpr: devicePixelRatio, ao: false }, scene, cam, innerWidth, innerHeight);
 r.exposure = sky.exposure;
-sky.follow(new THREE.Vector3());
+sky.follow(new THREE.Vector3(), cam);
 for (let i = 0; i < 3; i++) r.render(0.016);
 (globalThis as Record<string, unknown>).ready = true;

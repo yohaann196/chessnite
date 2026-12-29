@@ -501,10 +501,16 @@ function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
     };
   // the glasshouse: struts over the curved panes, then the flat side windows
   for (const s of [-1, 1]) {
-    for (let j = side + 1; j < secs[5][1].length - 1; j++) {
-      k.rod(at(5, j, s), at(5, j + 1, s), 0.032, frame, k.lod ? 4 : 6);
-      k.rod(at(6, j, s), at(6, j + 1, s), 0.03, frame, k.lod ? 4 : 6);
-    }
+    for (const [q, r] of [
+      [5, 0.032],
+      [6, 0.03],
+    ])
+      k.tube(
+        secs[q][1].slice(side + 1).map((_, j) => at(q, side + 1 + j, s)),
+        r,
+        frame,
+        6,
+      );
     k.rod(at(5, side + 1, s), at(6, side + 1, s), 0.034, frame, 6);
     k.rod(roofAt(s * 0.3, 0), roofAt(s * 0.27, 1), 0.026, frame, 6);
     if (k.lod < 2) {
@@ -519,7 +525,12 @@ function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
       pane(k, s > 0 ? front.reverse() : front, frame);
       pane(k, s > 0 ? door.reverse() : door, frame);
       if (!o.wreck) for (let j = 1; j <= n; j += k.lod ? 1 : n) k.rod(at(6, j, s), at(7, j, s), 0.02, frame, 5);
-      for (let j = 1; j <= n; j++) k.rod(at(6, j, s), at(6, j + 1, s), 0.02, frame, 5);
+      k.tube(
+        Array.from({ length: n + 1 }, (_, j) => at(6, j + 1, s)),
+        0.02,
+        frame,
+        5,
+      );
       // wipers
       if (k.lod === 0) k.rod(roofAt(s * 0.34, 1), [s * 0.62, roofAt(s * 0.62, 0.45)[1] + 0.02, roofAt(0, 0.45)[2]], 0.01, black, 4);
     }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SUN_SHADOW } from './sunshadow';
 
 /** Shared by the sky and every fogged material: distance haze that thins with height and glows toward the sun. */
 export const fogU = {
@@ -41,6 +42,11 @@ export function installFog() {
   C.lights_fragment_begin = C.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
     'getDirectionalLightInfo( directionalLight, directLight );\n\t\t#ifdef FAR_SUN_AT\n\t\tdirectLight.color *= farSun( FAR_SUN_AT );\n\t\t#endif',
+  );
+  C.shadowmap_pars_fragment += SUN_SHADOW;
+  C.lights_fragment_begin = C.lights_fragment_begin.replace(
+    /getShadow\( directionalShadowMap\[ i \][^;]*?vDirectionalShadowCoord\[ i \] \)/,
+    'sunShadow( directionalShadowMap[ i ], directionalLightShadow, vDirectionalShadowCoord[ i ] )',
   );
   // street lamps and floodlights
   C.lights_fragment_begin = C.lights_fragment_begin.replace(

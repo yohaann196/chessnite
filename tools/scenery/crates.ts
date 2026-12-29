@@ -1,5 +1,5 @@
 /** Wooden boxes: for ammunition, painted and stencilled, and rough ones for everything else. */
-import { type Kit, P } from './kit.ts';
+import { type Kit, P, type V3 } from './kit.ts';
 import { shadeOf } from './parts.ts';
 import { text } from './shell.ts';
 
@@ -10,6 +10,8 @@ const MARKS = [
   ['SMOKE', '16 EA  GREEN'],
   ['CTG 12 GA', '360 RDS'],
 ];
+/** Takes the strong yellow out of the scanned cardboard box. */
+export const CARD = '#cfc4d6';
 /** Ammunition crate, long side along x. 1.24 by 0.46, 0.36 high. */
 export function ammoCrate(k: Kit, x: number, y: number, z: number, ry = 0, o: { s?: number; col?: boolean; tone?: string } = {}) {
   const L = 0.62,
@@ -39,9 +41,23 @@ export function ammoCrate(k: Kit, x: number, y: number, z: number, ry = 0, o: { 
       if (k.lod === 0) {
         // rope handle
         const r = P('cloth', '#b7a884');
+        k.tube(
+          [
+            [0.03, 0.235, -0.09],
+            [0.043, 0.2, -0.082],
+            [0.052, 0.163, -0.05],
+            [0.054, 0.152, 0],
+            [0.052, 0.163, 0.05],
+            [0.043, 0.2, 0.082],
+            [0.03, 0.235, 0.09],
+          ].map(([x, y, z]): V3 => [f * (L + x) * s, y * s, z * s]),
+          0.009 * s,
+          r,
+          6,
+          { soft: 2 },
+        );
         for (const t of [-1, 1])
-          k.rod([f * (L + 0.034) * s, 0.235 * s, t * 0.085 * s], [f * (L + 0.05) * s, 0.15 * s, t * 0.05 * s], 0.009 * s, r, 5);
-        k.rod([f * (L + 0.05) * s, 0.15 * s, -0.05 * s], [f * (L + 0.05) * s, 0.15 * s, 0.05 * s], 0.009 * s, r, 5);
+          k.rod([f * (L + 0.026) * s, 0.235 * s, t * 0.09 * s], [f * (L + 0.046) * s, 0.235 * s, t * 0.09 * s], 0.014 * s, r, 6, true);
         // hasps
         b([0.035, 0.09, 0.006], [f * 0.33, H - 0.015, W + 0.002], steel);
         b([0.05, 0.018, 0.014], [f * 0.33, H - 0.035, W + 0.006], steel);

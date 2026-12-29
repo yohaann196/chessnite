@@ -80,7 +80,7 @@ const PAGES = [
     ['antique_ceramic_vase_01', 700],
   ],
   [
-    ['old_tyre', 500],
+    ['old_tyre', 1172],
     ['security_camera_01', 900],
     ['electric_stove', 2000],
     ['Lantern_01', 1500],

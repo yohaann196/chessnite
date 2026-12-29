@@ -5,6 +5,7 @@ import type { Squeezer } from '../core/squeeze';
 import { breathe, inTurns } from '../core/turns';
 import { withFog } from './fog';
 import { farU, SUNLIT, worldU } from './light';
+import { GONE, THIN } from './thin';
 
 /** Photo-scanned surfaces, all in one stack that walls, roofs, props and the ground share. */
 export const SURFACE = Object.fromEntries(SURF.map((s, i) => [s.id, i])) as Record<string, number>;
@@ -121,19 +122,33 @@ const LIGHT = /* glsl */ `#include <lights_fragment_begin>
 { float sm = smoothstep(.03, .2, vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm; }`;
 
 /**
- * Buildings and props. Corner data: surface, glow, baked daylight, baked lamp light.
+ * Buildings and props. Corner data: surface, glow, baked daylight, baked lamp light (0 to 31) plus 32 for each step in THIN.
  * Instance alpha below 1 adds snow. Dirt gathers where little daylight reaches and runs down walls.
  */
 export function surfaceMaterial(noise: THREE.Texture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   m.onBeforeCompile = (s) => {
     withFog(s);
-    Object.assign(s.uniforms, surfU, farU, { uNoise: { value: noise }, uLamp: worldU.uLamp });
+    Object.assign(s.uniforms, surfU, farU, { uNoise: { value: noise }, uLamp: worldU.uLamp, uHigh: worldU.uHigh });
     s.vertexShader =
-      `attribute vec4 _data;\nfloat sfGone = 0.;\nflat out int vLayer; out float vGlow, vSky, vWarm; out vec2 vSUv; out vec3 vWPos;\n${s.vertexShader}`
+      `attribute vec4 _data;\nuniform float uHigh;\nconst float SF_THIN[${THIN.length}] = float[${THIN.length}](${THIN.map((r) => (r / 1000).toFixed(5)).join(',')});\nconst float SF_GONE[${THIN.length}] = float[${THIN.length}](${GONE.map((g) => g.toFixed(3)).join(',')});\nfloat sfGone = 0.;\nflat out int vLayer; out float vGlow, vSky, vWarm; out vec2 vSUv; out vec3 vWPos;\n${s.vertexShader}`
         .replace(
           '#include <begin_vertex>',
-          `#include <begin_vertex>\nvLayer = int(_data.x + .5); vGlow = _data.y / 255.; vSky = _data.z / 255.; vWarm = _data.w / 255.; vSUv = uv;
+          `#include <begin_vertex>\nvLayer = int(_data.x + .5); vGlow = _data.y / 255.; vSky = _data.z / 255.; vSUv = uv;
+        float sfThin = floor(_data.w / 32.); vWarm = (_data.w - sfThin * 32.) / 31.;
+        if (sfThin > 0.) {
+          // a wire narrower than a pixel would break up into dashes, so it keeps that width until next to nothing is left of it
+          vec4 w = vec4(transformed, 1.);
+          #ifdef USE_BATCHING
+            w = batchingMatrix * w;
+          #endif
+          #ifdef USE_INSTANCING
+            w = instanceMatrix * w;
+          #endif
+          float r = SF_THIN[int(sfThin)], px = 1.45 * distance((modelMatrix * w).xyz, cameraPosition) / (projectionMatrix[1][1] * uHigh);
+          sfGone = 1. - smoothstep(1., 1.5, r / (px * SF_GONE[int(sfThin)]));
+          transformed += normal * (max(r, px) * (1. - sfGone) - r);
+        }
         #ifdef USE_BATCHING
         if (vLayer == ${SURFACE.bark}) {
           // a branch right in front of the lens draws in to nothing, like its leaves, twigs first; for bark the second number is how thick it is

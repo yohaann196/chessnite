@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { gunzipSync } from 'three/addons/libs/fflate.module.js';
 import { MeshBVH, SAH } from 'three-mesh-bvh';
 import SURF from '../../src/data/surfaces.json' with { type: 'json' };
+import { THIN } from '../../src/world/thin.ts';
 import SCANS from './scans.json' with { type: 'json' };
 import VEHICLES from './vehicles.json' with { type: 'json' };
 
@@ -57,6 +58,20 @@ export const hash = (n: number) => {
   return s - Math.floor(s);
 };
 
+/**
+ * Pictures of boards laid side by side. A single board takes the middle of one of them, or it would show the joint to the
+ * next. `up`: they stand upright in the picture; `mid`: where the middle of each lies; `wide`: how much of the picture one takes.
+ */
+const BOARDS: Record<string, { up: boolean; mid: number[]; wide: number }> = {
+  planks: { up: true, mid: [0.114, 0.2237, 0.3365, 0.4488, 0.56, 0.6724, 0.7847, 0.8955], wide: 0.104 },
+  timber: { up: false, mid: [0.049, 0.15, 0.252, 0.3633, 0.4751, 0.5772, 0.6885, 0.8062], wide: 0.096 },
+  siding: { up: false, mid: [], wide: 0 },
+};
+/** The middle of one of the boards in a picture of wood, in metres across the grain. */
+export const boardAt = (s: string, r: number) => BOARDS[s].mid[Math.floor(r * BOARDS[s].mid.length * 0.999)] * SIZE[LAYER.get(s)!];
+/** Bars and ropes: the grain follows them. */
+const grained = (p: Paint): Paint => (BOARDS[p.s]?.up === false ? { ...p, t: !p.t } : p);
+
 export interface Mesh {
   pos: Float32Array;
   nor: Float32Array;
@@ -81,6 +96,9 @@ export class Kit {
   private uv: number[] = [];
   private c: number[] = [];
   private d: number[] = [];
+  /** how thin the bar is that a corner belongs to: a place in THIN, 0 for everything else */
+  private f: number[] = [];
+  private fine = 0;
   /** a, b, c, whether it may be cut smaller for light */
   private tri: number[] = [];
   /** which piece each face came with, in the order of building; 0 for scanned things */
@@ -88,6 +106,8 @@ export class Kit {
   private piece = 0;
   /** pieces that are only a coat on something else */
   private thin = new Set<number>();
+  /** pieces that are closed bodies */
+  private closed = new Set<number>();
   /** what ended up on what where two pieces shared a plane */ readonly laid: { area: number; up: string; on: string; at: V3 }[] = [];
   readonly cp: number[] = [];
   readonly ci: number[] = [];
@@ -143,6 +163,12 @@ export class Kit {
     f();
     for (let i = from + 1; i <= this.piece; i++) this.thin.add(i);
   }
+  /** Closed bodies with rounded edges: none of their faces needs a second side, and none may be lifted off by itself. */
+  whole(f: () => void) {
+    const from = this.piece;
+    f();
+    for (let i = from + 1; i <= this.piece; i++) this.closed.add(i);
+  }
   /** Mirror along x. */
   flip(f: () => void) {
     const old = this.m;
@@ -188,6 +214,7 @@ export class Kit {
     }
     this.c.push(rgb.r, rgb.g, rgb.b);
     this.d.push(l, paint.g ?? 0);
+    this.f.push(this.fine);
     return this.p.length / 3 - 1;
   }
   /**
@@ -439,13 +466,28 @@ export class Kit {
         k = o.skip ?? '',
         long = sx >= sy && sx >= sz ? 0 : sy >= sz ? 1 : 2,
         off: [number, number] = o.fix ? [0, 0] : (o.from ?? [this.rnd() * 7, this.rnd() * 7]),
+        wood = o.fix || o.from || paint.t ? undefined : BOARDS[paint.s],
+        size = [sx, sy, sz],
+        scale = wood ? SIZE[LAYER.get(paint.s)!] * (paint.u ?? 1) : 1,
         cut = o.cut ?? Math.max(sx, sy, sz) > 1.6;
       const f = (id: string, pts: V3[], a: number, b: number) => {
         if (k.includes(id)) return;
         // the pattern's own upright goes along the longest side
-        const ax = (i: number): V3 => [i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0],
-          [u, v] = o.fix ? [a, b] : b === long ? [a, b] : a === long ? [b, a] : [a, b];
-        this.poly(pts, paint, { ux: ax(u), uy: ax(v), o: off, cut });
+        const ax = (i: number): V3 => [i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0];
+        let [u, v] = o.fix ? [a, b] : b === long ? [a, b] : a === long ? [b, a] : [a, b],
+          at = off;
+        if (wood) {
+          const across = size[u] <= wood.wide * scale * 1.04,
+            mid = wood.mid[Math.floor((off[0] / 7) * wood.mid.length * 0.999)] * scale,
+            // the ends of a board stay out of sight where it is short enough
+            on = size[v] < scale * 0.96 ? scale / 2 + (off[1] / 7 - 0.5) * (scale * 0.96 - size[v]) : off[1];
+          if (wood.mid.length) at = [across ? mid : off[0], on];
+          if (!wood.up) {
+            [u, v] = [v, u];
+            at = [at[1], at[0]];
+          }
+        }
+        this.poly(pts, paint, { ux: ax(u), uy: ax(v), o: at, cut });
       };
       f(
         'Z',
@@ -526,7 +568,15 @@ export class Kit {
     [x, y, z]: V3,
     paint: Paint | Paint[],
     seg = 16,
-    o: { col?: boolean; rx?: number; rz?: number; ry?: number; hard?: boolean; arc?: [number, number]; cut?: boolean } = {},
+    o: {
+      col?: boolean;
+      rx?: number;
+      rz?: number;
+      ry?: number;
+      arc?: [number, number];
+      cut?: boolean;
+      /** round in both directions, like a ball: no edges between one stretch and the next */ smooth?: boolean;
+    } = {},
   ) {
     const wide = Math.max(0.02, ...prof.map((q) => q[0])),
       part = o.arc ? Math.abs(o.arc[1] - o.arc[0]) / 360 : 1;
@@ -540,26 +590,37 @@ export class Kit {
       o.ry ?? 0,
       () => {
         const [a0, a1] = (o.arc ?? [0, 360]).map((v) => v * RAD),
-          R = Math.max(...prof.map((q) => q[0]));
+          R = Math.max(...prof.map((q) => q[0])),
+          out = (i: number): [number, number] => {
+            const [r0, h0] = prof[i],
+              [r1, h1] = prof[i + 1],
+              l = Math.hypot(r1 - r0, h1 - h0) || 1;
+            return [(h1 - h0) / l, -(r1 - r0) / l];
+          },
+          /** the normal at a point of the outline: halfway between its two stretches */
+          round = (i: number): [number, number] => {
+            if (prof[i][0] < 1e-5) return [0, i ? 1 : -1];
+            const a = out(Math.max(0, i - 1)),
+              b = out(Math.min(prof.length - 2, i)),
+              l = Math.hypot(a[0] + b[0], a[1] + b[1]) || 1;
+            return [(a[0] + b[0]) / l, (a[1] + b[1]) / l];
+          };
         let v0 = 0;
         for (let i = 0; i < prof.length - 1; i++) {
           const [r0, h0] = prof[i],
             [r1, h1] = prof[i + 1],
             len = Math.hypot(r1 - r0, h1 - h0);
           if (len < 1e-5) continue;
-          const nr = (h1 - h0) / len,
-            ny = -(r1 - r0) / len,
+          const [n0, n1] = o.smooth ? [round(i), round(i + 1)] : [out(i), out(i)],
             vs: { p: V3; n: V3; u: number; v: number }[] = [],
             t: number[] = [];
           for (let s = 0; s <= seg; s++) {
             const a = a0 + ((a1 - a0) * s) / seg,
               sn = Math.sin(a),
-              cs = Math.cos(a),
-              hx = o.hard ? Math.sin(a0 + ((a1 - a0) * (Math.min(s, seg - 1) + 0.5)) / seg) : sn;
-            void hx;
+              cs = Math.cos(a);
             vs.push(
-              { p: [sn * r0, h0, cs * r0], n: [sn * nr, ny, cs * nr], u: a * R, v: v0 },
-              { p: [sn * r1, h1, cs * r1], n: [sn * nr, ny, cs * nr], u: a * R, v: v0 + len },
+              { p: [sn * r0, h0, cs * r0], n: [sn * n0[0], n0[1], cs * n0[0]], u: a * R, v: v0 },
+              { p: [sn * r1, h1, cs * r1], n: [sn * n1[0], n1[1], cs * n1[0]], u: a * R, v: v0 + len },
             );
             if (s) {
               const b = (s - 1) * 2;
@@ -588,6 +649,25 @@ export class Kit {
       ];
     this.lathe(o.caps === false ? b : [[0, -h / 2], ...b, [0, h / 2]], c, paint, seg, o);
   }
+  private mesh3 = false;
+  /** Made of something this thin, in metres from the middle to the outside. */
+  slim(r: number, f: () => void) {
+    const old = this.fine,
+      step = THIN.findLastIndex((mm) => mm <= r * 1000 + 0.01);
+    // 1 to 3 are the same
+    if (!this.mesh3) this.fine = r > 0.032 ? 0 : step === 3 ? 1 : Math.max(0, step);
+    f();
+    this.fine = old;
+  }
+  /** The wires of a mesh, one after the other: which of them go first when it is seen from farther and farther away. */
+  woven(i: number, f: () => void) {
+    const old = this.fine;
+    this.fine = i % 2 ? 3 : i % 4 ? 2 : 1;
+    this.mesh3 = true;
+    f();
+    this.mesh3 = false;
+    this.fine = old;
+  }
   /** A round bar from one point to another. */
   rod(a: V3, b: V3, r: number, paint: Paint, seg = 6, caps = false) {
     const va = new THREE.Vector3(...a),
@@ -604,9 +684,106 @@ export class Kit {
         ),
       );
     this.nm.getNormalMatrix(this.m);
-    this.cyl(r, l, [0, 0, 0], paint, seg, { caps });
+    this.slim(l > r * 5 ? r : 1, () => this.cyl(r, l, [0, 0, 0], grained(paint), seg, { caps }));
     this.m = old;
     this.nm.getNormalMatrix(old);
+  }
+  /**
+   * A bent bar, pipe, rope or handle along these points, whole at every bend. `soft` rounds the way: so many steps from one
+   * point to the next at the finest level. `r` may be a number for each point, to let it taper.
+   */
+  tube(
+    pts: V3[],
+    r: number | number[],
+    paint: Paint,
+    seg = 6,
+    o: { soft?: number; closed?: boolean; caps?: boolean; /** keep the number of sides at coarser levels */ same?: boolean } = {},
+  ) {
+    const steps = Math.max(1, Math.round((o.soft ?? 1) * [1, 0.5, 0.34][this.lod])),
+      given = pts.map((q) => new THREE.Vector3(...q)),
+      thick = (t: number) => {
+        if (typeof r === 'number') return r;
+        const i = Math.min(r.length - 2, Math.floor(t));
+        return r[i] + (r[i + 1] - r[i]) * (t - i);
+      },
+      way: THREE.Vector3[] = [],
+      wide: number[] = [];
+    if (this.lod && !o.same) seg = Math.max(3, Math.round(seg * (this.lod === 1 ? 0.7 : 0.5)));
+    const spans = given.length - (o.closed ? 0 : 1),
+      curve = steps > 1 ? new THREE.CatmullRomCurve3(given, o.closed, 'centripetal') : null;
+    for (let i = 0; i <= spans * steps; i++) {
+      if (o.closed && i === spans * steps) break;
+      way.push(curve ? curve.getPoint(i / (spans * steps)) : given[i].clone());
+      wide.push(thick(i / steps));
+    }
+    const n = way.length,
+      along: THREE.Vector3[] = [];
+    for (let i = 0; i < n - (o.closed ? 0 : 1); i++) along.push(way[(i + 1) % n].clone().sub(way[i]).normalize());
+    // one frame for each stretch, carried on from the last without turning about the bar
+    const first = along[0],
+      side = Math.abs(first.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0),
+      U: THREE.Vector3[] = [side.addScaledVector(first, -side.dot(first)).normalize()],
+      q = new THREE.Quaternion();
+    for (let i = 1; i < along.length; i++) U.push(U[i - 1].clone().applyQuaternion(q.setFromUnitVectors(along[i - 1], along[i])));
+    let twist = 0;
+    if (o.closed) {
+      const end = U[n - 1].clone().applyQuaternion(q.setFromUnitVectors(along[n - 1], first));
+      twist = Math.atan2(end.clone().cross(U[0]).dot(first), end.dot(U[0]));
+    }
+    const vs: { p: V3; n: V3; u: number; v: number }[] = [],
+      tris: number[] = [],
+      last = o.closed ? n : n - 1,
+      e0 = new THREE.Vector3(),
+      e1 = new THREE.Vector3(),
+      W = new THREE.Vector3();
+    let long = 0;
+    for (let i = 0; i <= last; i++) {
+      const k = i % n,
+        a = o.closed ? (i + n - 1) % n : Math.max(0, i - 1),
+        b = o.closed ? k : Math.min(along.length - 1, i),
+        mid = along[a].clone().add(along[b]).normalize(),
+        lean = Math.max(0.45, along[a].dot(mid));
+      if (i) long += way[k].distanceTo(way[(i - 1) % n]);
+      for (let s = 0; s <= seg; s++) {
+        const w = (s / seg) * 2 * Math.PI,
+          spin = (f: number) => w + (o.closed ? (twist * f) / n : 0),
+          dir = (e: THREE.Vector3, h: number, f: number) => {
+            W.crossVectors(along[h], U[h]);
+            return e
+              .copy(U[h])
+              .multiplyScalar(Math.cos(spin(f)))
+              .addScaledVector(W, Math.sin(spin(f)));
+          };
+        dir(e0, a, i);
+        dir(e1, b, i);
+        // where both stretches meet: slide along the first until the ring lies in the plane between them
+        const at = way[k]
+            .clone()
+            .addScaledVector(e0, wide[k])
+            .addScaledVector(along[a], (-wide[k] * e0.dot(mid)) / lean),
+          nn = e0.add(e1).normalize();
+        vs.push({ p: [at.x, at.y, at.z], n: [nn.x, nn.y, nn.z], u: w * wide[k], v: long });
+        if (i && s) {
+          const m = seg + 1,
+            c = (i - 1) * m + s - 1;
+          tris.push(c, c + 1, c + m + 1, c, c + m + 1, c + m);
+        }
+      }
+    }
+    const body = o.caps || o.closed ? (f: () => void) => this.whole(f) : (f: () => void) => f();
+    this.slim(Math.max(...wide), () =>
+      body(() => {
+        this.mesh(vs, tris, grained(paint));
+        if (!o.caps || o.closed) return;
+        for (const [k, d] of [
+          [0, first.clone().negate()],
+          [n - 1, along[along.length - 1]],
+        ] as const) {
+          const ring = vs.slice(k * (seg + 1), k * (seg + 1) + seg).map((v) => v.p);
+          this.poly(k ? ring : ring.reverse(), paint, { nor: [d.x, d.y, d.z], cut: false });
+        }
+      }),
+    );
   }
   /** Push an outline (x right, y up, counter-clockwise) backwards from z = 0 by `depth`. */
   slab(
@@ -982,6 +1159,7 @@ export class Kit {
           for (let i = 0; i < 2; i++) uv.push((uv[a * 2 + i] + uv[b * 2 + i]) / 2);
           for (let i = 0; i < 3; i++) c.push((c[a * 3 + i] + c[b * 3 + i]) / 2);
           for (let i = 0; i < 2; i++) d.push(d[a * 2 + i]);
+          this.f.push(this.f[a]);
           mid.set(k, m);
         }
         return m;
@@ -1063,6 +1241,7 @@ export class Kit {
           }
           this.uv.push(this.uv[i * 2], this.uv[i * 2 + 1]);
           this.d.push(this.d[i * 2], this.d[i * 2 + 1]);
+          this.f.push(this.f[i]);
           twin.set(i, k);
         }
         return k;
@@ -1071,6 +1250,7 @@ export class Kit {
     let two = 0,
       turned = 0;
     for (let i = 0; i < end; i += 4) {
+      if (this.closed.has(this.by[i / 4])) continue;
       t.forEach((v, k) => v.fromArray(p, tri[i + k] * 3));
       n.subVectors(t[1], t[0]).cross(m.subVectors(t[2], t[0]));
       const area = n.length() / 2;
@@ -1158,8 +1338,8 @@ export class Kit {
       for (let i = h; i < this.p.length; i += 3) [lo, hi] = [Math.min(lo, this.p[i]), Math.max(hi, this.p[i])];
       size = Math.max(size, hi - lo);
     }
-    // small things are only seen in detail from close by
-    const AIR = [0.008, 0.026, 0.07][this.lod] * (size < 3 ? 0.5 : 1),
+    // small things are only seen in detail from close by, and what fits into a hand only from very close
+    const AIR = [0.008, 0.026, 0.07][this.lod] * (size < 0.8 ? 0.2 : size < 3 ? 0.5 : 1),
       // what is lifted must not come too close to the next one above it
       REACH = AIR * 5,
       LEAST = [2e-4, 1e-3, 6e-3][this.lod],
@@ -1293,6 +1473,7 @@ export class Kit {
         [i, j] = [groups[a].by, groups[b].by],
         later = i < 0 && j < 0 ? j < i : j > i,
         top = same ? later : gap > 0;
+      if (this.closed.has(Math.abs(top ? j : i))) continue;
       lies.push(top ? [a, b, gap] : [b, a, -gap]);
       if (same && odd) {
         const look = (g: number) => {
@@ -1456,6 +1637,7 @@ export class Kit {
               c.push(c[f.a * 3], c[f.a * 3 + 1], c[f.a * 3 + 2]);
               uv.push(uv[f.a * 2] * (1 - z) + uv[f.b * 2] * z, uv[f.a * 2 + 1] * (1 - z) + uv[f.b * 2 + 1] * z);
               d.push(d[f.a * 2], d[f.a * 2 + 1]);
+              this.f.push(this.f[f.a]);
             }
             const cut = hi - lo > 1.2 ? tri[f.i + 3] : 0;
             tri.push(k, k + 1, k + 2, cut, k, k + 2, k + 3, cut);
@@ -1474,6 +1656,7 @@ export class Kit {
       sky = new Float32Array(V),
       wgt = new Float32Array(V),
       warm = new Float32Array(V),
+      tries = new Uint8Array(V),
       a = new THREE.Vector3(),
       nn = new THREE.Vector3(),
       cen = new THREE.Vector3(),
@@ -1489,15 +1672,21 @@ export class Kit {
         ? Math.max(...v.map((q, k) => (at(q).distanceTo(at(v[(k + 1) % 3])) / 2) * Math.tan(way(q).angleTo(way(v[(k + 1) % 3])) / 4)))
         : 0;
       for (const q of v) {
-        if (wgt[q] >= 3) continue;
-        a.fromArray(p, q * 3).lerp(cen, 0.14);
+        if (tries[q] >= 3) continue;
+        tries[q]++;
         nn.fromArray(n, q * 3);
-        let s = shade.sky(a, nn, rays);
-        for (let k = 0; k < 3 && under > 0.003; k++) s = Math.max(s, shade.sky(a.addScaledVector(nn, under * 0.6), nn, rays));
-        if (s < 0) continue;
-        sky[q] += s;
-        warm[q] += shade.warm(a, nn);
-        wgt[q]++;
+        // What a corner says holds for the whole way to the middle. On a large face it is asked about in several places,
+        // or a ledge a few centimetres high would throw its shade across half a wall.
+        const wide = a.fromArray(p, q * 3).distanceTo(cen) > 0.34;
+        for (const [in_, much] of wide ? WIDE : NEAR) {
+          a.fromArray(p, q * 3).lerp(cen, in_);
+          let s = shade.sky(a, nn, rays);
+          for (let k = 0; k < 3 && under > 0.003; k++) s = Math.max(s, shade.sky(a.addScaledVector(nn, under * 0.6), nn, rays));
+          if (s < 0) continue;
+          sky[q] += s * much;
+          warm[q] += shade.warm(a, nn) * much;
+          wgt[q] += much;
+        }
       }
     }
     // identical corners become one
@@ -1509,7 +1698,7 @@ export class Kit {
         s = wgt[i] ? sky[i] / w : 0.35;
       sky[i] = Math.round(Math.min(1, s + (1 - s) * this.canvas) * 63) / 63;
       warm[i] = Math.round(Math.min(1, warm[i] / w) * 31) / 31;
-      const k = `${Math.round(p[i * 3] * 500)},${Math.round(p[i * 3 + 1] * 500)},${Math.round(p[i * 3 + 2] * 500)},${Math.round(n[i * 3] * 60)},${Math.round(n[i * 3 + 1] * 60)},${Math.round(n[i * 3 + 2] * 60)},${Math.round(this.uv[i * 2] * 512)},${Math.round(this.uv[i * 2 + 1] * 512)},${Math.round(this.c[i * 3] * 99)},${Math.round(this.c[i * 3 + 1] * 99)},${this.d[i * 2]},${this.d[i * 2 + 1]},${Math.round(sky[i] * 20)}`;
+      const k = `${Math.round(p[i * 3] * 500)},${Math.round(p[i * 3 + 1] * 500)},${Math.round(p[i * 3 + 2] * 500)},${Math.round(n[i * 3] * 60)},${Math.round(n[i * 3 + 1] * 60)},${Math.round(n[i * 3 + 2] * 60)},${Math.round(this.uv[i * 2] * 512)},${Math.round(this.uv[i * 2 + 1] * 512)},${Math.round(this.c[i * 3] * 99)},${Math.round(this.c[i * 3 + 1] * 99)},${this.d[i * 2]},${this.d[i * 2 + 1]},${this.f[i]},${Math.round(sky[i] * 20)}`;
       let t = map.get(k);
       if (t === undefined) {
         t = keep.length;
@@ -1534,7 +1723,8 @@ export class Kit {
       }
       m.uv[k * 2] = this.uv[i * 2];
       m.uv[k * 2 + 1] = this.uv[i * 2 + 1];
-      m.data.set([this.d[i * 2], this.d[i * 2 + 1] * 255, sky[i] * 255, warm[i] * 255], k * 4);
+      // the last number holds two: lamp light from 0 to 31, and 32 for each step in THIN
+      m.data.set([this.d[i * 2], this.d[i * 2 + 1] * 255, sky[i] * 255, Math.round(warm[i] * 31) + this.f[i] * 32], k * 4);
     });
     let w = 0;
     for (let i = 0; i < tri.length; i += 4) {
@@ -1547,6 +1737,9 @@ export class Kit {
       m.index[w++] = z;
     }
     m.index = m.index.slice(0, w);
+    // one number that is none turns a whole wall black
+    for (const [what, list] of Object.entries(m)) if (!list.every(Number.isFinite)) throw new Error(`broken corners: ${what}`);
+    if (this.f.length !== p.length / 3 || this.d.length !== (p.length / 3) * 2) throw new Error('corners without all of their numbers');
     return m;
   }
 }
@@ -1669,6 +1862,13 @@ export function arch(h: { w: number; h: number; arch?: Hole['arch'] }, n = 10): 
   return o;
 }
 
+/** How far from a corner towards the middle of its triangle daylight is measured, and how much each place counts. */
+const NEAR = [[0.14, 1]],
+  WIDE = [
+    [0.14, 0.8],
+    [0.36, 0.8],
+    [0.64, 0.6],
+  ];
 /** Where on a triangle to look from. */
 const CORNERS = [
   [1 / 3, 1 / 3, 1 / 3],

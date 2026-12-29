@@ -137,8 +137,9 @@ export class World {
     this.water.mirror(q.mirror);
     const s = this.sky.sun;
     s.castShadow = q.shadow > 0;
-    if (q.shadow && s.shadow.mapSize.x !== q.shadow) {
+    if (q.shadow && (s.shadow.mapSize.x !== q.shadow || this.sky.shadow.fine !== q.fine)) {
       s.shadow.mapSize.set(q.shadow, q.shadow);
+      this.sky.shadow.fine = q.fine;
       s.shadow.map?.dispose();
       s.shadow.map = null;
     }
@@ -172,6 +173,6 @@ export class World {
     this.terrain.update(cam);
     this.scenery.update(cam.position, all);
     this.grass.update(cam.position);
-    this.sky.follow(focus);
+    this.sky.follow(focus, cam);
   }
 }

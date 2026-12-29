@@ -1,11 +1,13 @@
 /** Forward base, airfield, radar, dam: what an army and its engineers put into a valley. */
 import { BERM } from './berm.ts';
-import { ammoCrate, packingCase } from './crates.ts';
+import { ammoCrate, CARD, packingCase } from './crates.ts';
 import { crater as hit, heap } from './debris.ts';
 import { type Hole, type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
 import { broken, type Gap } from './masonry.ts';
+import { drape, NETS } from './netting.ts';
 import { beam, deck, door, IRON, rail, roof, shadeOf, stairs, wallLamp, win, type WinStyle } from './parts.ts';
 import { chair, shelf, shell, sign, table, text } from './shell.ts';
+import { cushion, oblong, plump } from './soft.ts';
 
 const conc = P('concrete', '#cfcabf'),
   conc2 = P('concrete', '#b9b4a8'),
@@ -100,70 +102,119 @@ const arcOf = (r: number, a0: number, a1: number): [number, number, number][] =>
     return [Math.sin(a) * r, Math.cos(a) * r, (a * 180) / Math.PI];
   });
 };
-/** A bulging cell of felt and wire mesh, full of earth. */
-function cell(k: Kit, x: number, y: number, z: number, w: number, h: number, d: number) {
+/**
+ * A bulging cell of felt and wire mesh, full of earth. The felt stands a hand above the earth. `next` tells on which sides,
+ * left and right, another cell goes on: those two share one wall. `under` another one, its earth need not be shaped.
+ */
+function cell(k: Kit, x: number, y: number, z: number, w: number, h: number, d: number, next: [boolean, boolean], under = false) {
   const felt = P('gabion', shadeOf('#b3a688', 0.9 + k.rnd() * 0.18)),
-    n = k.lod === 0 ? 4 : k.lod === 1 ? 2 : 1,
-    b = 0.07 + k.rnd() * 0.05;
+    n = [4, 2, 1][k.lod],
+    b = 0.07 + k.rnd() * 0.05,
+    t = 0.014,
+    earth = k.lod === 2 ? h : h - 0.07;
   k.at(x, y, z, 0, () => {
-    for (let s = 0; s < 4; s++) {
-      const L = s % 2 ? d : w,
-        D = s % 2 ? w : d;
-      k.at(0, 0, 0, s * 90, () => {
-        const v: { p: V3; n: V3; u: number; v: number }[] = [],
-          t: number[] = [];
-        for (let j = 0; j <= n; j++)
-          for (let i = 0; i <= n; i++) {
-            const u = i / n,
-              q = j / n,
-              f = 16 * u * (1 - u) * q * (1 - q),
-              gx = -b * 16 * (1 - 2 * u) * q * (1 - q),
-              gy = -b * 16 * (1 - 2 * q) * u * (1 - u);
-            v.push({ p: [(u - 0.5) * L, q * h, D / 2 + f * b], n: [gx / L, gy / h, 1], u: u * L + s, v: q * h });
-            if (i < n && j < n) {
-              const a = j * (n + 1) + i;
-              t.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
-            }
+    k.whole(() => {
+      for (let s = 0; s < 4; s++) {
+        const L = s % 2 ? d : w,
+          D = s % 2 ? w : d,
+          shared = (s === 1 && next[1]) || (s === 3 && next[0]);
+        // the wall between two cells belongs to the left one
+        if (shared && (s === 3 || k.lod === 2)) continue;
+        k.at(0, 0, 0, s * 90, () => {
+          const front = D / 2 + (shared ? t / 2 : 0),
+            back = front - t,
+            q = (pts: V3[], nor: V3) => k.poly(pts, felt, { nor, ux: [1, 0, 0], uy: [0, 1, 0], cut: false, o: [s, 0] });
+          if (shared)
+            q(
+              [
+                [-L / 2, earth - 0.01, front],
+                [L / 2, earth - 0.01, front],
+                [L / 2, h, front],
+                [-L / 2, h, front],
+              ],
+              [0, 0, 1],
+            );
+          else {
+            const v: { p: V3; n: V3; u: number; v: number }[] = [],
+              tri: number[] = [];
+            for (let j = 0; j <= n; j++)
+              for (let i = 0; i <= n; i++) {
+                const u = i / n,
+                  e = j / n,
+                  f = 16 * u * (1 - u) * e * (1 - e),
+                  gx = -b * 16 * (1 - 2 * u) * e * (1 - e),
+                  gy = -b * 16 * (1 - 2 * e) * u * (1 - u);
+                v.push({ p: [(u - 0.5) * L, e * h, front + f * b], n: [gx / L, gy / h, 1], u: u * L + s, v: e * h });
+                if (i < n && j < n) {
+                  const a = j * (n + 1) + i;
+                  tri.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1);
+                }
+              }
+            k.mesh(v, tri, felt);
           }
-        k.mesh(v, t, felt);
-      });
-    }
-    k.poly(
-      [
-        [-w / 2, h - 0.06, d / 2],
-        [w / 2, h - 0.06, d / 2],
-        [w / 2, h - 0.06, -d / 2],
-        [-w / 2, h - 0.06, -d / 2],
-      ],
-      soil,
-      { cut: false },
-    );
-    if (k.lod < 2)
-      k.lathe(
-        [
-          [w * 0.44, 0],
-          [w * 0.3, 0.09],
-          [0, 0.13 + k.rnd() * 0.08],
-        ],
-        [0, h - 0.07, 0],
-        soil,
-        8,
-        { ry: k.rnd() * 90 },
-      );
+          if (k.lod === 2) return;
+          q(
+            [
+              [L / 2, earth - 0.01, back],
+              [-L / 2, earth - 0.01, back],
+              [-L / 2, h, back],
+              [L / 2, h, back],
+            ],
+            [0, 0, -1],
+          );
+          k.poly(
+            [
+              [-L / 2, h, front],
+              [L / 2, h, front],
+              [L / 2, h, back],
+              [-L / 2, h, back],
+            ],
+            felt,
+            { nor: [0, 1, 0], cut: false },
+          );
+        });
+      }
+      // earth, shovelled in and settled
+      const m = under ? 1 : [7, 3, 1][k.lod],
+        a = [k.rnd(), k.rnd(), k.rnd()].map((r) => r * 6.28),
+        top = 0.07 + k.rnd() * 0.06,
+        Y = (u: number, v: number) =>
+          earth +
+          (m === 1
+            ? 0
+            : (1 - u * u) * (1 - v * v) * top +
+              0.012 * Math.sin(u * 5.1 + a[0]) * Math.cos(v * 4.3 + a[1]) +
+              0.008 * Math.sin(u * 9.7 - v * 7.9 + a[2])),
+        v: { p: V3; n: V3; u: number; v: number }[] = [],
+        tri: number[] = [];
+      for (let j = 0; j <= m; j++)
+        for (let i = 0; i <= m; i++) {
+          const [u, e] = [(i / m) * 2 - 1, (j / m) * 2 - 1],
+            E = 0.02,
+            sx = (Y(u + E, e) - Y(u - E, e)) / (E * w),
+            sz = (Y(u, e + E) - Y(u, e - E)) / (E * d);
+          v.push({ p: [(u * w) / 2, Y(u, e), (e * d) / 2], n: [-sx, 1, -sz], u: x + (u * w) / 2, v: (e * d) / 2 });
+          if (i < m && j < m) {
+            const c = j * (m + 1) + i;
+            tri.push(c, c + m + 2, c + 1, c, c + m + 1, c + m + 2);
+          }
+        }
+      k.mesh(v, tri, soil);
+    });
     // coils that join one cell to the next
     if (k.lod === 0)
-      for (const s of [-1, 1])
+      for (const s of next[0] ? [1] : [-1, 1])
         for (const e of [-1, 1]) k.rod([(s * w) / 2, 0, (e * d) / 2], [(s * w) / 2, h + 0.03, (e * d) / 2], 0.013, P('rust', '#c9c3b8'), 5);
   });
 }
 export const hesco: Plan = (k) => {
-    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 0, 0, 1.0, 1.4, 1.06);
+    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 0, 0, 1.0, 1.4, 1.06, [i > 0, i < 3]);
     k.cbox([4, 1.7, 1.1], [0, 0.55, 0]);
   },
   /** two rows below, one above */
   hesco2: Plan = (k) => {
-    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 0, 0, 1.0, 1.4, 1.5);
-    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 1.36, 0, 1.0, 1.35, 1.06);
+    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 0, 0, 1.0, 1.4, 1.5, [i > 0, i < 3], true);
+    for (let i = 0; i < 4; i++) cell(k, -1.5 + i, 1.33, 0, 1.0, 1.38, 1.06, [i > 0, i < 3]);
     k.cbox([4, 1.7, 1.56], [0, 0.55, 0]);
     k.cbox([4, 1.35, 1.1], [0, 2.04, 0]);
   },
@@ -208,65 +259,113 @@ export const sandwall: Plan = (k) => {
   bags(k, line([-1.95, -0.14], [1.95, -0.14]), 6);
   k.cbox([4.1, 1.06, 0.62], [0, 0.5, 0]);
 };
+/** Four metres of razor wire in coils, held by two stakes. */
 export const wire: Plan = (k) => {
-  const g = P('plating', '#a3a6a3'),
+  const g = P('paint', '#a3a6a1'),
     n = [15, 11, 6][k.lod],
-    m = [10, 7, 5][k.lod];
-  let a: V3 | null = null;
-  for (let i = 0; i <= n * m; i++) {
-    const t = (i / m) * 2 * Math.PI,
-      x = -2 + (i / (n * m)) * 4,
-      r = 0.44 + Math.sin(i * 1.7) * 0.015,
-      b: V3 = [x + Math.sin(t * 0.5) * 0.06, 0.45 + Math.sin(t) * r, Math.cos(t) * r];
-    if (a) k.rod(a, b, k.lod ? 0.009 : 0.006, g, 3);
-    if (k.lod === 0 && i % 2 === 0) k.box([0.05, 0.012, 0.004], b, g, { cut: false, ry: i * 40, rz: i * 25 });
-    a = b;
-  }
-  for (const x of [-1.9, 1.9]) k.rod([x, -0.7, 0], [x, 1.15, 0], 0.022, P('rust', '#8d6d5c'), 5);
+    m = [16, 10, 6][k.lod],
+    way = Array.from({ length: n * m + 1 }, (_, i): V3 => {
+      const t = (i / m) * 2 * Math.PI,
+        // no coil is quite like the next
+        r = 0.43 + 0.03 * Math.sin(t * 0.31) + 0.012 * Math.sin(t * 1.37);
+      return [
+        -2 + (i / (n * m)) * 4 + Math.sin(t * 0.5) * 0.05 + Math.cos(t) * 0.07,
+        0.44 + Math.sin(t) * r - 0.02 * Math.sin(t * 0.23),
+        Math.cos(t) * r * 1.04,
+      ];
+    });
+  k.tube(way, k.lod ? 0.007 : 0.004, g, 3, { same: true });
+  if (!k.lod)
+    // blades: flat, with a point on either side
+    k.slim(0.005, () => {
+      const at = (t: number): V3 => {
+        const i = Math.min(way.length - 2, Math.floor(t)),
+          f = t - i;
+        return [0, 1, 2].map((h) => way[i][h] + (way[i + 1][h] - way[i][h]) * f) as V3;
+      };
+      for (let i = 0.4; i < n * m; i += 0.93) {
+        const c = at(i),
+          e = at(i + 0.02),
+          d = [e[0] - c[0], e[1] - c[1], e[2] - c[2]],
+          l = Math.hypot(...d),
+          t = d.map((q) => q / l),
+          a = i * 2.4,
+          // at right angles to the wire, turned a little further each time
+          h = Math.hypot(t[0], t[2]) || 1,
+          u = [t[2] / h, 0, -t[0] / h],
+          w = [t[1] * u[2], t[2] * u[0] - t[0] * u[2], -t[1] * u[0]],
+          v = u.map((q, j) => q * Math.cos(a) + w[j] * Math.sin(a)),
+          pt = (x: number, y: number): V3 => [c[0] + t[0] * x + v[0] * y, c[1] + t[1] * x + v[1] * y, c[2] + t[2] * x + v[2] * y];
+        k.poly([pt(-0.026, 0.013), pt(-0.012, 0), pt(-0.026, -0.013), pt(0.026, -0.013), pt(0.012, 0), pt(0.026, 0.013)], g, {
+          cut: false,
+        });
+      }
+    });
+  for (const x of [-1.9, 1.9]) k.rod([x, -0.7, 0], [x, 1.15, 0], 0.022, P('rust', '#8d6d5c'), 6, true);
+};
+/** Diamond mesh of galvanised wire in an upright rectangle. */
+const links = (k: Kit, x0: number, y0: number, x1: number, y1: number, d: number, r: number) => {
+  const H = y1 - y0;
+  let i = 0;
+  for (let x = x0 - H + d / 2; x < x1; x += d, i++)
+    for (const s of [0, 1]) {
+      // one of the slanting wires, cut off at the sides
+      const a = Math.max(x, x0),
+        b = Math.min(x + H, x1);
+      if (b - a < 0.03) continue;
+      const up = (q: number) => (s ? y1 - (q - x) : y0 + (q - x));
+      k.woven(i, () => k.rod([a, up(a), s * r], [b, up(b), s * r], r, galv, 3));
+    }
 };
 export const chainlink: Plan = (k) => {
-    const g = P('plating', '#b4b7b4'),
+    const g = galv,
       H = 2.4;
-    for (const x of [-2, 2]) k.rod([x, -0.9, 0], [x, H, 0], 0.035, g, k.lod ? 5 : 8);
-    if (k.lod < 2) for (const x of [-2, 2]) k.rod([x, H, 0], [x, H + 0.32, 0.3], 0.022, g, 5);
-    k.rod([-2, H - 0.05, 0], [2, H - 0.05, 0], k.lod ? 0.03 : 0.022, g, 5);
-    if (k.lod === 0) {
-      const d = 0.13,
-        w = 0.0055;
-      for (let x = -2 - H; x < 2; x += d)
-        for (const s of [1, -1]) {
-          // clip the diagonal to the panel
-          const x0 = Math.max(x, -2),
-            x1 = Math.min(x + H, 2);
-          if (x1 - x0 < 0.05) continue;
-          const y0 = x0 - x + 0.03,
-            y1 = x1 - x - 0.03;
-          for (const f of [1, -1]) {
-            const a: V3 = [s * x0, y0, 0],
-              b: V3 = [s * x1, y1, 0],
-              q: V3[] = [
-                [a[0] - w, a[1] + s * w, 0],
-                [a[0] + w, a[1] - s * w, 0],
-                [b[0] + w, b[1] - s * w, 0],
-                [b[0] - w, b[1] + s * w, 0],
-              ];
-            k.poly(f > 0 ? q : q.reverse(), P('flat', '#8d908c'), { cut: false });
-          }
-        }
+    for (const x of [-2, 2]) {
+      k.tube(
+        [
+          [x, -0.9, 0],
+          [x, H, 0],
+          [x, H + 0.32, 0.3],
+        ],
+        [0.035, 0.035, 0.026],
+        g,
+        8,
+        { caps: true },
+      );
+      k.rod([x, 0.02, 0.035], [x, H - 0.05, 0.035], 0.006, g, 4);
     }
-    if (k.lod === 0)
-      for (let i = 0; i < 3; i++) k.rod([-2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], [2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], 0.006, g, 3);
+    k.rod([-2, H - 0.05, 0], [2, H - 0.05, 0], k.lod ? 0.03 : 0.022, g, 6);
+    if (k.lod === 0) links(k, -2, 0.04, 2, H - 0.05, 0.11, 0.0028);
+    if (k.lod < 2)
+      for (let i = 0; i < 3; i++) k.rod([-2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], [2, H + 0.1 + i * 0.1, 0.09 + i * 0.1], 0.004, g, 3);
     k.cbox([4, H + 0.3, 0.06], [0, H / 2, 0]);
   },
   chaingate: Plan = (k) => {
-    const g = P('plating', '#b4b7b4');
+    const g = galv;
     for (const s of [-1, 1]) {
-      k.rod([s * 3, -0.5, 0], [s * 3, 2.9, 0], 0.07, g, 9);
+      k.rod([s * 3, -0.5, 0], [s * 3, 2.9, 0], 0.07, g, 10, true);
       k.at(s * 2.95, 0, 0, s * -78, () => {
-        for (const y of [0.18, 1.2, 2.3]) k.rod([0, y, 0], [-s * 2.8, y, 0], 0.026, g, 6);
-        k.rod([-s * 2.8, 0.18, 0], [-s * 2.8, 2.3, 0], 0.026, g, 6);
-        if (k.lod === 0) for (let i = 1; i < 21; i++) k.box([0.006, 2.1, 0.006], [-s * i * 0.133, 1.24, 0], g, { cut: false });
-        if (k.lod === 0) for (let i = 1; i < 16; i++) k.box([2.8, 0.006, 0.006], [-s * 1.4, 0.18 + i * 0.133, 0], g, { cut: false });
+        const x0 = Math.min(0, -s * 2.8),
+          x1 = Math.max(0, -s * 2.8);
+        // the frame goes round in one piece, with a bar across the middle
+        k.tube(
+          [
+            [x0, 0.24, 0],
+            [x0, 2.24, 0],
+            [x0 + 0.06, 2.3, 0],
+            [x1 - 0.06, 2.3, 0],
+            [x1, 2.24, 0],
+            [x1, 0.24, 0],
+            [x1 - 0.06, 0.18, 0],
+            [x0 + 0.06, 0.18, 0],
+          ],
+          0.026,
+          g,
+          8,
+          { closed: true },
+        );
+        k.rod([x0, 1.2, 0], [x1, 1.2, 0], 0.022, g, 6);
+        if (k.lod === 0) links(k, x0 + 0.02, 0.2, x1 - 0.02, 2.28, 0.11, 0.0028);
         k.at(-s * 1.4, 1.5, 0.04, 0, () =>
           sign(k, ['RESTRICTED AREA', 'KEEP OUT'], 0.9, 0.5, '#d9d6cc', '#8d231c', { f: 'sans', size: 0.085 }),
         );
@@ -371,7 +470,7 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
     // guy ropes and pegs
     if (k.lod === 0)
       for (let z = -Z; z <= Z + 0.01; z += L / Math.round(L / 2.2)) {
-        k.rod([s * (X6 + 0.12), H - 0.05, z], [s * (X6 + 1.35), 0.03, z], 0.007, P('flat', '#cfc7ab'), 3);
+        k.rod([s * (X6 + 0.12), H - 0.05, z], [s * (X6 + 1.35), 0.03, z], 0.007, P('flat', '#6a6650'), 3);
         k.rod([s * (X6 + 1.3), 0.12, z], [s * (X6 + 1.4), -0.05, z], 0.014, steel, 4);
       }
   }
@@ -450,16 +549,93 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
   }
   inside();
 }
+/** A camp bed: canvas between two poles on crossed legs, a pillow, a blanket laid over it with its end turned back. */
 export function cotAt(k: Kit, x: number, z: number, ry = 0, y = 0.04, blanket = '#565a45') {
   if (k.lod === 2) return;
+  const wool = P('cloth', blanket, { u: 0.8 }),
+    linen = P('cloth', '#b9b4a2', { u: 0.6 }),
+    bed = P('cloth', '#76745a'),
+    // lying down: what was the front looks up, what was up points away from the feet
+    flat = (yy: number, zz: number, f: () => void, turn = 0) => k.at(0, yy, zz, turn, f, -90);
   k.at(x, y, z, ry, () => {
-    k.box([0.72, 0.03, 1.95], [0, 0.42, 0], P('cloth', '#76745a'), { cut: false });
+    // canvas, sewn round both poles, sagging a little
+    const n = k.lod ? 2 : 6,
+      half = 0.365,
+      sag = (u: number) => 0.425 - 0.035 * (1 - u * u),
+      v: { p: V3; n: V3; u: number; v: number }[] = [],
+      tri: number[] = [];
+    for (const side of [1, -1])
+      for (let i = 0; i <= n; i++)
+        for (const e of [-1, 1]) {
+          const u = (i / n) * 2 - 1,
+            s = (0.07 * u) / half;
+          v.push({ p: [u * half, sag(u) + side * 0.004, e * 0.96], n: [-s * side, side, 0], u: u * half, v: e * 0.96 });
+        }
+    for (const side of [0, 1])
+      for (let i = 0; i < n; i++) {
+        const c = side * (n + 1) * 2 + i * 2;
+        if (side) tri.push(c, c + 2, c + 3, c, c + 3, c + 1);
+        else tri.push(c, c + 3, c + 2, c, c + 1, c + 3);
+      }
+    k.whole(() => k.mesh(v, tri, bed));
     for (const s of [-1, 1]) {
-      k.rod([s * 0.36, 0.42, -0.98], [s * 0.36, 0.42, 0.98], 0.018, steel, 5);
-      if (k.lod === 0) for (const z2 of [-0.8, 0, 0.8]) k.rod([s * 0.36, 0.42, z2], [-s * 0.3, 0, z2], 0.014, steel, 4);
+      k.rod([s * half, 0.425, -0.99], [s * half, 0.425, 0.99], 0.02, bed, 8);
+      if (k.lod) continue;
+      for (const e of [-1, 1]) k.rod([s * half, 0.425, e * 0.985], [s * half, 0.425, e * 1.0], 0.017, steel, 8);
+      for (const z2 of [-0.8, 0, 0.8]) {
+        k.rod([s * 0.35, 0.41, z2 + s * 0.012], [-s * 0.31, 0.01, z2 + s * 0.012], 0.0125, steel, 6);
+        k.box([0.05, 0.014, 0.05], [-s * 0.312, 0.007, z2 + s * 0.012], dark, { cut: false });
+      }
     }
-    k.box([0.7, 0.07, 1.15], [0, 0.47, 0.38], P('cloth', blanket), { cut: false });
-    k.box([0.5, 0.11, 0.32], [0, 0.49, -0.74], P('cloth', '#c9c4b0'), { cut: false, rx: -7 });
+    flat(0.418, 0.36, () =>
+      cushion(
+        k,
+        oblong(0.755, 1.2, 0.03, k.lod ? 1 : 3),
+        k.lod
+          ? [
+              [0.96, 0.02],
+              [0, 0.012],
+            ]
+          : [
+              [0.99, 0.012],
+              [0.955, 0.021],
+              [0.8, 0.022],
+              [0, 0.012],
+            ],
+        [[0, 0.004]],
+        wool,
+      ),
+    );
+    if (!k.lod)
+      flat(0.437, -0.13, () =>
+        cushion(
+          k,
+          oblong(0.75, 0.2, 0.02, 2),
+          [
+            [0.985, 0.01],
+            [0.93, 0.017],
+            [0, 0.006],
+          ],
+          [[0, 0.004]],
+          linen,
+        ),
+      );
+    flat(
+      0.43,
+      -0.72,
+      () =>
+        cushion(
+          k,
+          oblong(0.48, 0.32, 0.075, k.lod ? 1 : 4),
+          plump(0.075, k, 0.5),
+          [
+            [0.9, 0.015],
+            [0, 0.02],
+          ],
+          linen,
+        ),
+      4,
+    );
     k.cbox([0.74, 0.5, 1.96], [0, 0.25, 0]);
   });
 }
@@ -597,40 +773,203 @@ function strip(k: Kit, a: [number, number], b: [number, number], w: number, y: n
     { cut: false, nor: [0, 1, 0] },
   );
 }
+type Shown = 'map' | 'log' | 'radar';
+/** What a screen of 56 by 33 centimetres shows: a map with units on it, a log, a radar picture. */
+function shown(k: Kit, kind: Shown) {
+  const lit = (c: string, g = 0.55) => P('flat', c, { g }),
+    flat = (pts: [number, number][], z: number, c: string, g?: number) =>
+      k.poly(
+        pts.map(([x, y]): V3 => [x, y, 0.026 + z * 0.0008]),
+        lit(c, g),
+        { cut: false, nor: [0, 0, 1] },
+      ),
+    bar = (x: number, y: number, w: number, h: number, z: number, c: string, g?: number) =>
+      flat(
+        [
+          [x, y],
+          [x + w, y],
+          [x + w, y + h],
+          [x, y + h],
+        ],
+        z,
+        c,
+        g,
+      ),
+    way = (p: [number, number][], w: number, z: number, c: string, g?: number) =>
+      p.slice(1).forEach(([x1, y1], i) => {
+        const [x0, y0] = p[i],
+          l = Math.hypot(x1 - x0, y1 - y0),
+          [nx, ny] = [((y0 - y1) / l) * w * 0.5, ((x1 - x0) / l) * w * 0.5];
+        flat(
+          [
+            [x0 - nx, y0 - ny],
+            [x1 - nx, y1 - ny],
+            [x1 + nx, y1 + ny],
+            [x0 + nx, y0 + ny],
+          ],
+          z,
+          c,
+          g,
+        );
+      }),
+    // text too small to read from where one stands
+    lines = (x: number, y: number, w: number, n: number, d: number, c: string) => {
+      for (let i = 0; i < n; i++) bar(x, y - i * d, w * (0.45 + 0.55 * k.rnd()), d * 0.34, 1, c, 0.45);
+    };
+  // left, right, foot and head of the picture
+  const [L, T] = [-0.28, 0.5];
+  k.box([0.56, 0.33, 0.004], [0, 0.335, 0.0235], lit({ map: '#27322d', log: '#1b2120', radar: '#101b15' }[kind], 0.4), {
+    cut: false,
+    skip: 'z',
+  });
+  if (k.lod) return;
+  bar(L, T - 0.018, 0.56, 0.018, 1, '#39443f', 0.45);
+  lines(L + 0.008, T - 0.0115, 0.12, 1, 0.014, '#aab5ad');
+  if (kind === 'log') {
+    for (let i = 0; i < 13; i++) {
+      const y = T - 0.04 - i * 0.021,
+        now = i === 9;
+      if (now) bar(L + 0.006, y - 0.006, 0.4, 0.019, 1, '#5b4a22', 0.5);
+      bar(L + 0.012, y, 0.034, 0.0065, 2, now ? '#e9c070' : '#7f8c86');
+      bar(L + 0.062, y, 0.09 + k.rnd() * 0.22, 0.0065, 2, now ? '#e9c070' : '#b6c1ba');
+    }
+    bar(0.15, 0.18, 0.0012, 0.29, 1, '#3f4a45');
+    lines(0.162, T - 0.042, 0.1, 5, 0.018, '#8d9992');
+    lines(0.162, T - 0.16, 0.1, 7, 0.018, '#8d9992');
+    return;
+  }
+  bar(0.162, 0.17, 0.118, 0.312, 1, kind === 'map' ? '#1c2421' : '#16241c', 0.4);
+  lines(0.172, T - 0.04, 0.095, 6, 0.018, kind === 'map' ? '#93a099' : '#7fa88a');
+  lines(0.172, T - 0.18, 0.095, 6, 0.018, kind === 'map' ? '#93a099' : '#7fa88a');
+  if (kind === 'map') {
+    // two hills, each a few heights
+    for (const [cx, cy, r] of [
+      [-0.19, 0.41, 0.055],
+      [0.07, 0.25, 0.066],
+      [-0.03, 0.44, 0.034],
+    ])
+      for (const [f, c] of [
+        [1, '#324038'],
+        [0.68, '#3d4c42'],
+        [0.36, '#4a594c'],
+      ] as const)
+        flat(
+          Array.from({ length: 14 }, (_, i): [number, number] => {
+            const a = (i / 14) * 2 * Math.PI,
+              q = r * f * (1 + 0.2 * Math.sin(a * 2 + cx * 20) + 0.1 * Math.sin(a * 3 + cy * 30));
+            return [cx + Math.cos(a) * q * 1.3, cy + Math.sin(a) * q * 0.8];
+          }),
+          2 - f,
+          c,
+          0.42,
+        );
+    for (let i = 1; i < 7; i++) bar(L + i * 0.0632, 0.17, 0.0009, 0.312, 2.5, '#485650', 0.35);
+    for (let i = 1; i < 5; i++) bar(L, 0.17 + i * 0.0632, 0.442, 0.0009, 2.5, '#485650', 0.35);
+    way(
+      [
+        [-0.28, 0.33],
+        [-0.2, 0.315],
+        [-0.12, 0.33],
+        [-0.05, 0.3],
+        [0.02, 0.32],
+        [0.09, 0.355],
+        [0.162, 0.35],
+      ],
+      0.006,
+      3,
+      '#4d7f98',
+    );
+    way(
+      [
+        [-0.24, 0.17],
+        [-0.2, 0.24],
+        [-0.11, 0.27],
+        [-0.05, 0.36],
+        [0.04, 0.39],
+        [0.12, 0.482],
+      ],
+      0.0028,
+      4,
+      '#b9ad86',
+    );
+    for (const [x, y] of [
+      [-0.21, 0.2],
+      [-0.175, 0.228],
+      [-0.13, 0.215],
+    ])
+      bar(x, y, 0.019, 0.012, 5, '#7db4dc', 0.75);
+    for (const [x, y] of [
+      [-0.04, 0.4],
+      [0.05, 0.35],
+      [0.1, 0.42],
+      [0.085, 0.28],
+    ])
+      flat(
+        [
+          [x - 0.0085, y],
+          [x, y - 0.0085],
+          [x + 0.0085, y],
+          [x, y + 0.0085],
+        ],
+        5,
+        '#e0705c',
+        0.75,
+      );
+    return;
+  }
+  const c: [number, number] = [-0.06, 0.326],
+    R = 0.148;
+  flat(
+    [
+      c,
+      ...Array.from({ length: 6 }, (_, i): [number, number] => [c[0] + Math.cos(0.5 + i * 0.11) * R, c[1] + Math.sin(0.5 + i * 0.11) * R]),
+    ],
+    1,
+    '#1f4a31',
+    0.55,
+  );
+  for (const r of [R, R * 0.66, R * 0.33])
+    way(
+      Array.from({ length: 33 }, (_, i): [number, number] => [c[0] + Math.cos(i * 0.19635) * r, c[1] + Math.sin(i * 0.19635) * r]),
+      0.0016,
+      2,
+      '#4c8a62',
+    );
+  bar(c[0] - R, c[1] - 0.0006, R * 2, 0.0012, 2, '#4c8a62');
+  bar(c[0] - 0.0006, c[1] - R, 0.0012, R * 2, 2, '#4c8a62');
+  for (const [a, r] of [
+    [0.8, 0.6],
+    [2.3, 0.42],
+    [3.9, 0.8],
+    [4.3, 0.74],
+    [5.6, 0.3],
+  ])
+    bar(c[0] + Math.cos(a) * r * R, c[1] + Math.sin(a) * r * R, 0.007, 0.004, 3, '#c9f2cf', 0.85);
+}
 /** Desks in a row with lit screens. */
-export function screens(k: Kit, x: number, z: number, y = 0, ry = 0, n = 2, tone = '#6f8f8d') {
+export function screens(k: Kit, x: number, z: number, y = 0, ry = 0, n = 2, on: Shown[] = ['map', 'log']) {
   if (k.lod === 2) return;
   k.at(x, y, z, ry, () => {
     const L = n * 0.95;
     k.box([L, 0.04, 0.75], [0, 0.75, 0], P('paint', '#8d8f8a'), { cut: false });
     for (const s of [-1, 1]) k.box([0.04, 0.74, 0.7], [s * (L / 2 - 0.04), 0.37, 0], P('paint', '#6b6d69'), { cut: false });
+    k.box([L - 0.1, 0.34, 0.025], [0, 0.54, -0.3], P('paint', '#6b6d69'), { cut: false });
     k.cbox([L, 0.8, 0.75], [0, 0.4, 0]);
     for (let i = 0; i < n; i++)
       k.at(-L / 2 + (i + 0.5) * 0.95, 0.77, -0.16, (i % 2 ? -1 : 1) * 5, () => {
-        k.box([0.6, 0.38, 0.04], [0, 0.33, 0], P('paint', '#1d1f20'), { cut: false });
-        k.box([0.56, 0.33, 0.005], [0, 0.335, 0.023], P('flat', tone, { g: 0.55 }), { cut: false, skip: 'z' });
+        k.box([0.6, 0.38, 0.036], [0, 0.33, 0], P('paint', '#1d1f20'), { cut: false });
+        shown(k, on[i % on.length]);
         if (k.lod) return;
-        k.box([0.06, 0.16, 0.04], [0, 0.08, -0.03], P('paint', '#1d1f20'), { cut: false });
-        k.box([0.24, 0.012, 0.18], [0, 0.006, 0], P('paint', '#1d1f20'), { cut: false });
-        // what is on them: a trace, a list, a map
-        if (i % 2)
-          for (let q = 0; q < 6; q++)
-            k.box([0.1 + ((q * 7) % 5) * 0.06, 0.012, 0.002], [-0.1, 0.22 + q * 0.045, 0.027], P('flat', '#dfe9e4', { g: 0.8 }), {
-              cut: false,
-            });
-        else
-          for (let q = 0; q < 3; q++)
-            k.lathe(
-              [
-                [0.04 + q * 0.045, 0],
-                [0.044 + q * 0.045, 0],
-              ],
-              [0, 0.335, 0.027],
-              P('flat', '#cfe2da', { g: 0.8 }),
-              20,
-              { rx: 90 },
-            );
-        k.box([0.42, 0.02, 0.14], [0, 0.012, 0.34], P('paint', '#26282a'), { cut: false });
+        k.box([0.34, 0.22, 0.03], [0, 0.33, -0.03], P('paint', '#1d1f20'), { cut: false });
+        k.box([0.06, 0.2, 0.03], [0, 0.1, -0.05], P('paint', '#1d1f20'), { cut: false });
+        k.box([0.24, 0.012, 0.18], [0, 0.006, -0.02], P('paint', '#1d1f20'), { cut: false });
+        // keyboard with its rows of keys, and a mouse
+        k.at(0, 0, 0.32, 0, () => {
+          k.box([0.42, 0.018, 0.14], [0, 0.01, 0], P('paint', '#26282a'), { cut: false });
+          for (let q = 0; q < 5; q++)
+            k.box([0.4 - (q === 4 ? 0.16 : 0), 0.006, 0.02], [0, 0.021, -0.052 + q * 0.026], P('paint', '#3a3d40'), { cut: false });
+          k.box([0.055, 0.03, 0.095], [0.29, 0.015, 0.01], P('paint', '#26282a'), { cut: false });
+        });
       });
   });
 }
@@ -785,7 +1124,7 @@ export const iso: Plan = (k) => isoBox(k, false),
     isoBox(k, true);
     crateOf(k, 1.9, 0.17, -0.55, 4);
     crateOf(k, 2.1, 0.17, 0.5, 88, 0.9);
-    if (k.lod < 2) k.scan('cardboard_box_01', 0.6, 0.17, -0.8, 30, { s: 1.1 });
+    if (k.lod < 2) k.scan('cardboard_box_01', 0.6, 0.17, -0.8, 30, { s: 1.1, c: CARD });
     k.spot(-0.6, 0.18, 0.4, -90);
   },
   pallet: Plan = (k) => {
@@ -805,7 +1144,7 @@ export const iso: Plan = (k) => isoBox(k, false),
     ammoCrate(k, -0.58, 0.905, -0.06, 5, { col: false });
     packingCase(k, 0.44, 0.145, -0.04, 91, { w: 0.86, h: 0.6, d: 0.56, col: false });
     packingCase(k, 0.99, 0.145, 0.14, 88, { w: 0.5, h: 0.42, d: 0.44, col: false });
-    k.scan('cardboard_box_01', 0.44, 0.75, -0.05, 24, { s: 1.1, far: 2 });
+    k.scan('cardboard_box_01', 0.44, 0.75, -0.05, 24, { s: 1.1, far: 2, c: CARD });
     k.cbox([1.24, 1.2, 1.0], [-0.62, 0.6, 0]);
     k.cbox([1.24, 0.8, 1.0], [0.62, 0.4, 0]);
   };
@@ -1060,7 +1399,7 @@ export const atc: Plan = (k) => {
     });
   k.box([7.6, 0.16, 7.6], [0, y + 3.2, 0], P('concrete', '#b4b0a5'), { col: true });
   k.box([5.6, 0.04, 5.6], [0, y + 2.93, 0], P('plaster', '#d9d7cc'), { cut: true });
-  screens(k, 0, -1.9, y + 0.01, 180, 3, '#7f9f8c');
+  screens(k, 0, -1.9, y + 0.01, 180, 3, ['radar', 'log', 'map']);
   screens(k, 1.9, 0.2, y + 0.01, -90, 3);
   chair(k, 0.4, -1.1, 0, '#4d5250', y + 0.01);
   k.lamp(0, y + 2.4, 0, 5);
@@ -1202,7 +1541,7 @@ export const radome: Plan = (k) => {
     18,
     { col: true },
   );
-  for (const a of [130, 180, 230]) k.at(0, 0, 0, a, () => screens(k, 0, 4.9, 0.02, 180, 3, '#86a78b'));
+  for (const a of [130, 180, 230]) k.at(0, 0, 0, a, () => screens(k, 0, 4.9, 0.02, 180, 3, ['radar', 'log', 'radar']));
   for (const a of [150, 210]) k.at(0, 0, 0, a, () => chair(k, 0, 3.8, 0, '#4d5250', 0.02));
   for (let i = 0; i < 4; i++)
     k.at(0, 0, 0, i * 90 + 45, () => {
@@ -1351,16 +1690,41 @@ export const pillbox: Plan = (k) => {
     6,
     { ry: 30, cut: true },
   );
-  k.lathe(
-    [
-      [R * 1.0, H + 0.66],
-      [R * 0.6, H + 0.92],
-      [0, H + 1.02],
-    ],
-    [0, 0, 0],
-    P('grass', '#a9a084'),
-    10,
-  );
+  // turf, cut to the shape of the roof and grown over its edge here and there
+  {
+    const around = [36, 18, 12][k.lod],
+      rings = [7, 4, 2][k.lod],
+      flat = 1.24 * R * Math.cos(Math.PI / 6),
+      at = (a: number, f: number): V3 => {
+        const q = ((a + Math.PI / 6) % (Math.PI / 3)) - Math.PI / 6,
+          r = (flat / Math.cos(q)) * f * (0.93 + 0.03 * Math.sin(a * 5 + 1) + 0.02 * Math.sin(a * 11)),
+          // as high as the slab here, and a hand's breadth of soil on it
+          c = (r * Math.cos(q)) / Math.cos(Math.PI / 6),
+          on = c > R * 1.05 ? H + 0.42 + ((1.24 * R - c) / (0.19 * R)) * 0.2 : H + 0.62 + (1 - c / (1.05 * R)) * 0.24,
+          x = Math.sin(a) * r,
+          z = Math.cos(a) * r;
+        return [x, on + 0.15 * (1 - f ** 5) - 0.03 * f ** 5 + 0.03 * Math.sin(x * 2.3 + z) * Math.cos(z * 2.9 - x * 0.7) * (1 - f), z];
+      },
+      v: Parameters<Kit['mesh']>[0] = [],
+      t: number[] = [];
+    for (let j = 0; j <= rings; j++)
+      for (let i = 0; i <= around; i++) {
+        const a = ((i % around) / around) * 2 * Math.PI,
+          f = (1 - j / rings) ** 0.8,
+          p = at(a, f),
+          e = [at(a + 0.05, Math.max(f, 0.05)), at(a, Math.max(0.05, f) - 0.04), at(a, Math.max(0.05, f))],
+          u = [0, 1, 2].map((h) => e[0][h] - e[2][h]),
+          w = [0, 1, 2].map((h) => e[1][h] - e[2][h]),
+          n: V3 = j === rings ? [0, 1, 0] : [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]],
+          l = Math.hypot(...n) * (n[1] < 0 ? -1 : 1);
+        v.push({ p, n: [n[0] / l, n[1] / l, n[2] / l], u: p[0], v: p[2] });
+        if (i === around || j === rings) continue;
+        const b = j * (around + 1) + i;
+        t.push(b, b + 1, b + around + 2);
+        if (j < rings - 1) t.push(b, b + around + 2, b + around + 1);
+      }
+    k.mesh(v, t, P('grass', '#a9a084'));
+  }
   k.lathe(
     [
       [R * 1.2, H - 0.01],
@@ -1538,7 +1902,7 @@ export const hq: Plan = (k) => {
     [-7.5, 0.37, -13.8],
   ]);
   mapAt(k, 0, -16.6, 0.36, 0);
-  for (const x of [-4.8, 4.8]) screens(k, x, -18.9, 0.36, 0, 4, '#8a9aa0');
+  for (const x of [-4.8, 4.8]) screens(k, x, -18.9, 0.36, 0, 4, x < 0 ? ['map', 'log', 'log', 'radar'] : ['log', 'map', 'radar', 'log']);
   k.box([9.4, 2.9, 0.16], [0, 3.1, IZ + 0.08], P('paint', '#1d1f20'), { cut: false });
   for (let i = 0; i < 3; i++) {
     k.box([2.9, 2.5, 0.02], [-3.05 + i * 3.05, 3.1, IZ + 0.17], P('flat', ['#4d6b70', '#66705c', '#4d6b70'][i], { g: 0.5 }), {
@@ -1628,12 +1992,19 @@ export const fueltank: Plan = (k) => {
       k.rod([0, 0, 0.36], [0, 1.0, 0.36], 0.014, trimY, 4);
     });
   }
+  const q = (t: number, r: number, y: number): V3 => {
+    const a = 0.4 + (t / 18) * 2.1;
+    return [Math.sin(a) * (R + r), y + (t / 18) * (H - 0.2), Math.cos(a) * (R + r)];
+  };
+  if (k.lod < 2)
+    k.tube(
+      Array.from({ length: 19 }, (_, i) => q(i, 0.78, 1.3)),
+      0.02,
+      trimY,
+      6,
+      { caps: true },
+    );
   for (let i = 0; i < 18 && k.lod < 2; i++) {
-    const q = (t: number, r: number, y: number): V3 => {
-      const a = 0.4 + (t / 18) * 2.1;
-      return [Math.sin(a) * (R + r), y + (t / 18) * (H - 0.2), Math.cos(a) * (R + r)];
-    };
-    k.rod(q(i, 0.78, 1.3), q(i + 1, 0.78, 1.3), 0.02, trimY, 4);
     // what the steps are fixed to, and what holds that
     for (const r of [0.05, 0.8]) beam(k, q(i, r, 0.27), q(i + 1, r, 0.27), 0.03, 0.17, galv);
     if (i % 3 === 1) {
@@ -1641,28 +2012,32 @@ export const fueltank: Plan = (k) => {
       beam(k, q(i, 0.02, -0.42), q(i, 0.8, 0.14), 0.04, 0.05, galv);
     }
   }
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * 2 * Math.PI,
-      b = ((i + 1) / 12) * 2 * Math.PI;
-    if (k.lod < 2)
-      k.rod(
-        [Math.sin(a) * (R - 0.1), H + 1.0, Math.cos(a) * (R - 0.1)],
-        [Math.sin(b) * (R - 0.1), H + 1.0, Math.cos(b) * (R - 0.1)],
+  if (k.lod < 2) {
+    const n = k.lod ? 18 : 36,
+      round = (i: number, y: number): V3 => [Math.sin((i / n) * 6.2832) * (R - 0.1), y, Math.cos((i / n) * 6.2832) * (R - 0.1)];
+    for (const y of [0.55, 1.0])
+      k.tube(
+        Array.from({ length: n }, (_, i) => round(i, H + y)),
         0.02,
         trimY,
-        4,
+        6,
+        { closed: true },
       );
-    if (k.lod < 2)
-      k.rod(
-        [Math.sin(a) * (R - 0.1), H, Math.cos(a) * (R - 0.1)],
-        [Math.sin(a) * (R - 0.1), H + 1.0, Math.cos(a) * (R - 0.1)],
-        0.02,
-        trimY,
-        4,
-      );
+    for (let i = 0; i < n; i += n / 18) k.rod(round(i, H), round(i, H + 1), 0.02, trimY, 5);
   }
-  k.rod([0, 0.6, R + 0.1], [0, 0.6, R + 1.6], 0.14, P('paint', '#a65a3a'), 9, true);
-  k.rod([0, 0.6, R + 1.5], [0, -0.3, R + 1.5], 0.14, P('paint', '#a65a3a'), 9);
+  k.tube(
+    [
+      [0, 0.6, R + 0.1],
+      [0, 0.6, R + 1.2],
+      [0, 0.56, R + 1.42],
+      [0, 0.4, R + 1.5],
+      [0, -0.3, R + 1.5],
+    ],
+    0.14,
+    P('paint', '#a65a3a'),
+    12,
+    { soft: 2 },
+  );
   // the valve: body, flanges, spindle
   for (const z of [0.12, 0.7, 1.1]) k.cyl(0.21, 0.05, [0, 0.6, R + z], P('paint', '#a65a3a'), 12, { rx: 90 });
   k.cyl(0.17, 0.26, [0, 0.68, R + 0.9], P('paint', '#a65a3a'), 10);
@@ -1964,33 +2339,86 @@ export const runway: Plan = (k) => {
         );
       }
   };
+/** Sailcloth on a hoop that turns with the wind: a light breeze fills the mouth, the tail hangs. */
 export const windsock: Plan = (k) => {
-  k.rod([0, -0.4, 0], [0, 6.4, 0], 0.05, P('paint', '#dcdad0'), 8);
-  k.cbox([0.12, 6.4, 0.12], [0, 3.2, 0]);
-  k.at(0.05, 6.1, 0, 0, () => {
-    for (let i = 0; i < 5; i++)
-      k.lathe(
-        [
-          [0.34 - i * 0.045, 0],
-          [0.34 - (i + 1) * 0.045, 0.62],
-        ],
-        [0.1 + i * 0.6, -i * i * 0.035, 0],
-        P('cloth', i % 2 ? '#e6e2d6' : '#cf5b2c', { u: 1 }),
-        12,
-        { rz: -90 - i * 5 },
-      );
-    for (let i = 0; i < 5; i++)
-      k.lathe(
-        [
-          [0.33 - (i + 1) * 0.045, 0.62],
-          [0.33 - i * 0.045, 0],
-        ],
-        [0.1 + i * 0.6, -i * i * 0.035, 0],
-        P('cloth', i % 2 ? '#a9a598' : '#94421f', { u: 1 }),
-        12,
-        { rz: -90 - i * 5 },
-      );
-  });
+  const pole = P('paint', '#dcdad0'),
+    Y = 6.1,
+    X = 0.24,
+    L = 3.1,
+    R0 = 0.33,
+    R1 = 0.12,
+    around = [20, 12, 7][k.lod],
+    per = [5, 3, 1][k.lod];
+  k.rod([0, -0.4, 0], [0, 6.62, 0], 0.045, pole, 8, true);
+  k.cbox([0.12, 6.6, 0.12], [0, 3.3, 0]);
+  // the middle of the sleeve, and which way it runs there
+  const mid = (t: number): [number, number, number] => {
+    let x = X,
+      y = Y;
+    const n = 24;
+    for (let i = 0; i < n; i++) {
+      const a = lean(((i + 0.5) / n) * t);
+      x += (Math.cos(a) * L * t) / n;
+      y -= (Math.sin(a) * L * t) / n;
+    }
+    return [x, y, lean(t)];
+  };
+  const lean = (t: number) => 0.05 + 0.75 * t ** 1.4;
+  const skin = (t: number, a: number, more = 0): V3 => {
+    const [x, y, q] = mid(t),
+      r = (R0 + (R1 - R0) * t) * (1 + 0.07 * t * Math.sin(3 * a + 7 * t) + 0.04 * Math.sin(5 * a - 9 * t) * t) + more,
+      up = Math.cos(a) * r * (1 - 0.3 * t),
+      side = Math.sin(a) * r * (1 + 0.12 * t);
+    return [x + Math.sin(q) * up, y + Math.cos(q) * up, side];
+  };
+  const sleeve = (t0: number, t1: number, inside: boolean, paint: Paint) => {
+    const v: Parameters<Kit['mesh']>[0] = [],
+      f: number[] = [],
+      e = 0.004,
+      out = inside ? -1 : 1;
+    for (let j = 0; j <= per; j++)
+      for (let i = 0; i <= around; i++) {
+        const t = t0 + ((t1 - t0) * j) / per,
+          a = (i / around) * 2 * Math.PI,
+          q = skin(t, a),
+          A = skin(t, a + e),
+          T = skin(t + e, a),
+          u = [A[0] - q[0], A[1] - q[1], A[2] - q[2]],
+          w = [T[0] - q[0], T[1] - q[1], T[2] - q[2]],
+          n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]],
+          l = Math.hypot(n[0], n[1], n[2]) * -out;
+        v.push({ p: q, n: [n[0] / l, n[1] / l, n[2] / l], u: a * 0.3, v: t * L });
+      }
+    for (let j = 0; j < per; j++)
+      for (let i = 0; i < around; i++) {
+        const q = j * (around + 1) + i,
+          w = q + around + 1;
+        if (inside) f.push(q, q + 1, w, q + 1, w + 1, w);
+        else f.push(q, w, q + 1, q + 1, w, w + 1);
+      }
+    k.mesh(v, f, paint);
+  };
+  for (let i = 0; i < 5; i++) {
+    sleeve(i / 5, (i + 1) / 5, false, P('cloth', i % 2 ? '#e2ddcf' : '#c8552a', { u: 0.8 }));
+    sleeve(i / 5, (i + 1) / 5, true, P('cloth', i % 2 ? '#a9a598' : '#8c4022', { u: 0.8 }));
+  }
+  if (k.lod === 2) return;
+  // hoop, and the two arms that carry it
+  const n = k.lod ? 10 : 20,
+    ring = Array.from({ length: n }, (_, i) => skin(0, (i / n) * 2 * Math.PI, 0.006));
+  k.tube(ring, 0.011, steel, 6, { closed: true });
+  for (const s of [1, -1]) {
+    k.rod([0, Y + s * 0.34, 0], [X, Y + s * 0.34, 0], 0.012, steel, 5, true);
+    k.lathe(
+      [
+        [0.062, -0.05],
+        [0.062, 0.05],
+      ],
+      [0, Y + s * 0.34, 0],
+      steel,
+      10,
+    );
+  }
 };
 
 // ------------------------------------------------------------------ the dam
@@ -2406,7 +2834,7 @@ export const intake: Plan = (k) => {
     );
     k.rod([x, y + 1.1, -2.6], [x, H + 0.6, -2.6], 0.06, steel, 7);
   }
-  screens(k, 2.4, -2.7, 0.03, -35, 2, '#86a78b');
+  screens(k, 2.4, -2.7, 0.03, -35, 2, ['radar', 'log']);
   crateOf(k, 1.6, y, 2.4, 25);
   k.lamp(0, 3.4, 0, 6);
   k.lamp(0, y + 3, 0, 6);
@@ -2645,66 +3073,48 @@ export const ruin1 = wreck(
     { seed: 31, stack: 6.9, out: P('stucco', '#cfc3ab'), rooms: ['#c9c1ae', '#b99f8c'], side: 1 },
   );
 /** Net on four poles: patches of cloth that let half of the sun through. */
-/** A net on posts: `size` from the middle to a post, `up` high. Without the post in the middle there is room for a vehicle. */
-const net = (k: Kit, size: number, up: number, middle: boolean) => {
-  const S = size,
-    n = Math.round(([22, 14, 7][k.lod] * size) / 4.4),
-    h = (x: number, z: number) =>
-      up -
-      0.55 * (1 - Math.abs(x / S) ** 2) * 0 -
-      0.7 * Math.sin((((x / S + 1) / 2) * Math.PI) % Math.PI) * Math.sin((((z / S + 1) / 2) * Math.PI) % Math.PI) * 0.55 -
-      (Math.max(Math.abs(x), Math.abs(z)) > S - 0.01 ? 0.12 : 0);
-  for (const a of [-1, 1])
-    for (const b of [-1, 1]) {
-      // both go on into the ground, for uneven places
-      k.rod([a * S, -0.9, b * S], [a * S, up + 0.04, b * S], 0.035, P('paint', '#5a5a45'), 6);
-      if (middle) k.rod([a * S, up, b * S], [a * (S + 2.2), -0.91, b * (S + 2.2)], 0.007, P('flat', '#8f8a70'), 3);
-      k.cbox([0.08, up, 0.08], [a * S, up / 2, b * S]);
-    }
-  if (middle) {
-    k.rod([0, -0.9, 0], [0, up + 0.1, 0], 0.04, P('paint', '#5a5a45'), 6);
-    k.cbox([0.08, up, 0.08], [0, up / 2, 0]);
-  }
-  const lie = (x: number, z: number) => h(x, z) + (middle ? 0.3 : 0) * Math.max(0, 1 - Math.hypot(x, z) / 1.6),
-    cord = P('flat', '#6d6a50');
-  // cords, every other one farther away
-  if (k.lod < 2)
-    for (let i = 0; i <= 10; i += k.lod ? 2 : 1)
-      for (let j = 0; j < 10; j++) {
-        const a = -S + (i * S) / 5,
-          b = -S + (j * S) / 5,
-          c = b + S / 5;
-        k.rod([a, lie(a, b), b], [a, lie(a, c), c], 0.009, cord, 3);
-        k.rod([b, lie(b, a), a], [c, lie(c, a), a], 0.009, cord, 3);
+/** Poles, guy ropes and edge rope of a camouflage net. The cloth itself is cut out like leaves, see nature.mjs. */
+const net =
+  (id: string): Plan =>
+  (k) => {
+    const o = NETS[id],
+      { half: S, up, middle } = o,
+      pole = P('paint', '#5a5a45'),
+      rope = P('cloth', '#6b6650'),
+      n = [12, 6, 3][k.lod];
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) {
+        // both go on into the ground, for uneven places
+        k.rod([a * S, -0.9, b * S], [a * S, up + 0.07, b * S], 0.03, pole, 8, true);
+        if (middle) k.rod([a * S, up, b * S], [a * (S + 2.2), -0.91, b * (S + 2.2)], 0.007, rope, 4);
+        k.cbox([0.08, up, 0.08], [a * S, up / 2, b * S]);
       }
-  const d = (S * 2) / n;
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      if (k.rnd() < 0.16) continue;
-      const x = -S + (i + 0.5) * d + (k.rnd() - 0.5) * d * 0.8,
-        z = -S + (j + 0.5) * d + (k.rnd() - 0.5) * d * 0.8,
-        y = lie(x, z),
-        a = k.rnd() * 6.28,
-        long = d * (0.62 + k.rnd() * 0.5),
-        wide = d * (0.2 + k.rnd() * 0.16),
-        m = 6,
-        q: V3[] = [];
-      // a strip with a ragged outline
-      for (let e = 0; e < m; e++) {
-        const t = (e / m) * 6.283,
-          u = Math.cos(t) * long * (0.8 + k.rnd() * 0.35),
-          v = Math.sin(t) * wide * (0.7 + k.rnd() * 0.6);
-        q.push([x + Math.cos(a) * u - Math.sin(a) * v, y + (k.rnd() - 0.5) * 0.09, z + Math.sin(a) * u + Math.cos(a) * v]);
-      }
-      const tone = k.pick(['#6f7549', '#7d7752', '#5c6440', '#8a8160', '#656b45']);
-      k.poly(q, P('cloth', shadeOf(tone, 0.92), { u: 1.2 }), { cut: false, nor: [0.35, 0.8, 0.48] });
-      k.poly([q[0], ...q.slice(1).reverse()], P('cloth', tone, { u: 1.2 }), { cut: false, nor: [0, 1, 0] });
+    if (middle) {
+      k.rod([0, -0.9, 0], [0, up - 0.02, 0], 0.035, pole, 8, true);
+      // a plate on top, so that the pole does not poke through
+      k.cyl(0.13, 0.025, [0, up - 0.05, 0], pole, 10);
+      k.cbox([0.08, up, 0.08], [0, up / 2, 0]);
     }
-};
-/** For people and guns, for a jeep, for a truck. */
-export const camonet: Plan = (k) => net(k, 4.4, 3.1, true),
-  camonet2: Plan = (k) => net(k, 3.3, 3.2, false),
-  camonet3: Plan = (k) => net(k, 4.6, 4.1, false);
+    for (const [ax, az, bx, bz] of [
+      [-1, -1, 1, -1],
+      [1, -1, 1, 1],
+      [1, 1, -1, 1],
+      [-1, 1, -1, -1],
+    ])
+      k.tube(
+        Array.from({ length: n + 1 }, (_, i): V3 => {
+          const x = (ax + ((bx - ax) * i) / n) * S,
+            z = (az + ((bz - az) * i) / n) * S;
+          return [x, drape(o, x, z) - 0.015, z];
+        }),
+        0.008,
+        rope,
+        5,
+      );
+  };
+export const camonet = net('camonet'),
+  camonet2 = net('camonet2'),
+  camonet3 = net('camonet3');
 /** Goods shed by the line: brick, big doors to the platform and to the yard. */
 export const depot: Plan = (k) => {
   const X = 11,
@@ -2875,7 +3285,7 @@ export const supply_point: Plan = (k) => {
       if (k.lod === 0) k.rod([x, h - 0.03, z], [x, h + 0.09, z], 0.012, steel, 5, true);
       if (z === M || k.lod === 2) continue;
       const s = z === F ? 1 : -1;
-      k.rod([x, h, z], [x * 1.08, 0.02, z + s * 1.25], 0.006, P('cloth', '#c9c3ae'), 4);
+      k.rod([x, h, z], [x * 1.08, 0.02, z + s * 1.25], 0.006, P('cloth', '#77725c'), 4);
       k.rod([x * 1.08, -0.05, z + s * 1.25], [x * 1.09, 0.14, z + s * 1.36], 0.014, steel, 5, true);
     }
   k.rod([-X, top - 0.02, M], [X, top - 0.02, M], 0.024, pole, 6);

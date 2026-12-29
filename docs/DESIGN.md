@@ -42,12 +42,16 @@
 
 - Ground, walls and objects share one stack of photographed surfaces (`src/data/surfaces.json`). Buildings and objects
   are drawn as two batches, whatever their number.
-- The sun has two shadow maps: a sharp one near the camera, and one of the whole valley that is drawn once per time of
-  day. Lamps are added up into a single map; which places a lamp can see was worked out beforehand.
+- The sun has two shadow maps. One covers the whole valley and is drawn once per time of day. The other has two halves
+  (`src/world/sunshadow.ts`): 130 metres around the player, and the ground in front of the camera four times as sharp.
+  Only the sharp half is drawn in every frame.
+- Lamps are added up into a single map; which places a lamp can see was worked out beforehand.
 - In the open, a side in the sun is about three and a half times as bright as one in the shade. People feel for a roof
   with one ray every third frame and are as dim as the room they stand in. `src/fx/contact.ts` darkens the ground right
   below them, from the places of nine bones; the usual contact shading works on everything else. How much of that a
   pixel takes is written in its alpha: nothing for blades of grass, a little for leaves.
+- Wires, ropes and railings are drawn at least one and a half pixels wide, or they would break into dashes. Far away,
+  where next to nothing of them would be left, they vanish; the wires of a fence do so in groups (`src/world/thin.ts`).
 - Every hour has its photographed sky. The photograph of an overcast day is laid over it as far as `Sky.storm` says; the
   same number takes strength from the sun, gives some to the light from above and shortens the view. Each operation has
   its own weather, a round of Last Squad draws lots for it, and in the campaign it changes from hour to hour.

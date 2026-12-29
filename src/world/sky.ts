@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import SKIES from '../data/skies.json';
 import { fogU } from './fog';
 import { farU, worldU } from './light';
+import { SunShadow } from './sunshadow';
 
 export type SkyId = keyof typeof SKIES;
 export const SKY_IDS = Object.keys(SKIES) as SkyId[];
@@ -154,9 +155,9 @@ export class Sky {
     uHorizon: { value: new THREE.Color() },
   };
   shadowRadius = 64;
+  readonly shadow = new SunShadow();
+  private ahead = new THREE.Vector3();
   private ground = new THREE.Color();
-  private right = new THREE.Vector3();
-  private up = new THREE.Vector3();
   private envTarget: THREE.WebGLRenderTarget | null = null;
   private env: {
     maker: THREE.PMREMGenerator;
@@ -218,6 +219,7 @@ export class Sky {
     this.dome.renderOrder = -10;
     const s = this.sun;
     s.castShadow = shadowSize > 0;
+    s.shadow = this.shadow as unknown as THREE.DirectionalLightShadow;
     s.shadow.mapSize.set(shadowSize || 512, shadowSize || 512);
     s.shadow.bias = -0.00025;
     s.shadow.normalBias = 0.035;
@@ -306,31 +308,18 @@ export class Sky {
     this.fog.color.copy(u.uFogCol.value);
     this.fog.density = 1 / (num('view') * (1 - cloud * 0.3));
   }
-  /** Keep the shadow box around a point, moving in whole texels so edges do not crawl. */
-  follow(p: THREE.Vector3) {
-    const s = this.sun,
-      R = this.shadowRadius,
+  /** Where shadows are wanted: around `p`, and sharper ones in front of the camera; further away when it looks through a scope. */
+  follow(p: THREE.Vector3, cam: THREE.PerspectiveCamera) {
+    const { shadow } = this,
       D = worldU.uSunDir.value,
-      c = s.shadow.camera;
-    if (c.right !== R) {
-      c.left = -R;
-      c.right = R;
-      c.top = R;
-      c.bottom = -R;
-      c.near = 1;
-      c.far = 420;
-      c.updateProjectionMatrix();
-    }
-    this.right.set(0, 1, 0).cross(D).normalize();
-    this.up.crossVectors(D, this.right);
-    const tx = (2 * R) / s.shadow.mapSize.x,
-      a = Math.round(p.dot(this.right) / tx) * tx,
-      b = Math.round(p.dot(this.up) / tx) * tx,
-      d = p.dot(D);
-    s.target.position.set(0, 0, 0).addScaledVector(this.right, a).addScaledVector(this.up, b).addScaledVector(D, d);
-    s.position.copy(s.target.position).addScaledVector(D, 200);
-    s.target.updateMatrixWorld();
-    s.updateMatrixWorld();
+      zoom = Math.min(4, Math.max(1, 0.364 / Math.tan((cam.fov * Math.PI) / 360)));
+    shadow.reach = this.shadowRadius;
+    cam.getWorldDirection(this.ahead).multiplyScalar((this.shadowRadius / shadow.fine) * 0.6 * zoom);
+    shadow.aim(D, p, this.ahead.add(cam.position));
+    this.sun.target.position.copy(p);
+    this.sun.position.copy(p).addScaledVector(D, 200);
+    this.sun.target.updateMatrixWorld();
+    this.sun.updateMatrixWorld();
   }
   /** Reflections and soft light from the sky itself; made again when the sky has changed enough to notice. */
   environment(r: THREE.WebGLRenderer, scene: THREE.Scene, force = false) {

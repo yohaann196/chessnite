@@ -14,6 +14,8 @@ import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { writePack } from './meshpack.mjs';
 import { bough, spruce } from './boughs.mjs';
+import { garnish } from './garnish.mjs';
+import { drape, NETS } from './netting.ts';
 
 const [EZ, PLANTS] = process.argv.slice(2),
   ROOT = path.join(import.meta.dirname, '../..'),
@@ -60,6 +62,7 @@ const S = 512,
   LEAVES = [
     ...['oak', 'ash', 'aspenBough', 'pine', 'fern', 'tuft', 'reed', 'straw', 'clover', 'yarrow', 'horsetail', 'field'],
     ...['oakBough', 'ashBough', 'pineBough', 'spruce', 'oakCrown', 'ashCrown', 'aspenCrown', 'pineCrown'],
+    'net',
   ],
   L = Object.fromEntries(LEAVES.map((n, i) => [n, i])),
   // below this share of solid a pixel is a gap
@@ -121,6 +124,7 @@ const S = 512,
     grown('ash', true),
     grown('aspen', true),
     grown('pine', true),
+    garnish(S, rng(41)),
   ]);
   const cols = 4,
     rows = Math.ceil(pics.length / cols),
@@ -947,6 +951,61 @@ plant(
   5,
 );
 delete info.ivy;
+/** The cloth of camouflage nets, squares of it with their edges over one another. Poles and ropes stand in military.ts. */
+for (const [name, o] of Object.entries(NETS)) {
+  plant(
+    name,
+    (g, lod, r) => {
+      const reach = o.half + 0.3,
+        n = Math.round((reach * 2) / 1.75),
+        cell = (reach * 2) / n,
+        size = cell * 1.2,
+        m = [6, 3, 1][lod];
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const cx = -reach + (i + 0.5) * cell,
+            cz = -reach + (j + 0.5) * cell,
+            turn = Math.floor(r() * 4),
+            flip = r() < 0.5,
+            tone = 0.9 + r() * 0.16,
+            lift = ((i & 1) + 2 * (j & 1)) * 0.012,
+            b = g.n;
+          for (let q = 0; q <= m; q++)
+            for (let p = 0; p <= m; p++) {
+              const e = p / m - 0.5,
+                f = q / m - 0.5,
+                x = cx + e * size,
+                z = cz + f * size,
+                h = (a, c) => drape(o, a, c),
+                nn = V(h(x - 0.05, z) - h(x + 0.05, z), 0.1, h(x, z - 0.05) - h(x, z + 0.05)).normalize(),
+                [u, v] = [
+                  [e, f],
+                  [f, -e],
+                  [-e, -f],
+                  [-f, e],
+                ][turn],
+                // tied to the poles and the ropes between them, loose elsewhere
+                a = Math.min(1, Math.abs(x) / o.half),
+                c = Math.min(1, Math.abs(z) / o.half),
+                over = Math.max(0, Math.abs(x) - o.half, Math.abs(z) - o.half);
+              g.v(V(x, h(x, z) + lift, z), nn, 0.5 + (flip ? -u : u), 0.5 + v, tone, [
+                L.net,
+                Math.min(60, 34 * (1 - a ** 3) * (1 - c ** 3) + over * 90),
+                255,
+                0,
+              ]);
+            }
+          for (let q = 0; q < m; q++)
+            for (let p = 0; p < m; p++) {
+              const w = b + q * (m + 1) + p;
+              g.index.push(w, w + m + 1, w + 1, w + 1, w + m + 1, w + m + 2);
+            }
+        }
+    },
+    o.up,
+  );
+  delete info[name];
+}
 const FLOWERS = {
   poppy: [0.75, 0.75, 1, 1],
   daisy: [0.5, 0.75, 0.75, 1],

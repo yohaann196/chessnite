@@ -3,6 +3,7 @@ export interface Quality {
   dpr: number;
   shadow: number;
   shadowR: number;
+  /** how many times sharper shadows are close to the camera; 1: as sharp as elsewhere */ fine: number;
   /** size of the one shadow picture of the whole valley */ far: number;
   grass: number;
   grassReach: number;
@@ -21,6 +22,7 @@ export const QUALITY: Record<QualityId, Quality> = {
     dpr: 1,
     shadow: 1024,
     shadowR: 38,
+    fine: 1,
     far: 1024,
     grass: 0.35,
     grassReach: 0.4,
@@ -36,8 +38,9 @@ export const QUALITY: Record<QualityId, Quality> = {
   },
   medium: {
     dpr: 1.25,
-    shadow: 2048,
+    shadow: 1536,
     shadowR: 54,
+    fine: 4,
     far: 2048,
     grass: 0.7,
     grassReach: 0.8,
@@ -55,6 +58,7 @@ export const QUALITY: Record<QualityId, Quality> = {
     dpr: 1.5,
     shadow: 2048,
     shadowR: 64,
+    fine: 4,
     far: 2048,
     grass: 1,
     grassReach: 1,
@@ -70,8 +74,9 @@ export const QUALITY: Record<QualityId, Quality> = {
   },
   ultra: {
     dpr: 2,
-    shadow: 4096,
+    shadow: 3072,
     shadowR: 84,
+    fine: 4,
     far: 4096,
     grass: 1.5,
     grassReach: 1.3,

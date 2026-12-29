@@ -3,7 +3,8 @@
  *   node tools/scenery/surfaces.mjs <folder with <name>_{diff,nor,arm}.webp> <folder written by scans.mjs>
  * Writes one colour and one normal+roughness picture per surface at 1024 px, and small 512 px sheets of all of them.
  * In the list: `m` metres across, `sat` how much of its colour stays, `grey` no colour but this brightness, `metal`,
- * `mesh` wires to a side, `even` how far large patches are taken out, `fired` red brick burnt yellow instead.
+ * `mesh` wires to a side, `even` how far large patches are taken out, `fired` red brick burnt yellow instead, `mend` upright
+ * strips of the photo covered with cloth from beside them: [from, to, how far away], as parts of its width.
  */
 import sharp from 'sharp';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -55,7 +56,7 @@ async function surface(s) {
     return { c, n };
   }
   if (!s.from) return plain();
-  const [d, nor, arm] = await Promise.all([raw(s.from, 'diff'), raw(s.from, 'nor'), raw(s.from, 'arm')]),
+  const [d, nor, arm] = (await Promise.all([raw(s.from, 'diff'), raw(s.from, 'nor'), raw(s.from, 'arm')])).map((q) => mend(q, s.mend)),
     c = Buffer.alloc(S * S * 3),
     n = Buffer.alloc(S * S * 3);
   let sum = 0;
@@ -78,6 +79,21 @@ async function surface(s) {
   }
   if (s.mesh) wires(c, n, s.mesh);
   return { c, n };
+}
+/** The photo has seams where the game wants plain cloth. */
+function mend(d, strips = []) {
+  const F = S * 0.018;
+  for (const [from, to, away] of strips) {
+    const old = Buffer.from(d);
+    for (let x = Math.floor(from * S - F); x < to * S + F; x++) {
+      const t = Math.min(1, Math.max(0, (Math.min(x - from * S, to * S - x) + F) / F)),
+        k = t * t * (3 - 2 * t),
+        o = (x + Math.round(away * S) + S) % S;
+      for (let y = 0; y < S; y++)
+        for (let c = 0; c < 3; c++) d[(y * S + x) * 3 + c] = old[(y * S + x) * 3 + c] * (1 - k) + old[(y * S + o) * 3 + c] * k;
+    }
+  }
+  return d;
 }
 /** Take large patches of another shade out of a photo, so that a wall does not show how often it repeats. */
 function even(d, lum, much) {

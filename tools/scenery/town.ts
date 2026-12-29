@@ -248,14 +248,16 @@ const terrace =
                 P('paint', WHITE),
                 4,
               );
-            for (let i = 0; i < 10; i++)
-              k.rod(
-                [-X + dx + Math.cos((i / 10) * Math.PI) * 0.72, 2.24 + Math.sin((i / 10) * Math.PI) * 0.72, Z + 0.02],
-                [-X + dx + Math.cos(((i + 1) / 10) * Math.PI) * 0.72, 2.24 + Math.sin(((i + 1) / 10) * Math.PI) * 0.72, Z + 0.02],
-                0.05,
-                dress,
-                5,
-              );
+            k.tube(
+              Array.from({ length: 15 }, (_, i): V3 => [
+                -X + dx + Math.cos((i / 14) * Math.PI) * 0.72,
+                2.24 + Math.sin((i / 14) * Math.PI) * 0.72,
+                Z + 0.02,
+              ]),
+              0.05,
+              dress,
+              7,
+            );
           }
           for (const e of [-1, 1]) k.box([0.16, 2.3, 0.09], [-X + dx + e * 0.76, 1.13, Z + 0.03], dress, { cut: false });
         }

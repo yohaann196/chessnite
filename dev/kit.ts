@@ -97,7 +97,9 @@ const grow = (n: string, x: number) => {
   return top;
 };
 const add = (n: string, x: number) => {
-  if (nature?.entries.has(n)) return grow(n, x);
+  // hedges and camouflage nets are in both packs
+  const leafy = nature?.entries.has(n) ? grow(n, x) : null;
+  if (leafy && !BUILDINGS[n]) return leafy;
   const t = performance.now(),
     d = BUILDINGS[n],
     b = build(n, d.plan, { seed: d.seed ?? 1, rays: num('rays', sheet ? 16 : 24), cell: d.cell, lods: num('lods', 3) }),
@@ -164,13 +166,16 @@ const aim = (d: number, w: number, h: number) => {
   );
   cam.lookAt(look);
   cam.updateMatrixWorld();
-  sky.follow(look);
+  sky.follow(look, cam);
   r.exposure = sky.exposure * num('exp', 1);
   r.configure(Q, scene, cam, w, h);
   r.render(0.016);
   r.render(0.016);
 };
 sky.shadowRadius = num('sr', 24);
+sky.shadow.fine = num('fine', Q.fine);
+sky.sun.shadow.bias = num('bias', sky.sun.shadow.bias);
+sky.sun.shadow.normalBias = num('nb', sky.sun.shadow.normalBias);
 sky.environment(r.gl, scene, true);
 if (sheet) {
   // sheet=columns: one picture of each
@@ -206,4 +211,4 @@ if (sheet) {
   canvas.replaceWith(out);
 } else aim(num('d', 17), innerWidth, innerHeight);
 console.warn(info.join('\n'));
-Object.assign(globalThis, { ready: true });
+Object.assign(globalThis, { ready: true, sky, scene, aim });

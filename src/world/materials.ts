@@ -33,11 +33,12 @@ export function leafMaterial(leaves: THREE.DataArrayTexture) {
           LEAF_PROJECT.replace('mvPosition = modelViewMatrix', 'vWPos = (modelMatrix * mvPosition).xyz; mvPosition = modelViewMatrix'),
         );
     s.fragmentShader =
-      `precision highp sampler2DArray;\nuniform sampler2DArray uLeaves;\nflat in int vLayer; flat in vec4 vKeep; in vec2 vLUv; in vec3 vWPos; in float vSky;\n${SUNLIT}${s.fragmentShader}`
+      `precision highp sampler2DArray;\nuniform sampler2DArray uLeaves;\nconst int NET = ${LEAF.list.indexOf('net')};\nflat in int vLayer; flat in vec4 vKeep; in vec2 vLUv; in vec3 vWPos; in float vSky;\n${SUNLIT}${s.fragmentShader}`
         .replace(
           '#include <color_fragment>',
           /* glsl */ `
-        if (smoothstep(.9, 3.2, distance(vWPos, cameraPosition)) < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard;
+        bool cloth = vLayer == NET;
+        if (smoothstep(cloth ? .3 : .9, cloth ? .9 : 3.2, distance(vWPos, cameraPosition)) < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard;
         vec4 lf = texture(uLeaves, vec3(vLUv, float(vLayer))); vec2 dq = fwidth(vLUv) * 512.;
         // from afar as much of a crown stays solid as near by, see tools/scenery/nature.mjs
         float lod = clamp(log2(max(max(dq.x, dq.y), 1.)) * .5, 0., 2.99); int l0 = int(lod);
@@ -49,15 +50,17 @@ export function leafMaterial(leaves: THREE.DataArrayTexture) {
           /* glsl */ `#include <lights_fragment_begin>
         #if NUM_DIR_LIGHTS > 0
         { float nl = dot(normal, directLight.direction), vl = max(0., dot(-geometryViewDir, directLight.direction));
-          reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.05, 1.1, .5) * (.34 * max(0., .35 - nl) + .5 * pow(vl, 6.)) * RECIPROCAL_PI; }
+          reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * (cloth ? vec3(.3, .28, .22) : vec3(1.05, 1.1, .5)) * (.34 * max(0., .35 - nl) + .5 * pow(vl, 6.)) * RECIPROCAL_PI; }
         #endif
+        // a camouflage net from below: what comes through the cloth
+        if (cloth && !gl_FrontFacing) reflectedLight.directDiffuse *= .3;
         { float sm = mix(.45, 1., vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm * .13; }`,
         )
         .replace('#include <dithering_fragment>', 'gl_FragColor.a = .4;') // most of it is baked, see Renderer
         .replace(
           '#include <aomap_fragment>',
           // what a leaf mirrors is mostly other leaves, and only a little sky
-          'reflectedLight.indirectDiffuse *= vSky; reflectedLight.indirectSpecular *= vSky * vSky * vec3(.27, .28, .15);',
+          'reflectedLight.indirectDiffuse *= cloth && !gl_FrontFacing ? .5 : vSky; reflectedLight.indirectSpecular *= vSky * vSky * vec3(.27, .28, .15);',
         );
   };
   m.customProgramCacheKey = () => 'leaves';

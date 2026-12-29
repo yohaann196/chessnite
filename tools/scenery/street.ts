@@ -1,55 +1,131 @@
 /** Things that stand about: lamps, signs, fences, graves, barrows, and the photo-scanned props. */
-import { ammoCrate, packingCase } from './crates.ts';
-import { type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
-import { IRON } from './parts.ts';
+import * as THREE from 'three';
+import { ammoCrate, CARD, packingCase } from './crates.ts';
+import { boardAt, type Kit, P, type Paint, type Plan, type V3 } from './kit.ts';
+import { bag } from './military.ts';
+import { IRON, shadeOf } from './parts.ts';
 import { sign, text } from './shell.ts';
+import { cushion, type Flat, oblong, soften } from './soft.ts';
 import { OAKEN } from './village.ts';
 
 const oak = P('planks', OAKEN),
   worn = P('planks', '#a99780'),
-  iron = P('paint', IRON);
+  iron = P('paint', IRON),
+  steel = P('plating', '#a7a5a0');
 
 // ------------------------------------------------------------------ straight from the scanner
 const one =
   (id: string, o: { s?: number; ry?: number; rx?: number; y?: number } = {}): Plan =>
   (k) =>
     k.scan(id, 0, o.y ?? 0, 0, o.ry ?? 0, { s: o.s, rx: o.rx });
-/** The scan is made of single staves. Behind them stands a closed body, and from afar that is all there is. */
+/** An oak cask: two dozen staves, six hoops, a head let into either end. */
 const cask = (k: Kit, x: number, z: number, ry: number, s: number) => {
-  const far = k.lod === 2,
-    r = far ? 1 : 0.955;
-  k.scan('wine_barrel_01', x, 0, z, ry, { s, far: 2 });
-  k.lathe(
-    [
-      [0.3, 0.01],
-      [0.315, 0.1],
-      [0.352, 0.27],
-      [0.362, 0.435],
-      [0.352, 0.6],
-      [0.315, 0.77],
-      [0.3, 0.86],
-    ].map(([a, h]): [number, number] => [a * r * s, h * s]),
-    [x, 0, z],
-    P('planks', far ? '#8c6a48' : '#4a3726'),
-    far ? 24 : 16,
-  );
-  k.lathe(
-    [
-      [0, 0.835 * s],
-      [0.288 * s, 0.835 * s],
-    ].reverse() as [number, number][],
-    [x, 0, z],
-    P('planks', '#7d5f42'),
-    far ? 24 : 16,
-  );
-  if (far)
-    for (const [h, a] of [
-      [0.05, 0.318],
-      [0.24, 0.357],
-      [0.6, 0.363],
-      [0.79, 0.322],
+  const staves = 24,
+    // from the foot to the top: how far out, how high
+    out = (y: number) => 0.3 + 0.062 * Math.max(0, Math.sin((Math.PI * y) / 0.87)) ** 0.85,
+    H = 0.87;
+  k.at(x, 0, z, ry, () => {
+    if (k.lod) {
+      const n = k.lod === 1 ? 18 : 12;
+      k.lathe(
+        Array.from({ length: 7 }, (_, i): [number, number] => [out((i / 6) * H) * s, (i / 6) * H * s]),
+        [0, 0, 0],
+        P('planks', '#8d6b49'),
+        n,
+        { smooth: true },
+      );
+    } else
+      for (let i = 0; i < staves; i++) {
+        const tone = shadeOf('#8f6c4a', 0.8 + k.rnd() * 0.36),
+          mid = boardAt('planks', k.rnd()),
+          low = k.rnd() * 0.6,
+          rows = 9,
+          v: Parameters<Kit['mesh']>[0] = [],
+          t: number[] = [];
+        for (let j = 0; j <= rows; j++)
+          for (const e of [-1, -0.8, 0, 0.8, 1]) {
+            const y = (j / rows) * H,
+              a = ((i + 0.5 + e * 0.5) / staves) * 2 * Math.PI,
+              // a groove where two meet
+              r = (out(y) - (Math.abs(e) === 1 ? 0.005 : 0)) * s,
+              tilt = (out(y - 0.01) - out(y + 0.01)) / 0.02,
+              turn = a + (Math.abs(e) === 1 ? -Math.sign(e) * 0.35 : 0);
+            v.push({
+              p: [Math.sin(a) * r, y * s, Math.cos(a) * r],
+              n: [Math.sin(turn), tilt, Math.cos(turn)],
+              u: mid + e * 0.045,
+              v: low + y,
+            });
+          }
+        for (let j = 0; j < rows; j++)
+          for (let e = 0; e < 4; e++) {
+            const q = j * 5 + e;
+            t.push(q, q + 1, q + 6, q, q + 6, q + 5);
+          }
+        k.whole(() => k.mesh(v, t, P('planks', tone)));
+      }
+    // heads, a hand's breadth inside the rims
+    for (const [y, r] of [
+      [0.035, 0.297],
+      [H - 0.035, 0.297],
     ])
-      k.cyl(a * s, 0.05 * s, [x, h * s, z], P('rust', '#6c625a'), 24);
+      k.at(0, y * s, 0, 90, () => {
+        const up = y > 0.4;
+        k.lathe(
+          up
+            ? [
+                [r * s, 0],
+                [0, 0.001],
+              ]
+            : [
+                [0, -0.001],
+                [r * s, 0],
+              ],
+          [0, 0, 0],
+          P('planks', '#7b5d40'),
+          k.lod ? 14 : 24,
+        );
+      });
+    k.lathe(
+      [
+        [0.3 * s, H * s],
+        [0.278 * s, H * s],
+        [0.284 * s, (H - 0.04) * s],
+      ],
+      [0, 0, 0],
+      P('planks', '#8a6847'),
+      k.lod ? 14 : 24,
+    );
+    // hoops lie on the bulge
+    const hoop = P('rust', '#6f675f'),
+      n = [30, 18, 12][k.lod];
+    for (const y of [0.045, 0.15, 0.285, H - 0.285, H - 0.15, H - 0.045]) {
+      const [a, b] = [y - 0.021, y + 0.021];
+      k.lathe(
+        [
+          [out(a) * s, a * s],
+          [(out(a) + 0.0045) * s, a * s],
+          [(out(b) + 0.0045) * s, b * s],
+          [out(b) * s, b * s],
+        ],
+        [0, 0, 0],
+        hoop,
+        n,
+      );
+      if (!k.lod)
+        k.lathe(
+          [
+            [0.008, 0],
+            [0.006, 0.004],
+            [0, 0.005],
+          ],
+          [0, y * s, (out(y) + 0.004) * s],
+          hoop,
+          6,
+          { rx: 90 },
+        );
+    }
+  });
 };
 export const barrel: Plan = (k) => cask(k, 0, 0, 0, 1.08),
   drum = one('Barrel_01'),
@@ -66,7 +142,19 @@ export const barrel: Plan = (k) => cask(k, 0, 0, 0, 1.08),
   toolcart = one('tool_cart'),
   ladder = one('wooden_ladder', { s: 1.2 }),
   jerrycan = one('metal_jerrycan'),
-  firepit = one('stone_fire_pit', { y: 0.12 }),
+  firepit: Plan = (k) => {
+    k.scan('stone_fire_pit', 0, 0.05, 0);
+    k.lathe(
+      [
+        [0.6, 0.012],
+        [0.3, 0.03],
+        [0, 0.022],
+      ],
+      [0, 0, 0],
+      P('soil', '#7d766e', { u: 0.5 }),
+      k.lod ? 8 : 16,
+    );
+  },
   stump = one('tree_stump_01', { y: 0.05 }),
   cabinet = one('utility_box_02', { s: 1.15 }),
   gastank = one('small_lpg_tank'),
@@ -80,14 +168,18 @@ export const ammobox: Plan = (k) => {
   crate: Plan = (k) => ammoCrate(k, 0, 0, 0, 90),
   crate2: Plan = (k) => packingCase(k, 0, 0, 0);
 export const tyres: Plan = (k) => {
-  for (let i = 0; i < 4; i++) k.scan('old_tyre', (k.rnd() - 0.5) * 0.1, 0.09 + i * 0.165, (k.rnd() - 0.5) * 0.1, k.rnd() * 360, { rx: 90 });
+  for (let i = 0; i < 4; i++)
+    k.scan('old_tyre', (k.rnd() - 0.5) * 0.1, 0.085 + i * 0.164, (k.rnd() - 0.5) * 0.1, k.rnd() * 360, {
+      rx: 90 + (i ? (k.rnd() - 0.5) * 3 : 0),
+    });
+  k.cbox([0.56, 0.66, 0.56], [0, 0.33, 0]);
 };
 /** Barrels, crates and sacks as they come off a cart. */
 export const goods: Plan = (k) => {
   packingCase(k, -0.55, 0, 0.1, 88);
   packingCase(k, -0.5, 0.72, 0.05, 74, { w: 0.62, h: 0.44, d: 0.5 });
   cask(k, 0.55, -0.1, 30, 1.05);
-  k.scan('cardboard_box_01', 0.24, 0, 0.72, 10, { s: 1.15, far: 2 });
+  k.scan('cardboard_box_01', 0.24, 0, 0.72, 10, { s: 1.15, far: 2, c: CARD });
 };
 /** On a pedestal. */
 const statue =
@@ -485,9 +577,42 @@ export const haybale: Plan = (k) => {
   );
   k.cbox([1.2, 1.4, 1.35], [0, 0.72, 0]);
 };
+/** A small bale, pressed and tied with twine. */
 export const bale: Plan = (k) => {
-  k.box([1.05, 0.46, 0.5], [0, 0.23, 0], P('thatch', '#f2d79a', { u: 0.5 }));
-  if (k.lod < 2) for (const x of [-0.27, 0.27]) k.box([0.015, 0.475, 0.515], [x, 0.23, 0], P('flat', '#b38a4a'), { cut: false });
+  const n = k.lod ? 1 : 3;
+  k.at(
+    0,
+    0.23,
+    0,
+    0,
+    () =>
+      cushion(
+        k,
+        oblong(1.05, 0.5, 0.035, n),
+        [
+          [0.99, 0.19],
+          [0.955, 0.224],
+          [0, 0.232],
+        ],
+        [
+          [0.99, 0.19],
+          [0.955, 0.224],
+          [0, 0.23],
+        ],
+        P('thatch', '#f2d79a', { u: 0.5 }),
+        (x, y) => 0.006 * Math.sin(x * 23) + 0.004 * Math.sin(y * 31 + x * 9),
+      ),
+    -90,
+  );
+  if (k.lod < 2)
+    for (const x of [-0.27, 0.27])
+      k.tube(
+        oblong(0.5, 0.468, 0.035, 2).map(([z, y]): V3 => [x + 0.01 * Math.sin(z * 9), y + 0.231, z]),
+        0.004,
+        P('cloth', '#c07a35'),
+        5,
+        { closed: true },
+      );
 };
 const wheel = (k: Kit, x: number, y: number, z: number, r: number, p: Paint) => {
   k.lathe(
@@ -533,74 +658,264 @@ export const cart: Plan = (k) => {
     -8,
   );
 };
+/** A builder's barrow: steel tub on bent tubes, a rubber tyre, earth in it. The wheel is towards +x. */
 export const wheelbarrow: Plan = (k) => {
-  wheel(k, 0.75, 0.27, 0, 0.26, worn);
-  for (const s of [-1, 1]) {
-    k.rod([0.75, 0.27, s * 0.1], [-0.95, 0.62, s * 0.3], 0.028, worn, 5, true);
-    k.box([0.05, 0.42, 0.05], [-0.35, 0.21, s * 0.24], worn, { cut: false });
-  }
-  const f: V3[] = [
-    [-0.35, 0.5, 0.24],
-    [0.42, 0.42, 0.2],
-    [0.6, 0.78, 0.34],
-    [-0.52, 0.78, 0.38],
-  ];
-  for (const r of [1, -1]) {
-    const g = f.map(([x, y, z]): V3 => [x, y, z * r]);
-    k.poly(r > 0 ? g : [...g].reverse(), worn, { cut: false });
-  }
+  const n = [4, 2, 1][k.lod],
+    tub = P('paint', '#5c6b53'),
+    inn = P('rust', '#8f7c6c'),
+    tube = P('paint', '#3d423c'),
+    rubber = P('stucco', '#2b2b2a'),
+    // outline of the tub at its floor and at its rim
+    ring = (t: number): Flat => {
+      const [x0, x1, w0, w1] = [-0.27 - 0.17 * t, 0.17 + 0.37 * t, 0.2 + 0.11 * t, 0.17 + 0.11 * t];
+      return soften(
+        [
+          [x0, w0],
+          [x1, w1],
+          [x1, -w1],
+          [x0, -w0],
+        ],
+        0.05 + 0.05 * t,
+        n,
+      );
+    },
+    high = (t: number, x: number) => 0.375 + 0.27 * t + 0.03 * t * x,
+    skin = (t0: number, t1: number, inside: boolean) => {
+      const a = ring(t0),
+        b = ring(t1),
+        m = a.length;
+      for (let i = 0; i < m; i++) {
+        const j = (i + 1) % m,
+          q: V3[] = [
+            [a[i][0], high(t0, a[i][0]), a[i][1]],
+            [b[i][0], high(t1, b[i][0]), b[i][1]],
+            [b[j][0], high(t1, b[j][0]), b[j][1]],
+            [a[j][0], high(t0, a[j][0]), a[j][1]],
+          ];
+        k.poly(inside ? q : q.reverse(), inside ? inn : tub, { cut: false });
+      }
+    };
+  skin(0, 1, false);
+  skin(0, 1, true);
   k.poly(
-    [
-      [-0.35, 0.5, 0.24],
-      [-0.35, 0.5, -0.24],
-      [0.42, 0.42, -0.2],
-      [0.42, 0.42, 0.2],
-    ].reverse() as V3[],
-    worn,
+    ring(0)
+      .map(([x, z]): V3 => [x, high(0, x), z])
+      .reverse(),
+    tub,
     { cut: false },
   );
-  for (const q of [
-    [0.42, 0.42, 0.2, 0.6, 0.78, 0.34],
-    [-0.35, 0.5, 0.24, -0.52, 0.78, 0.38],
-  ]) {
-    const g: V3[] = [
-      [q[0], q[1], q[2]],
-      [q[0], q[1], -q[2]],
-      [q[3], q[4], -q[5]],
-      [q[3], q[4], q[5]],
-    ];
-    k.poly(g, worn, { cut: false });
+  k.tube(
+    ring(1).map(([x, z]): V3 => [x, high(1, x), z]),
+    0.011,
+    tub,
+    8,
+    { closed: true },
+  );
+  // earth, heaped inside the tub
+  {
+    const v: Parameters<Kit['mesh']>[0] = [],
+      t: number[] = [],
+      out = ring(0.77),
+      m = out.length,
+      rows = [4, 3, 2][k.lod],
+      top = (x: number, z: number) =>
+        high(0.78, x) +
+        0.13 * Math.max(0, 1 - ((x - 0.03) / 0.44) ** 2 - (z / 0.28) ** 2) +
+        0.012 * Math.sin(x * 31 + z * 17) * Math.cos(z * 37);
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i <= m; i++) {
+        const f = 1 - j / rows,
+          x = 0.03 + (out[i % m][0] - 0.03) * f,
+          z = out[i % m][1] * f,
+          e = 0.02,
+          y = top(x, z);
+        v.push({ p: [x, y, z], n: [top(x - e, z) - top(x + e, z), 2 * e, top(x, z - e) - top(x, z + e)], u: x, v: z });
+        if (i === m || j === rows) continue;
+        const c = j * (m + 1) + i;
+        t.push(c, c + 1, c + m + 2);
+        if (j < rows - 1) t.push(c, c + m + 2, c + m + 1);
+      }
+    k.mesh(v, t, P('soil', '#a08a78', { u: 0.6 }));
   }
-  if (k.lod < 2)
-    k.lathe(
+  // frame: from the axle under the tub to the grips
+  for (const s of [-1, 1]) {
+    k.tube(
       [
-        [0.4, 0],
-        [0.3, 0.1],
-        [0, 0.16],
+        [0.79, 0.19, s * 0.062],
+        [0.6, 0.255, s * 0.1],
+        [0.18, 0.345, s * 0.17],
+        [-0.3, 0.355, s * 0.215],
+        [-0.62, 0.46, s * 0.262],
+        [-0.98, 0.6, s * 0.29],
       ],
-      [0.05, 0.66, 0],
-      P('soil', '#a08a78'),
+      0.016,
+      tube,
       8,
+      { soft: 3 },
     );
+    k.rod([-0.86, 0.553, s * 0.281], [-1.0, 0.608, s * 0.292], 0.021, rubber, 9, true);
+    // leg, bent from one piece
+    k.tube(
+      [
+        [-0.17, 0.35, s * 0.2],
+        [-0.3, 0.05, s * 0.232],
+        [-0.33, 0.014, s * 0.235],
+        [-0.45, 0.014, s * 0.24],
+        [-0.48, 0.05, s * 0.243],
+        [-0.6, 0.452, s * 0.26],
+      ],
+      0.013,
+      tube,
+      7,
+    );
+    // stay from the axle to the front of the tub
+    if (k.lod < 2) k.rod([0.76, 0.2, s * 0.064], [0.402, 0.555, s * 0.16], 0.009, tube, 6);
+  }
+  if (k.lod < 2) k.rod([-0.545, 0.27, -0.25], [-0.545, 0.27, 0.25], 0.011, tube, 6);
+  k.rod([0.79, 0.19, -0.075], [0.79, 0.19, 0.075], 0.011, steel, 8, true);
+  k.lathe(
+    [
+      [0.125, -0.03],
+      [0.15, -0.042],
+      [0.18, -0.036],
+      [0.192, -0.018],
+      [0.195, 0],
+      [0.192, 0.018],
+      [0.18, 0.036],
+      [0.15, 0.042],
+      [0.125, 0.03],
+    ],
+    [0.79, 0.19, 0],
+    rubber,
+    [24, 16, 10][k.lod],
+    { rx: 90, smooth: true },
+  );
+  k.lathe(
+    [
+      [0, -0.022],
+      [0.05, -0.022],
+      [0.09, -0.008],
+      [0.128, -0.03],
+      [0.128, 0.03],
+      [0.09, 0.008],
+      [0.05, 0.022],
+      [0, 0.022],
+    ],
+    [0.79, 0.19, 0],
+    P('paint', '#8d3b2c'),
+    [20, 12, 8][k.lod],
+    { rx: 90 },
+  );
 };
-/** A card figure for the shooting range. */
+/** A paper target for the shooting range: a printed figure with rings, stapled to card on two battens, sacks on its feet. */
 export const target: Plan = (k) => {
-  k.body('target', {
-    wood: P('timber', '#a78b66'),
-    dark: P('paint', IRON),
-    card: P('cloth', '#8a7a58', { u: 0.7 }),
-    line: P('flat', '#d8d2bf'),
-    patch: P('flat', '#b3a37c'),
-    black: P('flat', '#121312'),
-    canvas: P('cloth', '#9a8a68', { u: 0.8 }),
-  });
+  const wood = P('planks', '#a78b66'),
+    card = P('flat', '#8d7857'),
+    paper = P('flat', '#cdc8b8'),
+    ink = P('flat', '#1d1e1f'),
+    mark = P('flat', '#b5b1a3'),
+    W = 0.6,
+    H = 1.14,
+    foot = 0.6;
+  for (const s of [-1, 1]) {
+    k.box([0.045, foot + H - 0.06, 0.03], [s * 0.23, (foot + H) / 2 + 0.02, -0.027], wood, { cut: false });
+    k.box([0.05, 0.05, 0.62], [s * 0.23, 0.026, 0], iron, { cut: false });
+    if (k.lod < 2) for (const e of [-1, 1]) bag(k, s * 0.23 + e * 0.01, 0.13, e * 0.21, 0, 0.82);
+  }
+  k.box([0.5, 0.045, 0.02], [0, foot + 0.09, -0.022], wood, { cut: false });
+  k.box([W + 0.02, H + 0.02, 0.008], [0, foot + H / 2, -0.005], card, { cut: false });
+  // the print is one flat sheet, each colour cut out of the one round it
+  const n = [6, 3, 1][k.lod],
+    half: Flat = [
+      [0.2, 0.05],
+      [0.212, 0.34],
+      ...soften(
+        [
+          [0.212, 0.34],
+          [0.205, 0.7],
+          [0.05, 0.765],
+          [0.055, 0.84],
+        ],
+        [0, 0.11, 0.05, 0],
+        n,
+      ).slice(1),
+      ...Array.from({ length: n * 2 + 1 }, (_, i): [number, number] => {
+        const a = (-52 + (142 * i) / (n * 2)) * (Math.PI / 180);
+        return [Math.cos(a) * 0.088, 0.935 + Math.sin(a) * 0.118];
+      }),
+    ],
+    figure: Flat = [
+      ...half,
+      ...half
+        .slice(0, -1)
+        .map(([x, y]): [number, number] => [-x, y])
+        .reverse(),
+    ],
+    oval = (a: number, b: number): Flat =>
+      Array.from({ length: [40, 16, 8][k.lod] }, (_, i, m = [40, 16, 8][k.lod]) => [
+        Math.cos((i / m) * 2 * Math.PI) * a,
+        0.46 + Math.sin((i / m) * 2 * Math.PI) * b,
+      ]),
+    line = k.lod ? 0.009 : 0.005,
+    rings: [number, number][] = [
+      [0.165, 0.28],
+      [0.115, 0.195],
+      [0.068, 0.115],
+      [0.028, 0.048],
+    ].slice(0, [4, 2, 0][k.lod]) as [number, number][],
+    sheet = (out: Flat, inn: Flat | null, paint: Paint) => {
+      const v2 = (q: Flat) => q.map(([x, y]) => new THREE.Vector2(x, y)),
+        all = [...out, ...(inn ?? [])];
+      k.poly(
+        all.map(([x, y]): V3 => [x, foot + y, 0.0005]),
+        paint,
+        { tris: THREE.ShapeUtils.triangulateShape(v2(out), inn ? [v2(inn)] : []).flat(), nor: [0, 0, 1], cut: false },
+      );
+    };
+  sheet(
+    [
+      [-W / 2, 0],
+      [W / 2, 0],
+      [W / 2, H],
+      [-W / 2, H],
+    ],
+    figure,
+    paper,
+  );
+  let round = figure;
+  for (const [a, b] of rings) {
+    sheet(round, oval(a, b), ink);
+    sheet(oval(a, b), oval(a - line, b - line), mark);
+    round = oval(a - line, b - line);
+  }
+  sheet(round, null, ink);
+  if (k.lod) return;
+  ['7', '8', '9'].forEach((s, i) =>
+    k.at((rings[i][0] + rings[i + 1][0]) / 2, foot + 0.45, 0.001, 0, () => text(k, s, 0.024, mark, 'sans')),
+  );
+  // what has been shot today
+  for (let i = 0; i < 11; i++) {
+    const a = k.rnd() * 6.28,
+      r = 0.02 + k.rnd() ** 1.6 * 0.2;
+    k.at(Math.cos(a) * r * 0.8 + 0.02, foot + 0.49 + Math.sin(a) * r, 0.001, 0, () => {
+      const disc = (q: number): Flat => Array.from({ length: 8 }, (_, j) => [Math.cos(j * 0.785) * q, Math.sin(j * 0.785) * q]),
+        [hole, torn] = [disc(0.0042), disc(0.0085)].map((d) => d.map(([x, y]): V3 => [x, y, 0]));
+      k.poly([...torn, ...hole], mark, {
+        tris: Array.from({ length: 8 }, (_, j, q = (j + 1) % 8) => [j, q, q + 8, j, q + 8, j + 8]).flat(),
+        nor: [0, 0, 1],
+        cut: false,
+      });
+      k.poly(hole, P('flat', '#060606'), { nor: [0, 0, 1], cut: false });
+    });
+  }
+  k.cbox([W, foot + H, 0.05], [0, (foot + H) / 2, -0.01]);
 };
 
 // ------------------------------------------------------------------ churchyard
 const grave =
   (name: string, words: string, form: 'round' | 'gothic' | 'cross' | 'square'): Plan =>
   (k) => {
-    const p = P('granite', '#c9c4b8'),
+    const p = P('stucco', '#a9a69b', { u: 0.45 }),
       moss = P('rubble', '#c4c3b0');
     k.at(
       0,
@@ -632,15 +947,36 @@ const grave =
             ),
           );
         } else {
-          const o: [number, number][] = [
-            [-0.36, -0.2],
-            [0.36, -0.2],
-          ];
+          const m = [16, 8, 6][k.lod],
+            o: [number, number][] = [
+              [-0.36, -0.2],
+              [0.36, -0.2],
+            ];
           if (form === 'square') o.push([0.36, 0.95], [0.26, 1.05], [-0.26, 1.05], [-0.36, 0.95]);
           else if (form === 'round')
-            for (let i = 0; i <= 10; i++) o.push([Math.cos((i / 10) * Math.PI) * 0.36, 0.78 + Math.sin((i / 10) * Math.PI) * 0.32]);
-          else o.push([0.36, 0.75], [0.3, 0.95], [0.18, 1.12], [0, 1.24], [-0.18, 1.12], [-0.3, 0.95], [-0.36, 0.75]);
-          k.at(0, 0, 0.065, 0, () => k.slab(o, 0.13, p));
+            for (let i = 0; i <= m; i++) o.push([Math.cos((i / m) * Math.PI) * 0.36, 0.78 + Math.sin((i / m) * Math.PI) * 0.32]);
+          else
+            for (let i = 0; i <= m; i++) {
+              // two arcs that meet in a point
+              const t = (i <= m / 2 ? i : m - i) / (m / 2),
+                a = t * Math.acos(0.42);
+              o.push([(i <= m / 2 ? 1 : -1) * (Math.cos(a) * 0.62 - 0.26), 0.72 + Math.sin(a) * 0.62]);
+            }
+          cushion(
+            k,
+            o,
+            [
+              [0.985, 0.056],
+              [0.965, 0.065],
+              [0, 0.065],
+            ],
+            [
+              [0.985, 0.056],
+              [0.965, 0.065],
+              [0, 0.065],
+            ],
+            p,
+          );
           if (k.lod < 2) {
             k.at(0, 0.72, 0.068, 0, () => text(k, name, 0.085, P('flat', '#55514a'), 'serif', 0.6));
             k.at(0, 0.57, 0.068, 0, () => text(k, words, 0.052, P('flat', '#5d5951'), 'serif', 0.6));
@@ -652,10 +988,10 @@ const grave =
     );
   };
 const hashOf = (s: string) => ([...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) / 997) as number;
-export const grave1 = grave('YORICK', 'I KNEW HIM', 'round'),
-  grave2 = grave('L. WESTENRA', 'BACK SOON', 'gothic'),
-  grave3 = grave('E. BUNBURY', 'QUITE EXPLODED', 'square'),
-  grave4 = grave('J. MARLEY', 'DEAD AS A DOORNAIL', 'round'),
+export const grave1 = grave('JAMES KERR', '1881 - 1946', 'round'),
+  grave2 = grave('AGNES MACRAE', '1874 - 1951', 'gothic'),
+  grave3 = grave('T. LOCKHART', '1899 - 1917', 'square'),
+  grave4 = grave('ISOBEL SINCLAIR', '1912 - 1988', 'round'),
   grave5 = grave('', '', 'cross');
 
 // ------------------------------------------------------------------ guard posts

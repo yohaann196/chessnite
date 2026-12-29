@@ -5,6 +5,7 @@ import { airU } from '../fx/sheets';
 import { Film } from './film';
 import type { Quality } from './quality';
 import { Squeezer } from './squeeze';
+import { worldU } from '../world/light';
 
 type Program = NonNullable<THREE.WebGLRenderer['info']['programs']>[number] & { isReady(): boolean };
 /** Shadows are drawn from the back of things. */
@@ -333,6 +334,7 @@ export class Renderer {
       gl.setPixelRatio(s.dpr);
       gl.setSize(s.w, s.h, false);
       c.setSize(s.w, s.h, false);
+      worldU.uHigh.value = gl.getDrawingBufferSize(new THREE.Vector2()).y;
       this.size = null;
       this.focus(this.sharp.at, this.sharp.range, this.sharp.size);
     }

@@ -246,14 +246,12 @@ export function heap(k: Kit, R: number, H: number, n: number, tones: string[]) {
     for (let i = 0; i < 4; i++) {
       const [x, y, z] = lie(0.7, 0.5, 0.1),
         q: V3 = [x + k.rnd() * 0.7 - 0.35, y + 0.2 + k.rnd() * 0.35, z + k.rnd() * 0.7 - 0.35];
-      k.rod([x, y - 0.1, z], q, 0.012, P('rust', '#d8c0b0'), 5, true);
-      k.rod(
-        q,
-        [q[0] + k.rnd() * 0.5 - 0.25, q[1] + k.rnd() * 0.2 - 0.16, q[2] + k.rnd() * 0.5 - 0.25],
+      k.tube(
+        [[x, y - 0.1, z], q, [q[0] + k.rnd() * 0.5 - 0.25, q[1] + k.rnd() * 0.2 - 0.16, q[2] + k.rnd() * 0.5 - 0.25]],
         0.012,
         P('rust', '#d8c0b0'),
-        5,
-        true,
+        6,
+        { soft: 5, caps: true },
       );
     }
   k.ccyl(R * 0.66, H * 0.75, [0, H * 0.32, 0], 8);

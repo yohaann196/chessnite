@@ -318,17 +318,20 @@ export const pier: Plan = (k) => {
   k.box([1.15, 0.12, 1.15], [0, 3.2, 0], P('stucco', '#ece4d0'));
   k.lathe(
     [
-      [0.2, 0],
-      [0.14, 0.14],
-      [0.36, 0.38],
-      [0.42, 0.6],
-      [0.36, 0.84],
-      [0.18, 0.98],
-      [0, 1.02],
+      [0.21, 0],
+      [0.21, 0.05],
+      [0.15, 0.1],
+      [0.13, 0.16],
+      // three quarters of a ball
+      ...Array.from({ length: [11, 7, 4][k.lod] }, (_, i, l = [10, 6, 3][k.lod]): [number, number] => {
+        const a = -1.2 + (i / l) * (1.2 + Math.PI / 2);
+        return [Math.max(0, Math.cos(a) * 0.42), 0.6 + Math.sin(a) * 0.42];
+      }),
     ],
     [0, 3.26, 0],
     P('stucco', '#ece4d0'),
-    14,
+    [26, 16, 8][k.lod],
+    { smooth: true },
   );
 };
 /** Clipped box hedge, 4 m. */
@@ -787,14 +790,20 @@ export function ruined(
     if (k.lod < 2)
       for (const h of holes) {
         // dressed stone around the opening
-        const q = arch(h, 10);
-        for (let i = 0; i < q.length - 1; i++)
-          k.rod([h.x + q[i][0], h.y + q[i][1], 0.02], [h.x + q[i + 1][0], h.y + q[i + 1][1], 0.02], 0.09, P('blocks', '#d9d2c0'), 5);
-        for (const e of [-1, 1])
-          k.rod([h.x + (e * h.w) / 2, h.y, 0.02], [h.x + (e * h.w) / 2, h.y + q[0][1], 0.02], 0.09, P('blocks', '#d9d2c0'), 5);
+        k.at(h.x, h.y, 0.02, 0, () => hood(k, h, 0.09, P('blocks', '#d9d2c0')));
       }
   });
 }
+/** A round moulding up one side of an opening, over its top and down the other. */
+const hood = (k: Kit, h: { w: number; h: number; arch?: Hole['arch'] }, r: number, p: Paint, foot = 0) => {
+  const q = arch(h, k.lod ? 6 : 14);
+  k.tube(
+    [[q[0][0], foot], ...q, [q[q.length - 1][0], foot]].map(([x, y]): V3 => [x, y, 0]),
+    r,
+    p,
+    8,
+  );
+};
 /** Stone tracery in a tall pointed window: two lights and a ring above. */
 function tracery(k: Kit, x: number, y: number, w: number, h: number, z = -0.4) {
   if (k.lod === 2) return;
@@ -802,26 +811,23 @@ function tracery(k: Kit, x: number, y: number, w: number, h: number, z = -0.4) {
     s = y + h - Math.sqrt(w * w - (w / 2) ** 2);
   k.rod([x, y, z], [x, s + 0.15, z], 0.08, p, 6);
   for (const e of [-1, 1]) {
-    const q = arch({ w: w / 2, h: w * 0.62, arch: 'gothic' }, 8);
-    for (let i = 0; i < q.length - 1; i++)
-      k.rod(
-        [x + (e * w) / 4 + q[i][0], s - w * 0.2 + q[i][1], z],
-        [x + (e * w) / 4 + q[i + 1][0], s - w * 0.2 + q[i + 1][1], z],
-        0.06,
-        p,
-        5,
-      );
+    const q = arch({ w: w / 2, h: w * 0.62, arch: 'gothic' }, k.lod ? 6 : 10);
+    k.tube(
+      q.map(([a, b]): V3 => [x + (e * w) / 4 + a, s - w * 0.2 + b, z]),
+      0.06,
+      p,
+      7,
+    );
   }
   const r = w * 0.17,
-    n = 10;
-  for (let i = 0; i < n; i++)
-    k.rod(
-      [x + Math.sin((i / n) * 6.283) * r, s + w * 0.55 + Math.cos((i / n) * 6.283) * r, z],
-      [x + Math.sin(((i + 1) / n) * 6.283) * r, s + w * 0.55 + Math.cos(((i + 1) / n) * 6.283) * r, z],
-      0.055,
-      p,
-      5,
-    );
+    n = k.lod ? 8 : 18;
+  k.tube(
+    Array.from({ length: n }, (_, i): V3 => [x + Math.sin((i / n) * 6.2832) * r, s + w * 0.55 + Math.cos((i / n) * 6.2832) * r, z]),
+    0.055,
+    p,
+    7,
+    { closed: true },
+  );
 }
 export const abbey: Plan = (k) => {
   const X = 7.4,
@@ -879,12 +885,8 @@ export const abbey: Plan = (k) => {
       20,
       { rx: 90 },
     );
-    for (let j = 0; j < 3; j++) {
-      const q = arch({ w: 3.1 + j * 0.42, h: 4.5 + j * 0.3, arch: 'gothic' }, 12),
-        z = Z + 0.08 + j * 0.13;
-      for (let i = 0; i < q.length - 1; i++) k.rod([q[i][0], q[i][1], z], [q[i + 1][0], q[i + 1][1], z], 0.1, d, 6);
-      for (const e of [-1, 1]) k.rod([(e * (3.1 + j * 0.42)) / 2, 0, z], [(e * (3.1 + j * 0.42)) / 2, q[0][1], z], 0.1, d, 6);
-    }
+    for (let j = 0; j < 3; j++)
+      k.at(0, 0, Z + 0.08 + j * 0.13, 0, () => hood(k, { w: 3.1 + j * 0.42, h: 4.5 + j * 0.3, arch: 'gothic' }, 0.1, d));
   }
   for (const s of [-1, 1])
     k.lathe(

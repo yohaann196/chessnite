@@ -57,7 +57,7 @@ export class Contact {
           float k = vLie.z * smoothstep(.12, .03, above) * smoothstep(1., .6, length(q) / vAt.w); if (k < .004) discard;
           float open = 1.; for (int i = 0; i < ${BULK.length}; i++) { vec3 v = vP[i].xyz - w; float r = vP[i].w, l = max(length(v), r * .8); open *= 1. - min(.92, max(v.y, 0.) * r * r / (l * l * l)); }
           // a little more than there is, the way painters do it
-          gl_FragColor = vec4(vec3(1. - (1. - pow(open, 2.4)) * k * mix(1., uShare, farSun(w))), 1.);
+          gl_FragColor = vec4(vec3(1. - (1. - pow(open, 1.5)) * k * mix(1., uShare, farSun(w))), 1.);
         }`,
     });
     this.mesh = new THREE.Mesh(this.sheet, this.mat);

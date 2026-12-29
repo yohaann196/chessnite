@@ -450,9 +450,9 @@ export const barricade: Plan = (k) => {
   const plate = (w: number) => {
     k.box([w, H - 0.06, 0.035], [0, H / 2 + 0.02, 0], p, { fix: true, cut: false });
     k.box([w, 0.05, 0.07], [0, H, 0.005], e, { cut: false });
-    k.box([w, 0.05, 0.07], [0, 0.05, 0.005], worn, { cut: false });
+    k.box([w, 0.05, 0.058], [0, 0.05, 0.0115], worn, { cut: false });
     for (const s of [-1, 1]) k.box([0.05, H, 0.07], [s * (w / 2 - 0.025), H / 2, 0.005], e, { cut: false });
-    k.box([w - 0.1, 0.045, 0.03], [0, 0.72, -0.03], e, { cut: false });
+    k.box([w - 0.1, 0.05, 0.008], [0, 0.72, -0.0215], e, { cut: false });
     if (!k.lod)
       for (const s of [-1, 1])
         for (const y of [0.24, 0.52, 0.94])
@@ -680,8 +680,8 @@ export const bwall_w: Plan = (k) => {
           frame,
         );
       }
-    for (const y of [0.05, 1.6, 3.17]) k.box([3.9, 0.09, 0.09], [0, y, -0.03], frame, { cut: false });
-    if (k.lod < 2) for (const s of [-1, 1]) k.rod([s * 1.85, 0.12, -0.07], [s * 0.08, 3.1, -0.07], 0.022, frame, 6);
+    for (const y of [0.05, 1.6, 3.17]) k.box([3.86, 0.1, 0.012], [0, y, -0.006], frame, { cut: false });
+    if (k.lod < 2) for (const s of [-1, 1]) k.rod([s * 1.85, 0.12, -0.034], [s * 0.08, 3.1, -0.034], 0.022, frame, 6);
   };
 export const bfloor_w: Plan = (k) => {
     for (let i = 0; i < 14; i++)

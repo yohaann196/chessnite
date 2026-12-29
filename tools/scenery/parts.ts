@@ -113,8 +113,13 @@ export const win =
       f = 0.065,
       bar = (sx: number, sy: number, x: number, y: number, d = 0.05, dz = 0) => k.box([sx, sy, d], [x, y, z + dz], fr, { cut: false });
     if (h.arch) {
-      for (let i = 0; i < top.length - 1; i++)
-        k.rod([top[i][0] * 0.97, top[i][1] - 0.03, z], [top[i + 1][0] * 0.97, top[i + 1][1] - 0.03, z], f / 2, fr, 4);
+      k.tube(
+        top.map(([x, y]): V3 => [x * 0.97, y - 0.03, z]),
+        f / 2,
+        fr,
+        4,
+        { same: true },
+      );
       bar(f, spring, -w / 2 + f / 2, spring / 2, 0.08);
       bar(f, spring, w / 2 - f / 2, spring / 2, 0.08);
     } else {
@@ -444,12 +449,19 @@ export function roof(k: Kit, o: RoofStyle) {
           if (pz === s) {
             const x = px * s * (l / 2 - 0.12),
               wall = w / 2 + 0.07;
-            k.rod([x, gy - 0.05, run + 0.07], [x, gy - 0.3, wall], 0.038, g, 7);
-            k.rod([x, gy - 0.28, wall], [x, 0.12, wall], 0.038, g, 7);
-            if (k.lod === 0) {
-              for (let yy = 0.8; yy < gy - 0.5; yy += 1.7) k.cyl(0.052, 0.05, [x, yy, wall], g, 7);
-              k.rod([x, 0.13, wall], [x, 0.05, wall + 0.12], 0.04, g, 7);
-            }
+            k.tube(
+              [
+                [x, gy - 0.05, run + 0.07],
+                [x, gy - 0.12, run + 0.07],
+                [x, gy - 0.32, wall],
+                [x, 0.15, wall],
+                [x, 0.06, wall + 0.12],
+              ],
+              0.038,
+              g,
+              8,
+            );
+            if (k.lod === 0) for (let yy = 0.8; yy < gy - 0.5; yy += 1.7) k.cyl(0.052, 0.05, [x, yy, wall], g, 8);
           }
       }
     });

@@ -2,6 +2,7 @@
 import { type Hole, P, type Plan, type V3 } from './kit.ts';
 import { beam, chimney, deck, door, IRON, rail, roof, shadeOf, stairs, wallLamp, win, type WinStyle } from './parts.ts';
 import { bed, chair, hearth, pendant, rug, shelf, shell, sign, table } from './shell.ts';
+import { stone } from './soft.ts';
 import { gables, OAKEN } from './village.ts';
 
 const oak = P('planks', OAKEN),
@@ -190,8 +191,19 @@ export const watertower: Plan = (k) => {
     P('corrugated', '#c4b2a4'),
     16,
   );
-  k.rod([0, 5.6, 2.1], [0, 5.3, 2.7], 0.13, black, 8);
-  k.rod([0, 5.3, 2.7], [0, 3.6, 2.9], 0.11, black, 8, true);
+  k.tube(
+    [
+      [0, 5.62, 2.05],
+      [0, 5.55, 2.45],
+      [0, 5.3, 2.72],
+      [0, 4.9, 2.8],
+      [0, 3.6, 2.9],
+    ],
+    [0.13, 0.13, 0.125, 0.115, 0.11],
+    black,
+    10,
+    { soft: 2, caps: true },
+  );
 };
 /** Ten metres of line on sleepers, along x. */
 export const track: Plan = (k) => {
@@ -384,21 +396,15 @@ export const tent: Plan = (k) => {
 };
 /** Ring of stones, charred logs and a kettle. The flame is made while playing. */
 export const campfire: Plan = (k) => {
-  const n = k.lod === 0 ? 12 : 7;
+  const n = [11, 9, 7][k.lod];
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.283,
-      r = 0.15 + k.rnd() * 0.06;
-    k.lathe(
-      [
-        [0, -r * 0.6],
-        [r, -r * 0.2],
-        [r * 0.95, r * 0.35],
-        [0, r * 0.75],
-      ],
-      [Math.sin(a) * 0.62, r * 0.3, Math.cos(a) * 0.62],
-      P('rock', '#a39c92'),
-      6,
-      { ry: k.rnd() * 90, rx: k.rnd() * 20 },
+    const a = ((i + k.rnd() * 0.3) / n) * 6.283,
+      r = (0.13 + k.rnd() * 0.05) * (11 / n) ** 0.6;
+    stone(
+      k,
+      [Math.sin(a) * 0.62, r * 0.34, Math.cos(a) * 0.62],
+      [r * 1.15, r * 0.72, r],
+      P('rock', shadeOf('#a39c92', 0.82 + k.rnd() * 0.3), { u: 0.35 }),
     );
   }
   k.lathe(
