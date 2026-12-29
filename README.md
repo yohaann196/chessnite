@@ -5,7 +5,7 @@ over it: raids with orders and a clock, a round for the last squad standing, and
 
 Free, open source, nothing to install, no account. Keyboard and mouse, gamepad or touch.
 
-**[Play it](https://yohaann196.github.io/chessnite/)**
+**[Play it](https://yohaann196.github.io/grid-north/)**
 
 ![A squad moves up through Harrow](docs/images/town.jpg)
 
