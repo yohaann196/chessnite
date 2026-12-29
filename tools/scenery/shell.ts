@@ -311,9 +311,12 @@ export function text(
     mid = (b.min.x + b.max.x) / 2,
     q = wide && b.max.x - b.min.x > wide ? wide / (b.max.x - b.min.x) : 1,
     p = g.getAttribute('position'),
+    // in a house that is built the other way round, letters still read from left to right
+    way = k.mirrored ? -1 : 1,
     v: { p: V3; n: V3; u: number; v: number }[] = [];
-  for (let i = 0; i < p.count; i++) v.push({ p: [(p.getX(i) - mid) * q, p.getY(i) * q, 0], n: [0, 0, 1], u: 0, v: 0 });
+  for (let i = 0; i < p.count; i++) v.push({ p: [(p.getX(i) - mid) * q * way, p.getY(i) * q, 0], n: [0, 0, 1], u: 0, v: 0 });
   const ix = [...g.index!.array];
+  if (way < 0) ix.reverse();
   if (!o.round) return k.mesh(v, ix, paint);
   onto(
     k,

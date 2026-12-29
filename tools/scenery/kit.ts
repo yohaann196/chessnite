@@ -52,6 +52,12 @@ export interface Spot {
 }
 const LAYER = new Map(SURF.map((s, i) => [s.id, i])),
   SIZE = SURF.map((s) => s.m),
+  /** smooth and pale enough to light up a room */
+  PALE = new Set(
+    ['flat', 'plaster', 'stucco', 'flaked', 'paint', 'marble', 'whitetile', 'floortile', 'concrete', 'slab', 'cloth'].map((s) =>
+      LAYER.get(s)!,
+    ),
+  ),
   RAD = Math.PI / 180;
 export const hash = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -182,6 +188,10 @@ export class Kit {
     f();
     this.m = old;
     this.nm.getNormalMatrix(old);
+  }
+  /** what is made now comes out as its own mirror image */
+  get mirrored() {
+    return this.m.determinant() < 0;
   }
   point(x: number, y: number, z: number) {
     return new THREE.Vector3(x, y, z).applyMatrix4(this.m);
@@ -1227,6 +1237,15 @@ export class Kit {
     g.setIndex(ix);
     return g;
   }
+  /** How much of the light that falls on it every corner sends back into the room, all further reflections included. */
+  echo() {
+    const c = new THREE.Color();
+    return Float32Array.from({ length: this.p.length / 3 }, (_, q) => {
+      c.setRGB(this.c[q * 3], this.c[q * 3 + 1], this.c[q * 3 + 2], THREE.SRGBColorSpace);
+      const own = (c.r * 0.21 + c.g * 0.72 + c.b * 0.07) * (PALE.has(this.d[q * 2]) ? 0.75 : 0.35);
+      return 0.45 + 1.1 * own;
+    });
+  }
   /**
    * Faces have one side only. Where somebody can look at the back of one, it gets a second side; where only its back can be
    * seen, it was made inside out and is turned round.
@@ -1702,7 +1721,7 @@ export class Kit {
           for (let k = 0; k < 3 && under > 0.003; k++) s = Math.max(s, shade.sky(a.addScaledVector(nn, under * 0.6), nn, rays));
           if (s < 0) continue;
           sky[one[q]] += s * much;
-          warm[one[q]] += (shade.warm(a, nn) * 0.85 + shade.bounce * 0.6) * much;
+          warm[one[q]] += (shade.warm(a, nn) * 0.85 + shade.bounce) * much;
           wgt[one[q]] += much;
         }
       }
@@ -1980,9 +1999,11 @@ export class Shade {
   private dirs: THREE.Vector3[] = [];
   private lamps: { at: THREE.Vector3; r: number }[];
   private ground: boolean;
-  constructor(g: THREE.BufferGeometry, lamps: { at: THREE.Vector3; r: number }[], ground = true) {
+  private echo: Float32Array;
+  constructor(g: THREE.BufferGeometry, echo: Float32Array, lamps: { at: THREE.Vector3; r: number }[], ground = true) {
     this.lamps = lamps;
     this.ground = ground;
+    this.echo = echo;
     this.bvh = new MeshBVH(g, { strategy: SAH, targetLeafSize: 6 } as never);
     // even spread over a hemisphere, more towards the middle
     const N = 256;
@@ -2003,7 +2024,8 @@ export class Shade {
     const back = h.face!.normal.dot(d) > 0,
       k = `${h.faceIndex},${back},${Math.round(h.point.x * 2)},${Math.round(h.point.y * 2)},${Math.round(h.point.z * 2)}`;
     let v = this.lit.get(k);
-    if (v === undefined) this.lit.set(k, (v = this.warm(h.point, this.m.copy(h.face!.normal).multiplyScalar(back ? -1 : 1))));
+    if (v === undefined)
+      this.lit.set(k, (v = this.warm(h.point, this.m.copy(h.face!.normal).multiplyScalar(back ? -1 : 1)) * this.echo[h.face!.a]));
     return v;
   }
   /** 1 in the open, about 0.2 inside a room, 0 in a corner. Below 0: this point is inside something. */
@@ -2064,7 +2086,7 @@ export function build(
     k.settle(o.ground !== false);
     return k;
   });
-  const shade = new Shade(kits[0].geometry(false), kits[0].lamps, o.ground !== false),
+  const shade = new Shade(kits[0].geometry(false), kits[0].echo(), kits[0].lamps, o.ground !== false),
     cell = o.cell ?? 1.15,
     rays = o.rays ?? 32,
     lods = kits.map((k, i) => k.finish([cell, cell * 2.6, 1e4][i], shade, rays));

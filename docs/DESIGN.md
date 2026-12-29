@@ -33,6 +33,8 @@
   `support.ts`, whatever is thrown in `throw.ts`, clouds and fires in `zones.ts`.
 - Minds (`src/ai`) see, hear and remember. They walk on a grid that `tools/world/bake.ts` works out together with the
   heights, plants and lights.
+- A model has two shapes for collisions (`src/world/physics.ts`): the solid one stops everything, the other one, for wire
+  fences and netting, stops bodies and whatever is thrown, but neither shots nor eyes.
 - The interface (`src/ui`) is Preact with signals. It starts on its own, before the 3D part has loaded, and every button
   works from the first moment; the two only talk through `src/ui/control.ts`.
 - While the valley is put together behind the menus, no piece of work may hold up a click. Long jobs are generators that
@@ -44,8 +46,10 @@
   are drawn as two batches, whatever their number.
 - The sun has two shadow maps. One covers the whole valley and is drawn once per time of day. The other has two halves
   (`src/world/sunshadow.ts`): 130 metres around the player, and the ground in front of the camera four times as sharp.
-  Only the sharp half is drawn in every frame.
-- Lamps are added up into a single map; which places a lamp can see was worked out beforehand.
+  Only the sharp half is drawn in every frame. Edges are softened with nine filtered looks, and with four on leaves and
+  grass, so that they show no grain.
+- Lamps are added up into a single map; which places a lamp can see was worked out beforehand. In a dim room the picture
+  slowly gets brighter, as it does for an eye (`src/core/eyes.ts`).
 - In the open, a side in the sun is about three and a half times as bright as one in the shade. People feel for a roof
   with one ray every third frame and are as dim as the room they stand in. `src/fx/contact.ts` darkens the ground right
   below them, from the places of nine bones; the usual contact shading works on everything else. How much of that a

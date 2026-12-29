@@ -228,7 +228,10 @@ vec3 sfN, sfBend; float sfSnow, sfDirt;\n#define LAMP_FACE nonPerturbedNormal\n$
           `{ // light that the sunny ground outside throws in through doors and windows makes up for part of the missing sky
           float sk = max(vSky, .035); sk *= 1.6 - .6 * smoothstep(.1, .6, sk); reflectedLight.indirectDiffuse *= sk; if (vLayer == ${SURFACE.glass}) {
             // two panes mirror twice as much as one surface, and never as blue as the sky itself
-            vec3 r = reflectedLight.indirectSpecular; reflectedLight.indirectSpecular = mix(vec3(dot(r, vec3(.3, .5, .2))), r, .5) * 1.6 * smoothstep(.0, .5, vSky);
+            vec3 r = reflectedLight.indirectSpecular, m = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix); float az = atan(m.x, m.z);
+            // the photograph of the sky has a bright horizon, but here mountains stand in front of it
+            if (m.y > 0.) r *= mix(vec3(.38, .39, .36), vec3(1.), smoothstep(-.012, .012, m.y - .19 - .05 * sin(az * 3. + 1.) - .03 * sin(az * 7. + 2.) - .012 * sin(az * 19.)));
+            reflectedLight.indirectSpecular = mix(vec3(dot(r, vec3(.3, .5, .2))), r, .5) * 1.6 * smoothstep(.0, .5, vSky);
           } else reflectedLight.indirectSpecular *= sk * sk; }`,
         )
         .replace(

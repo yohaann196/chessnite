@@ -191,6 +191,7 @@ export class Grass {
     g.setAttribute('aInst', new THREE.InstancedBufferAttribute(inst, 4));
     g.instanceCount = count;
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    m.defines = { SUN_QUICK: '' };
     m.onBeforeCompile = (s) => {
       withFog(s);
       Object.assign(s.uniforms, this.shared, { uCell: { value: cell }, uHole: { value: hole } });

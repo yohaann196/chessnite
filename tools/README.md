@@ -35,14 +35,14 @@ node tools/world/bake.ts --preview valley.png
 node tools/world/sheet.ts
 ```
 
-The first works out heights with weathering, ground, plants, the mountains around, what each lamp can see and the grid
-that soldiers walk on.
+The first works out heights with weathering, ground, plants, the mountains around, what each lamp can see, the grid that
+soldiers walk on, and which square metres lie under a floor or a slab, where no grass may grow.
 
 ## Buildings, vehicles and plants
 
 Houses and objects are built by the plans in `tools/scenery/*.ts` with the kit in `kit.ts`: walls with openings, roofs,
 stairs, lathes, letters. The kit makes three levels of detail, closes faces that could be seen from behind, and bakes how
-much sky and lamp light reaches every corner. Name the pieces you changed, or `all`:
+much sky and lamp light reaches every corner, including what the walls throw back. Name the pieces you changed, or `all`:
 
 ```bash
 node tools/scenery/pack.ts cottage barn

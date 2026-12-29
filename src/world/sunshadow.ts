@@ -148,23 +148,41 @@ export const SUN_SHADOW = /* glsl */ `
 #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )
   /** middle of the sharp half within the wide one, and how many times sharper it is; 0: not known */
   uniform vec4 uSunFine;
-  float sunTaps( sampler2DShadow map, vec3 at, vec2 texel, float radius, float phi, float side ) {
-    float s = 0.;
-    for ( int i = 0; i < 5; i ++ ) {
-      vec2 p = at.xy + vogelDiskSample( i, 5, phi ) * radius * texel;
-      s += textureLod( map, vec3( ( clamp( p.x, texel.x, 1. - texel.x ) + side ) * .5, p.y, at.z ), 0. );
+  // The edge of a shadow is softened without any grain, as the graphics card can average four texels in one look.
+  // part: where in the picture this half begins, and how wide it is.
+  #ifdef SUN_QUICK
+    // a cubic spline over four by four texels from four looks: enough for leaves and blades
+    float sunTaps( sampler2DShadow map, vec3 at, vec2 size, vec2 part ) {
+      vec2 texel = 1. / size, p = at.xy * size - .5, b = floor( p ) + .5, f = p + .5 - b, g = 1. - f, a = g * g * g, d = f * f * f,
+        w = ( a + 4. - 6. * f * f + 3. * d ) / 6., lo = ( 4. - 6. * f * f + 3. * d ) / ( 6. * w ) - 1., hi = d / ( 6. * ( 1. - w ) ) + 1.;
+      vec2 x = clamp( ( b.x + vec2( lo.x, hi.x ) ) * texel.x, texel.x, 1. - texel.x ) * part.y + part.x, y = ( b.y + vec2( lo.y, hi.y ) ) * texel.y;
+      return mix(
+        mix( textureLod( map, vec3( x.y, y.y, at.z ), 0. ), textureLod( map, vec3( x.x, y.y, at.z ), 0. ), w.x ),
+        mix( textureLod( map, vec3( x.y, y.x, at.z ), 0. ), textureLod( map, vec3( x.x, y.x, at.z ), 0. ), w.x ), w.y );
     }
-    return s * .2;
-  }
+  #else
+    // a tent five texels wide from nine looks
+    float sunTaps( sampler2DShadow map, vec3 at, vec2 size, vec2 part ) {
+      vec2 texel = 1. / size, p = at.xy * size, b = floor( p + .5 ), f = p + .5 - b; b -= .5;
+      vec3 u = vec3( 4. - 3. * f.x, 7., 1. + 3. * f.x ), v = vec3( 4. - 3. * f.y, 7., 1. + 3. * f.y ),
+        x = b.x + vec3( ( 3. - 2. * f.x ) / u.x - 2., ( 3. + f.x ) / 7., f.x / u.z + 2. ),
+        y = ( b.y + vec3( ( 3. - 2. * f.y ) / v.x - 2., ( 3. + f.y ) / 7., f.y / v.z + 2. ) ) * texel.y;
+      x = clamp( x * texel.x, texel.x, 1. - texel.x ) * part.y + part.x;
+      return dot( v, vec3(
+        dot( u, vec3( textureLod( map, vec3( x.x, y.x, at.z ), 0. ), textureLod( map, vec3( x.y, y.x, at.z ), 0. ), textureLod( map, vec3( x.z, y.x, at.z ), 0. ) ) ),
+        dot( u, vec3( textureLod( map, vec3( x.x, y.y, at.z ), 0. ), textureLod( map, vec3( x.y, y.y, at.z ), 0. ), textureLod( map, vec3( x.z, y.y, at.z ), 0. ) ) ),
+        dot( u, vec3( textureLod( map, vec3( x.x, y.z, at.z ), 0. ), textureLod( map, vec3( x.y, y.z, at.z ), 0. ), textureLod( map, vec3( x.z, y.z, at.z ), 0. ) ) ) ) ) / 144.;
+    }
+  #endif
   float sunShadow( sampler2DShadow map, DirectionalLightShadow l, vec4 c ) {
     vec2 texel = 1. / l.shadowMapSize, slack = mix( l.shadowBias * vec2( .12, 1. ), vec2( 1e-4, 1.5e-4 ), sunSink );
     vec4 w = c + vec4( 0., .75 * texel.y * sunSink.y, 0., 0. );
-    if ( l.shadowIntensity < 1.5 ) return getShadow( map, l.shadowMapSize, 1., slack.y, l.shadowRadius, w );
     vec2 o = c.xy - .5, q = abs( o ), e = abs( o - uSunFine.xy ) * 2. * uSunFine.z;
     if ( max( q.x, q.y ) > .5 || c.z > 1. ) return 1.;
-    float k = uSunFine.z < 1.5 ? 1. : smoothstep( .82, .97, max( e.x, e.y ) ), phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2, s = 0.;
-    if ( k < 1. ) s += ( 1. - k ) * sunTaps( map, vec3( ( o - uSunFine.xy ) * uSunFine.z + .5, c.z + slack.x ), texel, l.shadowRadius, phi, 1. );
-    if ( k > 0. ) s += k * sunTaps( map, vec3( w.xy, c.z + slack.y ), texel, l.shadowRadius, phi, 0. );
+    if ( l.shadowIntensity < 1.5 ) return sunTaps( map, vec3( w.xy, c.z + slack.y ), l.shadowMapSize, vec2( 0., 1. ) );
+    float k = uSunFine.z < 1.5 ? 1. : smoothstep( .82, .97, max( e.x, e.y ) ), s = 0.;
+    if ( k < 1. ) s += ( 1. - k ) * sunTaps( map, vec3( ( o - uSunFine.xy ) * uSunFine.z + .5, c.z + slack.x ), l.shadowMapSize, vec2( .5 ) );
+    if ( k > 0. ) s += k * sunTaps( map, vec3( w.xy, c.z + slack.y ), l.shadowMapSize, vec2( 0., .5 ) );
     return s;
   }
 #endif

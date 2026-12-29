@@ -1304,6 +1304,8 @@ export const quonset: Plan = (k) => {
       wallLamp(k, 0, 2.55, 0.02);
     });
   k.box([R * 2 + 0.1, 0.3, L], [0, -0.08, 0], conc, { col: true, skip: 'y' });
+  // the sheets stand on a sill on either side
+  for (const s of [-1, 1]) k.box([0.15, 0.17, L - 0.02], [s * (R - 0.045), 0.145, 0], P('timber', '#77705f'), { skip: 'y' });
   shelf(k, -2.3, -2.6, 90, 0.08, 1.8, 1.5, '#7a7d72', 'jars');
   shelf(k, 2.3, -2.6, -90, 0.08, 1.8, 1.5, '#7a7d72', 'books');
   crateOf(k, -2.1, 0.08, 1.4, 85);

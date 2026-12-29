@@ -19,6 +19,7 @@ vec3 wmWind(vec3 p, vec3 root, float w) {
 export function leafMaterial(leaves: THREE.DataArrayTexture) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, alphaTest: LEAF.cut }),
     keep = LEAF.list.map((n) => new THREE.Vector4(...(LEAF.keep as Record<string, number[]>)[n]));
+  m.defines!.SUN_QUICK = '';
   m.onBeforeCompile = (s) => {
     withFog(s);
     Object.assign(s.uniforms, farU, { uLeaves: { value: leaves }, uKeep: { value: keep }, uTime: worldU.uTime, uWind: worldU.uWind });
