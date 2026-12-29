@@ -114,6 +114,9 @@ export class Sound implements AudioLike {
   readonly heard = new Map<string, number>();
 
   constructor() {
+    // Left to itself, Howler closes the context and makes another one on every sound device that does not run at 44.1 kHz,
+    // and most do not.
+    Howler.autoUnlock = Howler.autoSuspend = false;
     const decode = (b: ArrayBuffer) => {
       // 32 kHz is plenty for effects and takes a quarter less memory
       try {
@@ -145,7 +148,6 @@ export class Sound implements AudioLike {
   /** Browsers only allow sound after a click or key press; call this from one, or bring a context that was made in one. */
   unlock(early?: AudioContext | null) {
     if (!this.on) {
-      Howler.autoSuspend = false;
       if (early) {
         Howler.ctx = early;
         Howler.masterGain = early.createGain();

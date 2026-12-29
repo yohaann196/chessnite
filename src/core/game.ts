@@ -386,6 +386,8 @@ export class Game {
   }
   /** The graphics card has given up on the page; it does not come back by itself. */
   static onLost: () => void = () => {};
+  /** Frame after frame ends with this error. */
+  static onError: (e: unknown) => void = () => {};
   /** Not 0 while ready() is at work; the loop waits for it. */
   private making = 0;
   /** The next cheaper preset, with as many pixels as before if it has them. */
@@ -401,7 +403,8 @@ export class Game {
   }
   run() {
     if (this.raf) return;
-    let last = 0;
+    let last = 0,
+      stumbles = 0;
     const loop = (now: number) => {
       if (this.stopped) return;
       this.raf = requestAnimationFrame(loop);
@@ -415,7 +418,16 @@ export class Game {
       if (took) this.adapt(took);
       if (this.making) return;
       const t = performance.now();
-      this.frame(Math.min(0.05, ms / 1000), took !== null);
+      try {
+        this.frame(Math.min(0.05, ms / 1000), took !== null);
+        stumbles = 0;
+      } catch (e) {
+        if (++stumbles < 20) throw e;
+        // the picture stands still, so say why
+        this.halt();
+        Game.onError(e);
+        return;
+      }
       this.work += (performance.now() - t - this.work) * 0.05;
       if (calm && took !== null) this.renderer.mark(now);
     };

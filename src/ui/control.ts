@@ -1,4 +1,5 @@
 import { batch, effect, signal, untracked } from '@preact/signals';
+import { careful } from '../audio/audio';
 import type { Game } from '../core/game';
 import { SLOW } from '../core/governor';
 import { SaveFile, type Settings } from '../core/save';
@@ -104,7 +105,7 @@ async function fetchGame(): Promise<Game> {
         ui.progress.value = Math.min(1, k);
         ui.step.value = t;
       });
-    g.audio = new e.Sound();
+    g.audio = careful(new e.Sound());
     g.applySettings();
     g.menu = focus;
     hooks(g);
@@ -161,7 +162,7 @@ function fail(e: unknown) {
     ui.error.value =
       m === LOST
         ? 'The graphics card let go of the game. That happens when its memory runs out or its driver restarts. Your progress is saved.'
-        : /webgl|context/i.test(m)
+        : /webgl/i.test(m)
           ? 'This browser could not start WebGL 2. Turn on hardware acceleration in its settings, or use a recent Chrome, Edge, Firefox or Safari.'
           : /fetch|network|load|import/i.test(m)
             ? 'Some files of the game did not arrive. Check the connection, then load the page again.'
@@ -175,6 +176,10 @@ function hooks(g: Game) {
     g.halt();
     save.write();
     fail(new Error(LOST));
+  };
+  app.engine!.Game.onError = (e) => {
+    save.write();
+    fail(e);
   };
   g.input.onLost = () => {
     if (ui.screen.value === 'game' && !ui.overlay.value && g.input.enabled && g.input.device === 'kbm') g.pause();

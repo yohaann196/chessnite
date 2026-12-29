@@ -1105,6 +1105,9 @@ const VIEW = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
 };
 
+/** Most sound devices run at 48 kHz, but not all, and browsers without one say 44.1. */
+const RATE = { menus: 44100, squad: 96000 };
+
 const unknown = only.filter((n) => !(n in cases));
 if (unknown.length) {
   console.error(`No such case: ${unknown.join(', ')}. There are: ${Object.keys(cases).join(', ')}.`);
@@ -1133,6 +1136,14 @@ await Promise.all(
         page = await browser.newPage(VIEW[n] ?? { viewport: { width: 1280, height: 720 } }),
         p = new Player(n, page, url);
       p.touch = !!VIEW[n]?.hasTouch;
+      await page.addInitScript((rate) => {
+        const { AudioContext } = globalThis;
+        globalThis.AudioContext = class extends AudioContext {
+          constructor(o) {
+            super({ sampleRate: rate, ...o });
+          }
+        };
+      }, RATE[n] ?? 48000);
       // software rendering is slow, so the picture is kept simple
       await page.addInitScript((key) => {
         try {

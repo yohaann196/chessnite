@@ -16,6 +16,21 @@ export interface AudioLike {
   unlock(early?: AudioContext | null): void;
   ambience(kind: string | null, volume?: number): void;
 }
+/** Whatever goes wrong with the sound must not stop the picture. After an error it stays quiet. */
+export function careful<T extends AudioLike>(a: T): T {
+  for (const k of Object.keys(silent) as (keyof AudioLike)[]) {
+    const does = a[k] as (...x: unknown[]) => void;
+    a[k] = (...x: unknown[]) => {
+      try {
+        does.apply(a, x);
+      } catch (e) {
+        console.error(e);
+        Object.assign(a, silent);
+      }
+    };
+  }
+  return a;
+}
 export const silent: AudioLike = {
   play() {},
   loop() {},
