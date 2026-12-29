@@ -7,7 +7,7 @@ import { ui } from '../ui/state';
 import { outfitGear, spawnPlayer } from './shared';
 
 /** Where the agent waits for the helicopter, and which way they look, in degrees: 0 south, 90 east. */
-const STAGE = { x: 27, z: 231.1, face: 104 },
+const STAGE = { x: 27.5, z: 231.7, face: 104 },
   /** the firing line, and the target */ RANGE = { x: 47.7, z: 270.5, tx: 47, tz: 287 },
   /** last light on the clouds */ HOUR = 20.57,
   /** and good light to shoot in */ MORNING = 8.4,

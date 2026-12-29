@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { gunzipSync } from 'three/addons/libs/fflate.module.js';
 import { MeshBVH, SAH } from 'three-mesh-bvh';
+import MEANS from '../../src/data/surfacemeans.json' with { type: 'json' };
 import SURF from '../../src/data/surfaces.json' with { type: 'json' };
 import { THIN } from '../../src/world/thin.ts';
 import SCANS from './scans.json' with { type: 'json' };
@@ -23,7 +24,16 @@ export interface Paint {
   /** turn the pattern by 90 degrees */
   t?: boolean;
 }
-export const P = (s: string, c = '#ffffff', o: Partial<Paint> = {}): Paint => ({ s, c, ...o });
+/** Scanned wood is dark in itself. Under a dark stain it would end up blacker than coal, which no wood is. */
+const stain = (s: string, c: string) => {
+  if (!/^(planks|timber|siding)$/.test(s)) return c;
+  const q = new THREE.Color(c),
+    [r, g, b] = (MEANS as unknown as Record<string, V3>)[s],
+    all = q.r * r * 0.21 + q.g * g * 0.72 + q.b * b * 0.07;
+  q.multiplyScalar(Math.hypot(all, s === 'timber' ? 0.02 : 0.05) / Math.max(all, 1e-3));
+  return `#${q.setRGB(Math.min(1, q.r), Math.min(1, q.g), Math.min(1, q.b)).getHexString()}`;
+};
+export const P = (s: string, c = '#ffffff', o: Partial<Paint> = {}): Paint => ({ s, c: stain(s, c), ...o });
 export type V3 = [number, number, number];
 export interface Hole {
   /** centre along the wall, from its start */

@@ -1,27 +1,50 @@
 import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
+import type { BoneName } from '../actors/rig';
 import { BULK } from '../actors/view';
 import { FAR_SUN, farU } from '../world/light';
 import { airU } from './sheets';
 
 const N = 32,
+  /** so many of BULK keep the sky from the ground; the others only stand in the way of lamps */ OPEN = 9,
   /** where, slope and strength, and then the parts of the body */ ROW = 2 + BULK.length,
-  REACH = 48;
+  REACH = 48,
+  part = (name: BoneName) => BULK.findIndex(([n]) => n === name),
+  /** what throws a shadow in the light of a lamp: from joint to joint, and how much thinner than for the sky */
+  LIMBS: [BoneName, BoneName, number][] = [
+    ['foot_l', 'ball_l', 1],
+    ['foot_r', 'ball_r', 1],
+    ['foot_l', 'calf_l', 0.9],
+    ['foot_r', 'calf_r', 0.9],
+    ['calf_l', 'thigh_l', 1],
+    ['calf_r', 'thigh_r', 1],
+    ['pelvis', 'spine_03', 0.8],
+    ['spine_03', 'Head', 0.62],
+    ['upperarm_l', 'upperarm_r', 1.2],
+    ['upperarm_l', 'lowerarm_l', 1],
+    ['upperarm_r', 'lowerarm_r', 1],
+    ['lowerarm_l', 'hand_l', 1],
+    ['lowerarm_r', 'hand_r', 1],
+  ],
+  row = (i: number | string) => `texelFetch(uWho, ivec2(${i}, vWho), 0)`;
 /**
  * Somebody who stands on the ground keeps the light of the sky from it. In the shade that is the only shadow there is,
  * and without it people seem to float. Each part of a body counts as a ball (Inigo Quilez, "sphere ambient occlusion");
  * the picture's depth says where the ground is, be it a slope, a stair or a roof. Without it the ground is drawn once
  * more as a small sheet.
+ *
+ * With the depth at hand people also throw a shadow in the light of a lamp, which the shadow maps know nothing of:
+ * worked out for each place on the ground, from the lamp's own place and the limbs in between.
  */
 export class Contact {
   readonly mesh: THREE.Mesh;
   readonly mat: THREE.ShaderMaterial;
-  private data = new THREE.InstancedInterleavedBuffer(new Float32Array(N * ROW * 4), ROW * 4);
+  private data = new Float32Array(N * ROW * 4);
+  private who = new THREE.DataTexture(this.data, ROW, N, THREE.RGBAFormat, THREE.FloatType);
   private box = this.shape(new THREE.BoxGeometry(2, 2, 2));
   private sheet = this.shape(new THREE.PlaneGeometry(2, 2, 6, 6).rotateX(-Math.PI / 2));
-  /** how much of the light on open ground comes from the sky */ private share = { value: 0.5 };
+  /** what a white floor in the open gets from the sun and from the sky */ private day = { value: new THREE.Vector2(1, 1) };
   constructor(height16: THREE.Texture) {
-    this.data.setUsage(THREE.DynamicDrawUsage);
     this.mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -33,31 +56,65 @@ export class Contact {
       blendDst: THREE.SrcColorFactor,
       blendSrcAlpha: THREE.ZeroFactor,
       blendDstAlpha: THREE.OneFactor,
-      uniforms: { ...farU, uH: { value: height16 }, uDepth: airU.uDepth, uView: airU.uView, uShare: this.share },
-      vertexShader: /* glsl */ `attribute vec4 aAt, aLie, ${BULK.map((_, i) => `aP${i}`).join(', ')}; uniform highp sampler2D uH;
-        flat out vec4 vAt, vLie, vP[${BULK.length}]; out vec3 vW; out float vZ;
+      uniforms: { ...farU, uWho: { value: this.who }, uH: { value: height16 }, uDepth: airU.uDepth, uView: airU.uView, uDay: this.day },
+      vertexShader: /* glsl */ `uniform highp sampler2D uWho, uH; flat out int vWho; flat out vec4 vAt, vLie, vLamp; out vec3 vW; out float vZ;
+        ${FAR_SUN}
         void main() {
-          vAt = aAt; vLie = aLie; ${BULK.map((_, i) => `vP[${i}] = aP${i};`).join(' ')}
-          vec2 q = position.xz * aAt.w;
+          vWho = gl_InstanceID; vAt = ${row(0)}; vLie = ${row(1)}; vLamp = vec4(0.);
+          vec2 q = position.xz * vAt.w;
           #ifdef SOFT
-          vec3 w = aAt.xyz + vec3(q.x, position.y * (.5 + aAt.w * length(aLie.xy)), q.y);
+          // as far as the shadow of the head
+          vec3 l, c = lampAt(vAt.xyz + vec3(0., .3, 0.), vec3(0., 1., 0.), l), by = lampBy(vAt.xz) - vAt.xyz; float reach = 0.;
+          if (dot(c, c) > 1e-4 && by.y > 2.1) {
+            reach = min(4.5, length(by.xz) * 1.9 / (by.y - 1.9)); vec2 to = -normalize(by.xz + 1e-4); vLamp = vec4(vAt.xyz + by, reach);
+            q = to * (position.x * (reach * .5 + vAt.w) + reach * .5) + vec2(-to.y, to.x) * position.z * vAt.w;
+          }
+          vec3 w = vAt.xyz + vec3(q.x, position.y * (.5 + (vAt.w + reach) * (length(vLie.xy) + .05)), q.y);
           #else
-          vec3 w = aAt.xyz + vec3(q.x, dot(aLie.xy, q) + .02, q.y); if (aLie.w > .5) w.y = textureLod(uH, (w.xz + 512.5) / 1025., 0.).r + .04;
+          vec3 w = vAt.xyz + vec3(q.x, dot(vLie.xy, q) + .02, q.y); if (vLie.w > .5) w.y = textureLod(uH, (w.xz + 512.5) / 1025., 0.).r + .04;
           #endif
           vec4 p = viewMatrix * vec4(w, 1.); vW = w; vZ = p.z; gl_Position = projectionMatrix * p;
         }`,
-      fragmentShader: /* glsl */ `flat in vec4 vAt, vLie, vP[${BULK.length}]; in vec3 vW; in float vZ; uniform highp sampler2D uDepth, uH; uniform vec4 uView; uniform float uShare;
+      fragmentShader: /* glsl */ `uniform highp sampler2D uWho, uDepth, uH; flat in int vWho; flat in vec4 vAt, vLie, vLamp; in vec3 vW; in float vZ; uniform vec4 uView; uniform vec2 uDay;
         ${FAR_SUN}
+        const ivec2 LIMB[${LIMBS.length}] = ivec2[${LIMBS.length}](${LIMBS.map(([a, b]) => `ivec2(${part(a) + 2}, ${part(b) + 2})`).join(', ')});
+        const float THIN[${LIMBS.length}] = float[${LIMBS.length}](${LIMBS.map((l) => l[2].toFixed(2)).join(', ')});
+        // how much of the lamp in direction l a limb hides from w: where the two lines pass each other, and how far apart
+        float limb(vec3 w, vec3 l, vec4 a, vec4 b, float thin) {
+          vec3 m = b.xyz - a.xyz, o = w - a.xyz; float mm = dot(m, m), ml = dot(m, l), s = clamp((dot(o, m) - dot(o, l) * ml) / max(mm - ml * ml, 1e-4), 0., 1.), t = ml * s - dot(o, l);
+          float r = mix(a.w, b.w, s) * thin, e = .02 + max(t, 0.) * .045; return (1. - smoothstep(r - e, r + e, length(o + l * t - m * s))) * smoothstep(0., .04, t);
+        }
+        // and how far w is from the limb itself
+        float beside(vec3 w, vec4 a, vec4 b) { vec3 m = b.xyz - a.xyz, o = w - a.xyz; float s = clamp(dot(o, m) / dot(m, m), 0., 1.); return length(o - m * s) - mix(a.w, b.w, s); }
         void main() {
           vec3 w = vW;
           #ifdef SOFT
           float d = texture(uDepth, gl_FragCoord.xy * uView.xy).r; w = cameraPosition + (vW - cameraPosition) * (uView.z * uView.w) / ((uView.w - uView.z) * d - uView.w) / vZ;
           #endif
           vec2 q = w.xz - vAt.xz; float above = w.y - (vLie.w > .5 ? textureLod(uH, (w.xz + 512.5) / 1025., 0.).r : vAt.y + dot(vLie.xy, q));
-          float k = vLie.z * smoothstep(.12, .03, above) * smoothstep(1., .6, length(q) / vAt.w); if (k < .004) discard;
-          float open = 1.; for (int i = 0; i < ${BULK.length}; i++) { vec3 v = vP[i].xyz - w; float r = vP[i].w, l = max(length(v), r * .8); open *= 1. - min(.92, max(v.y, 0.) * r * r / (l * l * l)); }
+          float k = smoothstep(.12, .03, above) * smoothstep(1., .6, length(q) / vAt.w), hid = 0.; vec3 l = vec3(0., 1., 0.);
+          #ifdef SOFT
+          // on steps and kerbs too, but not on the legs themselves
+          float on = vLamp.w > 0. ? smoothstep(.45, .3, above) * smoothstep(-.6, -.4, above) : 0.;
+          if (on > 0.) {
+            l = normalize(vLamp.xyz - w); vec2 to = -normalize(vLamp.xz - vAt.xz + 1e-4); on *= smoothstep(vLamp.w + vAt.w, vLamp.w * .8 + vAt.w * .4, dot(q, to));
+            // nobody is thicker than this
+            vec3 up = vec3(0., .95, 0.), o = w - vAt.xyz - up; o -= l * dot(o, l); if (on > 0. && length(o) < 1.5) {
+              vec4 p[${ROW}]; for (int i = 2; i < ${ROW}; i++) p[i] = ${row('i')};
+              for (int i = 0; i < ${LIMBS.length}; i++) hid = max(hid, limb(w, l, p[LIMB[i].x], p[LIMB[i].y], THIN[i]));
+              vec4 h = p[${part('Head') + 2}]; hid = max(hid, limb(w, l, h, vec4(h.xyz + normalize(h.xyz - p[${part('spine_03') + 2}].xyz) * .12, h.w * .9), 1.));
+              if (above > .03) hid *= smoothstep(.02, .07, min(min(beside(w, p[2], p[6]), beside(w, p[4], p[7])), min(beside(w, p[2], p[3]), beside(w, p[4], p[5]))));
+            }
+            hid *= on;
+          }
+          #endif
+          if (max(k, hid) < .004) discard;
+          float open = 1.; if (k > .004) for (int i = 2; i < ${OPEN + 2}; i++) { vec4 b = ${row('i')}; vec3 v = b.xyz - w; float a = max(length(v), b.w * .8); open *= 1. - min(.92, max(v.y, 0.) * b.w * b.w / (a * a * a)); }
+          vec3 x; float lamp = dot(lampAt(w, vec3(0., 1., 0.), x), vec3(.21, .72, .07)) * max(l.y, 0.) / 3.1416;
+          // a lit room is bright by itself, too, and gets little of the sky
+          float room = length(x) - 1., sun = uDay.x * farSun(w, 1.), sky = uDay.y * (1. - .75 * room) + .5 * lamp * room;
           // a little more than there is, the way painters do it
-          gl_FragColor = vec4(vec3(1. - (1. - pow(open, 1.5)) * k * mix(1., uShare, farSun(w))), 1.);
+          float all = max(sun + sky + lamp, 1e-4); gl_FragColor = vec4(vec3(1. - vLie.z * (sky * (1. - pow(open, 1.5)) * k + lamp * hid) / all), 1.);
         }`,
     });
     this.mesh = new THREE.Mesh(this.sheet, this.mat);
@@ -68,10 +125,6 @@ export class Contact {
     const g = new THREE.InstancedBufferGeometry();
     g.index = from.index;
     g.setAttribute('position', from.attributes.position);
-    const row = (name: string, i: number) => g.setAttribute(name, new THREE.InterleavedBufferAttribute(this.data, 4, i * 4));
-    row('aAt', 0);
-    row('aLie', 1);
-    BULK.forEach((_, i) => row(`aP${i}`, i + 2));
     g.instanceCount = 0;
     return g;
   }
@@ -87,10 +140,10 @@ export class Contact {
   }
   /** The light of the day: on a white floor, from the sun and from the sky. */
   sky(sun: number, sky: number) {
-    this.share.value = sky / Math.max(1e-3, sun + sky);
+    this.day.value.set(sun, Math.max(1e-3, sky));
   }
   update(actors: readonly Actor[], eye: THREE.Vector3) {
-    const d = this.data.array as Float32Array;
+    const d = this.data;
     let n = 0;
     for (const a of actors) {
       if (n === N) break;
@@ -102,12 +155,12 @@ export class Contact {
       let x = 0,
         z = 0,
         wide = 0;
-      for (let i = 0; i < BULK.length; i++) {
+      for (let i = 0; i < OPEN; i++) {
         const p = o + 8 + i * 4;
-        x += d[p] / BULK.length;
-        z += d[p + 2] / BULK.length;
+        x += d[p] / OPEN;
+        z += d[p + 2] / OPEN;
       }
-      for (let i = 0; i < BULK.length; i++) {
+      for (let i = 0; i < OPEN; i++) {
         const p = o + 8 + i * 4;
         wide = Math.max(wide, Math.hypot(d[p] - x, d[p + 2] - z));
       }
@@ -119,8 +172,6 @@ export class Contact {
       n++;
     }
     this.box.instanceCount = this.sheet.instanceCount = n;
-    this.data.clearUpdateRanges();
-    this.data.addUpdateRange(0, n * ROW * 4);
-    this.data.needsUpdate = n > 0;
+    this.who.needsUpdate = n > 0;
   }
 }

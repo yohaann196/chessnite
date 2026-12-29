@@ -53,13 +53,18 @@ export function installFog() {
     '#if defined( RE_IndirectDiffuse )',
     `#if defined( FAR_SUN_AT ) && NUM_DIR_LIGHTS > 0
     {
-      IncidentLight sunLight = directLight; vec3 lampL, lampC = lampAt(FAR_SUN_AT, inverseTransformDirection(geometryNormal, viewMatrix), lampL);
+      IncidentLight sunLight = directLight; vec3 lampL, lampN = inverseTransformDirection(geometryNormal, viewMatrix), lampC = lampAt(FAR_SUN_AT, lampN, lampL);
       if (dot(lampC, lampC) > 0.) { directLight.direction = normalize((viewMatrix * vec4(lampL, 0.)).xyz); directLight.color = lampC;
         // wrinkles on the far side of a wall or a tent do not catch the lamp inside
         #ifdef LAMP_FACE
         float lampR = length(lampL) - 1.; directLight.color *= smoothstep(.1 * lampR, .15 + .15 * lampR, dot(LAMP_FACE, directLight.direction));
         #endif
-        RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); directLight = sunLight; }
+        RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); directLight = sunLight;
+        // what floor and walls of a room throw back; the room itself has that baked in
+        #ifdef LAMP_ROOM
+        reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * lampC * (length(lampL) - 1.) * (.2 - .07 * lampN.y);
+        #endif
+      }
     }
     #endif
     #if defined( RE_IndirectDiffuse )`,

@@ -241,8 +241,7 @@ export const door =
     if (kind === 'none') return;
     const lw = (w - 2 * f) / (two ? 2 : 1),
       lh = top - f * (light ? 0.5 : 1),
-      // the picture of the planks is dark in itself: without this a brown door would be as black as coal
-      paint = kind === 'plank' ? P('planks', shadeOf(leaf, 1.75)) : wood(leaf);
+      paint = kind === 'plank' ? P('planks', leaf) : wood(leaf);
     for (const s of two ? [-1, 1] : [-1])
       k.at(s * (w / 2 - f), 0, z - 0.04, open === null ? 0 : s * -open, () => {
         const m = -s * (lw / 2);

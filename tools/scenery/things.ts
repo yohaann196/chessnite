@@ -9,7 +9,9 @@ const oak = P('planks', OAKEN);
 export const pave: Plan = (k) => {
   k.box([10, 0.35, 2.3], [0, -0.045, -0.1], P('slab', '#d2ccbf'), { fix: true, skip: 'yZxX' });
   for (let i = 0; i < 10; i++)
-    k.box([0.985, 0.36, 0.2], [-4.5 + i, -0.05, 1.15], P('granite', shadeOf('#c9c4b8', 0.94 + k.rnd() * 0.1)), { skip: 'yz' });
+    k.box([k.lod ? 1 : 0.991, 0.36, 0.2], [-4.5 + i, -0.05, 1.15], P('granite', shadeOf('#c9c4b8', 0.94 + k.rnd() * 0.1)), { skip: 'yz' });
+  // mortar between the kerbstones
+  if (!k.lod) k.box([10, 0.35, 0.19], [0, -0.053, 1.147], P('slab', '#8d877a'), { fix: true, skip: 'yzxX' });
   if (k.solid) k.cbox([10, 0.35, 2.5], [0, -0.045, 0]);
 };
 const timber = P('planks', '#b99a70'),

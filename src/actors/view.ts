@@ -85,7 +85,7 @@ class Held {
   }
 }
 const ARROWS: Record<string, string> = { bow_2: 'arrow_2', bow_3: 'arrow_3' };
-/** What keeps light from the floor below somebody: bones, and how thick it is there with everything that is worn. */
+/** What keeps light from the floor: bones, and how thick somebody is there with everything that is worn. See src/fx/contact.ts. */
 export const BULK: [BoneName, number][] = [
   ['foot_l', 0.085],
   ['ball_l', 0.08],
@@ -96,6 +96,14 @@ export const BULK: [BoneName, number][] = [
   ['pelvis', 0.24],
   ['spine_03', 0.27],
   ['Head', 0.13],
+  ['thigh_l', 0.12],
+  ['thigh_r', 0.12],
+  ['upperarm_l', 0.085],
+  ['upperarm_r', 0.085],
+  ['lowerarm_l', 0.065],
+  ['lowerarm_r', 0.065],
+  ['hand_l', 0.055],
+  ['hand_r', 0.055],
 ];
 /** Models that must be there before somebody with these weapons can be shown. */
 export const gearFor = (id: string) => (holdOf(id).style === 'bow' ? [id, ARROWS[id] ?? 'arrow'] : [id]);

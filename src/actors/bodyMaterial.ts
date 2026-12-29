@@ -68,6 +68,7 @@ export class BodyMaterial extends THREE.MeshStandardMaterial {
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.)).xyz;');
     s.fragmentShader =
       FRAG +
+      '#define LAMP_ROOM\n' +
       SUNLIT +
       s.fragmentShader
         .replace(
