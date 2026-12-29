@@ -178,7 +178,8 @@ export class World {
   update(dt: number, cam: THREE.PerspectiveCamera, focus: THREE.Vector3, all = false) {
     worldU.uTime.value += dt;
     this.terrain.update(cam);
-    this.scenery.update(cam.position, all);
+    // compared to the usual 70 degrees from top to bottom; more than three times as fine is not worth its triangles
+    this.scenery.update(cam.position, all, Math.min(3, 0.7 / Math.tan((cam.fov * Math.PI) / 360)));
     if (this.scenery.changed) {
       this.scenery.changed = false;
       this.sky.shadow.touch();

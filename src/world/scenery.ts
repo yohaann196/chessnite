@@ -86,6 +86,7 @@ export class Scenery {
   private v4 = new THREE.Vector4();
   private c = new THREE.Color();
   lodScale = 1;
+  /** how much closer the lens brings everything */ private zoom = 1;
   /** within this distance shadows are drawn; and whether something came or went there */ near = 64;
   changed = true;
   readonly breakable: Item[] = [];
@@ -322,8 +323,10 @@ export class Scenery {
     return it;
   }
   private apply(it: Item, d: number) {
-    const k = this.lodScale,
-      on = !it.dead && d <= it.far * Math.min(1.2, 0.5 + k * 0.5),
+    const k = this.lodScale * this.zoom,
+      // whoever looks through a sight also sees the things further away, but no more herbs than there is grass
+      reach = Math.min(1.2, 0.5 + this.lodScale * 0.5) * (it.kind === 'plant' ? 1 : Math.max(1, this.zoom)),
+      on = !it.dead && d <= it.far * reach,
       pick = ([a, b, c]: number[]) => (!on ? 9 : d < a * k ? 0 : d < b * k ? 1 : d < c * k ? 2 : 3),
       l = pick(it.from),
       m = pick(it.fromL);
@@ -365,7 +368,12 @@ export class Scenery {
     }
   }
   /** Re-pick detail levels for part of the list each frame, or for everything at once. */
-  update(eye: THREE.Vector3, all = false) {
+  update(eye: THREE.Vector3, all = false, zoom = this.zoom) {
+    // the view widens a little while one runs, which is no reason to change anything; a sight is there at once
+    if (Math.abs(zoom / this.zoom - 1) > 0.15) {
+      all ||= zoom > this.zoom * 1.5;
+      this.zoom = zoom;
+    }
     const n = this.items.length,
       c = all ? n : Math.ceil(n / 10);
     for (let i = 0; i < c; i++) {

@@ -538,6 +538,20 @@ const cases = {
     await p.tap('r', 0.1);
     await p.wait(4);
     p.check('R reloads', (await p.eval(() => game.app.game.sim.player.gun.mag)) === mag);
+    // things a good way off: how coarse their shapes are on average
+    const coarse = () =>
+      p.eval(() => {
+        const { world, rig } = game.app.game,
+          { x, z } = rig.cam.position,
+          near = world.scenery.items.filter((i) => i.kind !== 'plant' && i.lod < 9 && Math.hypot(i.x - x, i.z - z) > 25);
+        return near.reduce((n, i) => n + i.lod, 0) / near.length;
+      });
+    const hip = await coarse();
+    await p.page.mouse.down({ button: 'right' });
+    await p.wait(1);
+    const aimed = await coarse();
+    await p.page.mouse.up({ button: 'right' });
+    p.check('taking aim shows distant things in more detail', aimed < hip, [hip, aimed]);
     await p.tap('3');
     p.check('3 takes out the spade', (await p.state()).tool === 'spade', (await p.state()).tool);
     await p.tap('b');
