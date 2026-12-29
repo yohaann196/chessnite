@@ -7,6 +7,7 @@ import { STORY } from '../data/story';
 import { count, nth } from '../data/text';
 import { weapon } from '../data/weapons';
 import { Bar, saved } from './bits';
+import { NoCard } from './card';
 import { next, plan, play, tab } from './control';
 import { Icon } from './icons';
 import { ui, type ModeId, type Tab } from './state';
@@ -82,6 +83,7 @@ export function Home() {
     o = OUTFIT[d.outfits[d.hero]];
   return (
     <main class="home">
+      <NoCard />
       <div class="modes">
         <ul>
           {MODES.map(([id, name, line]) => (

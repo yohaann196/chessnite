@@ -156,6 +156,7 @@ export const ui = {
   /** how badly one was just hit */ hurt: signal(0),
   /** outside the safe ground */ shelled: signal(false),
   fps: signal(0),
+  /** the browser draws without a graphics card */ soft: signal(false),
   talk: signal<Line | null>(null),
   results: signal<Results | null>(null),
   dead: signal<{ by: string; how: string; t: number; again: boolean } | null>(null),

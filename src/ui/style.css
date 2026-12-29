@@ -515,6 +515,20 @@ input[type='range']::-moz-range-thumb {
 .home .go b {
   font-size: 1.5rem;
 }
+.nocard {
+  position: absolute;
+  left: var(--side);
+  top: calc(var(--top) + 1.6rem);
+  width: 30rem;
+  padding: 1rem 1.15rem 1.15rem;
+  background: var(--pane);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.nocard p {
+  margin-top: 0.45rem;
+  color: #c2c4bc;
+}
 .home .who {
   position: absolute;
   right: var(--side);
@@ -944,6 +958,26 @@ input[type='range']::-moz-range-thumb {
   min-height: 4.2rem;
   padding: 0.8rem 0.4rem 0.9rem 0;
   border-bottom: 1px solid var(--line);
+}
+.speed {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.5rem;
+}
+.speed dl {
+  flex: 1;
+}
+.speed dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.16rem 0;
+}
+.speed dt {
+  color: var(--dim);
+}
+.speed dd {
+  text-align: right;
 }
 .option:first-child {
   border-top: 1px solid var(--line);

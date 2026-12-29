@@ -120,11 +120,11 @@ async function alive(force = false) {
       g.start(l);
       l.show(shown.value.hero, shown.value.outfit);
     }
-    const strong = (g.qualityId === 'high' || g.qualityId === 'ultra') && ui.device.value !== 'touch';
+    const strong = (/high|ultra/.test(g.qualityId) || /apple/.test(g.renderer.card)) && ui.device.value !== 'touch';
     if (ui.live.value || (!strong && !force)) return;
     const l = g.mode,
       ms = await g.ready();
-    if (g.mode !== l || (!force && ms > SLOW)) return;
+    if (g.mode !== l || (!force && (ms > SLOW || g.pace.card > 15))) return;
     ui.live.value = true;
     rest();
     g.run();

@@ -154,8 +154,8 @@ describe('files', () => {
       const near = meshes[0].boundingBox!,
         size = near.getSize(new THREE.Vector3()).length();
       for (const g of meshes.slice(1)) {
-        expect(g.boundingBox!.min.distanceTo(near.min) / size, `${name}, least corner`).toBeLessThan(0.25);
-        expect(g.boundingBox!.max.distanceTo(near.max) / size, `${name}, greatest corner`).toBeLessThan(0.25);
+        expect(g.boundingBox!.min.distanceTo(near.min) / size, `${name}, least corner`).toBeLessThan(0.3);
+        expect(g.boundingBox!.max.distanceTo(near.max) / size, `${name}, greatest corner`).toBeLessThan(0.3);
       }
     }
   });

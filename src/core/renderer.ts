@@ -3,6 +3,7 @@ import { Chain, Film, type Extras } from './chain';
 import type { Quality } from './quality';
 import { Batch } from '../world/batch';
 import { Squeezer } from './squeeze';
+import { Stopwatch } from './stopwatch';
 import { driver, worldU } from '../world/light';
 
 type Program = NonNullable<THREE.WebGLRenderer['info']['programs']>[number] & { isReady(): boolean };
@@ -26,6 +27,7 @@ export class Renderer {
    */
   before: ((gl: THREE.WebGLRenderer) => void) | null = null;
   /** the name of the graphics card */ readonly card: string;
+  readonly watch: Stopwatch;
   /** a test wants pictures packed or not, whatever draws them */ static packs: boolean | null = null;
   private squeeze: Promise<Squeezer | null> | null = null;
   private plain = new THREE.MeshBasicMaterial();
@@ -55,10 +57,22 @@ export class Renderer {
       e = c.getExtension('WEBGL_debug_renderer_info');
     this.card = String(e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER)).toLowerCase();
     driver.d3d = /direct3d|d3d\d/.test(this.card);
+    this.watch = new Stopwatch(c as WebGL2RenderingContext);
   }
   /** Drawn by the processor, without a graphics card. */
   get soft() {
     return /swiftshader|llvmpipe|software|basic render/.test(this.card);
+  }
+  /** Its name as people know it. */
+  get cardName() {
+    const c = this.gl.getContext(),
+      e = c.getExtension('WEBGL_debug_renderer_info'),
+      n = String(e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER));
+    // "ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    return (/^ANGLE \([^,]*, (.*?)(?:, [^,]*)?\)$/.exec(n)?.[1] ?? n)
+      .replace(/ANGLE Metal Renderer: |\(0x[\da-f]+\)|Direct3D.*$|OpenGL.*$|\((?:R|TM|C)\)|\/PCIe.*$/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
   /** What packs pictures, or null where that is not possible or would take too long. */
   squeezer() {
@@ -243,11 +257,13 @@ export class Renderer {
       this.size = null;
     }
     gl.info.reset();
+    this.watch.start();
     this.film.set('exposure', this.exposure);
     c.scene.updateMatrixWorld();
     if (!c.cam.parent) c.cam.updateMatrixWorld();
     this.before?.(gl);
     for (const b of Batch.all) if (b.visible) b.ready(gl, c.cam, false);
     c.render();
+    this.watch.stop();
   }
 }

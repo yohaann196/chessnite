@@ -86,6 +86,8 @@ export class Game {
   private slowK = 1;
   private frames = 0;
   readonly pace = new Governor();
+  /** how long our own code takes for a frame, in milliseconds */ work = 0;
+  /** how many pictures the graphics card had been timed with */ private timed = 0;
   private eyes = new Eyes();
   private raf = 0;
   private w = 1;
@@ -183,6 +185,7 @@ export class Game {
       guess = force ?? (s.quality === 'auto' ? detect(renderer) : s.quality),
       q = QUALITY[guess];
     canvas.addEventListener('webglcontextlost', () => Game.onLost());
+    ui.soft.value = renderer.soft;
     const people = new PeopleLibrary(),
       gear = new GearLibrary(),
       gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),
@@ -344,20 +347,24 @@ export class Game {
       this.sim.player?.view?.outline();
       for (;;) {
         await this.renderer.warm(scene, this.rig.cam, onStep, this.fx);
-        let ms = 0;
-        // the first picture also sends all the models and textures over, so it does not count
-        for (let i = 0; i < 3; i++) {
+        let ms = 0,
+          card = 0;
+        // The first picture also sends all the models and textures over, so it does not count. And a graphics card that
+        // had nothing to do needs a moment to get going.
+        for (let i = 0, t0 = performance.now(); i < 3 || (i < 12 && performance.now() - t0 < 200); i++) {
           if (me !== this.making) return 0;
-          const t = performance.now();
-          this.frame(1 / 60);
+          const t = performance.now(),
+            took = await this.renderer.watch.time(() => this.frame(1 / 60));
           await this.renderer.finished();
-          if (i && !document.hidden) ms = Math.min(ms || Infinity, performance.now() - t);
+          if (!i || document.hidden) continue;
+          ms = Math.min(ms || Infinity, performance.now() - t);
+          if (took) card = Math.min(card || Infinity, took);
         }
         this.renderer.keepAll();
         if (me !== this.making) return 0;
-        if (this.auto && ms > SLOW * 0.75 && this.cheaper()) continue;
         if (this.auto && ms) {
-          this.renderer.scale = this.pace.fit(ms);
+          if (!this.pace.fit(card || ms, this.qualityId !== 'low') && this.cheaper()) continue;
+          this.renderer.scale = this.pace.scale;
           this.resize();
         }
         if (ms) this.pace.ms = ms;
@@ -379,10 +386,16 @@ export class Game {
   static onLost: () => void = () => {};
   /** Not 0 while ready() is at work; the loop waits for it. */
   private making = 0;
+  /** The next cheaper preset, with as many pixels as before if it has them. */
   private cheaper() {
     const i = STEPS.indexOf(this.qualityId);
-    if (i > 0) this.setQuality(STEPS[i - 1]);
-    return i > 0;
+    if (!i) return false;
+    const { dpr } = this.quality,
+      sharp = (d: number) => Math.min(d, devicePixelRatio || 1);
+    this.pace.reset(Math.min(1, (this.pace.scale * sharp(dpr)) / sharp(QUALITY[STEPS[i - 1]].dpr)));
+    this.renderer.scale = this.pace.scale;
+    this.setQuality(STEPS[i - 1]);
+    return true;
   }
   run() {
     if (this.raf) return;
@@ -399,7 +412,9 @@ export class Game {
         took = calm ? this.renderer.turn(now) : ms;
       if (took) this.adapt(took);
       if (this.making) return;
+      const t = performance.now();
       this.frame(Math.min(0.05, ms / 1000), took !== null);
+      this.work += (performance.now() - t - this.work) * 0.05;
       if (calm && took !== null) this.renderer.mark(now);
     };
     this.raf = requestAnimationFrame(loop);
@@ -410,15 +425,23 @@ export class Game {
   }
   /** Keep the frame rate steady while the player leaves the quality on automatic. */
   private adapt(ms: number) {
-    const v = this.pace;
+    const v = this.pace,
+      { watch } = this.renderer;
     if (document.hidden) return;
-    const say = this.auto ? v.tick(ms, this.qualityId !== 'low') : null;
-    if (!this.auto) v.ms += (ms - v.ms) * 0.05;
+    const card = watch.count === this.timed ? null : watch.ms,
+      say = this.auto ? v.tick(ms, this.qualityId !== 'low', card, this.work) : null;
+    this.timed = watch.count;
+    if (!this.auto) {
+      v.ms += (ms - v.ms) * 0.05;
+      if (card !== null) v.card += (Math.min(card, v.ms) - v.card) * 0.2;
+    }
     if (++this.frames % 30 === 0) ui.fps.value = Math.round(1000 / v.ms);
     if (!say) return;
-    this.renderer.scale = v.scale;
     if (say === 'cut' && this.cheaper()) void this.ready();
-    else this.resize();
+    else {
+      this.renderer.scale = v.scale;
+      this.resize();
+    }
   }
   /** One frame of everything. Tests call this directly with a fixed dt. */
   frame(dt: number, draw = true) {
@@ -659,11 +682,13 @@ export class Game {
     ui.heading.value = Math.round(rig.yaw * 90) / 90;
   }
 }
-/** First guess at a quality preset from the graphics card's name. ready() lowers it if the pictures take too long. */
+/** First guess at a quality preset from the graphics card's name. ready() lowers it if a picture takes too long. */
 function detect(r: Renderer): QualityId {
   const n = r.card;
   if (r.soft) return 'low';
   if (matchMedia('(pointer: coarse)').matches) return /apple|adreno \(tm\) [78]|mali-g7|xclipse/.test(n) ? 'medium' : 'low';
-  if (/rtx|rx [5-9]\d{3}|radeon pro|apple|geforce gtx 1[06][678]0|arc\(tm\) a/.test(n)) return 'high';
-  return /mali|powervr|adreno \(tm\) [1-6]/.test(n) ? 'low' : 'medium';
+  // cards of their own, and the large ones among Apple's chips
+  if (/rtx|rx [5-9]\d{3}|radeon pro|apple m\d+ (pro|max|ultra)|geforce gtx 1[06][678]0|arc\(tm\) [ab]/.test(n)) return 'high';
+  // chips that share the processor's memory and have little of their own
+  return /mali|powervr|adreno \(tm\) [1-6]|intel.*\bu?hd\b|vega [1-8]\b/.test(n) ? 'low' : 'medium';
 }

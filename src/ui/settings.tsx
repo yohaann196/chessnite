@@ -6,6 +6,7 @@ import { CREDITS, LICENCES } from '../data/credits';
 import { GRADES_OF } from '../data/operations';
 import { EMOTES } from '../data/signals';
 import { Choice, Key, saved, Scroll, Slide } from './bits';
+import { Performance } from './card';
 import { app, click, forget, full, setting, sign } from './control';
 import { ui } from './state';
 
@@ -91,6 +92,7 @@ function Picture() {
         <Slide label="Camera shake" value={s.shake} text={percent} onChange={(v) => setting('shake', v)} />
       </Item>
       <Switch k="fps" name="Frame counter" />
+      <Performance />
     </>
   );
 }
