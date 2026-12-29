@@ -1005,6 +1005,20 @@ const cases = {
     });
     const late = (await p.eval(() => shaders())).filter((x) => !before.includes(x)).length;
     p.check('no shader is made once the game has begun', late === 0, late);
+    // WebGL promises sixteen pictures; the software renderer of a test machine takes twice as many without a word
+    const most = await p.eval(() => {
+      const { gl } = game.app.game.renderer,
+        c = gl.getContext();
+      return gl.info.programs
+        .map(({ name, program }) => {
+          const pixel = c.getAttachedShaders(program).find((x) => c.getShaderParameter(x, c.SHADER_TYPE) === c.FRAGMENT_SHADER),
+            names = [...c.getShaderSource(pixel).matchAll(/uniform\s[^;]*sampler\w+\s([^;]+);/g)].flatMap((m) => m[1].match(/[a-z]\w*/gi)),
+            active = Array.from({ length: c.getProgramParameter(program, c.ACTIVE_UNIFORMS) }, (_, i) => c.getActiveUniform(program, i));
+          return { name, n: active.filter((u) => names.includes(u.name.replace('[0]', ''))).reduce((n, u) => n + u.size, 0) };
+        })
+        .sort((a, b) => b.n - a.n)[0];
+    });
+    p.check('no shader reads more pictures than every graphics card allows', most.n > 8 && most.n <= 16, most);
   },
 
   /** A computer gives the game the whole screen when asked to, and pausing does not take it away. */

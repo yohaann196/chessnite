@@ -49,6 +49,8 @@
 
 - Ground, walls and objects share one stack of photographed surfaces (`src/data/surfaces.json`). Buildings and objects
   are drawn as two batches, whatever their number.
+- The ground reads sixteen pictures in one go, and sixteen is all that WebGL promises. Whoever adds one has to take
+  another one out, even if it seems to work here and there.
 - The sun has two shadow maps. One covers the whole valley and is drawn once per time of day. The other has two halves
   (`src/world/sunshadow.ts`): 130 metres around the player, and the ground in front of the camera four times as sharp.
   Only the sharp half is drawn in every frame. Edges are softened with nine filtered looks, and with four on leaves and

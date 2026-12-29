@@ -178,6 +178,7 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         float k = clamp((distance(vec3(gp.x - 512., ha, gp.y - 512.), uEye) / aPatch.w - .82) / .17, 0., 1.); vec2 gg = mix(gp, gq, k);
         vec3 transformed = vec3(gg.x - 512., mix(ha, hb, k), gg.y - 512.); vWPos = transformed;`,
       );
+    // sixteen pictures with those that three.js adds, and WebGL promises no more
     s.fragmentShader =
       /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uSurfC, uSurfN; uniform sampler2D uNA, uWA, uWB, uT0, uT1, uT2, uNoise; uniform highp sampler2D uHeight; uniform float uTime; varying vec3 vWPos;
       ${SUNLIT}
