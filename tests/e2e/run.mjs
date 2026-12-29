@@ -681,8 +681,9 @@ const cases = {
     await p.eval(() => {
       const g = game.app.game,
         me = g.sim.player;
-      for (const x of [...g.sim.actors]) if (x.team === me.team && x.alive) g.sim.damage(x, 99999, { src: null, kind: 'fall' });
-      for (const x of [...g.sim.actors]) if (x.team === me.team && x.alive) g.sim.damage(x, 99999, { src: null, kind: 'fall' });
+      // artillery, which gets those as well who are rolling out of the way: first they are down, then out
+      for (let i = 0; i < 2; i++)
+        for (const x of [...g.sim.actors]) if (x.team === me.team && x.alive) g.sim.damage(x, 99999, { src: null, kind: 'zone' });
     });
     for (let i = 0; i < 80 && !(await p.page.locator('.results').count()); i++) await p.wait(0.5);
     p.check('the result page comes up', (await p.page.locator('.results').count()) === 1);

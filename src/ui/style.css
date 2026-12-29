@@ -1617,8 +1617,8 @@ html.field #still {
 }
 .border {
   margin-top: max(0rem, 27vh - 5.6rem);
-  padding: 1rem 4rem 1.1rem;
-  background: linear-gradient(90deg, rgba(60, 14, 8, 0), rgba(60, 14, 8, 0.72) 3.4rem calc(100% - 3.4rem), rgba(60, 14, 8, 0));
+  padding: 1rem 3rem 1.1rem;
+  background: linear-gradient(90deg, rgba(60, 14, 8, 0), rgba(60, 14, 8, 0.72) 2.6rem calc(100% - 2.6rem), rgba(60, 14, 8, 0));
   text-align: center;
 }
 .upper > :not(.hint) + .title,
