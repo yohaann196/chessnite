@@ -14,6 +14,7 @@ import { fireteam } from '../data/units';
 import { POIS } from '../data/world';
 import { clockText, one } from '../data/text';
 import { banner, clearBanners, feed, toast, ui, type Results } from '../ui/state';
+import { bladeless, dim, Whirl } from '../world/whirl';
 import { Border } from './border';
 import { caseTable, supplyTable, type Chest, type Drop } from './loot';
 import { Ring } from './ring';
@@ -49,6 +50,7 @@ export class LastSquad implements Mode, Match {
   ring!: Ring;
   chests: Match['chests'] = [];
   private plane: THREE.Mesh | null = null;
+  private props: Whirl[] = [];
   private from = new THREE.Vector3();
   private dir = new THREE.Vector3();
   private rideT = 0;
@@ -141,7 +143,9 @@ export class LastSquad implements Mode, Match {
       off = (R() - 0.5) * 170;
     this.dir.set(Math.sin(q), 0, Math.cos(q));
     this.from.set((-this.dir.x * FAR) / 2 + this.dir.z * off, HIGH, (-this.dir.z * FAR) / 2 - this.dir.x * off);
-    this.plane = new THREE.Mesh(world.scenery.geometry('airlifter').meshes[0], world.solidMat);
+    this.plane = new THREE.Mesh(bladeless('airlifter', world.scenery.geometry('airlifter').meshes[0]), world.solidMat);
+    this.props = [-10.4, -5.2, 5.2, 10.4].map((x) => new Whirl('prop', [x, 5.45 + Math.abs(x) * 0.027, 6.46]));
+    this.plane.add(...this.props);
     this.plane.rotation.y = q;
     sim.root.add(this.plane);
     const a = (this.me = spawnPlayer(g, this.from.x, this.from.z, this.from.y));
@@ -638,6 +642,8 @@ export class LastSquad implements Mode, Match {
       this.rideT += dt;
       const p = this.planeAt(this.rideT);
       this.plane?.position.copy(p);
+      this.props.forEach((b, i) => (b.spin = this.rideT * 27 + i * 0.9));
+      dim(g.world.sky.sun.intensity);
       g.audio.loop('plane', 'drone_heavy', this.riding ? null : p.clone(), this.riding ? 0.5 : 0.9, 0.7);
       while (this.jumpers.length && this.jumpers[0].at <= this.rideT) this.leave(this.jumpers.shift()!);
       if (this.riding) {

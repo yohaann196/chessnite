@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
 import { WEAPONS } from '../data/weapons';
+import { bladeless, dim, Whirl } from '../world/whirl';
 import type { Sim } from './sim';
 
 interface Craft {
   mesh: THREE.Object3D;
-  rotor?: THREE.Object3D;
+  blades?: Whirl[];
   t: number;
   /** false when it is gone */ fly: (c: Craft, dt: number) => boolean;
   /** what one hears while it is there, and how loud */ loop?: [string, number];
@@ -32,7 +33,8 @@ export class Support {
     const W = this.sim.world,
       g = new THREE.Group();
     for (const n of names) {
-      const o = new THREE.Mesh(W.scenery.geometry(n).meshes[0], W.solidMat);
+      const shape = W.scenery.geometry(n).meshes[0],
+        o = new THREE.Mesh(n === 'heli' ? bladeless(n, shape) : shape, W.solidMat);
       o.castShadow = true;
       g.add(o);
     }
@@ -50,7 +52,10 @@ export class Support {
     for (let i = this.craft.length - 1; i >= 0; i--) {
       const c = this.craft[i];
       c.t += dt;
-      if (c.rotor) c.rotor.rotation.y += dt * 24;
+      if (c.blades) {
+        dim(sim.world.sky.sun.intensity);
+        c.blades.forEach((b, k) => (b.spin = -c.t * (k ? 30 : 20)));
+      }
       if (c.fly(c, dt)) {
         if (c.loop) sim.on.emit('hum', (c.key ??= `craft${made++}`), c.loop[0], c.mesh.position, c.loop[1], 1);
         continue;
@@ -326,14 +331,14 @@ export class Support {
   /** A helicopter that circles overhead and shoots what it sees. */
   gunship(a: Actor, dur = 15) {
     const sim = this.sim,
-      mesh = this.model('heli', 'rotor'),
-      rotor = mesh.children[1],
+      mesh = this.model('heli'),
+      blades = [new Whirl('rotor', [0, 3.78, -0.1]), new Whirl('tail', [-0.42, 3.62, -10.5])],
       R = 24,
       gun = WEAPONS.mg,
       from = a.yaw + Math.PI * 0.8,
       at = new THREE.Vector3(a.pos.x + Math.sin(from) * 190, 0, a.pos.z + Math.cos(from) * 190),
       mid = a.pos.clone();
-    rotor.position.set(0, 3.66, -0.1);
+    mesh.add(...blades);
     at.y = Math.max(sim.world.valley.field.at(at.x, at.z), a.pos.y) + 45;
     const vel = new THREE.Vector3();
     let ang = from,
@@ -344,7 +349,7 @@ export class Support {
       yaw = from + Math.PI;
     this.craft.push({
       mesh,
-      rotor,
+      blades,
       t: 0,
       loop: ['heli', 1],
       fly: (c, dt) => {

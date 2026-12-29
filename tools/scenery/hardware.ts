@@ -1136,7 +1136,12 @@ export const airlifter: Plan = (k) => {
   void top;
   // hold
   const inn = P('paint', '#7d8279');
-  k.box([3.1, 0.12, 16.2], [0, 1.3, -0.1], P('plating', '#9b9e97'), { fix: true });
+  const deck = P('paint', '#7b807b', { u: 1.3 }),
+    grip = P('paint', '#3c3f3c');
+  k.box([3.1, 0.12, 16.2], [0, 1.3, -0.1], deck, { fix: true });
+  // rails for pallets, with rings to tie them down
+  if (k.lod < 2)
+    for (const x of [-1.05, -0.35, 0.35, 1.05]) k.box([0.09, 0.03, 15.6], [x, 1.37, -0.3], P('paint', '#a3a7a1'), { cut: false });
   for (const s of [-1, 1]) {
     k.box([0.06, 2.7, 15.4], [s * 1.62, 2.7, -0.1], inn, { fix: true });
     if (k.lod < 2)
@@ -1150,7 +1155,21 @@ export const airlifter: Plan = (k) => {
   k.cbox([4, 1.5, 16], [0, 4.8, 0]);
   k.cbox([3.6, 3.4, 5.4], [0, 2.7, 10.2]);
   // ramp
-  k.box([2.9, 0.12, 4.0], [0, 0.72, -10.05], P('plating', '#9b9e97'), { fix: true, rx: -17 });
+  k.at(
+    0,
+    0.72,
+    -10.05,
+    0,
+    () => {
+      k.box([2.9, 0.12, 4.0], [0, 0, 0], deck, { fix: true });
+      if (k.lod > 1) return;
+      for (const x of [-1.05, -0.35, 0.35, 1.05]) k.box([0.09, 0.03, 3.8], [x, 0.07, 0], P('paint', '#a3a7a1'), { cut: false });
+      // strips that boots hold on to, and the edge one is not to step over
+      for (let i = 0; i < 9; i++) k.box([2.7, 0.012, 0.13], [0, 0.064, -1.75 + i * 0.42], grip, { cut: false });
+      k.box([2.9, 0.014, 0.12], [0, 0.066, -1.93], P('paint', '#b8983c'), { cut: false });
+    },
+    -17,
+  );
   k.cpoly([
     [-1.45, 1.36, -8.1],
     [1.45, 1.36, -8.1],
@@ -1161,7 +1180,7 @@ export const airlifter: Plan = (k) => {
   k.cbox([2.6, 2.6, 6], [0, 4.6, -11.5]);
   for (let i = 0; i < 4; i++) {
     if (k.lod === 0) k.box([0.1, 0.05, 1.1], [0, 4.0, -5 + i * 3.6], P('flat', '#f3c9b0', { g: 0.75 }), { cut: false });
-    k.lamp(0, 3.4, -5 + i * 3.6, 4.5);
+    k.lamp(0, 3.4, -4 + i * 3.4, 3.6);
   }
   // wing: root on top of the hull
   const wing = (s: number) => {

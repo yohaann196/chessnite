@@ -17,13 +17,13 @@ import { GRADES } from '../data/types';
 import { weapon } from '../data/weapons';
 import { placeName } from '../data/world';
 import { Fx } from '../fx/fx';
-import { disc } from '../modes/chopper';
 import { caseTable, dropName, Loot, supplyTable, type Chest, type Drop } from '../modes/loot';
 import { Overlay } from '../ui/overlay';
 import { hearRadio, resetHud, toast, ui, type ModeId } from '../ui/state';
 import { fogU } from '../world/fog';
 import { worldU } from '../world/light';
 import { settleSurfaces, sharpenSurfaces } from '../world/surfaces';
+import { Whirl } from '../world/whirl';
 import { loadWorldAssets, World, WORLD_STEPS } from '../world/world';
 import { CameraRig } from './cameraRig';
 import { Eyes } from './eyes';
@@ -335,7 +335,7 @@ export class Game {
     try {
       this.frame(1 / 60, false); // puts everybody on stage
       // and what may come up later
-      spare.add(disc());
+      for (const k of ['rotor', 'tail', 'prop'] as const) spare.add(new Whirl(k, [0, 0, 0]));
       scene.add(spare);
       this.sim.player?.view?.outline();
       for (;;) {

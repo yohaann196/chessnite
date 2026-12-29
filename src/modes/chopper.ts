@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
 import type { Game } from '../core/game';
-import { withFog } from '../world/fog';
+import { bladeless, dim, Whirl } from '../world/whirl';
 
 /** People sit in the open doors: to the side, above the wheels, forward. */
 const SEATS: [number, number, number][] = [
@@ -12,53 +12,6 @@ const SEATS: [number, number, number][] = [
   [0.5, 0.74, -0.95],
   [-0.5, 0.74, -0.95],
 ];
-let blur: THREE.MeshBasicMaterial | null = null;
-/** Four blades at three hundred turns a minute, the way a camera sees them that opens for a two-hundredth of a second. */
-export function disc() {
-  if (!blur) {
-    const N = 512,
-      px = new Uint8Array(N * N * 4),
-      /** metres */ R = 8.15,
-      CHORD = 0.56,
-      /** how far a blade turns while the shutter is open, radians */ SWEEP = 0.157;
-    for (let y = 0; y < N; y++)
-      for (let x = 0; x < N; x++) {
-        const u = ((x + 0.5) / N) * 2 - 1,
-          w = ((y + 0.5) / N) * 2 - 1,
-          r = Math.hypot(u, w),
-          i = (y * N + x) * 4,
-          tip = r > 0.955 && r < 0.985;
-        px[i] = tip ? 108 : 30;
-        px[i + 1] = tip ? 93 : 31;
-        px[i + 2] = tip ? 38 : 28;
-        if (r < 0.05 || r > 1) continue;
-        const f = ((Math.atan2(u, w) + Math.PI) % (Math.PI / 2)) - 0.2,
-          wide = CHORD / (r * R),
-          // for how much of that time a blade was here
-          on = Math.max(0, Math.min(wide, SWEEP, f, wide + SWEEP - f)) / SWEEP;
-        px[i + 3] = 255 * (0.05 + 0.92 * on) * Math.min(1, (r - 0.05) * 20) * Math.min(1, (1 - r) * 60);
-      }
-    const t = new THREE.DataTexture(px, N, N);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.magFilter = THREE.LinearFilter;
-    t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = 8;
-    t.needsUpdate = true;
-    blur = new THREE.MeshBasicMaterial({
-      map: t,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      name: 'rotor',
-    });
-    blur.onBeforeCompile = withFog;
-  }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(16.3, 16.3).rotateX(-Math.PI / 2), blur);
-  m.renderOrder = 3;
-  return m;
-}
 const v = new THREE.Vector3(),
   d = new THREE.Vector3(),
   turn = (y: number) => Math.atan2(Math.sin(y), Math.cos(y));
@@ -70,7 +23,8 @@ export class Chopper {
   readonly vel = new THREE.Vector3();
   yaw = 0;
   /** what it is doing */ state: 'fly' | 'land' | 'down' | 'leave' | 'gone' = 'fly';
-  private rotor: THREE.Object3D;
+  private rotor = new Whirl('rotor', [0, 3.78, -0.1]);
+  private tail = new Whirl('tail', [-0.42, 3.62, -10.5]);
   private to = new THREE.Vector3();
   private speed = 46;
   private dustT = 0;
@@ -85,11 +39,9 @@ export class Chopper {
     dist = 330,
   ) {
     const s = g.world.scenery,
-      body = new THREE.Mesh(s.geometry('heli').meshes[0], g.world.solidMat);
-    this.rotor = disc();
-    this.rotor.position.set(0, 3.78, -0.1);
+      body = new THREE.Mesh(bladeless('heli', s.geometry('heli').meshes[0]), g.world.solidMat);
     body.castShadow = true;
-    this.mesh.add(body, this.rotor);
+    this.mesh.add(body, this.rotor, this.tail);
     this.ground = g.world.physics.floor(lz.x, g.world.valley.field.at(lz.x, lz.z) + 2, lz.z, 0, 6);
     this.at.set(lz.x + Math.sin(from) * dist, 0, lz.z + Math.cos(from) * dist);
     this.at.y = this.over(this.at.x, this.at.z, 46);
@@ -144,14 +96,14 @@ export class Chopper {
   private pose() {
     this.mesh.position.copy(this.at);
     this.mesh.rotation.set(this.tilt, this.yaw, this.bank, 'YXZ');
-    this.rotor.rotation.y = this.spin;
+    this.rotor.spin = this.spin;
+    this.tail.spin = this.spin * 1.5;
   }
   update(dt: number) {
     if (this.state === 'gone') return;
     const { g, at, vel, lz } = this;
-    this.spin -= dt * 9.5;
-    // it has no light of its own
-    blur!.color.setScalar(Math.min(1, 0.06 + g.world.sky.sun.intensity * 0.24));
+    this.spin -= dt * 20;
+    dim(g.world.sky.sun.intensity);
     let face = this.yaw;
     if (this.state === 'fly' || this.state === 'land') {
       const far = Math.hypot(lz.x - at.x, lz.z - at.z);
