@@ -2491,6 +2491,7 @@ export const dam: Plan = (k) => {
       };
     },
     back = down(6.2, -2, 25.5, -37),
+    brow = down(A, 1.6, 6.2, -2),
     chute = down(5.2, -2.4, 24, -37),
     tones = Array.from({ length: n }, () => shadeOf('#c3beb1', 0.9 + k.rnd() * 0.16));
   for (let i = 0; i < n; i++) {
@@ -2526,6 +2527,7 @@ export const dam: Plan = (k) => {
       const wet = bay && Math.abs(z0) < 11,
         s = wet ? chute : back;
       joint(k, s.at(z0, 0.03), s.nor, tones[i], tones[i - 1], s.l);
+      if (!wet) joint(k, brow.at(z0, 0.03), brow.nor, tones[i], tones[i - 1], brow.l);
       if (!wet) joint(k, (u, v) => [-A - 0.03, C - 0.6 - v, z0 + u], [-1, 0, 0], tones[i - 1], tones[i], 5);
     }
     k.at(0, 0, z0 + w, 0, () => k.cslab(prof, w));

@@ -36,6 +36,19 @@ export const DUST: Record<string, string> = {
   crystal: '#aca69a',
   water: '#dbe6ea',
 };
+/** What one round throws up: size and density of the jet, then how many puffs, their size, density and seconds. */
+const HIT = {
+  wood: [0.15, 0.5, 1, 0.09, 0.2, 0.7],
+  cloth: [0.19, 0.6, 1, 0.12, 0.26, 0.9],
+  stone: [0.26, 0.85, 2, 0.17, 0.34, 1.2],
+  soil: [0.42, 0.85, 2, 0.2, 0.4, 1.3],
+} as const;
+/** a place where it has smoked or dusted lately */
+interface Cloud {
+  at: THREE.Vector3;
+  much: number;
+  t: number;
+}
 /** a light breeze moves everything that hangs in the air */
 const WIND = new THREE.Vector3(0.42, 0, 0.24);
 export interface MuzzleLook {
@@ -117,6 +130,7 @@ export class Fx {
   private dt = 1 / 60;
   update(dt: number, cam: THREE.Camera) {
     if (dt > 0) this.dt = Math.min(dt, 0.05);
+    this.clock += dt;
     this.eye.setFromMatrixPosition(cam.matrixWorld);
     cam.getWorldDirection(look);
     for (const o of this.lt) {
@@ -138,6 +152,22 @@ export class Fx {
   }
   private far(at: THREE.Vector3) {
     return at.distanceTo(this.eye);
+  }
+  private clock = 0;
+  private hazy: Cloud[] = [];
+  private dusty: Cloud[] = [];
+  /** The smoke of one gun and the dust of one wall grow denser with every round, but ever more slowly: what the next puff may add. */
+  private thin(list: Cloud[], at: THREE.Vector3) {
+    let c = list.find((q) => q.at.distanceToSquared(at) < 0.8);
+    if (!c) {
+      if (list.length < 16) list.push((c = { at: new THREE.Vector3(), much: 0, t: 0 }));
+      else c = list.reduce((a, b) => (a.t < b.t ? a : b));
+      c.much = 0;
+    }
+    c.at.copy(at);
+    c.much *= Math.exp((c.t - this.clock) * 1.7);
+    c.t = this.clock;
+    return 1 / (1 + 0.55 * c.much++);
   }
 
   // ---------------------------------------------------------------- shots
@@ -183,11 +213,11 @@ export class Fx {
           .add(WIND),
         up: 0.3,
         spray: 0.25,
-        life: 0.9,
-        size: 0.2 * k,
-        grow: 4.2,
+        life: 0.85,
+        size: 0.18 * k,
+        grow: 3.9,
         color: '#c9c7c2',
-        alpha: o.quiet ? 0.1 : 0.17,
+        alpha: (o.quiet ? 0.08 : 0.15) * this.thin(this.hazy, at),
         drag: 2.6,
         fadeOut: 0.9,
         from: 0.12,
@@ -267,17 +297,20 @@ export class Fx {
       });
       return;
     }
-    const soil = mat === 'ground' && !['rock', 'cobble', 'path'].includes(surface);
+    const soil = mat === 'ground' && !['rock', 'cobble', 'path'].includes(surface),
+      m = mat === 'wood' || mat === 'cloth' ? mat : soil ? 'soil' : 'stone',
+      [jet, dense, puffs, size, alpha, life] = HIT[m],
+      thin = this.thin(this.dusty, at);
     // a jet of dust along the wall's normal, and a cloud that stays a little
     p.emit({
       sprite: 'spray',
       at: v.copy(at).addScaledVector(n, 0.16 * k),
       vel: w.copy(n).multiplyScalar(soil ? 2.4 : 1.6),
       life: soil ? 0.42 : 0.3,
-      size: (soil ? 0.42 : 0.26) * k,
+      size: jet * k,
       grow: 1.9,
       color: dust,
-      alpha: 0.85,
+      alpha: dense,
       drag: 5,
       stretch: 0.05,
       gravity: soil ? 4 : 1,
@@ -286,15 +319,15 @@ export class Fx {
     });
     p.emit({
       sprite: 'puff',
-      n: d < 90 ? 2 : 1,
+      n: d < 90 && thin > 0.5 ? puffs : 1,
       at: v.copy(at).addScaledVector(n, 0.1 * k),
       vel: w.copy(n).multiplyScalar(0.7).add(WIND),
       spray: 0.3,
-      life: 1.3,
-      size: 0.2 * k,
-      grow: 3.6,
+      life,
+      size: size * k,
+      grow: 3.4,
       color: dust,
-      alpha: 0.42,
+      alpha: alpha * thin,
       drag: 2.6,
       fadeOut: 0.85,
       from: 0.05,

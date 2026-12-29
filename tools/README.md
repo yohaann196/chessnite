@@ -42,7 +42,8 @@ soldiers walk on, and which square metres lie under a floor or a slab, where no 
 
 Houses and objects are built by the plans in `tools/scenery/*.ts` with the kit in `kit.ts`: walls with openings, roofs,
 stairs, lathes, letters. The kit makes three levels of detail, closes faces that could be seen from behind, and bakes how
-much sky and lamp light reaches every corner, including what the walls throw back. Name the pieces you changed, or `all`:
+much sky and lamp light reaches every corner, including what the walls throw back. Where a wall parts light from dark, the
+faces behind it are cut, so that no light creeps into the next room. Name the pieces you changed, or `all`:
 
 ```bash
 node tools/scenery/pack.ts cottage barn

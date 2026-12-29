@@ -115,6 +115,8 @@ if (!isMainThread) {
         b.healed.map((h) => h[0]).join('/'),
         'turned',
         b.healed.map((h) => h[1]).join('/'),
+        'parted',
+        b.parted,
       );
   }
   writePack(path.join(import.meta.dirname, '../../public/assets/world/structures.bin'), geoms, { spots });

@@ -50,7 +50,8 @@ export const PROPS: Record<string, PropInfo> = {
   drystone: p('stone', 200, 'box', 24),
   ironfence: p('metal', 160, 'box', 16, { open: true }),
   wire: p('metal', 70, 'box', 6, { open: true }),
-  target: p('wood', 90, 'box', 8),
+  // the board on a firing range takes any number of rounds
+  target: p('wood', 1e9, 'box', 0),
   boat: p('wood', 130, 'box', 18),
   // camps and works
   tent: p('cloth', 140, 'none', 12),

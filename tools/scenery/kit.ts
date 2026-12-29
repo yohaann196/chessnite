@@ -90,6 +90,7 @@ export interface Built {
   name: string;
   lods: Mesh[];
   /** faces given a second side and faces turned round, for each level of detail */ healed: number[][];
+  /** strips of faces that lie inside the wall that parts them */ parted: number;
   /** slots closed after lifting, for each level of detail */ sealed: number[];
   /** what was put on what in the finest level because both shared a plane */ laid: Kit['laid'];
   col: { pos: Float32Array; index: Uint32Array } | null;
@@ -132,6 +133,7 @@ export class Kit {
   /** colliders are only made once */
   solid = true;
   healed = [0, 0];
+  parted = 0;
   sealed = 0;
   /** Mud thrown up from the road: everything below this height takes on its colour. */
   mud: { to: number; c: THREE.Color } | null = null;
@@ -1225,6 +1227,79 @@ export class Kit {
       if (!any) break;
     }
   }
+  /**
+   * A face that runs on behind a wall gets corners where the wall begins and where it ends. Without them the light of one room
+   * would creep along it into the next.
+   */
+  private part(shade: Shade, rays: number) {
+    const { p, n, uv, c, d } = this,
+      cuts = new Map<number, number[]>(),
+      out: number[] = [],
+      inside: number[] = [],
+      from = new THREE.Vector3(),
+      to = new THREE.Vector3(),
+      up = new THREE.Vector3(),
+      corner = (a: number, b: number, t: number) => {
+        const m = p.length / 3;
+        for (const [list, w] of [
+          [p, 3],
+          [n, 3],
+          [uv, 2],
+          [c, 3],
+        ] as const)
+          for (let i = 0; i < w; i++) list.push(list[a * w + i] + (list[b * w + i] - list[a * w + i]) * t);
+        d.push(d[a * 2], d[a * 2 + 1]);
+        this.f.push(this.f[a]);
+        return m;
+      },
+      edge = (a: number, b: number) => {
+        const [lo, hi] = a < b ? [a, b] : [b, a],
+          k = lo * 1e7 + hi;
+        let m = cuts.get(k);
+        if (!m) {
+          const w = shade.between(from.fromArray(p, lo * 3), to.fromArray(p, hi * 3), up.fromArray(n, lo * 3), rays);
+          cuts.set(k, (m = w ? w.map((t) => corner(lo, hi, t)) : []));
+        }
+        return a < b ? m : [...m].reverse();
+      },
+      near = (a: number, b: number) => (p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2,
+      four = (list: number[], x: number, y: number, z: number, w: number) =>
+        near(x, z) < near(y, w) ? list.push(x, y, z, 1, x, z, w, 1) : list.push(x, y, w, 1, y, z, w, 1);
+    for (let i = 0; i < this.tri.length; i += 4) {
+      const v = [this.tri[i], this.tri[i + 1], this.tri[i + 2]];
+      if (!this.tri[i + 3]) {
+        out.push(...v, 0);
+        continue;
+      }
+      const e = [0, 1, 2].map((k) => edge(v[k], v[(k + 1) % 3])),
+        many = e.filter((q) => q.length).length;
+      if (!many) out.push(...v, 1);
+      else if (many === 1) {
+        const k = e.findIndex((q) => q.length),
+          [x, y, z] = [v[k], v[(k + 1) % 3], v[(k + 2) % 3]],
+          [a, b] = e[k];
+        out.push(x, a, z, 1, b, y, z, 1);
+        inside.push(a, b, z, 1);
+      } else if (many === 2) {
+        // x is the corner that the wall cuts off
+        const k = (e.findIndex((q) => !q.length) + 2) % 3,
+          [x, y, z] = [v[k], v[(k + 1) % 3], v[(k + 2) % 3]],
+          [a, b] = e[k],
+          [f, g] = e[(k + 2) % 3];
+        out.push(x, a, g, 1);
+        four(out, b, y, z, f);
+        four(inside, a, b, f, g);
+      } else {
+        const [[a, b], [f, g], [h, j]] = e;
+        out.push(v[0], a, j, 1, v[1], f, b, 1, v[2], h, g, 1);
+        four(inside, a, b, f, g);
+        four(inside, a, g, h, j);
+      }
+    }
+    // these come last, so that every corner asks for its light on the side that can be seen
+    this.tri = [...out, ...inside];
+    return inside.length / 4;
+  }
   get triangles() {
     return this.tri.length / 4;
   }
@@ -1680,6 +1755,7 @@ export class Kit {
   /** Bake how much sky every corner sees and how much lamp light reaches it, then weld. */
   finish(limit: number, shade: Shade, rays: number): Mesh {
     if (limit < 1e3) this.refine(limit);
+    if (!this.lod) this.parted = this.part(shade, rays);
     const { p, n, tri } = this,
       V = p.length / 3,
       sky = new Float32Array(V),
@@ -1725,6 +1801,22 @@ export class Kit {
           wgt[one[q]] += much;
         }
       }
+    }
+    // corners that lie inside something take over what the next ones have, or they would throw a shadow into the open
+    for (let pass = 0; pass < 4; pass++) {
+      const more = new Map<number, [number, number, number]>();
+      for (let i = 0; i < tri.length; i += 4)
+        for (let k = 0; k < 3; k++) {
+          const q = one[tri[i + k]];
+          if (wgt[q]) continue;
+          for (const o of [one[tri[i + ((k + 1) % 3)]], one[tri[i + ((k + 2) % 3)]]]) {
+            if (!wgt[o]) continue;
+            const m = more.get(q) ?? [0, 0, 0];
+            more.set(q, [m[0] + sky[o] / wgt[o], m[1] + warm[o] / wgt[o], m[2] + 1]);
+          }
+        }
+      if (!more.size) break;
+      for (const [q, m] of more) [sky[q], warm[q], wgt[q]] = m;
     }
     // identical corners become one
     const map = new Map<string, number>(),
@@ -2051,6 +2143,49 @@ export class Shade {
     this.bounce = glow / rays;
     return back > rays * 0.6 ? -1 : s / rays;
   }
+  /**
+   * Where between two corners of a face a wall stands that keeps the light of one side from the other: how far along it begins
+   * and how far along it ends.
+   */
+  between(a: THREE.Vector3, b: THREE.Vector3, n: THREE.Vector3, rays: number): [number, number] | null {
+    const long = a.distanceTo(b);
+    if (long < 0.15) return null;
+    const way = new THREE.Vector3().subVectors(b, a).divideScalar(long),
+      met: number[] = [];
+    this.beam.origin.copy(a).addScaledVector(n, 0.03);
+    this.beam.direction.copy(way);
+    for (const h of (this.bvh.raycast(this.beam, THREE.DoubleSide, 0.02, long - 0.02) as THREE.Intersection[]).sort(
+      (x, y) => x.distance - y.distance,
+    ))
+      if (!met.length || h.distance - met.at(-1)! > 0.002) met.push(h.distance);
+    if (!met.length) return null;
+    const p = new THREE.Vector3(),
+      light = (t: number): [number, number] | null => {
+        if (t < 0.004 || t > long - 0.004 || met.some((m) => Math.abs(m - t) < 0.004)) return null;
+        const s = this.sky(p.copy(a).addScaledVector(way, t), n, rays);
+        return s < 0 ? null : [s, Math.min(1, this.bounce + this.warm(p, n) * 0.85)];
+      };
+    let most = 0.13,
+      best: [number, number] | null = null;
+    for (let i = 0; i < met.length; i++) {
+      const before = light(met[i] - Math.min(0.04, (met[i] - (met[i - 1] ?? 0)) / 2));
+      if (!before) continue;
+      for (let j = i; j < met.length && met[j] - met[i] < 0.9; j++) {
+        const after = light(met[j] + Math.min(0.04, ((met[j + 1] ?? long) - met[j]) / 2));
+        if (!after) continue;
+        const jump = Math.max(Math.abs(after[0] - before[0]), Math.abs(after[1] - before[1]));
+        if (jump > most) {
+          most = jump;
+          best = [met[i], met[j]];
+        }
+        break;
+      }
+    }
+    if (!best) return null;
+    // a wall as thin as a sheet still needs a corner on either side
+    const thin = Math.max(0, 0.006 - (best[1] - best[0])) / 2;
+    return [Math.max(0.004, best[0] - thin) / long, Math.min(long - 0.004, best[1] + thin) / long];
+  }
   private beam = new THREE.Ray();
   warm(p: THREE.Vector3, n: THREE.Vector3) {
     let s = 0;
@@ -2095,6 +2230,7 @@ export function build(
     name,
     lods,
     healed: kits.map((q) => q.healed),
+    parted: k.parted,
     laid: k.laid,
     sealed: kits.map((q) => q.sealed),
     col: k.ci.length ? { pos: Float32Array.from(k.cp), index: Uint32Array.from(k.ci) } : null,

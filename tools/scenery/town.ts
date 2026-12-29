@@ -484,7 +484,7 @@ export const clocktower: Plan = (k) => {
                 h: 2.7,
                 arch: 'round',
                 jamb: st,
-                fill: door({ kind: 'plank', leaf: '#5d4a3a', frame: '#d8d2c4', open: 104, step: st }),
+                fill: door({ kind: 'plank', leaf: '#6b5643', frame: '#d8d2c4', open: 104, step: st }),
               } as Hole,
             ]
           : []),

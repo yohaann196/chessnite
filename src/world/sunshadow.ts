@@ -178,12 +178,14 @@ export const SUN_SHADOW = /* glsl */ `
     vec2 texel = 1. / l.shadowMapSize, slack = mix( l.shadowBias * vec2( .12, 1. ), vec2( 1e-4, 1.5e-4 ), sunSink );
     vec4 w = c + vec4( 0., .75 * texel.y * sunSink.y, 0., 0. );
     vec2 o = c.xy - .5, q = abs( o ), e = abs( o - uSunFine.xy ) * 2. * uSunFine.z;
-    if ( max( q.x, q.y ) > .5 || c.z > 1. ) return 1.;
-    if ( l.shadowIntensity < 1.5 ) return sunTaps( map, vec3( w.xy, c.z + slack.y ), l.shadowMapSize, vec2( 0., 1. ) );
+    // towards the border they fade into the one shadow picture of the whole valley, see farSun
+    float gone = smoothstep( .44, .493, max( q.x, q.y ) );
+    if ( gone == 1. || c.z > 1. ) return 1.;
+    if ( l.shadowIntensity < 1.5 ) return mix( sunTaps( map, vec3( w.xy, c.z + slack.y ), l.shadowMapSize, vec2( 0., 1. ) ), 1., gone );
     float k = uSunFine.z < 1.5 ? 1. : smoothstep( .82, .97, max( e.x, e.y ) ), s = 0.;
     if ( k < 1. ) s += ( 1. - k ) * sunTaps( map, vec3( ( o - uSunFine.xy ) * uSunFine.z + .5, c.z + slack.x ), l.shadowMapSize, vec2( .5 ) );
     if ( k > 0. ) s += k * sunTaps( map, vec3( w.xy, c.z + slack.y ), l.shadowMapSize, vec2( 0., .5 ) );
-    return s;
+    return mix( s, 1., gone );
   }
 #endif
 `;

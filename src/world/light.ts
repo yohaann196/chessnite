@@ -27,10 +27,16 @@ export const farU = {
 };
 export const FAR_SUN = /* glsl */ `
 uniform highp sampler2DShadow uFarMap; uniform mat4 uFarMat; uniform vec4 uFarNear; uniform vec3 uFarBias; uniform sampler2D uRange; uniform vec2 uRangeAt; uniform sampler2D uLampMap; uniform float uLampOn;
+float farLook(vec4 at, vec2 k, float z) {
+  return mix(mix(textureLod(uFarMap, vec3(at.zw, z), 0.), textureLod(uFarMap, vec3(at.xw, z), 0.), k.x), mix(textureLod(uFarMap, vec3(at.zy, z), 0.), textureLod(uFarMap, vec3(at.xy, z), 0.), k.x), k.y);
+}
 float farSun(vec3 w) {
   vec3 p = (uFarMat * vec4(w, 1.)).xyz; if (max(abs(w.x), abs(w.z)) > 419.) return textureLod(uRange, w.xz * uRangeAt.x + uRangeAt.y, 0.).r; if (max(abs(p.x - .5), abs(p.y - .5)) > .499) return 1.;
-  vec2 q = abs(p.xy - uFarNear.xy) / uFarNear.zw; float z = min(p.z, 1.) - (max(q.x, q.y) < .985 ? uFarBias.x : uFarBias.y), e = uFarBias.z;
-  return .25 * (texture(uFarMap, vec3(p.xy + e * vec2(-.9, -.4), z)) + texture(uFarMap, vec3(p.xy + e * vec2(.4, -.9), z)) + texture(uFarMap, vec3(p.xy + e * vec2(.9, .4), z)) + texture(uFarMap, vec3(p.xy + e * vec2(-.4, .9), z)));
+  // near the camera only for what stands far off; it takes over completely before the finer shadows begin to fade
+  vec2 q = abs(p.xy - uFarNear.xy) / uFarNear.zw; float z = min(p.z, 1.), t = smoothstep(.76, .87, max(q.x, q.y));
+  // a cubic spline over four by four texels from four looks, or slanting edges would have teeth
+  vec2 b = floor(p.xy / uFarBias.z - .5) + .5, f = p.xy / uFarBias.z - b, g = 1. - f, d = f * f * f, m = 4. - 6. * f * f + 3. * d, k = (g * g * g + m) / 6.; vec4 at = vec4(b + m / (6. * k) - 1., b + d / (6. - 6. * k) + 1.) * uFarBias.z;
+  float s = t > 0. ? farLook(at, k, z - uFarBias.y) : 1.; return t < 1. ? mix(farLook(at, k, z - uFarBias.x), s, t) : s;
 }
 /** What the lamps nearby give at a place whose surface faces n, and the direction it comes from: length 1, or 2 for a lamp in a room. */
 vec3 lampAt(vec3 w, vec3 n, out vec3 l) {
