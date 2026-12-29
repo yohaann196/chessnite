@@ -535,6 +535,7 @@ export const lodge: Plan = (k) => {
   for (const x of [0.1, 1.1]) for (const q of [-1, 1]) chair(k, x, -2.0 + q * 0.75, q > 0 ? 180 : 0, '#9a7650', 0.02);
   shelf(k, -2.4, -Z + 0.5, 0, 0.02, 1.6, 2.2, '#9a7650', 'jars');
   for (const x of [1.0, 3.6]) bed(k, x, -1.9, 0, h, false, '#7a3a2a');
+  pendant(k, 0.4, h + rise - 0.2, 0, 1.3, 5.5);
   wallLamp(k, -1.1, 2.2, Z + 0.02);
   k.spot(3.9, 0.02, -3.0, -30);
   k.spot(3.9, h, 1.6, 200);

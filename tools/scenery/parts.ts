@@ -167,6 +167,23 @@ export const win =
   };
 
 // ------------------------------------------------------------------ doors
+/** A panel with a moulding round it, `z` in front of the middle of a door; what lies inside can be of something else. */
+const moulded = (k: Kit, x: number, y: number, w: number, h: number, z: number, paint: Paint, inside = paint) => {
+  const ring = (d: number, e: number): V3[] =>
+      [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].map(([a, b]) => [x + a * (w / 2 - d), y + b * (h / 2 - d), z + e]),
+    rings = [ring(0, 0), ring(0.014, 0.017), ring(0.026, 0.017), ring(0.042, 0.009)];
+  for (let r = 0; r < 3; r++)
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      k.poly([rings[r][i], rings[r][j], rings[r + 1][j], rings[r + 1][i]], paint, { cut: false });
+    }
+  k.poly(rings[3], inside, { cut: false });
+};
 export interface DoorStyle {
   leaf?: string;
   frame?: string;
@@ -237,50 +254,23 @@ export const door =
             k.box([lw * 0.7, 0.045, 0.012], [m + s * lw * 0.13, y, 0.03], P('paint', IRON), { cut: false });
         } else {
           const cols = lw > 0.75 ? 2 : 1,
+            pw = (lw - 0.13 * (cols + 1)) / cols,
             rows =
               kind === 'glazed'
-                ? [
-                    [0.12, 0.62],
-                    [0.74, 1.0],
-                  ]
+                ? [[0.1, 0.4]]
                 : [
                     [0.1, 0.36],
                     [0.42, 0.72],
                     [0.78, 0.94],
                   ];
-          rows.forEach(([a, b], r) => {
-            for (let c = 0; c < cols; c++) {
-              const pw = (lw - 0.13 * (cols + 1)) / cols,
-                x = m - lw / 2 + 0.13 + pw / 2 + c * (pw + 0.13);
-              if (kind === 'glazed' && r === 1) continue;
-              for (const q of [-1, 1]) {
-                k.box([pw, (b - a) * lh, 0.012], [x, ((a + b) / 2) * lh, q * 0.029], paint, { cut: false, skip: q > 0 ? 'z' : 'Z' });
-                k.box([pw - 0.09, (b - a) * lh - 0.09, 0.012], [x, ((a + b) / 2) * lh, q * 0.038], paint, {
-                  cut: false,
-                  skip: q > 0 ? 'z' : 'Z',
-                });
-              }
-            }
-          });
-          if (kind === 'glazed')
-            for (const q of [-1, 1])
-              k.poly(
-                q > 0
-                  ? [
-                      [m - lw / 2 + 0.12, lh * 0.52, 0.027],
-                      [m + lw / 2 - 0.12, lh * 0.52, 0.027],
-                      [m + lw / 2 - 0.12, lh * 0.93, 0.027],
-                      [m - lw / 2 + 0.12, lh * 0.93, 0.027],
-                    ]
-                  : [
-                      [m + lw / 2 - 0.12, lh * 0.52, -0.027],
-                      [m - lw / 2 + 0.12, lh * 0.52, -0.027],
-                      [m - lw / 2 + 0.12, lh * 0.93, -0.027],
-                      [m + lw / 2 - 0.12, lh * 0.93, -0.027],
-                    ],
-                P('glass', '#23272a'),
-                { cut: false },
-              );
+          // both faces alike
+          for (const side of [0, 180])
+            k.at(m, 0, 0, side, () => {
+              for (const [a, b] of rows)
+                for (let c = 0; c < cols; c++)
+                  moulded(k, (c - (cols - 1) / 2) * (pw + 0.13), ((a + b) / 2) * lh, pw, (b - a) * lh, 0.025, paint);
+              if (kind === 'glazed') moulded(k, 0, lh * 0.715, lw - 0.24, lh * 0.43, 0.025, paint, P('glass', '#23272a'));
+            });
         }
         for (const q of [-1, 1]) {
           const x = m - s * (lw / 2 - 0.08);

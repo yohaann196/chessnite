@@ -107,7 +107,8 @@ export function* decoding(buf: ArrayBuffer) {
       o.normalAo[k * 4] = (dx * l * 0.5 + 0.5) * 255;
       o.normalAo[k * 4 + 1] = (dz * l * 0.5 + 0.5) * 255;
       o.normalAo[k * 4 + 2] = Math.min(255, ao * 4.6);
-      o.normalAo[k * 4 + 3] = 255;
+      // 0 where a floor covers the ground, so that no grass grows through it
+      o.normalAo[k * 4 + 3] = (S.bare[k >> 3] >> (k & 7)) & 1 ? 0 : 255;
     }
     yield;
   }

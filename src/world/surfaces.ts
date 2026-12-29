@@ -199,14 +199,14 @@ vec3 sfN, sfBend; float sfSnow, sfDirt;\n#define LAMP_FACE nonPerturbedNormal\n$
         float sfRun = texture(uNoise, vec2(sfW.x * .55, sfW.y * .035)).g;
         sfDirt = 0.;
         if (vLayer != ${SURFACE.glass}) {
-          sfDirt = smoothstep(.62, .12, vSky + (sfB - .5) * .34) * .6 * step(.16, vSky) + smoothstep(.58, .92, sfRun) * .16 * (1. - sfUp);
+          sfDirt = smoothstep(.62, .12, vSky + (sfB - .5) * .34) * .6 * smoothstep(.12, .36, vSky) + smoothstep(.58, .92, sfRun) * .16 * (1. - sfUp);
           diffuseColor.rgb *= (.84 + .32 * sfA) * mix(vec3(1.), vec3(.60, .54, .46), sfDirt);
         } else if (vGlow < .02) {
           // dust that the rain has run through; behind it, it is dark
           sfDirt = smoothstep(.38, .95, sfA * .55 + sfRun * .4 + sfB * .25);
           diffuseColor.rgb = mix(diffuseColor.rgb * .4, vec3(.34, .31, .26), .05 + sfDirt * .16);
         } else if (vGlow > .5) diffuseColor.rgb = mix(vec3(.30, .32, .31), diffuseColor.rgb, clamp(uLamp * 5. - 1., 0., 1.)); // a street lamp by day
-        sfSnow = clamp((1. - vColor.a) * smoothstep(.35, .75, sfG.y * (gl_FrontFacing ? 1. : -1.) + (sfB - .5) * .3) * 1.3, 0., 1.);
+        sfSnow = clamp((1. - vColor.a) * smoothstep(.35, .75, sfG.y * (gl_FrontFacing ? 1. : -1.) + (sfB - .5) * .3) * 1.3, 0., 1.) * smoothstep(.3, .6, vSky); // none falls indoors
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .89, .93), sfSnow);`,
         )
         .replace(

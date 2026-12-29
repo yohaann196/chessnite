@@ -617,6 +617,8 @@ export class Kit {
             len = Math.hypot(r1 - r0, h1 - h0);
           if (len < 1e-5) continue;
           const [n0, n1] = o.smooth ? [round(i), round(i + 1)] : [out(i), out(i)],
+            // a round floor is laid straight, not in a ring
+            level = Math.abs(h1 - h0) < Math.abs(r1 - r0) * 0.15,
             vs: { p: V3; n: V3; u: number; v: number }[] = [],
             t: number[] = [];
           for (let s = 0; s <= seg; s++) {
@@ -624,8 +626,8 @@ export class Kit {
               sn = Math.sin(a),
               cs = Math.cos(a);
             vs.push(
-              { p: [sn * r0, h0, cs * r0], n: [sn * n0[0], n0[1], cs * n0[0]], u: a * R, v: v0 },
-              { p: [sn * r1, h1, cs * r1], n: [sn * n1[0], n1[1], cs * n1[0]], u: a * R, v: v0 + len },
+              { p: [sn * r0, h0, cs * r0], n: [sn * n0[0], n0[1], cs * n0[0]], u: level ? sn * r0 : a * R, v: level ? -cs * r0 : v0 },
+              { p: [sn * r1, h1, cs * r1], n: [sn * n1[0], n1[1], cs * n1[0]], u: level ? sn * r1 : a * R, v: level ? -cs * r1 : v0 + len },
             );
             if (s) {
               const b = (s - 1) * 2;
@@ -1665,6 +1667,14 @@ export class Kit {
       wgt = new Float32Array(V),
       warm = new Float32Array(V),
       tries = new Uint8Array(V),
+      // corners of one material that touch and face the same way share their light, or the seams of a wall would show
+      same = new Map<string, number>(),
+      one = Int32Array.from({ length: V }, (_, q) => {
+        const k = `${[0, 1, 2].map((i) => Math.round(p[q * 3 + i] * 400))},${[0, 1, 2].map((i) => Math.round(n[q * 3 + i] * 12))},${this.d[q * 2]},${[0, 1, 2].map((i) => Math.round(this.c[q * 3 + i] * 50))}`,
+          first = same.get(k);
+        if (first === undefined) same.set(k, q);
+        return first ?? q;
+      }),
       a = new THREE.Vector3(),
       nn = new THREE.Vector3(),
       cen = new THREE.Vector3(),
@@ -1691,9 +1701,9 @@ export class Kit {
           let s = shade.sky(a, nn, rays);
           for (let k = 0; k < 3 && under > 0.003; k++) s = Math.max(s, shade.sky(a.addScaledVector(nn, under * 0.6), nn, rays));
           if (s < 0) continue;
-          sky[q] += s * much;
-          warm[q] += shade.warm(a, nn) * much;
-          wgt[q] += much;
+          sky[one[q]] += s * much;
+          warm[one[q]] += (shade.warm(a, nn) * 0.85 + shade.bounce * 0.6) * much;
+          wgt[one[q]] += much;
         }
       }
     }
@@ -1701,11 +1711,16 @@ export class Kit {
     const map = new Map<string, number>(),
       to = new Int32Array(V),
       keep: number[] = [];
+    for (let i = 0; i < V; i++)
+      if (one[i] === i) {
+        const w = wgt[i] || 1,
+          s = wgt[i] ? sky[i] / w : 0.35;
+        sky[i] = Math.round(Math.min(1, s + (1 - s) * this.canvas) * 63) / 63;
+        warm[i] = Math.round(Math.min(1, warm[i] / w) * 31) / 31;
+      }
     for (let i = 0; i < V; i++) {
-      const w = wgt[i] || 1,
-        s = wgt[i] ? sky[i] / w : 0.35;
-      sky[i] = Math.round(Math.min(1, s + (1 - s) * this.canvas) * 63) / 63;
-      warm[i] = Math.round(Math.min(1, warm[i] / w) * 31) / 31;
+      sky[i] = sky[one[i]];
+      warm[i] = warm[one[i]];
       const k = `${Math.round(p[i * 3] * 500)},${Math.round(p[i * 3 + 1] * 500)},${Math.round(p[i * 3 + 2] * 500)},${Math.round(n[i * 3] * 60)},${Math.round(n[i * 3 + 1] * 60)},${Math.round(n[i * 3 + 2] * 60)},${Math.round(this.uv[i * 2] * 512)},${Math.round(this.uv[i * 2 + 1] * 512)},${Math.round(this.c[i * 3] * 99)},${Math.round(this.c[i * 3 + 1] * 99)},${this.d[i * 2]},${this.d[i * 2 + 1]},${this.f[i]},${Math.round(sky[i] * 20)}`;
       let t = map.get(k);
       if (t === undefined) {
@@ -1980,11 +1995,23 @@ export class Shade {
   }
   private q = new THREE.Quaternion();
   private i = 0;
+  /** lamp light that comes back from everything round the point `sky` was asked about last */ bounce = 0;
+  private lit = new Map<string, number>();
+  private m = new THREE.Vector3();
+  /** Lamp light on a surface that a ray has met; asked about often, so it is remembered for each half metre. */
+  private glow(h: THREE.Intersection, d: THREE.Vector3) {
+    const back = h.face!.normal.dot(d) > 0,
+      k = `${h.faceIndex},${back},${Math.round(h.point.x * 2)},${Math.round(h.point.y * 2)},${Math.round(h.point.z * 2)}`;
+    let v = this.lit.get(k);
+    if (v === undefined) this.lit.set(k, (v = this.warm(h.point, this.m.copy(h.face!.normal).multiplyScalar(back ? -1 : 1))));
+    return v;
+  }
   /** 1 in the open, about 0.2 inside a room, 0 in a corner. Below 0: this point is inside something. */
   sky(p: THREE.Vector3, n: THREE.Vector3, rays: number) {
     this.q.setFromUnitVectors(Z, n);
     let s = 0,
-      back = 0;
+      back = 0,
+      glow = 0;
     const step = Math.floor(256 / rays);
     this.i = (this.i + 1) % step;
     this.ray.origin.copy(p).addScaledVector(n, 0.012);
@@ -1994,23 +2021,26 @@ export class Shade {
         g = this.ground && d.y < -1e-3 && this.ray.origin.y > 0 ? this.ray.origin.y / -d.y : 1e9;
       if (h && h.distance < g) {
         if (h.face!.normal.dot(d) > 0) back++;
+        else if (this.lamps.length) glow += this.glow(h, d);
         s += 0.3 * Math.min(1, h.distance / 3.4);
       } else if (g < 1e8) s += 0.42 + 0.58 * Math.min(1, g / 1.3);
       else s += 1;
     }
+    this.bounce = glow / rays;
     return back > rays * 0.6 ? -1 : s / rays;
   }
+  private beam = new THREE.Ray();
   warm(p: THREE.Vector3, n: THREE.Vector3) {
     let s = 0;
     for (const l of this.lamps) {
-      const d = this.ray.direction.subVectors(l.at, p),
+      const d = this.beam.direction.subVectors(l.at, p),
         r = d.length();
       if (r > l.r * 2.2) continue;
       d.multiplyScalar(1 / r);
       const c = d.dot(n) * 0.85 + 0.15;
       if (c <= 0) continue;
-      this.ray.origin.copy(p).addScaledVector(n, 0.012);
-      const h = this.bvh.raycastFirst(this.ray, THREE.DoubleSide, 0, Math.max(0, r - 0.32));
+      this.beam.origin.copy(p).addScaledVector(n, 0.012);
+      const h = this.bvh.raycastFirst(this.beam, THREE.DoubleSide, 0, Math.max(0, r - 0.32));
       if (h) continue;
       s += (c * (1 - Math.min(1, r / (l.r * 2.2))) ** 1.4) / (0.35 + (r / l.r) ** 2 * 2.2);
     }

@@ -36,9 +36,9 @@ float hT(vec2 p) { return texelFetch(uHeight, clamp(ivec2(p), ivec2(0), ivec2(10
 float hG(vec2 w) { vec2 p = w + 512., i = floor(p), f = p - i; float a = hT(i), b = hT(i + vec2(1, 0)), c = hT(i + vec2(0, 1)), d = hT(i + vec2(1)); return f.x > f.y ? a + f.x * (b - a) + f.y * (d - b) : a + f.y * (c - a) + f.x * (d - c); }
 `;
 const NORMAL = /* glsl */ `
-vec2 c = floor((uC - aInst.xy) / uCell + .5) * uCell + aInst.xy; float R = length(c - uC), edge = R / (uCell * .5); vec2 gu = (c + 512.) / 1024.; vec3 na = textureLod(uNA, gu, 0.).rgb; vec4 t0 = textureLod(uT0, gu, 0.); float hy = hG(c);
+vec2 c = floor((uC - aInst.xy) / uCell + .5) * uCell + aInst.xy; float R = length(c - uC), edge = R / (uCell * .5); vec2 gu = (c + 512.) / 1024.; vec4 na = textureLod(uNA, gu, 0.); vec4 t0 = textureLod(uT0, gu, 0.); float hy = hG(c);
 float cover = 1. - dot(textureLod(uWA, gu, 0.), vec4(1.)) - dot(textureLod(uWB, gu, 0.), vec4(1.)); vec4 nz = textureLod(uNoise, c * .021, 0.), nf = textureLod(uNoise, c * .13, 0.); float k = smoothstep(.42, .8, cover + (aInst.w - .5) * .4) * smoothstep(1., .8, edge) * step(uHole, R + aInst.z * 5.) * step(.25, hy);
-vec3 gN = vec3(na.r * 2. - 1., 0., na.g * 2. - 1.); gN.y = sqrt(max(.05, 1. - dot(gN.xz, gN.xz))); k *= smoothstep(.62, .8, gN.y) * step(textureLod(uMown, (floor(c * .25) + 128.5) / 256., 0.).r, .001) * step(uPatch.z, length(c - uPatch.xy)) * smoothstep(.6, 2.2, distance(vec3(c.x, hy + .3, c.y), cameraPosition));
+vec3 gN = vec3(na.r * 2. - 1., 0., na.g * 2. - 1.); gN.y = sqrt(max(.05, 1. - dot(gN.xz, gN.xz))); k *= smoothstep(.62, .8, gN.y) * step(.8, na.a) * step(textureLod(uMown, (floor(c * .25) + 128.5) / 256., 0.).r, .001) * step(uPatch.z, length(c - uPatch.xy)) * smoothstep(.6, 2.2, distance(vec3(c.x, hy + .3, c.y), cameraPosition));
 float yaw = aInst.z * 6.283, cs = cos(yaw), sn = sin(yaw); vec3 objectNormal = normalize(gN * 1.6 + vec3(aRoot.x * cs - aRoot.z * sn, 0., aRoot.x * sn + aRoot.z * cs) * .5);`;
 const BEND = /* glsl */ `
 float gust = textureLod(uNoise, c * .009 - uWind.xy * uTime * .055, 0.).r; vec2 wd = uWind.xy * ((gust - .35) * 1.0 + sin(uTime * 2.6 + c.x * .8 + c.y * .6) * .08) * uWind.z; off.xz += wd * t * t * ht;

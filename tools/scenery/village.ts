@@ -235,6 +235,7 @@ export const cottage: Plan = (k) => {
   bed(k, 2.3, -1.6, -90, h, false, '#5c6b4a');
   rug(k, 1.6, -0.9, 1.4, 1.9, '#7a4a3a');
   pendant(k, 0.3, h - 0.16, 0.6, 0.5, 5);
+  pendant(k, 0.9, h + rise - 0.2, 0, 1.05, 5);
   wallLamp(k, -0.35, 2.35, Z + 0.05);
   k.spot(2.6, 0.02, -2.3, 0);
   k.spot(2.6, h, 1.1, 180);

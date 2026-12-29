@@ -514,8 +514,8 @@ const gentle = (x: number, z: number, g: number, max: number) => {
     padW = new Float32Array(N * N);
   for (const r of rects)
     if (r.big) {
-      // rows of houses share one level
-      const h = field.at(r.x, r.z);
+      // rows of houses share one level, and so does everything on the airfield
+      const h = inStrip(r.x, r.z) < 2 ? W.STRIP.h : field.at(r.x, r.z);
       eachCell(r, 5, N, 1, 0, (i, j, d) => {
         const w = 1 - smooth(0.7, 5, d),
           q = j * N + i;
@@ -560,6 +560,54 @@ const gentle = (x: number, z: number, g: number, max: number) => {
     }
 }
 log('pads');
+/** Where a floor, a slab or a heap covers the ground, one square metre at a time: nothing grows through it. */
+const bare = new Uint8Array(1024 * 1024);
+{
+  const a = new THREE.Vector3(),
+    b = new THREE.Vector3(),
+    c = new THREE.Vector3(),
+    n = new THREE.Vector3(),
+    area = new Float32Array(1024 * 1024);
+  for (const l of LAYOUT) {
+    const g = pack.entries.get(l.p)!.meshes.at(-1)!,
+      m = placeMatrix(l, (x, z) => field.at(x, z)),
+      p = g.attributes.position,
+      ix = g.index!,
+      // earth that has come up through a floor counts as well, as long as there is a roof over it
+      sunk = new Map<number, number>(),
+      roof = new Set<number>();
+    for (let i = 0; i < ix.count; i += 3) {
+      a.fromBufferAttribute(p, ix.getX(i)).applyMatrix4(m);
+      b.fromBufferAttribute(p, ix.getX(i + 1))
+        .applyMatrix4(m)
+        .sub(a);
+      c.fromBufferAttribute(p, ix.getX(i + 2))
+        .applyMatrix4(m)
+        .sub(a);
+      const s = n.crossVectors(b, c).length() / 2,
+        level = n.y >= s; // not steeper than 60 degrees, and no ceiling
+      const k = Math.ceil(s / 0.02);
+      for (let j = 0; j < k; j++) {
+        // evenly spread points
+        let u = (0.5 + j * 0.7548776662466927) % 1,
+          v = (0.5 + j * 0.5698402909980532) % 1;
+        if (u + v > 1) [u, v] = [1 - u, 1 - v];
+        const x = a.x + u * b.x + v * c.x,
+          z = a.z + u * b.z + v * c.z,
+          h = a.y + u * b.y + v * c.y - field.at(x, z),
+          q = Math.floor(z + H2) * 1024 + Math.floor(x + H2);
+        if (h > 1.9) roof.add(q);
+        if (!level || area[q] === undefined) continue;
+        if (h > -0.08 && h < 0.45) area[q] += s / k;
+        else if (h > -0.7 && h < 0) sunk.set(q, (sunk.get(q) ?? 0) + s / k);
+      }
+    }
+    for (const [q, v] of sunk) if (roof.has(q)) area[q] += v;
+  }
+  area.forEach((v, q) => (bare[q] = +(v > 0.3)));
+  log(`${bare.reduce((s, v) => s + v, 0)} square metres under floors`);
+}
+const isBare = (x: number, z: number) => !!bare[Math.floor(z + H2) * 1024 + Math.floor(x + H2)];
 
 // ---------------------------------------------------------------- 5. what the ground is made of
 const M = 512,
@@ -755,7 +803,9 @@ const roadAt = (x: number, z: number) =>
   roadD[Math.max(0, Math.min(N - 1, Math.round(z + H2))) * N + Math.max(0, Math.min(N - 1, Math.round(x + H2)))];
 /** Nothing with roots grows out of a yard. A boulder keeps clear of walls and roads, and never lies across a crest. */
 const rests = (name: string, x: number, z: number, s: number) => {
-  if (NATURE[name].kind !== 'rock') return wAt(PATH, x, z) < 0.5 || roadAt(x, z) < 4;
+  if (isBare(x, z)) return false;
+  // what grows knee-high has been driven down where a road is in use
+  if (NATURE[name].kind !== 'rock') return wAt(PATH, x, z) < 0.5 || (roadAt(x, z) < 4 && /^(weeds|tuft|stone)/.test(name));
   const r = size[name].crown * s * 0.85;
   if (!clearOf(x, z, r) || roadAt(x, z) < r + 1.5) return false;
   for (let a = 0; a < 4 && r > 0.7; a++) {
@@ -1290,7 +1340,9 @@ plants.forEach((p, i) => {
     (v, k) => (pp[k * np + i] = v),
   );
 });
-const secs: Record<string, Uint8Array> = { lo8, hi8, weights: planes, ao, tint: tp, plants: pp, nav, shut, lamps: lampBytes };
+const bits = new Uint8Array(bare.length / 8);
+bare.forEach((v, q) => (bits[q >> 3] |= v << (q & 7)));
+const secs: Record<string, Uint8Array> = { lo8, hi8, weights: planes, ao, bare: bits, tint: tp, plants: pp, nav, shut, lamps: lampBytes };
 const head = Buffer.from(
   JSON.stringify({
     min: mn,

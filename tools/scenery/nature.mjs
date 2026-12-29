@@ -682,12 +682,13 @@ rock('stone1', { seed: 5, cuts: 9, s: [0.3, 0.2, 0.25], t: 90, surf: 'rock' });
 rock('stone2', { seed: 6, cuts: 8, s: [0.2, 0.13, 0.24], t: 70, surf: 'rock' });
 
 // ------------------------------------------------------------------ small plants
-/** An upright card. */
+/** An upright card; `foot`: how wide it is at the ground, compared with the top. */
 function card(g, x, z, ry, w, h, layer, uv = [0, 0, 1, 1], o = {}) {
   const c = Math.cos(ry),
     s = Math.sin(ry),
     b = g.n,
     lean = o.lean ?? 0,
+    foot = o.foot ?? 1,
     y = o.y ?? -0.07;
   for (const [a, t] of [
     [-0.5, 1],
@@ -695,7 +696,8 @@ function card(g, x, z, ry, w, h, layer, uv = [0, 0, 1, 1], o = {}) {
     [0.5, 0],
     [0.5, 1],
   ]) {
-    const p = V(x + c * a * w - s * lean * t, y + h * t, z + s * a * w + c * lean * t);
+    const q = a * w * (t ? 1 : foot),
+      p = V(x + c * q - s * lean * t, y + h * t, z + s * q + c * lean * t);
     g.v(
       p,
       V(-s * 0.35, 1, c * 0.35).normalize(),
@@ -822,7 +824,7 @@ plant(
   },
   0.25,
 );
-plant('yarrow', (g, lod, r) => cards(g, r, [4, 3, 2][lod], 0.2, 0.34, 0.68, 'yarrow', [0.12, 0, 0.88, 1]), 0.7);
+plant('yarrow', (g, lod, r) => cards(g, r, [4, 3, 2][lod], 0.14, 0.34, 0.74, 'yarrow', [0.12, 0, 0.88, 1], { foot: 0.22, y: -0.1 }), 0.7);
 plant('horsetail', (g, lod, r) => cards(g, r, [7, 4, 2][lod], 0.4, 0.3, 0.8, 'horsetail', [0.02, 0, 0.48, 1]), 0.8);
 plant('chervil', (g, lod, r) => cards(g, r, [6, 4, 2][lod], 0.3, 0.34, 0.9, 'horsetail', [0.52, 0, 0.98, 1]), 0.9);
 /** Three metres square of standing wheat. */

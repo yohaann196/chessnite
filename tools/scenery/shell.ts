@@ -382,6 +382,119 @@ export function bed(k: Kit, x: number, z: number, ry = 0, y = 0, two = true, cov
     k.cbox([w, 0.65, 2], [0, 0.33, 0]);
   });
 }
+const CLOTHS = [
+    '#3b2320',
+    '#2a312a',
+    '#252d3a',
+    '#54442b',
+    '#3a2c22',
+    '#4b453c',
+    '#4f2522',
+    '#1f2527',
+    '#5f5b4d',
+    '#37453f',
+    '#6a5232',
+    '#7f7762',
+  ],
+  LABELS = ['#a88d52', '#b9b29e', '#857a60', '#1d1b19'];
+/**
+ * Books on a board from x0 to x1: thin volumes with rounded backs, some in sets, some with a label, and here and
+ * there a gap where the next one leans or a few lie flat.
+ */
+function books(k: Kit, x0: number, x1: number, y: number, room: number) {
+  const paper = P('flat', '#9c937c');
+  let x = x0,
+    last: { x: number; h: number; d: number; c: string } | null = null;
+  const side = (at: number, h: number, d: number, c: string, way: 1 | -1) =>
+      k.poly(
+        way < 0
+          ? [
+              [at, y, -0.06],
+              [at, y, d],
+              [at, y + h, d],
+              [at, y + h, -0.06],
+            ]
+          : [
+              [at, y, d],
+              [at, y, -0.06],
+              [at, y + h, -0.06],
+              [at, y + h, d],
+            ],
+        P('cloth', c, { u: 0.5 }),
+        { cut: false },
+      ),
+    end = () => {
+      if (last) side(last.x, last.h, last.d, last.c, 1);
+      last = null;
+    },
+    book = (w: number, h: number, d: number, c: string, label: string | null, lean = 0) => {
+      const sn = Math.sin(lean),
+        cs = Math.cos(lean),
+        foot = x + h * sn,
+        at = (a: number, b: number, z: number): [number, number, number] => [foot + a * cs - b * sn, y + a * sn + b * cs, z],
+        // the back of a book is a little round, which only its light shows
+        back = (b0: number, b1: number, col: string) =>
+          k.mesh(
+            [
+              { p: at(0, b0, d), n: [-0.6, 0, 0.8], u: x, v: b0 },
+              { p: at(w, b0, d), n: [0.6, 0, 0.8], u: x + w, v: b0 },
+              { p: at(w, b1, d), n: [0.6, 0, 0.8], u: x + w, v: b1 },
+              { p: at(0, b1, d), n: [-0.6, 0, 0.8], u: x, v: b1 },
+            ],
+            [0, 1, 2, 0, 2, 3],
+            P('cloth', col, { u: 0.5 }),
+          );
+      if (label) {
+        back(0, h * 0.64, c);
+        back(h * 0.64, h * 0.8, label);
+        back(h * 0.8, h, c);
+      } else back(0, h, c);
+      k.poly([at(0, h, d), at(w, h, d), at(w, h, -0.06), at(0, h, -0.06)], paper, { cut: false });
+      if (lean) {
+        end();
+        for (const a of [0, w]) {
+          const f: [number, number, number][] = [at(a, 0, -0.06), at(a, 0, d), at(a, h, d), at(a, h, -0.06)];
+          k.poly(a ? f.reverse() : f, P('cloth', c, { u: 0.5 }), { cut: false });
+        }
+        x = foot + w * cs + 0.004;
+        return;
+      }
+      if (last && (last.h > h + 0.004 || last.d > d + 0.004)) end();
+      if (!last || last.h < h - 0.004 || last.d < d - 0.004) side(x, h, d, c, -1);
+      last = { x: x + w, h, d, c };
+      x += w + 0.0015;
+    },
+    c = () => k.pick(CLOTHS),
+    some = (p: number) => (k.rnd() < p ? k.pick(LABELS) : null),
+    size = (): [number, number, number] => [
+      0.018 + k.rnd() ** 2 * 0.036,
+      Math.min(room - 0.03, 0.18 + k.rnd() * 0.09),
+      0.085 + k.rnd() * 0.035,
+    ];
+  while (x < x1 - 0.06) {
+    const r = k.rnd();
+    if (r < 0.06 && x < x1 - 0.3) {
+      end();
+      let up = y;
+      for (let n = 2 + Math.floor(k.rnd() * 3); n > 0; n--) {
+        const w = 0.2 + k.rnd() * 0.05,
+          t = 0.022 + k.rnd() * 0.028;
+        k.box([w, t, 0.17], [x + 0.15 + k.rnd() * 0.01, up + t / 2, 0.025], P('cloth', c(), { u: 0.5 }), { cut: false, skip: 'zy' });
+        up += t;
+      }
+      x += 0.3;
+    } else if (r < 0.13 && last && x < x1 - 0.2) {
+      const [w, h, d] = size();
+      book(w, Math.min(h, (last as { h: number }).h), d, c(), some(0.4), 0.14 + k.rnd() * 0.14);
+    } else if (r > 0.76) {
+      const [w, h, d] = size(),
+        col = c(),
+        label = some(0.8);
+      for (let n = 3 + Math.floor(k.rnd() * 6); n > 0 && x < x1 - w - 0.02; n--) book(w + 0.012, h + 0.01, d, col, label);
+    } else book(...size(), c(), some(0.4));
+  }
+  end();
+}
 export function shelf(
   k: Kit,
   x: number,
@@ -397,42 +510,33 @@ export function shelf(
   k.at(x, y, z, ry, () => {
     k.box([w, h, 0.03], [0, h / 2, -0.15], F(c), { cut: false });
     for (const a of [-1, 1]) k.box([0.04, h, 0.32], [a * (w / 2), h / 2, 0], F(c), { cut: false });
-    const n = Math.round(h / 0.4);
+    const n = Math.round(h / (fill === 'books' ? 0.34 : 0.4));
     for (let i = 0; i <= n; i++) {
       const yy = (i / n) * (h - 0.04) + 0.02;
       k.box([w, 0.03, 0.32], [0, yy, 0], F(c), { cut: false });
       if (i === n || fill === 'none') continue;
+      if (fill === 'books') {
+        books(k, -w / 2 + 0.03, w / 2 - 0.03, yy + 0.015, (h - 0.04) / n - 0.03);
+        continue;
+      }
       let xx = -w / 2 + 0.04;
       while (xx < w / 2 - 0.1) {
-        if (fill === 'books') {
-          const bw = (h > 2.6 ? 0.1 : 0.06) + k.rnd() * 0.1,
-            bh = 0.2 + k.rnd() * 0.09;
-          if (k.rnd() > 0.12)
-            k.box(
-              [bw, bh, 0.19],
-              [xx + bw / 2, yy + 0.015 + bh / 2, 0.03],
-              P('flat', k.pick(['#6b2a24', '#2f3f2f', '#28344a', '#8a6a3a', '#4a3326', '#5b5247', '#7c2f2a', '#c2b48f'])),
-              { cut: false, skip: 'zy' },
-            );
-          xx += bw + 0.004;
-        } else {
-          const r = 0.045 + k.rnd() * 0.03,
-            bh = 0.12 + k.rnd() * 0.14;
-          if (k.rnd() > 0.25)
-            k.lathe(
-              [
-                [r, 0],
-                [r, bh * 0.7],
-                [r * 0.4, bh * 0.85],
-                [r * 0.4, bh],
-                [0, bh],
-              ],
-              [xx + r, yy + 0.015, 0],
-              P('glass', k.pick(['#4c5b3a', '#6a4a2a', '#b9b29c', '#39444c'])),
-              7,
-            );
-          xx += r * 2 + 0.03;
-        }
+        const r = 0.045 + k.rnd() * 0.03,
+          bh = 0.12 + k.rnd() * 0.14;
+        if (k.rnd() > 0.25)
+          k.lathe(
+            [
+              [r, 0],
+              [r, bh * 0.7],
+              [r * 0.4, bh * 0.85],
+              [r * 0.4, bh],
+              [0, bh],
+            ],
+            [xx + r, yy + 0.015, 0],
+            P('glass', k.pick(['#4c5b3a', '#6a4a2a', '#b9b29c', '#39444c'])),
+            7,
+          );
+        xx += r * 2 + 0.03;
       }
     }
     k.cbox([w, h, 0.34], [0, h / 2, 0]);

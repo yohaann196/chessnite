@@ -22,9 +22,11 @@ import { caseTable, dropName, Loot, supplyTable, type Chest, type Drop } from '.
 import { Overlay } from '../ui/overlay';
 import { hearRadio, resetHud, toast, ui, type ModeId } from '../ui/state';
 import { fogU } from '../world/fog';
+import { worldU } from '../world/light';
 import { settleSurfaces, sharpenSurfaces } from '../world/surfaces';
 import { loadWorldAssets, World, WORLD_STEPS } from '../world/world';
 import { CameraRig } from './cameraRig';
+import { Eyes } from './eyes';
 import { Governor, SLOW } from './governor';
 import { Input } from './input';
 import { PlayerController, type Interactable } from './player';
@@ -84,6 +86,7 @@ export class Game {
   private slowK = 1;
   private frames = 0;
   readonly pace = new Governor();
+  private eyes = new Eyes();
   private raf = 0;
   private w = 1;
   private h = 1;
@@ -448,7 +451,9 @@ export class Game {
     this.push(dt);
     this.world.update(still ? 0 : k, cam, this.focus);
     this.world.prepare(this.renderer.gl, cam.position);
-    this.renderer.exposure = this.world.sky.exposure;
+    if (!still) this.eyes.update(k, cam.position, this.world.physics);
+    // by night the lamps make a room brighter than the world outside
+    this.renderer.exposure = this.world.sky.exposure * (1 + this.eyes.dim * 0.35 * (1 - worldU.uLamp.value));
     this.fx.contact.update(sim.actors, cam.position);
     this.fx.update(still ? 0 : k, cam);
     if (m.id !== 'lobby') this.places.update(still ? 0 : dt);

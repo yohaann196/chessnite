@@ -37,7 +37,8 @@ vec3 lampAt(vec3 w, vec3 n, out vec3 l) {
   l = vec3(0., 1., 0.); vec2 o = n.xz * .8, q = (w.xz + o) / 840. + .5; if (max(abs(q.x - .5), abs(q.y - .5)) > .499) return vec3(0.);
   vec4 a = textureLod(uLampMap, vec2(q.x, q.y * .5), 0.); if (a.r + a.g + a.b < .006) return vec3(0.);
   vec4 b = textureLod(uLampMap, vec2(q.x, q.y * .5 + .5), 0.); vec2 d = (b.rg * 255. - 127.5) / 127.5 * 28. + o; float y = a.a * 176. - 48. - w.y, f = dot(d, d) + 16.;
-  l = normalize(vec3(d.x, y, d.y)) * (1. + b.b); return a.rgb * a.rgb * 16. * mix(uLampOn, 1., b.b) * min(2.5, f / (f - 16. + max(1., y * y)));
+  // a lamp in a room does not shine through the ceiling
+  l = normalize(vec3(d.x, y, d.y)) * (1. + b.b); return a.rgb * a.rgb * 16. * mix(uLampOn, smoothstep(-.8, -.3, y), b.b) * min(2.5, f / (f - 16. + max(1., y * y)));
 }`;
 /**
  * For materials that three.js lights: put this before the fragment shader and add farU to the uniforms. Sunlight then
