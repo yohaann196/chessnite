@@ -92,17 +92,27 @@
 - Pictures travel as WebP and are packed on the graphics card when they arrive (`src/core/squeeze.ts`): BC7 on computers,
   ASTC on phones, a quarter of the memory either way. Each one is compared with its original before it takes over, because
   drivers make mistakes; after the first one the pictures stay unpacked.
-- `src/core/quality.ts` has four levels. The name of the graphics card gives a first guess, and the pictures drawn behind
-  the loading page correct it. In play `governor.ts` aims at sixty pictures a second: it is told how long the graphics card
-  was busy (`stopwatch.ts`) and first lowers the resolution, then the level. Pictures that are late for another reason, as
-  with a battery saver, change nothing. A machine that draws in software is found out at the start, gets the lowest level,
-  and its owner is told how to switch the graphics card on.
-- Shaders are compiled behind the loading page (`Renderer.warm`), so that nothing stops the game later.
+- `src/core/quality.ts` has four levels. The name of the graphics card gives a first guess, and pictures drawn behind the
+  loading page correct it. In play `governor.ts` aims at sixty pictures a second. What counts is how far apart pictures
+  really come: only Chrome says how long the graphics card was busy, and a card that saves power takes its time on purpose.
+  Every change of the resolution is a trial that is taken back if it did not help. The level only falls in play below 33
+  pictures a second, because the picture stands still while other shaders are made; otherwise the next round starts lower.
+- Shaders are compiled behind the loading page (`Renderer.warm`), and `Renderer.renderAll` then draws everything once, seen
+  or not: many drivers finish a shader only when it draws for the first time. `Game.early` begins with this while the files
+  of a round are still coming in.
+- Finer pictures of walls and ground, and the finest shapes of buildings, arrive while the game runs. Other threads fetch
+  and unpack them (`packer.worker.ts`, `near.worker.ts`), and they reach the graphics card in small pieces, in memory that
+  it is not drawing from.
+- Sound: Howler may not manage its audio context itself. At any rate but 44.1 kHz it would throw the context away, and with
+  it everything the game has connected. The tests play at 44.1, 48 and 96 kHz.
+- `src/core/context.ts` asks for WebGL more than once and tells a browser without it from one that has blocked it after a
+  crash.
 
 ## Files
 
 In the build, models and world data are compressed and stored as JSON, because some hosts refuse file types they do not
-know. `vite.config.ts` writes them, and `fetchBin` in `src/core/assets.ts` reads them.
+know. `vite.config.ts` writes them, and `fetchBin` in `src/core/assets.ts` reads them. It also moves the finest shapes of
+large things into a file of their own (`tools/scenery/split.mjs`), so that a third less has to arrive before the start.
 
 ## Adding an outfit
 
