@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { NearShapes } from './near';
 
 /*
  * three.js draws a BatchedMesh one object at a time: thousands of calls for a valley full of trees, and every browser
@@ -51,6 +52,43 @@ const m4 = new THREE.Matrix4(),
   frustum = new THREE.Frustum(),
   ball = new THREE.Sphere();
 
+/** A triangle without any size. */
+const SPECK = (() => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(12), 4, true));
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2));
+  g.setAttribute('_data', new THREE.BufferAttribute(new Uint8Array(12), 4));
+  g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
+  g.setIndex([0, 1, 2]);
+  g.computeBoundingSphere();
+  return g;
+})();
+/** The same kind of numbers as `a`, but in the graphics card's memory. */
+function onCard(c: WebGL2RenderingContext, b: WebGLBuffer, a: THREE.BufferAttribute | THREE.GLBufferAttribute, count: number) {
+  const old = a as THREE.GLBufferAttribute,
+    array = (a as THREE.BufferAttribute).array as THREE.TypedArray | undefined,
+    type = array
+      ? array instanceof Float32Array
+        ? c.FLOAT
+        : array instanceof Int8Array
+          ? c.BYTE
+          : array instanceof Uint8Array
+            ? c.UNSIGNED_BYTE
+            : array instanceof Uint16Array
+              ? c.UNSIGNED_SHORT
+              : c.UNSIGNED_INT
+      : old.type;
+  return new THREE.GLBufferAttribute(
+    b,
+    type,
+    a.itemSize,
+    (array ? array.BYTES_PER_ELEMENT : old.elementSize) as 1 | 2 | 4,
+    count,
+    a.normalized,
+  ) as unknown as THREE.BufferAttribute;
+}
+
 export class Batch extends THREE.BatchedMesh {
   /** each one there is */ static readonly all: Batch[] = [];
   /** draw one triangle even where there is nothing to see, see Renderer.renderAll */ static always = false;
@@ -102,6 +140,100 @@ export class Batch extends THREE.BatchedMesh {
     this.shade[id] = this.shadeFar[id] = id;
     this.round[id] = g.boundingSphere!.clone();
     return id;
+  }
+  /** A shape that looks like another one until its own arrives, see `grow`. */
+  standIn(like: number, ball: THREE.Sphere) {
+    const id = super.addGeometry(SPECK);
+    this.from[id] = this.from[like];
+    this.long[id] = this.long[like];
+    this.shade[id] = this.shadeFar[id] = id;
+    this.round[id] = ball;
+    return id;
+  }
+  static readonly SPECK = 3;
+  /** Hands all numbers to the graphics card, which keeps the only copy. No shapes can be added after that, except by `grow`. */
+  settle(r: THREE.WebGLRenderer) {
+    const { geometry: g } = this,
+      c = r.getContext() as WebGL2RenderingContext;
+    this.big = this.wide;
+    c.bindVertexArray(null);
+    const own = (a: THREE.BufferAttribute, target: number) => {
+      const b = c.createBuffer();
+      c.bindBuffer(target, b);
+      c.bufferData(target, a.array as Float32Array<ArrayBuffer>, c.STATIC_DRAW);
+      return onCard(c, b, a, a.count);
+    };
+    for (const [k, a] of Object.entries(g.attributes)) g.setAttribute(k, own(a as THREE.BufferAttribute, c.ARRAY_BUFFER));
+    g.index = own(g.index!, c.ELEMENT_ARRAY_BUFFER);
+    r.resetState();
+  }
+  private big: boolean | null = null;
+  /** corners there is room for */
+  get corners() {
+    return this.geometry.attributes.position.count;
+  }
+  /**
+   * More shapes in place of stand-ins. They go to new places in the graphics card's memory, in small pieces, while it goes on
+   * drawing from the old ones: writing into what it is using would make everybody wait.
+   */
+  *grow(r: THREE.WebGLRenderer, s: NearShapes, ids: Map<string, number>, piece = 1 << 20): Generator<void, void, void> {
+    const { geometry: g } = this,
+      c = r.getContext() as WebGL2RenderingContext,
+      made: THREE.GLBufferAttribute[] = [],
+      longer = function* (
+        a: THREE.GLBufferAttribute,
+        more: Uint8Array<ArrayBuffer>,
+        target: number,
+      ): Generator<void, THREE.GLBufferAttribute, void> {
+        const size = a.itemSize * a.elementSize,
+          had = a.count * size,
+          b = c.createBuffer();
+        if (target === c.ELEMENT_ARRAY_BUFFER) {
+          // what kind of buffer it is gets decided the first time
+          c.bindVertexArray(null);
+          c.bindBuffer(target, b);
+          r.resetState();
+        }
+        c.bindBuffer(c.COPY_WRITE_BUFFER, b);
+        c.bufferData(c.COPY_WRITE_BUFFER, had + more.length, c.STATIC_DRAW);
+        c.bindBuffer(c.COPY_READ_BUFFER, a.buffer);
+        c.copyBufferSubData(c.COPY_READ_BUFFER, c.COPY_WRITE_BUFFER, 0, 0, had);
+        c.bindBuffer(c.COPY_READ_BUFFER, null);
+        const to = onCard(c, b, a, a.count + more.length / size) as unknown as THREE.GLBufferAttribute;
+        made.push(to);
+        for (let at = 0; at < more.length; at += piece) {
+          yield;
+          c.bindBuffer(c.COPY_WRITE_BUFFER, b);
+          c.bufferSubData(c.COPY_WRITE_BUFFER, had + at, more, at, Math.min(piece, more.length - at));
+        }
+        c.bindBuffer(c.COPY_WRITE_BUFFER, null);
+        return to;
+      },
+      now = { ...g.attributes, index: g.index! } as unknown as Record<string, THREE.GLBufferAttribute>,
+      next: Record<string, THREE.GLBufferAttribute> = {};
+    let done = false;
+    try {
+      for (const [k, more] of Object.entries(s.attributes)) next[k] = yield* longer(now[k], more, c.ARRAY_BUFFER);
+      next.index = yield* longer(now.index, new Uint8Array(s.index.buffer), c.ELEMENT_ARRAY_BUFFER);
+      yield;
+      done = true;
+    } finally {
+      if (!done) for (const a of made) c.deleteBuffer(a.buffer);
+    }
+    const start = now.index.count;
+    // everything from one picture to the next
+    g.dispose();
+    for (const k in next) {
+      if (k === 'index') g.index = next[k] as unknown as THREE.BufferAttribute;
+      else g.setAttribute(k, next[k] as unknown as THREE.BufferAttribute);
+      c.deleteBuffer(now[k].buffer);
+    }
+    for (const [name, at, n] of s.shapes) {
+      const id = ids.get(name);
+      if (id === undefined) continue;
+      this.from[id] = start + at;
+      this.long[id] = n;
+    }
   }
   override addInstance(shape: number) {
     const i = super.addInstance(shape);
@@ -210,7 +342,7 @@ export class Batch extends THREE.BatchedMesh {
     return v;
   }
   private get wide() {
-    return this.geometry.index!.array instanceof Uint32Array;
+    return this.big ?? this.geometry.index!.array instanceof Uint32Array;
   }
   private issue(r: THREE.WebGLRenderer, material: THREE.Material) {
     const { counts, offsets, many } = this.now;

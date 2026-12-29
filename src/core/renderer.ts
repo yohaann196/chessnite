@@ -40,9 +40,10 @@ export class Renderer {
   private asked = 0;
   private took = 0;
   private until = 0;
-  constructor(canvas: HTMLCanvasElement, preserve = false) {
+  constructor(canvas: HTMLCanvasElement, preserve = false, context?: WebGL2RenderingContext) {
     this.gl = new THREE.WebGLRenderer({
       canvas,
+      context,
       antialias: false,
       powerPreference: 'high-performance',
       stencil: false,

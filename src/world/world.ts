@@ -48,7 +48,7 @@ export async function loadWorldAssets(onStep: () => void): Promise<WorldAssets> 
   // hedges are built in one pack and grow their leaves in the other
   for (const [n, e] of na.entries) {
     const base = st.entries.get(n);
-    if (base) packs.set(n, new PackEntry(n, { ...base.from, leaves: e.from.leaves }));
+    if (base) packs.set(n, Object.assign(new PackEntry(n, { ...base.from, leaves: e.from.leaves }), { later: base.later }));
   }
   return {
     valley,

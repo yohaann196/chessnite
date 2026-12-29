@@ -2,30 +2,14 @@ import * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import LEAF from '../data/leafmeans.json';
 import { parsePack } from '../world/meshpack.ts';
+import { fetchPacked } from './bin.ts';
 import { inTurns } from './turns.ts';
 
 /** Everything under public/assets. Relative so the build works from any folder. */
 export const BASE = `${import.meta.env.BASE_URL}assets/`;
 
-async function gunzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
-  const b = new Uint8Array(buf, 0, 2);
-  if (b[0] !== 0x1f || b[1] !== 0x8b) return buf; // not packed, or the server already unpacked it
-  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-}
-function bytes(base64: string): ArrayBuffer {
-  const s = atob(base64),
-    out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out.buffer;
-}
-
 /** Models and world data. The build turns them into JSON (see vite.config.ts); `npm run dev` serves the files themselves. */
-export async function fetchBin(path: string): Promise<ArrayBuffer> {
-  const built = import.meta.env.PROD,
-    r = await fetch(BASE + path + (built ? '.json' : ''));
-  if (!r.ok) throw new Error(`${path}: ${r.status}`);
-  return gunzip(built ? bytes(((await r.json()) as { gzip: string }).gzip) : await r.arrayBuffer());
-}
+export const fetchBin = (path: string) => fetchPacked(BASE + path, import.meta.env.PROD);
 export const loadModel = async (loader: GLTFLoader, path: string) => loader.parseAsync(await fetchBin(path), '');
 
 async function pixels(path: string): Promise<ImageData> {

@@ -1,6 +1,7 @@
 import { batch, effect, signal, untracked } from '@preact/signals';
 import { careful } from '../audio/audio';
 import type { Game } from '../core/game';
+import { NoWebGL, startAfresh } from '../core/context';
 import { SLOW } from '../core/governor';
 import { SaveFile, type Settings } from '../core/save';
 import { HERO } from '../data/heroes';
@@ -100,11 +101,15 @@ export function boot(canvas: HTMLCanvasElement, parent: HTMLElement) {
 export const game = () => (coming ??= fetchGame());
 async function fetchGame(): Promise<Game> {
   try {
-    const e = (app.engine = await import('../engine')),
-      g = await e.Game.load(place!.canvas, place!.parent, save, (k, t) => {
-        ui.progress.value = Math.min(1, k);
-        ui.step.value = t;
-      });
+    const e = (app.engine = await import('../engine'));
+    // hooks() takes over once the game is there
+    e.Game.onLost = () => {
+      if (!startAfresh()) fail(new Error(LOST));
+    };
+    const g = await e.Game.load(place!.canvas, place!.parent, save, (k, t) => {
+      ui.progress.value = Math.min(1, k);
+      ui.step.value = t;
+    });
     g.audio = careful(new e.Sound());
     g.applySettings();
     g.menu = focus;
@@ -180,8 +185,10 @@ function fail(e: unknown) {
     ui.error.value =
       m === LOST
         ? 'The graphics card let go of the game. That happens when its memory runs out or its driver restarts. Your progress is saved.'
-        : /webgl/i.test(m)
-          ? 'This browser could not start WebGL 2. Turn on hardware acceleration in its settings, or use a recent Chrome, Edge, Firefox or Safari.'
+        : e instanceof NoWebGL
+          ? e.blocked
+            ? 'The browser has switched off 3D graphics after a crash of the graphics driver. Close all of its windows and open it again, and the game will start as before.'
+            : `This browser does not hand out its 3D graphics (WebGL 2). Turn on “graphics acceleration” (also called “hardware acceleration”) in its settings and start it again, or open the game in another browser.${e.reason ? ` The browser says: ${e.reason.slice(0, 160)}` : ''}`
           : /fetch|network|load|import/i.test(m)
             ? 'Some files of the game did not arrive. Check the connection, then load the page again.'
             : `The game stopped with an error: ${m}`;
@@ -399,6 +406,7 @@ export async function play(r: Start) {
     ui.live.value = false;
     g.asleep = true;
     const m = round(g, r);
+    g.early();
     await Promise.all([g.provide(m.needs(), (k) => step(0.5 + k * 0.25)), printMini()]);
     if (me !== turn) return;
     // long enough to see where one is going

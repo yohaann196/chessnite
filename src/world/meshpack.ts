@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { inTurns } from '../core/turns.ts';
+import type { Later } from './near.ts';
 
 type Make = () => THREE.BufferGeometry;
 /**
@@ -14,6 +15,7 @@ export class PackEntry {
     col?: THREE.BufferGeometry | null;
     net?: THREE.BufferGeometry | null;
   } = {};
+  /** its finest shape is still on its way; until then the next one stands in for it */ later: Later | null = null;
   readonly name: string;
   readonly from: { meshes: Make[]; leaves: Make[]; col: Make | null; net: Make | null };
   constructor(name: string, from: PackEntry['from'] = { meshes: [], leaves: [], col: null, net: null }) {
@@ -54,6 +56,7 @@ interface Head {
     /** same shape as this entry */ s?: number;
   }[];
   secs: number[];
+  /** finest shapes in the other file, see near.ts */ later?: Record<string, Later>;
   spots?: Record<string, number[][]>;
 }
 export interface Pack {
@@ -167,6 +170,11 @@ function sort({ head, pos, nor, uv, data, col, index }: Unpacked): Pack {
     if (e.k === 'col' || e.k === 'net') t.from[e.k] = make;
     else if (e.k === 'leaf') t.from.leaves[e.l] = make;
     else t.from.meshes[e.l] = make;
+  }
+  for (const [n, l] of Object.entries(head.later ?? {})) {
+    const t = out.get(n)!;
+    t.later = l;
+    t.from.meshes[0] = t.from.meshes[1];
   }
   return { entries: out, spots: head.spots ?? {} };
 }

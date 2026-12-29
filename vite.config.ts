@@ -3,6 +3,8 @@ import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
+import { split } from './tools/scenery/split.mjs';
+import { later } from './tools/scenery/later.ts';
 
 /**
  * Models and world data leave the build as JSON. Some hosts refuse files they do not know, and hardly any host
@@ -16,7 +18,12 @@ const dataAsJson = (): Plugin => {
     configResolved: (c) => {
       dir = resolve(c.root, c.build.outDir);
     },
-    closeBundle() {
+    async closeBundle() {
+      // the finest shapes come later, see src/world/near.ts
+      const world = join(dir, 'assets/world'),
+        { main, near } = await split(readFileSync(join(world, 'structures.bin')), later);
+      writeFileSync(join(world, 'structures.bin'), main);
+      writeFileSync(join(world, 'near.bin'), near);
       for (const f of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
         if (!/\.(glb|bin)$/.test(f)) continue;
         const file = join(dir, f),

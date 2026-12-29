@@ -1097,6 +1097,34 @@ const cases = {
     p.check('it explains what is missing', /hardware acceleration/.test(t), t.slice(0, 300));
     p.problems = p.problems.filter((x) => !/webgl/i.test(x));
   },
+  /** The graphics process is busy coming back, or the fast card is refused: ask again instead of giving up. */
+  async stubborn(p) {
+    await p.page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      let no = 3;
+      HTMLCanvasElement.prototype.getContext = function (t, ...a) {
+        return t === 'webgl2' && this.isConnected && no-- > 0 ? null : get.call(this, t, ...a);
+      };
+    });
+    await p.page.goto(p.url);
+    await p.page.waitForFunction(() => globalThis.game?.app.game || game?.ui.error.value, null, { timeout: 60000 });
+    p.check('it starts at the fourth attempt', await p.page.evaluate(() => !!game.app.game && !game.ui.error.value));
+  },
+  /** The finest shapes come from a file of their own while the game already runs. */
+  async finer(p) {
+    await p.page.goto(p.url);
+    await p.page.waitForFunction(() => globalThis.game?.app.game, null, { timeout: 60000 });
+    const had = await p.page.evaluate(() => game.app.game.world.scenery.solid.corners);
+    await p.page.waitForFunction((n) => game.app.game.world.scenery.solid.corners > n * 2, had, { timeout: 60000 });
+    p.check(
+      'and the graphics card is fine with them',
+      await p.page.evaluate(() => {
+        const g = game.app.game;
+        g.frame(1 / 60);
+        return g.renderer.gl.getContext().getError() === 0;
+      }),
+    );
+  },
 };
 const VIEW = {
   // screens with more pixels than the page has: the usual thing today

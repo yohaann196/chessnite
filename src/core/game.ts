@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Actor } from '../actors/actor';
+import { openContext } from './context';
 import { BodyMaterial } from '../actors/bodyMaterial';
 import { BowString } from '../actors/bowstring';
 import { GearLibrary } from '../actors/gear';
@@ -185,7 +186,7 @@ export class Game {
     const total = WORLD_STEPS + 6;
     let n = 0;
     const step = (t: string) => () => onStep(++n / total, t);
-    const renderer = new Renderer(canvas),
+    const renderer = new Renderer(canvas, false, await openContext(canvas)),
       s = save.data.settings,
       guess = force ?? (s.quality === 'auto' ? detect(renderer) : s.quality),
       q = QUALITY[guess];
@@ -210,6 +211,7 @@ export class Game {
     slant(renderer.gl, q.slant);
     await breathe();
     const world = await inTurns(World.make(wa, q));
+    world.scenery.solid.settle(renderer.gl);
     step('Building the valley')();
     await breathe();
     await fx.load(world.water.height16, world.noise, gear, q.fx);
@@ -303,6 +305,10 @@ export class Game {
         onStep(++done / jobs.length);
       }),
     );
+  }
+  /** Have the shaders of the world made while the files for a round are still coming in: that takes as long, and nobody has to wait twice. */
+  early() {
+    this.renderer.warm(this.world.scene, this.rig.cam, () => {}, this.fx).catch(() => {});
   }
   /** Leave the current mode and start another. What it needs has to be there already. */
   start(m: Mode) {
@@ -425,15 +431,16 @@ export class Game {
   }
   /** Finer pictures of walls and ground come in while one is in the menus or plays. */
   async sharpen() {
+    await this.world.scenery.finer(this.renderer.gl, () => this.leisure(true));
     const s = await this.renderer.squeezer(),
       frugal = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
     if (s?.sound && this.quality.sharp && !frugal) await sharpenSurfaces(s, () => this.leisure());
   }
   /** Comes back when there is time for a little something else: after a picture, and seldom while they are late. False if finer pictures are not wanted any more. */
-  private async leisure() {
+  private async leisure(always = false) {
     const late = this.running && !this.asleep && !this.pace.smooth;
     for (let n = late ? 4 : 1; n > 0 || this.making || this.pace.trying; n--) await new Promise(requestAnimationFrame);
-    return this.quality.sharp && !this.stopped;
+    return (always || this.quality.sharp) && !this.stopped;
   }
   /** The graphics card has given up on the page; it does not come back by itself. */
   static onLost: () => void = () => {};

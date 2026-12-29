@@ -4,6 +4,9 @@ import LEVELS from '../data/levels.json';
 import { NATURE, NATURE_IDS, PROPS, type Mat } from '../data/props';
 import LEAFMEAN from '../data/leafmeans.json';
 import { biomeAt, mulberry, PEAK, type Biome } from '../data/world';
+import { BASE } from '../core/assets';
+import type { Later, NearShapes } from './near';
+import type { NearAnswer, NearOrder } from './near.worker';
 import { Batch } from './batch';
 import type { Valley } from './valley';
 import type { PackEntry } from './meshpack';
@@ -114,7 +117,7 @@ export class Scenery {
       nl = 0;
     const e = [...used].map((n) => packs.get(n)!).filter(Boolean);
     for (const p of e) {
-      for (const g of p.meshes) {
+      for (const g of p.later ? p.meshes.slice(1) : p.meshes) {
         vs += g.attributes.position.count;
         is += g.index!.count;
         ns++;
@@ -123,6 +126,12 @@ export class Scenery {
         vl += g.attributes.position.count;
         il += g.index!.count;
         nl++;
+      }
+      if (p.later) {
+        // see Batch.standIn
+        vs += Batch.SPECK;
+        is += Batch.SPECK;
+        ns++;
       }
       yield;
     }
@@ -142,11 +151,11 @@ export class Scenery {
   /** Hands every shape to the two batches. */
   private *shapes(e: PackEntry[]) {
     for (const p of e) {
-      if (p.meshes.length)
-        this.geoSolid.set(
-          p.name,
-          p.meshes.map((g) => this.solid.addGeometry(g)),
-        );
+      if (p.meshes.length) {
+        const ids = (p.later ? p.meshes.slice(1) : p.meshes).map((g) => this.solid.addGeometry(g));
+        if (p.later) ids.unshift(this.solid.standIn(ids[0], ballOf(p.later)));
+        this.geoSolid.set(p.name, ids);
+      }
       if (p.leaves.length)
         this.geoLeaf.set(
           p.name,
@@ -163,8 +172,40 @@ export class Scenery {
       });
     for (const ids of this.geoLeaf.values()) this.leaf.shade[ids[0]] = this.leaf.shadeFar[ids[0]] = ids[Math.min(1, ids.length - 1)];
     // the graphics card keeps the only copy
-    for (const { geometry: g } of [this.solid, this.leaf])
-      for (const a of [g.index!, ...Object.values(g.attributes)] as THREE.BufferAttribute[]) a.onUpload(empty);
+    const g = this.leaf.geometry;
+    for (const a of [g.index!, ...Object.values(g.attributes)] as THREE.BufferAttribute[]) a.onUpload(empty);
+  }
+  private coming: Promise<void> | null = null;
+  /** Bring in the finest shapes, which are not needed at first. `turn` says when there is time for a small piece. */
+  finer(r: THREE.WebGLRenderer, turn: () => Promise<boolean>) {
+    if (![...this.packs.values()].some((p) => p.later)) return Promise.resolve();
+    return (this.coming ??= (async () => {
+      const w = new Worker(new URL('./near.worker.ts', import.meta.url), { type: 'module' });
+      try {
+        const s = await new Promise<NearShapes>((yes, no) => {
+          w.onmessage = ({ data: a }: MessageEvent<NearAnswer>) => ('error' in a ? no(new Error(a.error)) : yes(a));
+          w.onerror = (e) => no(new Error(e.message || 'no second thread'));
+          w.postMessage({
+            url: new URL(`${BASE}world/near.bin`, document.baseURI).href,
+            built: import.meta.env.PROD,
+            base: this.solid.corners,
+          } satisfies NearOrder);
+        });
+        w.terminate();
+        const job = this.solid.grow(r, s, new Map([...this.geoSolid].map(([n, ids]) => [n, ids[0]])));
+        while (!job.next().done)
+          if (!(await turn())) {
+            job.return();
+            throw new Error('not wanted any more');
+          }
+        for (const p of this.packs.values()) p.later = null;
+      } finally {
+        w.terminate();
+      }
+    })().catch((e) => {
+      this.coming = null;
+      console.warn('finer shapes did not load', e);
+    }));
   }
   /** Buildings, things and plants, each in its place and with what one can bump into. */
   private *place(valley: Valley, solidMat: THREE.Material, physics: Physics) {
@@ -281,7 +322,8 @@ export class Scenery {
       gl = this.geoLeaf.get(name) ?? [],
       p = this.packs.get(name)!;
     let r = 0;
-    for (const g of [p.meshes[0], p.leaves[0]]) if (g) r = Math.max(r, g.boundingSphere!.radius);
+    for (const b of [p.later ? ballOf(p.later) : p.meshes[0]?.boundingSphere, p.leaves[0]?.boundingSphere])
+      if (b) r = Math.max(r, b.radius);
     const sc = m.getMaxScaleOnAxis();
     const size = r * sc;
     const it: Item = {
@@ -447,6 +489,7 @@ function levels(name: string, kind: Item['kind'], size: number) {
   // the leaves hide most of the branches; everything else has been looked at, see tools/scenery/levels.mjs
   return { from: kind === 'tree' ? [near * 0.55, near * 2, near * 5] : ((LEVELS as Record<string, number[]>)[name] ?? fromL), fromL };
 }
+const ballOf = ([, , x, y, z, r]: Later) => new THREE.Sphere(new THREE.Vector3(x, y, z), r);
 /** Lets go of numbers that have been handed over. The kind of the array still tells how they are stored. */
 function empty(this: THREE.BufferAttribute) {
   this.array = new (this.array.constructor as Uint32ArrayConstructor)(0) as unknown as THREE.TypedArray;
