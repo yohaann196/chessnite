@@ -602,6 +602,68 @@ const cases = {
     p.check('and one is back at the planning table', (await p.page.locator('.plan [aria-label^="Done"]').count()) === 1);
   },
 
+  /** An approach is as quiet as the player makes it: the squad waits for the first shot. */
+  async quiet(p) {
+    await p.open();
+    await p.press('.home .go');
+    await p.started();
+    await p.skip();
+    const guards = await p.eval(() => {
+      const g = game.app.game,
+        me = g.sim.player,
+        { nav, world } = g,
+        stand = (a, x, z, y) => {
+          a.pos.set(x, world.physics.floor(x, y + 1.5, z, 0.6, 14) + 0.02, z);
+          a.fallFrom = a.pos.y;
+        },
+        foes = () => g.sim.actors.filter((a) => a.kind === 'enemy' && a.alive).sort((a, b) => a.dist(me.pos) - b.dist(me.pos));
+      me.hidden = me.invulnerable = true;
+      const way = g.mode.runner.ways()[0],
+        near = nav.nearest(way.x, way.z, 14);
+      stand(me, near.x, near.z, world.valley.field.at(near.x, near.z));
+      g.step(1 / 30, 30, false);
+      // a place in plain view of one of them, for all three
+      for (const t of foes())
+        for (const r of [24, 20, 28])
+          for (let i = 0; i < 24; i++) {
+            const x = t.pos.x + Math.sin((i / 12) * Math.PI) * r,
+              z = t.pos.z + Math.cos((i / 12) * Math.PI) * r;
+            if (!nav.walkable(x, z)) continue;
+            stand(me, x, z, t.pos.y + 3);
+            if (!world.physics.clear(t.eye(), me.eye())) continue;
+            for (const [n, m] of g.sim.actors.filter((a) => a.team === me.team && a !== me).entries()) {
+              const q = nav.nearest(x + (n ? 2 : -2), z, 6);
+              stand(m, q.x, q.z, me.pos.y);
+              m.yaw = Math.atan2(t.pos.x - x, t.pos.z - z);
+            }
+            return foes().length;
+          }
+      return 0;
+    });
+    p.check('there are guards to creep up on', guards > 0, guards);
+    const look = () =>
+      p.eval(() => {
+        const g = game.app.game,
+          me = g.sim.player,
+          others = g.sim.actors.filter((a) => a.team === me.team && a !== me);
+        return {
+          seen: others.filter((m) => m.brain.target).length,
+          shot: others.filter((m) => m.lastFire < 11).length,
+          aware: g.sim.actors.filter((a) => a.kind === 'enemy' && a.alive && a.brain?.target).length,
+        };
+      });
+    await p.wait(11);
+    const calm = await look();
+    p.check('the squad sees them, holds its fire and is not noticed', calm.seen > 0 && calm.shot === 0 && calm.aware === 0, calm);
+    await p.eval(() => (game.app.game.sim.player.hidden = false));
+    await p.page.mouse.down();
+    await p.wait(0.5);
+    await p.page.mouse.up();
+    await p.wait(9);
+    const loud = await look();
+    p.check('and joins in after the first shot', loud.shot > 0, loud);
+  },
+
   /** The first night of the campaign, and that it goes on where one left it. */
   async campaign(p) {
     await p.open();

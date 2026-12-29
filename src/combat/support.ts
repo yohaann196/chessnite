@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
 import { WEAPONS } from '../data/weapons';
+import { Airway } from '../world/airway';
 import { bladeless, dim, Whirl } from '../world/whirl';
 import type { Sim } from './sim';
 
@@ -335,13 +336,16 @@ export class Support {
       blades = [new Whirl('rotor', [0, 3.78, -0.1]), new Whirl('tail', [-0.42, 3.62, -10.5])],
       R = 24,
       gun = WEAPONS.mg,
-      from = a.yaw + Math.PI * 0.8,
+      sky = new Airway(sim.world),
+      from = sky.way(a.pos, a.yaw + Math.PI * 0.8),
       at = new THREE.Vector3(a.pos.x + Math.sin(from) * 190, 0, a.pos.z + Math.cos(from) * 190),
       mid = a.pos.clone();
     mesh.add(...blades);
     at.y = Math.max(sim.world.valley.field.at(at.x, at.z), a.pos.y) + 45;
     const vel = new THREE.Vector3();
     let ang = from,
+      high = at.y,
+      out: number | null = null,
       look = 0,
       aim: Actor | null = null,
       wait = 0,
@@ -356,18 +360,23 @@ export class Support {
         const leave = c.t > dur + 2.5 || !a.alive;
         if (!leave) mid.lerp(a.pos, Math.min(1, dt * 0.6));
         ang += dt * 0.34;
-        const y = Math.max(a.pos.y + 27, sim.world.valley.field.at(at.x, at.z) + 20);
-        if (leave) w.set(at.x + vel.x * 8, y + 40, at.z + vel.z * 8);
-        else w.set(mid.x + Math.sin(ang) * R, y, mid.z + Math.cos(ang) * R);
+        const round = !leave && d.subVectors(mid, at).setY(0).length() < R * 1.9;
+        sky.look(dt, (s, side, o) => {
+          const an = ang + s * 0.34;
+          if (round) o.set(mid.x + Math.sin(an) * (R + side), 0, mid.z + Math.cos(an) * (R + side));
+          else o.set(at.x + vel.x * s + Math.cos(yaw) * side, 0, at.z + vel.z * s - Math.sin(yaw) * side);
+        });
+        high = THREE.MathUtils.damp(high, Math.max(a.pos.y + 27, sky.roof + 7, sim.world.valley.field.at(at.x, at.z) + 25), 1.5, dt);
+        if (leave) {
+          out ??= sky.way(at, Math.atan2(vel.x, vel.z));
+          w.set(at.x + Math.sin(out) * 300, high + 40, at.z + Math.cos(out) * 300);
+        } else w.set(mid.x + Math.sin(ang) * R, high, mid.z + Math.cos(ang) * R);
         d.subVectors(w, at);
         const sp = leave ? 42 : Math.min(58, 9 + d.length() * 0.8);
         vel.lerp(d.setLength(sp), Math.min(1, dt * 1.7));
         at.addScaledVector(vel, dt);
         // side on, so that the door gunner sees the middle
-        const face =
-          leave || d.subVectors(mid, at).setY(0).length() > R * 1.9
-            ? Math.atan2(vel.x, vel.z)
-            : Math.atan2(mid.x - at.x, mid.z - at.z) + Math.PI / 2;
+        const face = round ? Math.atan2(mid.x - at.x, mid.z - at.z) + Math.PI / 2 : Math.atan2(vel.x, vel.z);
         yaw += Math.atan2(Math.sin(face - yaw), Math.cos(face - yaw)) * Math.min(1, dt * 1.8);
         mesh.position.copy(at);
         const f = vel.x * Math.sin(yaw) + vel.z * Math.cos(yaw),

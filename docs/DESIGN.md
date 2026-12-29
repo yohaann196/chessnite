@@ -33,6 +33,11 @@
   `support.ts`, whatever is thrown in `throw.ts`, clouds and fires in `zones.ts`.
 - Minds (`src/ai`) see, hear and remember. They walk on a grid that `tools/world/bake.ts` works out together with the
   heights, plants and lights.
+- Whether an approach stays quiet is up to the player. The two squad mates (`src/ai/mate.ts`) hold fire until the player
+  shoots or somebody has noticed them, stand still when the player does, and step out of the picture; guards who suspect
+  nothing overlook them.
+- Whatever flies low looks three seconds ahead for roofs and towers and leaves over the lowest ground
+  (`src/world/airway.ts`).
 - A model has two shapes for collisions (`src/world/physics.ts`): the solid one stops everything, the other one, for wire
   fences and netting, stops bodies and whatever is thrown, but neither shots nor eyes.
 - The interface (`src/ui`) is Preact with signals. It starts on its own, before the 3D part has loaded, and every button
@@ -62,7 +67,7 @@
   its own weather, a round of Last Squad draws lots for it, and in the campaign it changes from hour to hour.
 - Cliffs and boulders have no texture coordinates. Their picture is laid on from three sides, blended pixel by pixel.
 - The loch mirrors its shores without drawing them twice: `src/world/mirror.ts` keeps a plan of the valley, heights and
-  colours, and the water follows each ray across it.
+  colours, and the water follows each ray across it. What it meets asks the shadow map of the valley for sunlight.
 - The scans have few corners and get their detail from relief. `src/actors/tangents.ts` works out while loading how the
   picture lies on every corner, so that cheeks do not show the edges of triangles.
 - Smoke, fire and explosions are short films made with a small fluid simulation (`tools/fx/fluid.py`).

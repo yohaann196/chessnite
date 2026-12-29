@@ -124,8 +124,8 @@ npm run build && npm run test:e2e
 ```
 
 The first checks the data and the rules. The second plays the built game in a real browser: the menus, all 27 outfits,
-operations, the campaign's opening, a round of Last Squad, a gamepad, a phone by touch, blocked storage and a machine
-without WebGL. It needs [Playwright](https://playwright.dev):
+an operation, a quiet approach, the campaign's opening, a round of Last Squad, a gamepad, a phone by touch, blocked
+storage and a machine without WebGL. It needs [Playwright](https://playwright.dev):
 
 ```bash
 npm install --no-save playwright && npx playwright install chromium

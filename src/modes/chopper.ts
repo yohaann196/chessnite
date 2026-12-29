@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Actor } from '../actors/actor';
 import type { Game } from '../core/game';
+import { Airway } from '../world/airway';
 import { bladeless, dim, Whirl } from '../world/whirl';
 
 /** People sit in the open doors: to the side, above the wheels, forward. */
@@ -32,6 +33,8 @@ export class Chopper {
   private tilt = 0;
   private bank = 0;
   private ground = 0;
+  private sky: Airway;
+  private out: number | null = null;
   constructor(
     private g: Game,
     readonly lz: { x: number; z: number; yaw?: number },
@@ -40,6 +43,7 @@ export class Chopper {
   ) {
     const s = g.world.scenery,
       body = new THREE.Mesh(bladeless('heli', s.geometry('heli').meshes[0]), g.world.solidMat);
+    this.sky = new Airway(g.world);
     body.castShadow = true;
     this.mesh.add(body, this.rotor, this.tail);
     this.ground = g.world.physics.floor(lz.x, g.world.valley.field.at(lz.x, lz.z) + 2, lz.z, 0, 6);
@@ -50,10 +54,14 @@ export class Chopper {
     g.sim.root.add(this.mesh);
     this.pose();
   }
-  /** Height that clears the ground there, and a little ahead. */
+  /** Height that clears the ground there and a little ahead, and every roof on the way. */
   private over(x: number, z: number, h: number) {
-    const f = this.g.world.valley.field;
-    return Math.max(0, f.at(x, z), f.at(x + this.vel.x * 0.9, z + this.vel.z * 0.9), f.at(x + this.vel.x * 1.8, z + this.vel.z * 1.8)) + h;
+    const f = this.g.world.valley.field,
+      { vel } = this;
+    return Math.max(
+      Math.max(0, f.at(x, z), f.at(x + vel.x * 0.9, z + vel.z * 0.9), f.at(x + vel.x * 1.8, z + vel.z * 1.8)) + h,
+      this.sky.roof + 7,
+    );
   }
   /** Metres between the wheels and the ground at the landing zone. */
   get high() {
@@ -105,6 +113,12 @@ export class Chopper {
     this.spin -= dt * 20;
     dim(g.world.sky.sun.intensity);
     let face = this.yaw;
+    if (this.state === 'fly' || this.state === 'leave')
+      this.sky.look(dt, (s, side, o) => {
+        // not beyond the place where it comes down
+        const t = this.state === 'fly' ? Math.min(s, Math.hypot(lz.x - at.x, lz.z - at.z) / (Math.hypot(vel.x, vel.z) || 1)) : s;
+        o.set(at.x + vel.x * t + Math.cos(this.yaw) * side, 0, at.z + vel.z * t - Math.sin(this.yaw) * side);
+      });
     if (this.state === 'fly' || this.state === 'land') {
       const far = Math.hypot(lz.x - at.x, lz.z - at.z);
       if (this.state === 'fly' && far < 7) this.state = 'land';
@@ -129,13 +143,13 @@ export class Chopper {
         g.audio.play('land', at, 0.8, 0.6);
       }
     } else if (this.state === 'leave') {
-      // straight up, nose down, and off between the hills
-      const up = this.high < 14;
-      v.set(
-        Math.sin(this.yaw) * (up ? 3 : 48),
-        up ? 7 : Math.max(4, (this.over(at.x, at.z, 42) - at.y) * 0.8),
-        Math.cos(this.yaw) * (up ? 3 : 48),
-      );
+      // straight up, around to the open side, nose down and off; as long as it is low it climbs rather than hurries
+      const { clamp } = THREE.MathUtils,
+        up = this.high < 14,
+        more = this.over(at.x, at.z, 42) - at.y;
+      if (this.high > 2) face = this.out ??= this.sky.way(at, this.yaw, 3);
+      const s = (up ? 3 : 48 * clamp(1.4 - more / 30, 0.2, 1)) * clamp(1.3 - Math.abs(turn(face - this.yaw)), 0, 1);
+      v.set(Math.sin(this.yaw) * s, up ? 7 : Math.max(4, Math.min(20, more * 0.8)), Math.cos(this.yaw) * s);
       vel.lerp(v, 1 - Math.exp(-dt * 0.8));
       if (Math.hypot(at.x - lz.x, at.z - lz.z) > 420) {
         this.remove();
