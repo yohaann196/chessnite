@@ -10,7 +10,12 @@ from mathutils import Matrix, Vector, Euler
 from PIL import Image
 import unwrap
 
-TEX = os.environ.get('POLYHAVEN', '/home/user/thatxliner/sniper-pro-max/public/tex')  # CC0 pictures from Poly Haven
+
+def source(name):
+    """the folder that an environment variable points to; tools/README.md lists them"""
+    if name not in os.environ: raise SystemExit(f'Set {name} first. tools/README.md says what it points to.')
+    return os.path.abspath(os.environ[name])
+
 
 # colour is linear. tex: photograph, m: metres it covers, grain: how strongly it colours, bump: how deep it is
 MATS = {
@@ -288,7 +293,7 @@ class Forge:
 
 # ---------------------------------------------------------------- materials
 def _image(name, data=True):
-    im = bpy.data.images.load(f'{TEX}/{name}.webp', check_existing=True)
+    im = bpy.data.images.load(f'{source("POLYHAVEN")}/{name}.webp', check_existing=True)
     if data: im.colorspace_settings.name = 'Non-Color'
     return im
 
@@ -321,7 +326,7 @@ def _calm(o, w, h):
         if not t or t.image.size[0] * pixel * 1.6 <= t['metres']: continue
         side = max(8, int(t['metres'] / pixel / 1.6)); name = f"{t['picture']} {side}"
         if name not in bpy.data.images:
-            pic = Image.open(f"{TEX}/{t['picture']}.webp").convert('RGB').resize((side, side), Image.BOX)
+            pic = Image.open(f"{source('POLYHAVEN')}/{t['picture']}.webp").convert('RGB').resize((side, side), Image.BOX)
             px = np.dstack([np.asarray(pic, np.float32)[::-1] / 255, np.ones((side, side), np.float32)])
             bpy.data.images.new(name, side, side).pixels.foreach_set(px.ravel())
         t.image = bpy.data.images[name]

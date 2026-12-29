@@ -2,15 +2,10 @@
 
 Guns point along z, the spade stands along y. Projectiles fly along z.
 """
-import math, os
-import bpy, bmesh
+import math
 from mathutils import Matrix, Vector
-from forge import Forge, material
-import guns
-from guns import BLACK, carbine, compound, found, heavy, lmg, once, pictures, scanned, seeker, six, smg, sniper
+from guns import BLACK, carbine, compound, found, heavy, lmg, oga, once, pictures, scanned, seeker, six, smg, sniper
 
-RB = os.environ.get('ROCKETBOX', '/home/user/microsoft/microsoft-rocketbox')
-PH = os.environ.get('PH_MODELS', '/home/user/thatxliner/sniper-pro-max/public/models')
 S = math.sin
 C = math.cos
 
@@ -121,7 +116,7 @@ def parachute(f):
 
 def case(f, color='diffus_green.tga', tint=None):
     """long weapon case, opens to the back; foam inside"""
-    d = f'{guns.OGA}/weapon-box-pack/weapon_box_0'
+    d = oga('weapon-box-pack/weapon_box_0')
     found(f, f'{d}/weapon_box.obj', '-y', '+z', 1, height=.37, grip=(0, -.185, 0), dress=once(lambda: pictures('case', d, color, 'normal.tga', spec='specular.tga', tint=tint)))
     f.box((1.02, .020, .40), (0, .222, 0), 'rubber', bevel=.004)
     for x, w in ((-.27, .36), (.12, .30), (.39, .14)): f.box((w, .012, .26), (x, .236, 0), 'grip', bevel=.004)
@@ -145,19 +140,19 @@ def pistol_army(f): scanned(f, 'Military_Male_03', 'pistol', (0, -.030, .070), (
 
 
 def m4(f):
-    d = f'{guns.OGA}/m4a1-assault-rifle/m4a1_0/M4A1'
+    d = oga('m4a1-assault-rifle/m4a1_0/M4A1')
     found(f, f'{d}/M4A1.fbx', '+y', '+z', .84, (0, .005, -.165), once(lambda: pictures('m4', d, 'M4A1_Base_Color.png', 'M4A1_Normal.png', 'M4A1_Roughness.png', 'M4A1_Metallic.png')))
 def akm(f): found(f, 'akm/akm54.blend', '+y', '+z', .88, (0, .045, -.155))
 def lever(f):
-    d = f'{guns.OGA}/hunting-rifle/Hunting_Rifle_New__Spec_0'
+    d = oga('hunting-rifle/Hunting_Rifle_New__Spec_0')
     found(f, f'{d}/Hunting Rifle.fbx', '-x', '+z', .95, (0, .030, -.170), once(lambda: pictures('lever', d, 'Hunting Rifle.png', 'Hunting Rifle_NRM.png', spec='Hunting Rifle SPEC.png')))
 def flamer(f):
-    d = f'{guns.OGA}/flamethrower-pbrunity-cc0/Flamethrower'
+    d = oga('flamethrower-pbrunity-cc0/Flamethrower')
     found(f, f'{d}/Flamethrower.fbx', '+x', '+z', 1.0, (0, .045, -.225), once(lambda: pictures('flame', d, 'Flamethrower.png', 'Flamethrower NRM.png', metal='Flamethrower MET.png')))
 def sidearm(f): found(f, 'pistol-5/pistolfbxgltftexturesblend_1/GLTF/Pistol.gltf', '+x', '+z', .22, (0, .028, -.078), drop=lambda o: 'ag' in o.name)
 def frag(f): found(f, 'mk2-grenade/mk2_grenade/mk2_grenade.glb', '+y', '+z', height=.115)
 def knife(f):
-    d = f'{guns.OGA}/m9-knife-pbr/m9_knife'; box = {}
+    d = oga('m9-knife-pbr/m9_knife'); box = {}
 
     def dress(o, m, c):
         k = 'Handle' if 'andle' in m + o else 'Knife'
@@ -165,7 +160,7 @@ def knife(f):
         return box[k]
     found(f, f'{d}/m9_knife.blend', '+x', '+z', .30, dress=dress, levels=0)
 def satchel(f):
-    d = f'{guns.OGA}/low-poly-sticky-bomb/Sticky_Bomb'
+    d = oga('low-poly-sticky-bomb/Sticky_Bomb')
     found(f, f'{d}/Sticky Bomb.blend', '+x', '+z', .24, dress=once(lambda: pictures('satchel', d, 'Sticky Bomb.png')))
 
 

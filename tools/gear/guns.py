@@ -8,10 +8,8 @@ import bpy, bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 import forge
-from forge import MATS, _N, _base, _pair, _value
+from forge import MATS, _N, _base, _pair, _value, source
 
-RB = os.environ.get('ROCKETBOX', '/home/user/microsoft/microsoft-rocketbox')
-PH = os.environ.get('PH_MODELS', '/home/user/thatxliner/sniper-pro-max/public/models')
 MATS.update({
     'gun': dict(col=(.040, .041, .044), rough=.50, metal=1, wear=.55, bare=(.36, .36, .37), noise=.22, dirt=.5),
     'gunsteel': dict(col=(.10, .10, .104), rough=.38, metal=1, wear=.5, bare=(.5, .5, .5), noise=.25, dirt=.5),
@@ -508,7 +506,7 @@ def photo(name, color, normal, spec, tint=None, metal=.7):
 
 def scanned(f, avatar, kind, at, spin=(0, 0, 0), tint=None, metal=.7, keep=None):
     """a gun out of an avatar file, its long side along z"""
-    d = glob.glob(f'{RB}/Assets/Avatars/*/{avatar}')[0]
+    d = glob.glob(f'{source("ROCKETBOX")}/Assets/Avatars/*/{avatar}')[0]
     before = set(bpy.data.objects)
     bpy.ops.import_scene.fbx(filepath=f'{d}/Export/{avatar}.fbx')
     new = [o for o in bpy.data.objects if o not in before]
@@ -541,8 +539,12 @@ def scanned(f, avatar, kind, at, spin=(0, 0, 0), tint=None, metal=.7, keep=None)
 
 
 # ---------------------------------------------------------------- finished models by others (all CC0, see CREDITS.md)
-OGA = os.environ.get('OGA_MODELS', '/tmp/claude-0/s/790353872490/scratchpad/ogagun')
 AX = {'+x': (1, 0, 0), '-x': (-1, 0, 0), '+y': (0, 1, 0), '-y': (0, -1, 0), '+z': (0, 0, 1), '-z': (0, 0, -1)}
+
+
+def oga(path):
+    """a file or folder of a model from opengameart.org; each model lies in a folder named like its page"""
+    return f'{source("OGA_MODELS")}/{path}'
 
 
 def pictures(name, folder, color, normal=None, rough=None, metal=None, spec=None, packed=None, gain=1., sat=1., flip=False, dirt=0., tint=None):
@@ -579,7 +581,7 @@ def pictures(name, folder, color, normal=None, rough=None, metal=None, spec=None
 def found(f, path, aim, up='+z', length=1., grip=(0, 0, 0), dress=None, keep=None, drop=None, levels=1, turn=(0, 0, 0), sharp=40, faces=None, height=None, move=None):
     """a finished model: `aim` and `up` name the muzzle's and the top's direction in the file, `length` is its real length in metres
     and `grip` the place of the hand after that, measured from the middle of the model. dress(object, material, face centre) → material"""
-    path = path if path.startswith('/') else f'{OGA}/{path}'
+    path = path if os.path.isabs(path) else oga(path)
     before = set(bpy.data.objects); e = path.rsplit('.', 1)[1].lower()
     if e == 'blend':
         with bpy.data.libraries.load(path, link=False) as (a, b): b.objects = a.objects

@@ -14,13 +14,16 @@ repository, so you only need this to change them. [CREDITS.md](../CREDITS.md) li
 
 ## Sources
 
+The commands below and some of the programs look these variables up. Set the ones you need:
+
 | Variable | What it points to |
 |---|---|
 | `ROCKETBOX` | a clone of [microsoft/Microsoft-Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) |
 | `POLYHAVEN` | a folder with Poly Haven surfaces as `<name>_{diff,nor,arm}.webp` |
 | `PH_MODELS` | a folder with Poly Haven models as `.glb` |
+| `OGA_MODELS` | a folder with the guns and kit from opengameart.org, each unpacked into a folder named like its page, such as `rifle-scope` |
 | `OFFROAD` | the `.fbx` file of the off-road vehicle |
-| `GEAR_FONT` | a condensed bold font for name tapes |
+| `GEAR_FONT` | a condensed bold font for name tapes; without it they get a plain one |
 
 ## The valley
 

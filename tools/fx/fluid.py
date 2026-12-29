@@ -1,10 +1,10 @@
 """
 Fire, smoke and dust as moving pictures: a small gas simulation, seen from the side.
-Usage: python fluid.py <out folder> blast|puff|flame [cells]     (needs numpy, scipy, numba, pillow)
+Usage: python fluid.py <out folder> blast|puff|flame [cells] ['{"gain": 2.2}']     (needs numpy, scipy, numba, pillow)
 Writes <name>.npy, 64 frames of size x size x 4:
   blast, flame: light from the sky, fire, light from the right, cover        puff: light from above, right, left, cover
 """
-import math, os, sys, time
+import json, math, os, sys, time
 from types import SimpleNamespace
 import numpy as np
 from numba import njit, prange
@@ -203,6 +203,6 @@ def flame(N, V=dict()):
 
 if __name__ == '__main__':
     T0 = time.time(); name = sys.argv[2]; N = int(sys.argv[3]) if len(sys.argv) > 3 else 128
-    more = [eval(sys.argv[4])] if len(sys.argv) > 4 else []
+    more = [json.loads(sys.argv[4])] if len(sys.argv) > 4 else []
     fr = np.clip(np.stack(globals()[name](N, *more)), 0, 1).astype(np.float16)
     np.save(os.path.join(sys.argv[1], name), fr); print('DONE', name, fr.shape, round(time.time() - T0), 's')
