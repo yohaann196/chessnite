@@ -42,6 +42,8 @@ export interface View {
   /** nothing electronic works */ lost: boolean;
 }
 export const FONT = 'Archivo';
+/** metres from which on a waypoint has done its work */
+const NEAR = 4;
 const p = new THREE.Vector3(),
   SHADE = 'rgba(8,9,8,.62)';
 
@@ -66,6 +68,7 @@ export class Overlay {
   show = true;
   scale = 1;
   /** radius of what a telescopic sight shows; everything counts without one */ private lens = Infinity;
+  /** names of things already written in this picture, half as wide as `w` */ private words: { x: number; y: number; w: number }[] = [];
   constructor(parent: HTMLElement) {
     this.el.className = 'overlay';
     // exactly over the picture on every page, and never in the way of the mouse
@@ -170,8 +173,11 @@ export class Overlay {
   private text(s: string, x: number, y: number, size: number, color: string, weight = 500) {
     const g = this.g;
     g.font = `${weight} ${size}px ${FONT}, sans-serif`;
-    g.fillStyle = SHADE;
-    g.fillText(s, x, y + Math.max(1, size * 0.07));
+    // a dark edge all around, to be read on grass, on snow and against the sky
+    g.lineJoin = 'round';
+    g.lineWidth = Math.max(2, size * 0.2);
+    g.strokeStyle = SHADE;
+    g.strokeText(s, x, y);
     g.fillStyle = color;
     g.fillText(s, x, y);
   }
@@ -206,6 +212,7 @@ export class Overlay {
       S = this.scale;
     this.measure(dt);
     this.lens = Infinity;
+    this.words.length = 0;
     if (o.through && a?.alive) this.sight(o);
     if (!o.lost) {
       this.people(sim, cam, a, o);
@@ -262,7 +269,8 @@ export class Overlay {
         continue;
       }
       if (t.kind === 'npc') {
-        if (d > 9 || !t.data.named) continue;
+        // unless the way there already says who it is
+        if (d > 9 || !t.data.named || (a && a.dist(t.pos) >= NEAR && this.waypoints.some((w) => w.label === t.name))) continue;
         const q = this.above(cam, t, d);
         if (!q || this.covered(q.x, q.y, 90)) continue;
         g.globalAlpha = Math.min(1, (9 - d) / 2);
@@ -292,13 +300,22 @@ export class Overlay {
     g.fillRect(q.x - 3 * S, q.y - 3 * S, 6 * S, 6 * S);
     g.fillStyle = l.color;
     g.fillRect(q.x - 2 * S, q.y - 2 * S, 4 * S, 4 * S);
-    if (d < 5.5) this.text(l.text, q.x, q.y - 13 * S, 13 * S, l.color, 500);
+    if (d < 5.5) {
+      // things that lie side by side: one line above the other
+      let y = q.y - 13 * S;
+      g.font = `500 ${13 * S}px ${FONT}, sans-serif`;
+      const wide = g.measureText(l.text).width / 2 + 4 * S,
+        high = 15 * S;
+      for (const o of this.words) if (Math.abs(o.x - q.x) < o.w + wide && Math.abs(o.y - y) < high) y = o.y - high;
+      this.words.push({ x: q.x, y, w: wide });
+      this.text(l.text, q.x, y, 13 * S, l.color, 500);
+    }
     g.globalAlpha = 1;
   }
   private way(cam: THREE.PerspectiveCamera, w: Waypoint, a: Actor | null, through: boolean) {
     const d = a ? Math.hypot(w.x - a.pos.x, w.z - a.pos.z) : 0,
       S = this.scale;
-    if (d < 4 || d > (w.far ?? 1e9)) return;
+    if (d < NEAR || d > (w.far ?? 1e9)) return;
     p.set(w.x, w.y, w.z).applyMatrix4(cam.matrixWorldInverse);
     const behind = p.z > 0;
     p.applyMatrix4(cam.projectionMatrix);
@@ -318,8 +335,8 @@ export class Overlay {
     const [sx, sy] = this.aside((x * 0.5 + 0.5) * this.w, (-y * 0.5 + 0.5) * this.h),
       c = TONE[w.tone];
     if (!this.inside(sx, sy)) return;
-    // out of the way of the sights
-    this.g.globalAlpha = Math.min(1, 0.35 + Math.hypot(sx - this.w / 2, sy - this.h / 2) / (160 * S));
+    // out of the way of the sights, unless it is about somebody
+    this.g.globalAlpha = Math.min(1, (w.tone === 'foe' ? 0.75 : 0.45) + Math.hypot(sx - this.w / 2, sy - this.h / 2) / (160 * S));
     this.diamond(sx, sy, 6.5 * S, c);
     this.text(`${Math.round(d)} m`, sx, sy + 19 * S, 13 * S, TONE.plain, 600);
     if (w.label) this.text(w.label, sx, sy - 19 * S, 13 * S, c, 600);

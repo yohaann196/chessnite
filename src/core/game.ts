@@ -458,7 +458,7 @@ export class Game {
     this.audio.update();
     this.syncHud();
     ui.hurt.value = Math.max(0, ui.hurt.value - dt * 1.5);
-    this.overlay.show = ui.screen.value === 'game' && (!ui.overlay.value || ui.overlay.value === 'pause') && !ui.film.value;
+    this.overlay.show = ui.screen.value === 'game' && !ui.overlay.value && !ui.film.value;
     this.overlay.draw(still ? 0 : k, sim, cam, {
       ads: this.player.ads,
       onFoe: this.player.aimOnFoe,

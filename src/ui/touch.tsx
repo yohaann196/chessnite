@@ -73,13 +73,13 @@ export function Touch() {
       <div class={out ? 'stick off' : 'stick'} ref={zone} />
       {!out && !air && !seen.includes('thumb_move') && <span class="try move">Move</span>}
       {!out && !air && !seen.includes('thumb_look') && <span class="try look">Look</span>}
-      <div class="sys">
+      <div class="sys" data-hud>
         <Tap a="map" label="Map" text="Map" />
         <Tap a="pause" label="Pause" text="Pause" />
       </div>
       {!out && p && <Tap a="interact" label={p.label} text={p.label} c="use" fill={p.k} />}
       {!out && (
-        <div class="thumbs">
+        <div class="thumbs" data-hud>
           <Tap a="jump" label={air ? 'Jump' : 'Jump or open the parachute'} text="Jump" c="jump" />
           {!air && (
             <>
@@ -95,7 +95,7 @@ export function Touch() {
         </div>
       )}
       {!air && !out && inv && (
-        <div class="belt">
+        <div class="belt" data-hud>
           {build ? (
             (
               [

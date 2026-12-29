@@ -435,10 +435,12 @@ export const full = () => save.data.settings.full ?? ui.device.value === 'touch'
 function fill() {
   const on = full();
   if (!document.fullscreenEnabled || on === !!document.fullscreenElement) return;
-  const { keyboard } = navigator as { keyboard?: { lock?(keys: string[]): Promise<void> } };
+  const { keyboard } = navigator as { keyboard?: { lock?(keys: string[]): Promise<void> } },
+    turn = screen.orientation as { lock?(o: string): Promise<void> } | undefined,
+    phone = ui.device.value === 'touch' && Math.min(screen.width, screen.height) < 600;
   (on ? document.documentElement.requestFullscreen({ navigationUI: 'hide' }) : document.exitFullscreen())
-    // the Escape key pauses the game then; held down, it still leaves
-    .then(() => (on ? keyboard?.lock?.(['Escape']) : undefined))
+    // a phone lies on its side then; on a computer the Escape key pauses the game, and held down it still leaves
+    .then(() => (on ? (phone ? turn?.lock?.('landscape') : keyboard?.lock?.(['Escape'])) : undefined))
     .catch(() => {});
 }
 // where Escape cannot be kept, pausing gives the screen back, so going on asks for it again

@@ -271,23 +271,6 @@ function Tuner() {
     </Page>
   );
 }
-function Down() {
-  const d = ui.dead.value;
-  if (!d) return null;
-  return (
-    <div class="downed" role="status">
-      <h2>{d.t > 0 ? 'You are down' : d.again ? 'You did not make it' : 'You are out'}</h2>
-      <p>{d.by ? `${d.by}, ${d.how}` : d.how}</p>
-      {d.t > 0 && (
-        <>
-          <Bar k={d.t / 26} tone="foe" />
-          <span>Hold on. Somebody is on the way.</span>
-        </>
-      )}
-      {d.t <= 0 && d.again && <span>The others carry you back.</span>}
-    </div>
-  );
-}
 function Results() {
   const r = ui.results.value;
   if (!r) return null;
@@ -401,7 +384,6 @@ export function Overlays() {
   const o = ui.overlay.value;
   return (
     <>
-      <Down />
       {o === 'pause' && <Pause />}
       {o === 'map' && <FieldMap />}
       {o === 'talk' && <Talk />}

@@ -5,6 +5,7 @@ import type { ItemId, MatId } from '../actors/actor';
 import { HERO } from '../data/heroes';
 import { GRADES } from '../data/types';
 import { clockText } from '../data/text';
+import { LEADERS } from '../data/voices';
 import { weapon } from '../data/weapons';
 import { ActionKey, Bar, Face, Key, saved } from './bits';
 import { app, squad } from './control';
@@ -186,7 +187,7 @@ function Hands() {
             {MATS.map(([id, name]) => (
               <li key={id} class={ui.mat.value === id ? 'on' : inv[id] < 10 ? 'out' : ''}>
                 <Icon id={id} />
-                {name}
+                <span>{name}</span>
                 <b>{inv[id]}</b>
               </li>
             ))}
@@ -290,7 +291,7 @@ function Leader() {
         {b.title}
       </p>
       <Bar k={b.k} tone={b.open ? 'open' : 'foe'} />
-      <span>{b.open ? 'Now' : b.attack}</span>
+      <span>{b.open ? 'Exposed' : b.attack}</span>
     </div>
   );
 }
@@ -302,7 +303,7 @@ export function Speech() {
     <div class="speech" data-hud key={r.id}>
       <Face look={r.look} />
       <p>
-        <b>{r.who}</b>
+        <b class={!r.look || LEADERS.some((l) => l === r.look) ? 'foe' : undefined}>{r.who}</b>
         {r.text}
       </p>
     </div>
@@ -318,9 +319,10 @@ export function Title() {
   ) : null;
 }
 function Hint() {
-  const h = ui.hint.value;
-  if (!h) return null;
-  const pad = ui.device.value !== 'touch';
+  const h = ui.hint.value,
+    pad = ui.device.value !== 'touch';
+  // on a phone there is only room for one thing: what to do next, a title or a warning comes first
+  if (!h || (!pad && (ui.prompt.value || ui.banner.value || ui.border.value !== null))) return null;
   return (
     <div class="hint" data-hud>
       {pad && h.keys?.map((k) => <Key key={k} k={k} />)}
@@ -341,9 +343,27 @@ export function Toasts() {
   );
 }
 /** Watching the others, once one is out. */
+function Down() {
+  const d = ui.dead.value;
+  if (!d) return null;
+  return (
+    <div class="downed" data-hud role="status">
+      <h2>{d.t > 0 ? 'You are down' : d.again ? 'You did not make it' : 'You are out'}</h2>
+      <p>{d.by ? `${d.by}, ${d.how}` : d.how}</p>
+      {d.t > 0 && (
+        <>
+          <Bar k={d.t / 26} tone="foe" />
+          <span>Hold on. Somebody is on the way.</span>
+        </>
+      )}
+      {d.t <= 0 && d.again && <span>The others carry you back.</span>}
+    </div>
+  );
+}
 function Watching() {
   const s = ui.spectate.value;
-  if (!s) return null;
+  // first it is about oneself
+  if (!s || ui.dead.value) return null;
   return (
     <div class="watch" data-hud>
       <p>
@@ -406,16 +426,24 @@ export function Hud() {
   // a page on top has the picture to itself
   if (o && o !== 'talk')
     return o === 'map' || o === 'tuner' ? (
-      <div class="hud over">
-        <Speech />
+      <div class={`hud over on-${o}`}>
+        <div class="lower">
+          <Speech />
+        </div>
       </div>
     ) : null;
   if (film || o)
     return (
       <div class="hud">
         {film && <div class="wide" />}
-        <Title />
-        {film && <Speech />}
+        <div class="upper">
+          <Title />
+        </div>
+        {film && (
+          <div class="lower">
+            <Speech />
+          </div>
+        )}
         {film && !touch() && (
           <p class="skip">
             <ActionKey a="jump" /> skip
@@ -424,15 +452,25 @@ export function Hud() {
       </div>
     );
   return (
-    <div class={`hud ${ui.mode.value}`}>
+    <div class={`hud ${ui.mode.value}${out ? ' out' : ''}`}>
       <Glass />
       <Instruments />
-      <Orders />
+      {/* above and below the sights; whatever is there pushes the rest along, however long it is */}
+      <div class="middle">
+        <Orders />
+        <div class="upper">
+          {!out && <Hint />}
+          <Leader />
+          <Title />
+          <Warnings />
+        </div>
+        <div class="lower">
+          <Down />
+          <Watching />
+          <Speech />
+        </div>
+      </div>
       <Reports />
-      <Leader />
-      <Title />
-      <Warnings />
-      <Watching />
       {!out && !d && (
         <>
           <Offer />
@@ -441,8 +479,6 @@ export function Hud() {
         </>
       )}
       {d && !out && <Drop text={d} />}
-      {!out && <Hint />}
-      <Speech />
       {ui.needClick.value && <p class="needs">Click to take the controls</p>}
       {saved().settings.fps && <output class="fps">{ui.fps.value}</output>}
     </div>

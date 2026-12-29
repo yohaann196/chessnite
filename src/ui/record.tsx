@@ -1,7 +1,7 @@
 import { OPS } from '../data/operations';
 import { levelOf, PERK_MAX, PERKS, rankOf, xpFor } from '../data/perks';
 import { clockText, count, nth, span } from '../data/text';
-import { VOICE } from '../data/voices';
+import { LEADERS, VOICE } from '../data/voices';
 import { Bar, Face, Pips, saved, Scroll } from './bits';
 import { learn, points } from './control';
 
@@ -35,7 +35,6 @@ export function Training() {
     </section>
   );
 }
-const LEADERS = ['nottingham', 'bluebeard', 'ahab', 'mordred', 'moriarty'];
 export function Record() {
   const d = saved(),
     s = d.stats,

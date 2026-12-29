@@ -19,6 +19,8 @@ export const VOICE: Record<string, Voice> = {
   moriarty: { name: 'Moriarty', role: 'Head of the Meridian Group', look: 'moriarty' },
   ...Object.fromEntries(HEROES.map((h) => [h, { name: HERO[h].sign, role: HERO[h].role, look: h }])),
 };
+/** the people at the top of the other side */
+export const LEADERS = ['nottingham', 'bluebeard', 'ahab', 'mordred', 'moriarty'] as const;
 /** What each agent says in passing: somebody seen, a place taken, helping somebody up. `@` is a direction. */
 export const BARKS: Record<HeroId, { seen: string; clear: string; help: string }> = {
   mulan: { seen: 'Contact, @.', clear: 'Clear. Moving.', help: 'Up. We are not done.' },

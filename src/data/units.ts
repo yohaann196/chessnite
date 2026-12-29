@@ -69,4 +69,3 @@ export const UNIT: Record<string, UnitInfo> = Object.fromEntries(Object.entries(
 export const TROOPERS = ['trooper', 'trooper_2', 'trooper_3', 'trooper_4'] as const;
 /** Who has to be there when one of these can call for two riflemen. */
 export const fireteam = (outfits: string[]) => (outfits.some((o) => o.startsWith('mulan')) ? TROOPERS.slice(0, 2) : []);
-export const LEADERS = ['nottingham', 'bluebeard', 'ahab', 'mordred', 'moriarty'] as const;

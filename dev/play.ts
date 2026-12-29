@@ -19,7 +19,7 @@ import { Operation } from '../src/modes/operation';
 import { COMMON, outfitGear, raiseHandler, spawnPlayer, unitGear } from '../src/modes/shared';
 import { LastSquad } from '../src/modes/squad';
 import { Leader } from '../src/ai/leader';
-import { LEADERS } from '../src/data/units';
+import { LEADERS } from '../src/data/voices';
 import { ui } from '../src/ui/state';
 
 const q = new URLSearchParams(location.search),

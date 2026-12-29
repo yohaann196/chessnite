@@ -458,6 +458,7 @@ export class Campaign extends Field {
           ? sim.spawn({ kind: 'npc', team: 0, hero: id, outfit: this.dress(id), name: HERO[id].sign }, w.at[0], w.at[1])
           : sim.spawn({ kind: 'npc', team: 0, unit: STAFF[id].unit, name: VOICE[id].name }, w.at[0], w.at[1]);
       stand(id, a, w.yaw, w.clip);
+      a.data.named = true;
     }
     SOLDIERS.forEach((w, i) => {
       const id = `soldier${i}`;

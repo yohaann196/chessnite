@@ -250,6 +250,86 @@ const tidy = async (p, what) => {
   });
   p.check(`${what} is tidy`, !bad.length, bad.slice(0, 4));
 };
+/** All that can be said at the same time, in the longest words there are: none may cover others, whatever the window. */
+const crowd = async (p, what) => {
+  const bad = await p.eval(async () => {
+    const { ui } = game,
+      was = {},
+      set = (o) => {
+        for (const k in o) {
+          if (!(k in was)) was[k] = ui[k].peek();
+          ui[k].value = o[k];
+        }
+      },
+      words =
+        'I’ve listened to it twice. The heading came from Station Nine, and the order came from Ardlair House. We’ll do them in that order.',
+      task = (text, count) => ({ title: 'Runway Zero Seven', steps: [{ text, count, now: true, done: false }] }),
+      news = (text, sub, tone) => [{ id: 9000 + text.length, text, sub, tone }],
+      scenes = {
+        'a leader': {
+          place: 'Kestrel Airfield',
+          task: task('Hold the runway until the helicopter is down', '2:30'),
+          radio: { who: 'Ward', look: 'control', text: words, id: 9100, life: 1e6 },
+          team: [
+            { name: 'Hood', look: 'hood', k: 1, down: false },
+            { name: 'Red', look: 'red', k: 0.4, down: true },
+          ],
+          boss: { name: 'Bluebeard', title: 'Meridian Group', k: 0.62, open: false, attack: 'Fire line' },
+          prompt: { label: 'Set a charge on the fuel truck', sub: '24 s left', hold: true, k: 0.4 },
+          toasts: news('Red is down', 'Get there and patch them up', 'foe'),
+          feed: [{ id: 9200, a: 'Marksman', by: 'rifle', b: 'Red', you: 2 }],
+        },
+        'the end of a job': {
+          boss: null,
+          prompt: null,
+          toasts: news('Level 9', 'One point for training', 'task'),
+          banner: { id: 9300, title: 'Low Water', sub: '150 cash, 160 XP' },
+          hint: { text: 'Steer with the stick. Tap jump to open the parachute.' },
+        },
+        'a warning while building': {
+          banner: null,
+          toasts: [],
+          border: 7.4,
+          tool: 'build',
+          inv: { mini: 2, big: 0, med: 1, bomb: 2, wood: 120, stone: 60, metal: 0 },
+        },
+        'being down': { border: null, hint: null, tool: 'weapon', dead: { by: 'Horvat', how: 'M4', t: 17, again: true }, spectate: 'Hood' },
+        'watching the others': { dead: null },
+      },
+      parts =
+        '.mini, .orders p, .compass, .feed li, .toasts li, .leader, .title h2, .title p, .border, .speech, .hint, .offer, .tap, .vitals li, .me, .gun, .works li, .gear li, .downed, .watch',
+      bad = [];
+    for (const [scene, o] of Object.entries(scenes)) {
+      set(o);
+      await new Promise((f) => setTimeout(f, 60));
+      // where they come to rest, not where they move in from
+      for (const a of document.getAnimations()) if (a.effect.getComputedTiming().iterations !== Infinity) a.finish();
+      const l = [...document.querySelectorAll('#ui :is(' + parts + ')')]
+
+        .map((e) => {
+          // lines of text are as wide as their words
+          const t = document.createRange();
+          t.selectNodeContents(e);
+          return [e, (e.matches('p, h2') ? t : e).getBoundingClientRect()];
+        })
+        .filter(([, r]) => r.width > 2 && r.height > 2);
+      l.forEach(([a, r], i) => {
+        const name = (e) => e.className || `${e.parentElement.className || e.parentElement.parentElement.className} ${e.localName}`;
+        if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
+          bad.push(`${scene}: ${name(a)} sticks out`);
+        for (const [b, q] of l.slice(i + 1)) {
+          const x = Math.min(r.right, q.right) - Math.max(r.left, q.left),
+            y = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+          if (x > 3 && y > 3 && !a.contains(b) && !b.contains(a) && !(a.matches('.tap') && b.matches('.tap')))
+            bad.push(`${scene}: ${name(a)} and ${name(b)}`);
+        }
+      });
+    }
+    set(was);
+    return bad;
+  });
+  p.check(`every word has its place ${what}`, !bad.length, bad.slice(0, 8));
+};
 /** Can the sights be seen on the screen? The middle of the picture has to look different without them. */
 const sights = async (p, what) => {
   const { width, height } = p.page.viewportSize(),
@@ -428,6 +508,17 @@ const cases = {
     await p.shot('landed');
     await sights(p, 'the picture');
     await tidy(p, 'the field');
+    for (const [w, h] of [
+      [900, 700],
+      [1024, 768],
+      [1100, 600],
+      [1920, 1080],
+      [1280, 720],
+    ]) {
+      await p.page.setViewportSize({ width: w, height: h });
+      await p.page.waitForTimeout(150);
+      await crowd(p, `at ${w} × ${h}`);
+    }
     // the keys, one after another
     const from = await p.state();
     await p.page.keyboard.down('w');
@@ -714,6 +805,25 @@ const cases = {
     p.check('touch controls appear', (await p.page.locator('.touch .stick').count()) === 1);
     await tidy(p, 'the field on a phone');
     await sights(p, 'the picture on a phone');
+    await p.eval(() => document.exitFullscreen()); // or it cannot be turned
+    for (const [w, h] of [
+      [1180, 820],
+      [820, 1180],
+      [768, 1024],
+      // with and without the bars of the browser
+      [390, 844],
+      [390, 664],
+      [375, 553],
+      [360, 640],
+      [667, 375],
+      [667, 331],
+      [844, 340],
+      [844, 390],
+    ]) {
+      await p.page.setViewportSize({ width: w, height: h });
+      await p.page.waitForTimeout(150);
+      await crowd(p, `at ${w} × ${h}`);
+    }
     // drag the left thumb up, through real touch points
     const cdp = await p.page.context().newCDPSession(p.page),
       touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });

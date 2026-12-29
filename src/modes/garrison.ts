@@ -206,7 +206,6 @@ export class Garrisons {
           high = p?.kind === 'tower' ? g.world.physics.floor(x, g.world.island.field.at(x, z) + 6, z, 0.2, 5) : undefined,
           a = sim.spawn({ kind: 'enemy', unit, team: 2, level, hp: foeHp(level), dmg: foeDmg(level) }, x, z, high),
           b = new Soldier(mind, a, squad);
-        a.data.place = d.id;
         if (p) {
           const yaw = p.kind === 'tower' ? Math.atan2(x - d.x, z - d.z) : p.ry * RAD;
           a.yaw = yaw;
@@ -258,7 +257,6 @@ export function wave(g: Game, units: string[], at: { x: number; z: number }, o: 
     a.home.set(home.x, a.pos.y, home.z);
     a.yaw = Math.atan2(at.x - p.x, at.z - p.z);
     a.brain = b;
-    a.data.wave = true;
     squad.members.push(a);
     if (o.hunt) sim.shots.later(0.2 + i * 0.25, () => a.alive && o.hunt?.alive && b.hunt(o.hunt));
     out.push(a);

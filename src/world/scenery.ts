@@ -54,7 +54,7 @@ const LEAF: Record<string, Partial<Record<Biome, string[]>> & { any: string[] }>
   tuft: { any: ['#7d8746', '#8a8b4a'], dry: ['#a39558', '#94894c'], moor: ['#8a7f50', '#7b774a'], mire: ['#757a42'] },
   reeds: { any: ['#8b8449', '#9c8c50', '#7b7d42'] },
   straw: { any: ['#b79d62', '#a89059', '#c0a86c'] },
-  herb: { any: ['#5c6a2b', '#667030'] },
+  herb: { any: ['#5c6a2b', '#667030'], beech: ['#64592f', '#6c5c33'], dry: ['#7d7740', '#857a45'], moor: ['#6f6b3c', '#77703f'] },
   hedge: { any: ['#4a5a2c', '#53632f', '#434f28'] },
   ivy: { any: ['#48582c', '#516231', '#5a6433'] },
 };
