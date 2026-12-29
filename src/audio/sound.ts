@@ -142,10 +142,15 @@ export class Sound implements AudioLike {
     });
   }
 
-  /** Browsers only allow sound after a click or key press; call this from one. */
-  unlock() {
+  /** Browsers only allow sound after a click or key press; call this from one, or bring a context that was made in one. */
+  unlock(early?: AudioContext | null) {
     if (!this.on) {
       Howler.autoSuspend = false;
+      if (early) {
+        Howler.ctx = early;
+        Howler.masterGain = early.createGain();
+        Howler.masterGain.connect(early.destination);
+      }
       Howler.volume(1);
       const ctx = Howler.ctx;
       if (!ctx) return;

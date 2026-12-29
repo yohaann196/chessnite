@@ -12,7 +12,8 @@ export interface AudioLike {
   music(track: string | null, fade?: number): void;
   update(): void;
   volume(music: number, sfx: number): void;
-  unlock(): void;
+  /** @param early a context that was allowed to play before the engine was there */
+  unlock(early?: AudioContext | null): void;
   ambience(kind: string | null, volume?: number): void;
 }
 export const silent: AudioLike = {

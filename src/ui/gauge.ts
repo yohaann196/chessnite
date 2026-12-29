@@ -113,21 +113,22 @@ export function drawCompass(c: HTMLCanvasElement, game: Game, now: number) {
 // ---------------------------------------------------------------- the small map
 /** half the width of the print, in metres */
 const HALF = 470;
-let print: HTMLCanvasElement | null = null,
-  asked = false;
-function sheet() {
-  if (asked) return print;
-  asked = true;
-  void getSheet().then((s) => {
-    const k0 = ui.device.value === 'touch' ? 1.25 : 1.7,
-      n = Math.round(HALF * 2 * k0),
-      c = document.createElement('canvas');
-    c.width = c.height = n;
-    s.draw(c.getContext('2d')!, n, n, { x: 0, z: 0, k: k0 }, { fine: 0, names: false, grid: true });
-    print = c;
-  });
-  return print;
-}
+let print: HTMLCanvasElement | ImageBitmap | null = null,
+  made: Promise<void> | null = null;
+/** Prints the ground for it, which takes a moment: behind the loading page, or the first steps in the field would stutter. */
+export const printMini = () =>
+  (made ??= getSheet()
+    .then(async (s) => {
+      const k0 = ui.device.value === 'touch' ? 1.25 : 1.7,
+        n = Math.round(HALF * 2 * k0),
+        c = document.createElement('canvas');
+      c.width = c.height = n;
+      s.draw(c.getContext('2d')!, n, n, { x: 0, z: 0, k: k0 }, { fine: 0, names: false, grid: true });
+      print = await createImageBitmap(c).catch(() => c);
+    })
+    .catch(() => {
+      made = null;
+    }));
 const shown = (p: Actor, a: Actor) => {
   const d = a.dist(p.pos);
   return d < 90 && (a.has('mark') || (a.lastFire < 2.5 && a.gun.w.loud > 40) || (a.alert && d < 40));
@@ -155,15 +156,15 @@ export function drawMini(c: HTMLCanvasElement, game: Game, now: number, dt: numb
     rem = parseFloat(getComputedStyle(c).fontSize);
   g.fillStyle = '#1d211a';
   g.fillRect(0, 0, w, h);
-  const s = sheet();
+  if (!print) void printMini();
   g.save();
   g.translate(w / 2, h * 0.6);
   g.rotate(turn);
   g.scale(k, k);
   g.translate(-p.pos.x, -p.pos.z);
-  if (s) {
+  if (print) {
     g.imageSmoothingQuality = 'medium';
-    g.drawImage(s, -HALF, -HALF, HALF * 2, HALF * 2);
+    g.drawImage(print, -HALF, -HALF, HALF * 2, HALF * 2);
   }
   const z = ui.circle.value;
   if (z) {

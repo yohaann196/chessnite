@@ -492,6 +492,8 @@ const cases = {
     await p.press('.home .go');
     p.check('one press is enough', (await p.page.locator('.loading').count()) === 1);
     await p.started();
+    const sound = await p.eval(() => game.app.game.audio.bus?.context.state);
+    p.check('for the sound as well', sound === 'running', sound);
     p.check('it begins in the helicopter', (await p.state()).film);
     await p.shot('flight');
     await p.tap('m', 1);

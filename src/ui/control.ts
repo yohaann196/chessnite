@@ -11,6 +11,7 @@ import { count } from '../data/text';
 import type { HeroId } from '../data/types';
 import type { Field } from '../modes/field';
 import { focus } from './focus';
+import { printMini } from './gauge';
 import { loadIcons } from './icons';
 import { toast, ui, type ModeId, type Tab } from './state';
 
@@ -50,6 +51,19 @@ function photograph(id: string) {
     });
 }
 
+// ------------------------------------------------------------------ sound
+/** The first click often comes before the engine does, and only a click may switch sound on. */
+let ear: AudioContext | null = null;
+function wake() {
+  if (app.game) return app.game.audio.unlock();
+  try {
+    ear ??= new AudioContext();
+    if (ear.state !== 'running') ear.resume().catch(() => {});
+  } catch {
+    // no sound card
+  }
+}
+
 // ------------------------------------------------------------------ getting the game
 let place: { canvas: HTMLCanvasElement; parent: HTMLElement } | null = null,
   coming: Promise<Game> | null = null;
@@ -60,6 +74,7 @@ export function boot(canvas: HTMLCanvasElement, parent: HTMLElement) {
   if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) ui.device.value = 'touch';
   void loadIcons();
   focus.start();
+  for (const e of ['pointerdown', 'keydown', 'click']) addEventListener(e, wake);
   effect(() => {
     const c = document.documentElement.classList,
       field = ui.screen.value === 'game';
@@ -177,9 +192,7 @@ function hooks(g: Game) {
     if (g.mode?.id === 'campaign') (g.mode as unknown as { keep(): void }).keep();
     save.write();
   });
-  const wake = () => g.audio.unlock();
-  addEventListener('pointerdown', wake);
-  addEventListener('keydown', wake);
+  if (ear) g.audio.unlock(ear);
   g.canvas.addEventListener('pointermove', (e) => {
     const l = lobby();
     if (l && e.buttons & 1) l.spin += e.movementX * 0.011;
@@ -369,7 +382,7 @@ export async function play(r: Start) {
         : r.mode === 'campaign'
           ? new e.Campaign(g)
           : new e.LastSquad(g);
-    await g.provide(m.needs(), (k) => step(0.5 + k * 0.25));
+    await Promise.all([g.provide(m.needs(), (k) => step(0.5 + k * 0.25)), printMini()]);
     if (me !== turn) return;
     // long enough to see where one is going
     await wait(1100 - (performance.now() - began));
