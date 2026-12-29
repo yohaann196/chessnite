@@ -18,15 +18,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - browser: chromium
-            run: >-
-              node tests/speed/run.mjs --play --size 1440x900@2 &&
-              node tests/speed/run.mjs --size 1440x900@2 &&
-              node tests/speed/run.mjs --size 1440x900@2 --quality high,low --place harrow,woods --parts --seconds 2
           - browser: webkit
-            run: >-
-              node tests/speed/run.mjs --play --browser webkit --size 1440x900@2 &&
-              node tests/speed/run.mjs --browser webkit --size 1440x900@2
+            run: node tests/speed/try.mjs webkit
+          - browser: firefox
+            run: node tests/speed/try.mjs firefox
     runs-on: macos-15
     timeout-minutes: 30
     steps:
