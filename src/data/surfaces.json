@@ -1,7 +1,7 @@
 [
   {"id": "flat", "from": "", "m": 2},
   {"id": "glass", "from": "", "m": 1},
-  {"id": "plaster", "from": "plaster", "m": 2.6, "grey": 0.74},
+  {"id": "plaster", "from": "plasterB", "m": 2.6, "grey": 0.74},
   {"id": "stucco", "from": "rosePlaster", "m": 3.2, "grey": 0.7},
   {"id": "flaked", "from": "flakedPlaster", "m": 2.6},
   {"id": "sandstone", "from": "sandstone", "m": 2.4},

@@ -52,8 +52,9 @@
   slowly gets brighter, as it does for an eye (`src/core/eyes.ts`).
 - In the open, a side in the sun is about three and a half times as bright as one in the shade. People feel for a roof
   with one ray every third frame and are as dim as the room they stand in. `src/fx/contact.ts` darkens the ground right
-  below them, from the places of nine bones; the usual contact shading works on everything else. How much of that a
-  pixel takes is written in its alpha: nothing for blades of grass, a little for leaves.
+  below them, from the places of nine bones, and works out the shadow their limbs throw in the light of a lamp; the
+  usual contact shading works on everything else. How much of that a pixel takes is written in its alpha: nothing for
+  blades of grass, a little for leaves.
 - Wires, ropes and railings are drawn at least one and a half pixels wide, or they would break into dashes. Far away,
   where next to nothing of them would be left, they vanish; the wires of a fence do so in groups (`src/world/thin.ts`).
 - Every hour has its photographed sky. The photograph of an overcast day is laid over it as far as `Sky.storm` says; the

@@ -1585,6 +1585,11 @@ html.field #still {
 .title {
   margin-top: max(0rem, 17vh - 5.6rem);
   text-align: center;
+  /* a white sky behind white letters */
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.75),
+    0 0 0.6rem rgba(10, 12, 11, 0.35),
+    0 0 2.4rem rgba(10, 12, 11, 0.6);
   animation: in 0.3s ease-out;
 }
 .title h2 {
@@ -1593,6 +1598,9 @@ html.field #still {
 .title p {
   margin-top: 0.3rem;
   font-size: 1.1875rem;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.9),
+    0 0 0.5rem rgba(10, 12, 11, 0.75);
 }
 .leader {
   width: 32rem;

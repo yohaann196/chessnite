@@ -324,7 +324,9 @@ export class Rival extends Fighter {
       off = Math.hypot(x - a.pos.x, z - a.pos.z),
       still = Math.hypot(l.vel.x, l.vel.z) < 1;
     i.crouch = l.low && off < 9;
-    if (off > (still ? 6 : 2.4))
+    // while the leader stands, any place nearby will do
+    if (still && a.dist(l.pos) < 7 && this.giveWay(l, dt)) return;
+    if (still ? a.dist(l.pos) > 7 : off > 2.4)
       this.go(x, z, dt, {
         near: still ? 2.4 : 1.2,
         sprint: off > 10 || (l.intent.sprint && off > 4),

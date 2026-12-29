@@ -408,17 +408,18 @@ export function Loading({ onStay }: { onStay: () => void }) {
     m = s.mode === 'campaign' ? STORY[c && !c.done ? c.mission : c ? STORY.length - 1 : 0] : undefined,
     [tip] = useState(() => TIPS[Math.floor(Math.random() * TIPS.length)]),
     look = useMemo((): Look => {
-      if (op) return { x: op.lz.at[0], z: op.lz.at[1], span: 130 };
+      if (op) return { x: op.lz.at[0], z: op.lz.at[1], span: 250 };
       if (m) {
         const p = c?.pos ? ([c.pos[0], c.pos[2]] as At) : (LANDINGS[m.id] ?? ([227, 33] as At));
-        return { x: p[0], z: p[1], span: 130 };
+        return { x: p[0], z: p[1], span: 250 };
       }
       return { x: 0, z: 0, span: 700 };
     }, []),
     drawing: Drawing = op
       ? {
           marks: [{ x: op.lz.at[0], z: op.lz.at[1], icon: 'exfil', tone: 'own', size: 30 }],
-          routes: [{ from: inbound(op.lz), to: op.lz.at, tone: 'own' }],
+          // from beyond the edge of the picture
+          routes: [{ from: inbound(op.lz, 900), to: op.lz.at, tone: 'own' }],
         }
       : {};
   return (

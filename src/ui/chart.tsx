@@ -62,6 +62,26 @@ const print = (s: Sheet, w: number, h: number, v: View, q: number, o: Parameters
   s.draw(c.getContext('2d')!, w, h, v, { ...o, dpr: q });
   return { c, v, q };
 };
+/** A print is this much larger than the page, on every side, */
+const ROOM = 0.1;
+/** and fades away there. Otherwise its edges would show for as long as the picture closes in on it. */
+const soften = (c: HTMLCanvasElement, x: number, y: number) => {
+  const g = c.getContext('2d')!,
+    { width: w, height: h } = c;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'destination-out';
+  for (const [x0, y0, x1, y1] of [
+    [0, 0, x, 0],
+    [w, 0, w - x, 0],
+    [0, 0, 0, y],
+    [0, h, 0, h - y],
+  ]) {
+    const f = g.createLinearGradient(x0, y0, x1, y1);
+    [1, 0.84, 0.5, 0.16, 0].forEach((k, i) => f.addColorStop(i / 4, `rgba(0,0,0,${k})`));
+    g.fillStyle = f;
+    g.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) || w, Math.abs(y1 - y0) || h);
+  }
+};
 /** The whole sheet, small. Everybody shares it. */
 let whole: Print | null = null;
 
@@ -235,7 +255,20 @@ export class Chart {
     if (!s || this.dead) return;
     const n = this.near;
     if (n && n.v.k === to.k && Math.abs(n.v.x - to.x) < 0.01 && Math.abs(n.v.z - to.z) < 0.01) return;
-    this.near = print(s, this.w, this.h, { ...to }, this.dpr, { fine: to.k > 0.9 ? this.fine : 1, under: this.panels });
+    const { w, h, dpr } = this,
+      x = Math.round(w * ROOM * dpr),
+      y = Math.round(h * ROOM * dpr),
+      [a, b, W, H] = [x / dpr, y / dpr, w + (2 * x) / dpr, h + (2 * y) / dpr],
+      // names only where they can be read
+      under = [
+        [0, 0, W, b],
+        [0, H - b, W, H],
+        [0, 0, a, H],
+        [W - a, 0, W, H],
+        ...this.panels.map((q) => [q[0] + a, q[1] + b, q[2] + a, q[3] + b]),
+      ];
+    this.near = print(s, W, H, { ...to }, dpr, { fine: to.k > 0.9 ? this.fine : 1, under });
+    soften(this.near.c, x, y);
     if (!this.raf) this.raf = requestAnimationFrame((t) => this.frame(t));
   }
   private frame(now: number) {
@@ -318,6 +351,8 @@ export class Chart {
       g.strokeStyle = TONE[r.tone];
       g.lineWidth = 2;
       g.setLineDash([10, 7]);
+      // counted from the arrow, so that the dashes keep still while the scale changes
+      g.lineDashOffset = -((l - e - 8) % 17);
       g.beginPath();
       g.moveTo(a, b);
       g.lineTo(c - ux * (e + 8), d - uy * (e + 8));

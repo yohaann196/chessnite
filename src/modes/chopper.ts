@@ -13,31 +13,37 @@ const SEATS: [number, number, number][] = [
   [-0.5, 0.74, -0.95],
 ];
 let blur: THREE.MeshBasicMaterial | null = null;
-/** Four blades at three hundred turns a minute are a grey disc with a few darker streaks in it. */
+/** Four blades at three hundred turns a minute, the way a camera sees them that opens for a two-hundredth of a second. */
 export function disc() {
   if (!blur) {
-    const N = 256,
-      px = new Uint8Array(N * N * 4);
+    const N = 512,
+      px = new Uint8Array(N * N * 4),
+      /** metres */ R = 8.15,
+      CHORD = 0.56,
+      /** how far a blade turns while the shutter is open, radians */ SWEEP = 0.157;
     for (let y = 0; y < N; y++)
       for (let x = 0; x < N; x++) {
         const u = ((x + 0.5) / N) * 2 - 1,
           w = ((y + 0.5) / N) * 2 - 1,
           r = Math.hypot(u, w),
-          a = Math.atan2(u, w) / (Math.PI / 2),
-          f = a - Math.floor(a),
-          // the blade has just been here
-          smear = Math.exp(-(((f - 0.3) / 0.17) ** 2)) * 0.2 + 0.15,
-          k = r < 0.12 || r > 0.995 ? 0 : smear * Math.min(1, (r - 0.12) * 9) * Math.min(1, (0.995 - r) * 40),
-          tip = r > 0.955 ? 0.5 : 0,
-          i = (y * N + x) * 4;
-        px[i] = 30 + tip * 78;
-        px[i + 1] = 31 + tip * 62;
-        px[i + 2] = 28 + tip * 10;
-        px[i + 3] = k * 255;
+          i = (y * N + x) * 4,
+          tip = r > 0.955 && r < 0.985;
+        px[i] = tip ? 108 : 30;
+        px[i + 1] = tip ? 93 : 31;
+        px[i + 2] = tip ? 38 : 28;
+        if (r < 0.05 || r > 1) continue;
+        const f = ((Math.atan2(u, w) + Math.PI) % (Math.PI / 2)) - 0.2,
+          wide = CHORD / (r * R),
+          // for how much of that time a blade was here
+          on = Math.max(0, Math.min(wide, SWEEP, f, wide + SWEEP - f)) / SWEEP;
+        px[i + 3] = 255 * (0.05 + 0.92 * on) * Math.min(1, (r - 0.05) * 20) * Math.min(1, (1 - r) * 60);
       }
     const t = new THREE.DataTexture(px, N, N);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = 8;
     t.needsUpdate = true;
     blur = new THREE.MeshBasicMaterial({
       map: t,

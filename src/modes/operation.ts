@@ -159,30 +159,27 @@ export class Operation extends Field {
     ui.hint.value = null;
     clearBanners();
     c.put(yaw);
-    const side = (i: number, f: number) => {
-      const p = c.door(new THREE.Vector3(), i % 2 ? -1 : 1);
-      p.x += Math.sin(yaw) * f;
-      p.z += Math.cos(yaw) * f;
+    // out of the left door: metres to its side, metres ahead
+    const out = (l: number, f: number) => {
+      const p = c.door(new THREE.Vector3());
+      p.x += Math.cos(yaw) * l + Math.sin(yaw) * f;
+      p.z += -Math.sin(yaw) * l + Math.cos(yaw) * f;
       return p;
     };
-    // out of the left door, the others out of the right one
-    const p = side(0, 2.6);
-    p.x += Math.cos(yaw) * 1.6;
-    p.z -= Math.sin(yaw) * 1.6;
+    const p = out(1.6, 2.6);
     me.pos.set(p.x, g.world.physics.floor(p.x, p.y + 1.5, p.z, 0.5, 4), p.z);
     me.seat = null;
     me.vel.set(0, 0, 0);
     g.rig.yaw = me.yaw = yaw;
     g.rig.pitch = -0.04;
+    // the others left and right of whoever plays, so that they do not stand in the way of the first look
     this.squad.forEach((_h, i) => {
-      const q = side(i, i ? 3.4 : 5.2);
-      q.x += Math.cos(yaw) * (i ? -2 : 2.6);
-      q.z -= Math.sin(yaw) * (i ? -2 : 2.6);
-      const m = this.mates[i],
+      const q = i ? out(4.4, 5.6) : out(-0.7, 3.8),
+        m = this.mates[i],
         at = g.nav.nearest(q.x, q.z, 8) ?? q;
       m.seat = null;
       m.pos.set(at.x, g.world.physics.floor(at.x, q.y + 1.5, at.z, 0.5, 4), at.z);
-      m.yaw = yaw;
+      m.yaw = yaw + (i ? 0.5 : -0.5);
     });
     this.film(false);
     this.calm = 'field';

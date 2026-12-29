@@ -6,6 +6,7 @@ import { Ally } from './soldier';
 export class Mate extends Ally {
   help: Actor | null = null;
   helpT = 0;
+  override discreet = true;
   constructor(
     m: Mind,
     a: Actor,
@@ -15,6 +16,11 @@ export class Mate extends Ally {
     private seen: (by: Actor, t: Actor) => void,
   ) {
     super(m, a, owner, Infinity, n);
+  }
+  /** Nobody spoils a quiet approach: not before the leader makes a noise, or the others know anyway. */
+  protected override engages(t: Actor) {
+    const { a, owner: o } = this;
+    return !!t.brain?.target || a.lastHurt < 8 || o.lastHurt < 8 || (o.lastFire < 8 && o.gun.w.loud > 40);
   }
   protected override spotted(t: Actor) {
     this.seen(this.a, t);

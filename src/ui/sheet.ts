@@ -95,7 +95,14 @@ const rounded = (l: number[]) => {
     y = 0;
   for (let i = 0; i < l.length; i += 2) q.push([(x += l[i] / 2), (y += l[i + 1] / 2)]);
   p.moveTo(...q[0]);
-  for (let i = 1; i < q.length - 1; i++) p.arcTo(...q[i], ...q[i + 1], 26);
+  for (let i = 1; i < q.length - 1; i++) {
+    const [b, c] = [q[i], q[i + 1]],
+      [ux, uy, vx, vy] = [q[i - 1][0] - b[0], q[i - 1][1] - b[1], c[0] - b[0], c[1] - b[1]],
+      [u, v] = [Math.hypot(ux, uy), Math.hypot(vx, vy)],
+      wide = Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (u * v))));
+    // each bend keeps to its own half of the two pieces that meet in it, or the line would double back
+    p.arcTo(...b, ...c, Math.min(26, (Math.min(u, v) / 2) * Math.tan(wide / 2)));
+  }
   p.lineTo(...q[q.length - 1]);
   return p;
 };

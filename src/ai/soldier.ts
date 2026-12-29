@@ -285,7 +285,7 @@ export class Ally extends Fighter {
   constructor(
     m: Mind,
     a: Actor,
-    private owner: Actor,
+    protected owner: Actor,
     /** seconds they stay */ public ttl = Infinity,
     n = 0,
   ) {
@@ -324,24 +324,34 @@ export class Ally extends Fighter {
     const d = a.dist(o.pos);
     if (d > 70 && !a.view?.seen) this.catchUp();
     if (this.target && this.lost < 6 && d < 34) {
-      this.fight(dt);
-      return;
+      if (this.engages(this.target)) {
+        this.fight(dt);
+        return;
+      }
+      this.leaveCover();
     }
     i.fire = i.ads = false;
     if (this.flee(dt)) return;
-    a.alert = o.lastFire < 6 || o.lastHurt < 6;
+    a.alert = o.lastFire < 6 || o.lastHurt < 6 || (!!this.target && this.lost < 6);
     i.crouch = o.low && d < 9;
     const f = o.facing(v),
       x = o.pos.x + f.z * this.slot[0] + f.x * this.slot[1],
       z = o.pos.z - f.x * this.slot[0] + f.z * this.slot[1],
       off = Math.hypot(x - a.pos.x, z - a.pos.z),
       still = Math.hypot(o.vel.x, o.vel.z) < 1;
-    if (off > (still ? 4.5 : 1.8))
+    // while the leader stands, any place nearby will do
+    if (still && d < 7 && this.giveWay(o, dt)) return;
+    if (still ? d > 7 : off > 1.8)
       this.go(x, z, dt, { near: still ? 2 : 1, sprint: d > 9 || (o.intent.sprint && d > 4), pace: i.crouch ? 1 : d < 5 ? 0.7 : 1 });
     else {
       this.stop();
-      this.face(o.yaw + (this.slot[0] > 0 ? 0.7 : -0.7), dt, 2.5);
+      // everybody watches the side they stand on
+      this.face(o.yaw + ((a.pos.x - o.pos.x) * f.z > (a.pos.z - o.pos.z) * f.x ? 0.7 : -0.7), dt, 2.5);
     }
+  }
+  /** Is this the moment to open fire? */
+  protected engages(_t: Actor) {
+    return true;
   }
   /** Left behind too far: turns up again behind the back of whoever they follow. */
   private catchUp() {

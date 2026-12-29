@@ -31,6 +31,7 @@ export class Brain {
   /** where the target was seen or heard last */ readonly known = new THREE.Vector3();
   /** somebody they are not sure about, and how sure they are, 0–1 */ suspect: Actor | null = null;
   notice = 0;
+  /** whoever suspects nothing overlooks them: it is up to the leader whether they are found */ discreet = false;
   /** metres they see by day */ sight = 62;
   /** how quickly they notice */ keen = 1;
   /** 0–1 */ acc = 0.5;
@@ -134,6 +135,7 @@ export class Brain {
     for (const o of sim.actors) {
       if (o === t || o.kind === 'npc' || !sim.hostileTo(a, o)) continue;
       const d = a.dist(o.pos);
+      if (o.brain?.discreet && !t && d > 4 && o.lastFire > 2) continue;
       if (d < this.sight) l.push({ o, s: d * (o === a.lastHurtBy ? 0.6 : 1) });
     }
     l.sort((p, q) => p.s - q.s);
@@ -256,6 +258,23 @@ export class Brain {
     this.steer(p.x - a.pos.x, p.z - a.pos.z, dt, o.pace ?? 1);
     i.sprint = !!o.sprint;
     return false;
+  }
+  /** seconds spent in front of whoever leads; below 0: seconds until that counts again */ private front = 0;
+  /** Close by in the middle of what the leader looks at: a step to the side after a moment. True while that takes. */
+  protected giveWay(o: Actor, dt: number) {
+    const a = this.a,
+      f = o.facing(v0),
+      x = a.pos.x - o.pos.x,
+      z = a.pos.z - o.pos.z,
+      ahead = x * f.x + z * f.z,
+      left = x * f.z - z * f.x,
+      walks = this.front > 1.2;
+    if (ahead < 0.4 || ahead > 5 || Math.abs(left) > (walks ? 2 : 1.3)) this.front = Math.min(0, this.front + dt);
+    else this.front = this.front > 4 ? -8 : this.front + dt;
+    if (this.front < 1.2) return false;
+    const s = left < 0 ? -2.6 : 2.6;
+    this.go(o.pos.x + f.x * ahead + f.z * s, o.pos.z + f.z * ahead - f.x * s, dt, { near: 0.4, pace: 0.6 });
+    return true;
   }
   /** Head in a direction, stepping around whatever blocks the way. */
   protected steer(dx: number, dz: number, dt: number, pace = 1) {
