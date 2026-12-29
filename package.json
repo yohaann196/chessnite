@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/run.mjs",
+    "test:speed": "node tests/speed/run.mjs",
     "format": "prettier --write \"{src,dev,tests}/**/*.{ts,tsx,css,html,mjs}\" \"tools/**/*.{ts,mjs}\" index.html vite.config.ts"
   },
   "dependencies": {

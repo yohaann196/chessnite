@@ -1,0 +1,57 @@
+# How long the game takes for a picture on a Mac with Apple graphics, and on Windows, where shaders take another way.
+# Runs when it is asked for: by hand, or after a push with [speed] in its message. The numbers are in the log.
+name: Speed
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[speed]')
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac, Chrome
+            os: macos-15
+            browser: chromium
+            run: >-
+              node tests/speed/run.mjs --size 1440x900@2 --out speed.json &&
+              node tests/speed/run.mjs --size 1440x900@2 --quality high --place harrow,woods --parts &&
+              node tests/speed/run.mjs --size 1440x900@2 --quality low --place harrow,woods --parts
+          - name: Mac, Safari
+            os: macos-15
+            browser: webkit
+            run: node tests/speed/run.mjs --browser webkit --size 1440x900@2
+          - name: Windows, Direct3D without a graphics card
+            os: windows-2025
+            browser: chromium
+            run: >-
+              node tests/speed/run.mjs --gl d3d11-warp --size 960x540 --quality medium --place harrow,woods --parts --seconds 2 &&
+              node tests/speed/run.mjs --gl swiftshader --size 960x540 --quality medium --place harrow,woods --parts --seconds 2
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm i --no-save --no-package-lock playwright && npx playwright install ${{ matrix.browser }}
+      - if: runner.os == 'macOS'
+        run: sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; system_profiler SPDisplaysDataType
+      - run: ${{ matrix.run }}
