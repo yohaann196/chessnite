@@ -145,9 +145,27 @@ export class Terrain {
   }
 }
 
-const mean = (id: string) => `vec3(${(MEAN as unknown as Record<string, number[]>)[id].map((v) => (1 / v).toFixed(3)).join(', ')})`;
-/** a scanned ground: number in the stack, metres it covers, one over its mean colour */
-const G = (id: string, m: number) => `${SURFACE[id]}, ${m.toFixed(2)}, ${mean(id)}`;
+const inverse = (id: string) => (MEAN as unknown as Record<string, number[]>)[id].map((v) => (1 / v).toFixed(3)).join(', '),
+  mean = (id: string) => `vec3(${inverse(id)})`,
+  /**
+   * The grounds in the order of their weights, then the second kinds of grass and sand: scanned surface, metres that it
+   * covers, colour, how much of the picture shows, how high it lies: times its brightness, and on top of that
+   */
+  GROUNDS: [string, number, string, number, number, number][] = [
+    ['grass', 2.6, '1.', 0.82, 1, 0],
+    ['gravel', 2.6, '.188, .164, .133', 1, 1, 0],
+    ['cobble', 2.2, '.225, .205, .18', 1, 1.1, 0],
+    ['sand', 4, '1.', 0.8, 0.7, 0],
+    ['rock', 5.5, '1.', 1, 1.1, 0],
+    ['snow', 3.4, '.74, .78, .84', 0.5, 0.9, 0.25],
+    ['soil', 2.6, '.125, .082, .05', 1, 1, 0],
+    ['litter', 2.2, '.2, .108, .046', 1, 1, 0],
+    ['needles', 2.4, '.15, .09, .05', 1, 1, 0],
+    ['meadow', 3.4, '1.', 0.82, 1, 0],
+    ['pebble', 1.8, '1.', 1, 0.9, 0],
+  ],
+  table = (type: string, name: string, row: (g: (typeof GROUNDS)[0]) => string) =>
+    `const ${type} ${name}[${GROUNDS.length}] = ${type}[${GROUNDS.length}](${GROUNDS.map((g) => `${type}(${row(g)})`).join(', ')});`;
 
 /**
  * The ground: eight photographed layers over grass, blended where one lies higher than the other. Each picture is
@@ -183,6 +201,10 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
     s.fragmentShader =
       /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uSurfC, uSurfN; uniform sampler2D uNA, uWA, uWB, uT0, uT1, uT2, uNoise; uniform highp sampler2D uHeight; uniform float uTime, uEase; varying vec3 vWPos;
       ${SUNLIT}
+      ${table('vec4', 'GROUND', ([id, m]) => `${inverse(id)}, ${m.toFixed(2)}`)}
+      ${table('vec4', 'KIND', ([id, , , ...k]) => [SURFACE[id], ...k].map((v) => v.toFixed(2)).join(', '))}
+      ${table('vec3', 'TINT', ([, , c]) => c)}
+      #define LUM(v) clamp(dot(v, vec3(.17, .29, .04)), 0., 1.)
       vec3 tN; float tAO, tRough, tGlint, tNear, tPool; vec3 tDx, tDy;
       /** one ground: colour relative to its own mean, roughness in a; bends n */
       vec4 lay(int l, float size, vec3 inv, vec2 p, vec2 dx, vec2 dy, out vec2 n) {
@@ -207,49 +229,56 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         vec4 a = texture(uWA, uvG), b = texture(uWB, uvG); float grass = max(0., 1. - dot(a, vec4(1.)) - dot(b, vec4(1.))); vec4 t1 = texture(uT1, uvG);
         float camD = distance(vWPos, cameraPosition); tNear = uEase > .5 ? 0. : smoothstep(95., 40., camD); tDx = dFdx(vWPos); tDy = dFdy(vWPos); vec2 P = vWPos.xz, X = tDx.xz, Y = tDy.xz;
         float big = texture(uNoise, P * .0039).r, mid = texture(uNoise, P * .017 + .3).g, fine = texture(uNoise, P * .093).g;
-        vec3 C[9]; float W[9], hh[9], ro[9]; vec2 nn[9], n1, n2, n3; vec3 bend = vec3(0.); for (int i = 0; i < 9; i++) { W[i] = 0.; C[i] = vec3(0.); hh[i] = 0.; nn[i] = vec2(0.); ro[i] = 1.; }
-        W[0] = grass; W[1] = a.r; W[2] = a.g; W[3] = a.b; W[4] = a.a; W[5] = b.r; W[6] = b.g; W[7] = b.b; W[8] = b.a; vec4 q, r;
-        // Below, whatever lies higher covers the rest. What cannot come out on top need not be looked at. Only pictures with
-        // a level of their own may be read inside an if, or Direct3D works out every branch for every pixel.
-        float low = 0.; for (int i = 0; i < 9; i++) low = max(low, W[i] - .16 * min(1., W[i] * 4.)); for (int i = 0; i < 9; i++) if (W[i] + .3 * min(1., W[i] * 4.) < low - .2) W[i] = 0.;
-        #define LUM(v) clamp(dot(v, vec3(.17, .29, .04)), 0., 1.)
-        if (W[0] > .012) {
-          vec3 t0 = textureGrad(uT0, uvG, X / 1024., Y / 1024.).rgb; float g = smoothstep(.46, .56, mid + (fine - .5) * .25); q = vec4(0.);
-          if (g < .99) { q += lay(${G('grass', 2.6)}, P, X, Y, n1) * (1. - g); nn[0] += n1 * (1. - g); }
-          if (g > .01) { q += lay(${G('meadow', 3.4)}, P, X, Y, n1) * g; nn[0] += n1 * g; }
-          C[0] = t0 * mix(vec3(1.), q.rgb, .82); hh[0] = LUM(q.rgb); ro[0] = q.a;
+        // Below, whatever lies higher covers the rest: the three that weigh most are looked at, and none that could not come
+        // out on top. Only pictures with a level of their own may be read inside an if, or Direct3D works out every branch.
+        vec4 ka = floor(a * 65535.) * 16. + vec4(1., 2., 3., 4.), kb = floor(b * 65535.) * 16. + vec4(5., 6., 7., 8.); float kg = floor(grass * 65535.) * 16., least = 0.;
+        vec3 C[3], D[3], rockC = vec3(0.), rockN = vec3(0.); float W[3], H[3], R[3], rockH = 0., rockR = 1.; int I[3]; vec2 n1;
+        for (int n = 0; n < 3; n++) {
+          vec4 m = max(ka, kb); float k = max(max(max(m.x, m.y), max(m.z, m.w)), kg), w = floor(k / 16.) / 65535., give = min(1., w * 4.);
+          if (n == 0) least = w - .16 * give - .2;
+          I[n] = int(k - floor(k / 16.) * 16. + .5); W[n] = w > .012 && w + .3 * give >= least && (n < 2 || uEase < .5) ? w : 0.; C[n] = D[n] = vec3(0.); H[n] = 0.; R[n] = 1.;
+          ka *= vec4(notEqual(ka, vec4(k))); kb *= vec4(notEqual(kb, vec4(k))); kg *= float(kg != k);
         }
-        if (W[1] > .012) { q = lay(${G('gravel', 2.6)}, P, X, Y, nn[1]); float wet = smoothstep(.4, .64, mid * .55 + fine * .45); C[1] = mix(mix(vec3(.188, .164, .133), t1.rgb * .45, .16), vec3(.104, .084, .063), wet * .9) * q.rgb * (.84 + .32 * big); hh[1] = LUM(q.rgb) * (.9 - .3 * wet); ro[1] = mix(q.a, .5, wet * .6); nn[1] *= 1. - .5 * wet; }
-        if (W[2] > .012) { q = lay(${G('cobble', 2.2)}, P, X, Y, nn[2]); C[2] = vec3(.225, .205, .18) * q.rgb; hh[2] = LUM(q.rgb) * 1.1; ro[2] = q.a * .92; }
-        if (W[3] > .012) {
-          // shingle round the loch, with the lines that a falling level leaves behind; sand elsewhere
-          float bank = smoothstep(3.7, 2.9, vWPos.y + fine * .8), was = vWPos.y * 2.1 + mid * .9 + fine * .5 + big * 2., line = smoothstep(.0, .1, fract(was)) * smoothstep(.42, .16, fract(was)) * fract(sin(floor(was) * 12.9898) * 43758.5453) * smoothstep(.25, .55, fine);
-          q = bank < .99 ? lay(${G('sand', 4)}, P, X, Y, n1) : vec4(0.); if (bank < .99) nn[3] += n1 * (1. - bank);
-          r = bank > .01 ? lay(${G('pebble', 1.8)}, P, X, Y, n1) : vec4(0.); if (bank > .01) nn[3] += n1 * bank;
-          C[3] = mix(t1.rgb * mix(vec3(1.), q.rgb, .8) * .92, mix(vec3(.21, .19, .158), vec3(.15, .128, .098), smoothstep(.42, .62, mid)) * r.rgb * (1. - .36 * line), bank);
-          hh[3] = mix(LUM(q.rgb) * .7, LUM(r.rgb) * .9, bank); ro[3] = mix(q.a, r.a, bank);
-        }
-        if (W[4] > .012) {
+        if (W[0] > 0. && I[0] == 4 || W[1] > 0. && I[1] == 4 || W[2] > 0. && I[2] == 4) {
           // sandstone in beds round the quarry, old grey rock everywhere else
           vec3 tR = textureGrad(uT2, uvG, X / 1024., Y / 1024.).rgb; bool beds = tR.r - tR.b + (mid - .5) * .08 > .22; int L = beds ? ${SURFACE.cliff} : ${SURFACE.rock}; vec3 inv = beds ? ${mean('cliff')} : ${mean('rock')};
-          vec3 an = max(pow(abs(tN), vec3(4.)) - (uEase > .5 ? .08 : .03), 0.); an /= an.x + an.y + an.z; q = vec4(0.); float far = uEase > .5 ? step(60., camD) : smoothstep(55., 85., camD), wide = 0.;
-          if (an.x > 0.) { q += side(L, inv, vWPos.zy, tDx.zy, tDy.zy, far, n1) * an.x; bend += vec3(0., n1.yx) * an.x; wide += textureGrad(uSurfC, vec3(vWPos.zy / 41., ${SURFACE.rock}.), tDx.zy / 41., tDy.zy / 41.).r * an.x; }
-          if (an.y > 0.) { q += side(L, inv, vWPos.xz, tDx.xz, tDy.xz, far, n2) * an.y; bend += vec3(n2.x, 0., n2.y) * an.y; wide += textureGrad(uSurfC, vec3(vWPos.xz / 41., ${SURFACE.rock}.), tDx.xz / 41., tDy.xz / 41.).r * an.y; }
-          if (an.z > 0.) { q += side(L, inv, vWPos.xy, tDx.xy, tDy.xy, far, n3) * an.z; bend += vec3(n3, 0.) * an.z; wide += textureGrad(uSurfC, vec3(vWPos.xy / 41., ${SURFACE.rock}.), tDx.xy / 41., tDy.xy / 41.).r * an.z; }
-          C[4] = tR * q.rgb * (.5 + 1.7 * wide); hh[4] = LUM(q.rgb) * 1.1; ro[4] = q.a;
+          vec3 an = max(pow(abs(tN), vec3(4.)) - (uEase > .5 ? .08 : .03), 0.); an /= an.x + an.y + an.z; vec4 q = vec4(0.); float far = uEase > .5 ? step(60., camD) : smoothstep(55., 85., camD), wide = 0.;
+          if (an.x > 0.) { q += side(L, inv, vWPos.zy, tDx.zy, tDy.zy, far, n1) * an.x; rockN += vec3(0., n1.yx) * an.x; wide += textureGrad(uSurfC, vec3(vWPos.zy / 41., ${SURFACE.rock}.), tDx.zy / 41., tDy.zy / 41.).r * an.x; }
+          if (an.y > 0.) { q += side(L, inv, vWPos.xz, tDx.xz, tDy.xz, far, n1) * an.y; rockN += vec3(n1.x, 0., n1.y) * an.y; wide += textureGrad(uSurfC, vec3(vWPos.xz / 41., ${SURFACE.rock}.), tDx.xz / 41., tDy.xz / 41.).r * an.y; }
+          if (an.z > 0.) { q += side(L, inv, vWPos.xy, tDx.xy, tDy.xy, far, n1) * an.z; rockN += vec3(n1, 0.) * an.z; wide += textureGrad(uSurfC, vec3(vWPos.xy / 41., ${SURFACE.rock}.), tDx.xy / 41., tDy.xy / 41.).r * an.z; }
+          rockC = tR * q.rgb * (.5 + 1.7 * wide); rockH = LUM(q.rgb) * 1.1; rockR = q.a;
         }
-        if (W[5] > .012) { q = lay(${G('snow', 3.4)}, P, X, Y, nn[5]); C[5] = vec3(.74, .78, .84) * mix(vec3(1.), q.rgb, .5); hh[5] = LUM(q.rgb) * .9 + .25; ro[5] = .7; }
-        if (W[6] > .012) { q = lay(${G('soil', 2.6)}, P, X, Y, nn[6]); C[6] = mix(vec3(.125, .082, .05), vec3(.062, .05, .034), t1.a) * q.rgb; hh[6] = LUM(q.rgb); ro[6] = q.a; }
-        if (W[7] > .012) { q = lay(${G('litter', 2.2)}, P, X, Y, nn[7]); C[7] = vec3(.2, .108, .046) * q.rgb; hh[7] = LUM(q.rgb); ro[7] = q.a; }
-        if (W[8] > .012) { q = lay(${G('needles', 2.4)}, P, X, Y, nn[8]); C[8] = vec3(.15, .09, .05) * q.rgb; hh[8] = LUM(q.rgb); ro[8] = q.a; }
-        float top = 0.; for (int i = 0; i < 9; i++) if (W[i] > .012) { W[i] += (hh[i] - .5) * .5 * min(1., W[i] * 4.); top = max(top, W[i]); }
-        float sum = 0.; vec3 alb = vec3(0.), dn = vec3(0.); tRough = 0.;
-        for (int i = 0; i < 9; i++) { float w = max(0., W[i] - top + .2); if (w > 0. && ro[i] + W[i] > .02 && W[i] != 0.) { alb += C[i] * w; dn += (i == 4 ? bend : vec3(nn[i].x, 0., nn[i].y)) * w; tRough += ro[i] * w; sum += w; W[i] = w; } else W[i] = 0.; }
-        alb /= sum; dn /= sum; tRough /= sum; tGlint = W[5] / sum;
+        float top = 0.;
+        for (int n = 0; n < 3; n++) if (W[n] > 0.) {
+          int i = I[n]; vec3 tint = TINT[i], tint2 = tint; float t = 0., damp = 0.;
+          // two of them come in two kinds: grass and meadow, sand and shingle
+          if (i == 0) { tint = tint2 = textureGrad(uT0, uvG, X / 1024., Y / 1024.).rgb; t = smoothstep(.46, .56, mid + (fine - .5) * .25); }
+          else if (i == 1) { damp = smoothstep(.4, .64, mid * .55 + fine * .45); tint = mix(mix(tint, t1.rgb * .45, .16), vec3(.104, .084, .063), damp * .9) * (.84 + .32 * big); }
+          else if (i == 3) {
+            // shingle round the loch, with the lines that a falling level leaves behind; sand elsewhere
+            t = smoothstep(3.7, 2.9, vWPos.y + fine * .8); float was = vWPos.y * 2.1 + mid * .9 + fine * .5 + big * 2., line = smoothstep(.0, .1, fract(was)) * smoothstep(.42, .16, fract(was)) * fract(sin(floor(was) * 12.9898) * 43758.5453) * smoothstep(.25, .55, fine);
+            tint = t1.rgb * .92; tint2 = mix(vec3(.21, .19, .158), vec3(.15, .128, .098), smoothstep(.42, .62, mid)) * (1. - .36 * line);
+          } else if (i == 6) tint = mix(tint, vec3(.062, .05, .034), t1.a);
+          if (i == 4) { C[n] = rockC; D[n] = rockN; H[n] = rockH; R[n] = rockR; }
+          else {
+            C[n] = vec3(0.); R[n] = 0.;
+            for (int j = 0; j < 2; j++) {
+              float u = j == 0 ? 1. - t : t; if (u < .01) continue;
+              int s = j == 0 ? i : i == 0 ? 9 : 10; vec4 g = GROUND[s], k = KIND[s], q = lay(int(k.x), g.w, g.rgb, P, X, Y, n1);
+              C[n] += (j == 0 ? tint : tint2) * mix(vec3(1.), q.rgb, k.y) * u; D[n] += vec3(n1.x, 0., n1.y) * u; H[n] += (LUM(q.rgb) * k.z + k.w) * u; R[n] += q.a * u;
+            }
+            if (i == 1) { H[n] *= .9 - .3 * damp; R[n] = mix(R[n], .5, damp * .6); D[n] *= 1. - .5 * damp; }
+            if (i == 5) R[n] = .7;
+          }
+          W[n] += (H[n] - .5) * .5 * min(1., W[n] * 4.); top = max(top, W[n]);
+        }
+        float sum = 0., snow = 0., soil = 0.; vec3 alb = vec3(0.), dn = vec3(0.); tRough = 0.;
+        for (int n = 0; n < 3; n++) { float w = W[n] == 0. ? 0. : max(0., W[n] - top + .2); alb += C[n] * w; dn += D[n] * w; tRough += R[n] * w; sum += w; if (I[n] == 5) snow = w; if (I[n] == 6) soil = w; }
+        alb /= sum; dn /= sum; tRough /= sum; tGlint = snow / sum; soil /= sum;
         alb *= .8 + .24 * big + .18 * mid;
         // water leaves the ground dark and smooth: at the shore, and in pools on the moor
-        float wet = smoothstep(.75, -.1, vWPos.y + mid * .5) * (1. - step(${(DAM.x + 2.5).toFixed(1)}, vWPos.x) * step(abs(vWPos.z - ${DAM.z.toFixed(1)}), 96.)), pool = W[6] / sum * t1.a * smoothstep(.56, .64, fine * .5 + mid * .5) * step(.05, vWPos.y);
-        wet = max(wet, W[6] / sum * t1.a * .5); alb *= mix(vec3(1.), vec3(.56, .53, .49), wet) * (1. - .45 * pool); tPool = pool; tRough = mix(mix(clamp(tRough * 1.05, .3, 1.), .42, wet * .8), .06, pool);
+        float wet = smoothstep(.75, -.1, vWPos.y + mid * .5) * (1. - step(${(DAM.x + 2.5).toFixed(1)}, vWPos.x) * step(abs(vWPos.z - ${DAM.z.toFixed(1)}), 96.)), pool = soil * t1.a * smoothstep(.56, .64, fine * .5 + mid * .5) * step(.05, vWPos.y);
+        wet = max(wet, soil * t1.a * .5); alb *= mix(vec3(1.), vec3(.56, .53, .49), wet) * (1. - .45 * pool); tPool = pool; tRough = mix(mix(clamp(tRough * 1.05, .3, 1.), .42, wet * .8), .06, pool);
         tN = normalize(tN + dn * .75 * (1. - .4 * wet)); tN = normalize(mix(tN, vec3(0., 1., 0.), pool * .97));
         diffuseColor.rgb = alb * mix(1., tAO, .3);`,
         )

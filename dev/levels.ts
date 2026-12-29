@@ -29,7 +29,7 @@ const sky = new Sky(photos, noise, 0),
   thing = new THREE.Mesh(new THREE.BufferGeometry(), mat);
 gl.shadowMap.enabled = false;
 gl.autoClear = true;
-gl.setClearColor('#5a6068');
+gl.setClearColor('#5a6068', 0);
 scene.fog = sky.fog;
 sky.fog.density = 0;
 sky.setHour(11);
@@ -42,8 +42,8 @@ const big = new THREE.WebGLRenderTarget(MOST * 2, MOST * 2, { type: THREE.HalfFl
     new THREE.ShaderMaterial({
       uniforms: { t: { value: big.texture }, e: { value: sky.exposure } },
       vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: `uniform sampler2D t; uniform float e; void main() { ivec2 p = ivec2(gl_FragCoord.xy) * 2; vec3 s = vec3(0.);
-        for (int i = 0; i < 4; i++) { vec3 c = texelFetch(t, p + ivec2(i & 1, i >> 1), 0).rgb * e; s += pow(c / (c + .6), vec3(1. / 2.2)); } gl_FragColor = vec4(s / 4., 1.); }`,
+      fragmentShader: `uniform sampler2D t; uniform float e; void main() { ivec2 p = ivec2(gl_FragCoord.xy) * 2; vec4 s = vec4(0.);
+        for (int i = 0; i < 4; i++) { vec4 c = texelFetch(t, p + ivec2(i & 1, i >> 1), 0); c.rgb *= e; s += vec4(pow(c.rgb / (c.rgb + .6), vec3(1. / 2.2)), c.a); } gl_FragColor = s / 4.; }`,
       depthTest: false,
     }),
   ),
@@ -66,7 +66,7 @@ const packs = await Promise.all(['structures', 'nature'].map((n) => loadPack(`wo
   entries = new Map([...packs[1].entries, ...packs[0].entries]),
   fine = new Uint8Array(MOST * MOST * 4),
   rough = new Uint8Array(MOST * MOST * 4);
-/** Draws a level and the finest shape from three sides: by how much they differ, and how many pixels the thing covers. */
+/** Draws a level and the finest shape from three sides: by how much they differ, and how many pixels they cover. */
 function compare(name: string, level: number, away: number) {
   const e = entries.get(name)!,
     s = e.meshes[0].boundingSphere!,
@@ -83,13 +83,12 @@ function compare(name: string, level: number, away: number) {
     cam.lookAt(s.center);
     draw(e.meshes[0], n, fine);
     draw(e.meshes[level], n, rough);
-    const end = (n * n - 1) * 4;
-    for (let i = 0; i <= end; i += 4) {
-      const [d, f, g] = [fine[i] - rough[i], fine[i + 1] - rough[i + 1], fine[i + 2] - rough[i + 2]];
-      // as empty as the corner
-      if (!d && !f && !g && fine[i] === fine[end] && fine[i + 1] === fine[end + 1] && fine[i + 2] === fine[end + 2]) continue;
+    for (let i = 0; i < n * n * 4; i += 4) {
+      if (!fine[i + 3] && !rough[i + 3]) continue;
+      const [d, f, g, h] = [0, 1, 2, 3].map((c) => fine[i + c] - rough[i + c]);
       all++;
-      sum += (d * d + f * f + g * g) / 3;
+      // a mast that is gone is seen sooner than a wall that is darker
+      sum += (d * d + f * f + g * g) / 3 + h * h * 0.2;
     }
   }
   return { off: sum / Math.max(1, all), pixels: all / VIEWS.length };

@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { SPRITE } from '../../src/audio/sprite';
 import { GARRISON, GARRISONS } from '../../src/data/garrisons';
@@ -13,6 +14,7 @@ import { AT_CAMP, BANTER, CHAT, INTERCEPTS, JOBS, LANDINGS, SOLDIERS, STAFF, STO
 import { HEROES } from '../../src/data/types';
 import { UNIT } from '../../src/data/units';
 import LEAVES from '../../src/data/leafmeans.json';
+import LEVELS from '../../src/data/levels.json';
 import { LEADERS, BARKS, VOICE } from '../../src/data/voices';
 import { falloff, WEAPONS } from '../../src/data/weapons';
 import { BRIDGES, CAMPS, dry, HALF, POI, POIS, RELAYS } from '../../src/data/world';
@@ -125,11 +127,36 @@ describe('files', () => {
             if (m) expect(pack.entries.has(m) || existsSync(file(`gear/${m}.glb`)), `${id}: ${m}`).toBe(true);
       }
   });
-  it('everything that stands in the valley has been built, in all three levels of detail', () => {
+  it('everything that stands in the valley has been built, with fewer faces from one level of detail to the next', () => {
     for (const p of new Set(LAYOUT.map((l) => l.p))) {
       const e = pack.entries.get(p);
       expect(e, p).toBeDefined();
-      if (e!.meshes.length) expect(e!.meshes.filter(Boolean), p).toHaveLength(3);
+      const all = e!.meshes.filter(Boolean),
+        faces = all.map((g) => g.index!.count);
+      if (!all.length) continue;
+      expect(all.length, p).toBeGreaterThanOrEqual(3);
+      expect(all.length, p).toBeLessThanOrEqual(4);
+      expect(faces.at(-1), `${p}: ${faces.join(' ')}`).toBeLessThan(Math.max(faces[0], 400));
+    }
+  });
+  it('a coarser shape never begins before a finer one, nor right in front of the camera', () => {
+    for (const [name, from] of Object.entries(LEVELS as Record<string, number[]>)) {
+      expect(pack.entries.has(name) || nature.entries.has(name), name).toBe(true);
+      expect(from, name).toEqual([...from].sort((a, b) => a - b));
+      expect(from[0], name).toBeGreaterThanOrEqual(5);
+    }
+    for (const { p } of LAYOUT) if (pack.entries.get(p)?.meshes.length) expect(LEVELS, p).toHaveProperty(p);
+  });
+  it('everything stands on the same ground at every level', () => {
+    for (const name of new Set(LAYOUT.map((l) => l.p))) {
+      const { meshes } = pack.entries.get(name)!;
+      if (!meshes.length) continue;
+      const near = meshes[0].boundingBox!,
+        size = near.getSize(new THREE.Vector3()).length();
+      for (const g of meshes.slice(1)) {
+        expect(g.boundingBox!.min.distanceTo(near.min) / size, `${name}, least corner`).toBeLessThan(0.25);
+        expect(g.boundingBox!.max.distanceTo(near.max) / size, `${name}, greatest corner`).toBeLessThan(0.25);
+      }
     }
   });
 });
@@ -321,7 +348,8 @@ describe('plants', () => {
       n++;
       e.leaves.forEach((g, lod) => {
         const kind = g.attributes._data;
-        for (let i = 0; i < kind.count; i += 97) expect(LEAVES.list[kind.getX(i)], `${name}, level ${lod}`).toBe([leaf, crown, far][lod]);
+        for (let i = 0; i < kind.count; i += 97)
+          expect(LEAVES.list[kind.getX(i)], `${name}, level ${lod}`).toBe([leaf, crown, far, far][lod]);
       });
     }
     expect(n).toBeGreaterThan(18);

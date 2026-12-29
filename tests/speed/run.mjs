@@ -60,7 +60,8 @@ async function measure({ quality, places, parts, seconds }) {
     middle = (a) => a.sort((x, y) => x - y)[a.length >> 1] ?? 0,
     round = (v) => Math.round(v * 100) / 100;
   /** the shadows of what stands still are kept from one picture to the next, unless this is set */
-  let anew = false;
+  let anew = false,
+    tries = false;
   const draw = () => {
     if (anew) w.sky.shadow.touch(true);
     r.render();
@@ -176,6 +177,7 @@ async function measure({ quality, places, parts, seconds }) {
       people: sim.actors.filter((a) => a.view?.seen).length,
     });
     if (!parts) continue;
+    if (parts === true && tries) parts = 'try';
     const { scenery } = w,
       { look } = r.chain,
       had = { ...look },
@@ -203,8 +205,59 @@ async function measure({ quality, places, parts, seconds }) {
         }),
         ...(had.bloom && { glow: [() => (look.bloom = false), () => Object.assign(look, had)] }),
       };
+    // for one measurement: what the ground's cost is made of
+    if (parts === 'try') {
+      const mesh = w.terrain.mesh,
+        m = mesh.material,
+        U = r.gl.properties.get(m).uniforms,
+        ext = c.getExtension('EXT_texture_filter_anisotropic'),
+        slant = (n, ...names) => () => {
+          for (const u of names) {
+            const t = r.gl.properties.get(U[u].value).__webglTexture,
+              kind = U[u].value.isDataArrayTexture ? c.TEXTURE_2D_ARRAY : c.TEXTURE_2D;
+            c.activeTexture(c.TEXTURE0);
+            c.bindTexture(kind, t);
+            c.texParameterf(kind, ext.TEXTURE_MAX_ANISOTROPY_EXT, n);
+          }
+          r.gl.resetState();
+        },
+        all = ['uSurfC', 'uSurfN'],
+        maps = ['uNA', 'uWA', 'uWB', 'uT0', 'uT1', 'uT2'],
+        variant = (k, edit) => {
+          const v = m.clone();
+          v.defines = { ...m.defines };
+          v.onBeforeCompile = (s, gl) => {
+            m.onBeforeCompile(s, gl);
+            const f = s.fragmentShader;
+            s.fragmentShader = edit(f);
+            if (s.fragmentShader === f) console.log('nothing changed', k);
+          };
+          v.customProgramCacheKey = () => 'terrain' + k;
+          return [() => (mesh.material = v), () => (mesh.material = m)];
+        };
+      for (const k of Object.keys(cases)) delete cases[k];
+      Object.assign(cases, {
+        'try ground': see(mesh),
+        'try slant 4': [slant(4, ...all), slant(8, ...all)],
+        'try slant 2': [slant(2, ...all), slant(8, ...all)],
+        'try slant 1': [slant(1, ...all), slant(8, ...all)],
+        'try maps slant 1': [slant(1, ...maps), slant(4, ...maps)],
+        'try no shadow of the sun': variant('a', (f) => f.replace('#define FAR_SUN_AT vWPos', '')),
+        'try no light from the sky': variant('b', (f) => f.replace('#include <lights_fragment_maps>', '')),
+        'try one ground only': variant('c', (f) => f.replaceAll('n < 3', 'n < 1').replaceAll('n < 2 ||', 'n < 1 ||')),
+        'try two grounds only': variant('d', (f) => f.replaceAll('n < 3', 'n < 2')),
+        'try no bends': variant('e', (f) => f.replace('uEase > .5 ? 0. : smoothstep(95., 40., camD)', '0.')),
+        'try one colour': variant('f', (f) =>
+          f.replaceAll('n < 3', 'n < 1').replaceAll('n < 2 ||', 'n < 1 ||').replace(/lay\(int\(k\.x\)[^;]*;/, 'vec4(.8);'),
+        ),
+        'try leaves': see(scenery.leaf),
+        'try grass': see(w.grass.group),
+      });
+      parts = true;
+      tries = true;
+    }
     at.parts = {};
-    for (const scale of [1, 0.1]) {
+    for (const scale of tries ? [1] : [1, 0.1]) {
       r.scale = scale;
       g.resize();
       const o = (at.parts[scale] = { all: await time() });
@@ -282,7 +335,7 @@ for (const quality of qualities) {
       `  ${name.padEnd(9)} ${String(t.all).padStart(7)} ms a picture${card}, own code ${t.own} (at most ${t.worst}) + ${t.hand} ms, ${t.calls} calls, ${t.triangles} k triangles, ${t.people} people`,
     );
     if (!t.parts) continue;
-    const [full, tiny] = [t.parts[1], t.parts[0.1]],
+    const [full, tiny] = [t.parts[1], t.parts[0.1] ?? t.parts[1]],
       whole = (q) => q.all.card ?? q.all.all,
       ms = (v) => `${v.toFixed(2).padStart(7)} ms`,
       share = (v, q) => `${Math.round((v / whole(q)) * 100)} %`.padStart(5);

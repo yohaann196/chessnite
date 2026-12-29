@@ -20,8 +20,8 @@ jobs:
         include:
           - browser: chromium
             run: >-
-              node tests/speed/run.mjs --size 1440x900@2 &&
-              node tests/speed/run.mjs --size 1440x900@2 --quality high,low --place harrow,woods --parts --seconds 2
+              node tests/speed/run.mjs --size 1440x900@2 --quality low,medium,high --place woods,harrow &&
+              node tests/speed/run.mjs --size 1440x900@2 --quality high,low --place woods,harrow --parts try --seconds 2.5
           - browser: webkit
             run: node tests/speed/run.mjs --browser webkit --size 1440x900@2
     runs-on: macos-15

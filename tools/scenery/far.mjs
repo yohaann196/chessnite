@@ -38,8 +38,30 @@ function rough(m) {
   const want = Math.max(40, Math.min(340, Math.round((m.index.length / 3) * 0.15)));
   if (m.index.length / 3 < want * 1.7) return null;
   const pos = Float32Array.from(m.pos),
-    [ix] = MeshoptSimplifier.simplifySloppy(Uint32Array.from(m.index), pos, 3, null, want * 3, 1),
-    bvh = tree(m),
+    all = Uint32Array.from(m.index),
+    box = (ix) => new THREE.Box3().setFromPoints(Array.from(ix, (i) => V(pos, i))),
+    full = box(all),
+    size = full.getSize(new THREE.Vector3()).length(),
+    // masts, barrels and ropes are the first to go, but they are what one knows a thing by
+    whole = (ix) => {
+      const b = box(ix);
+      return Math.max(b.min.distanceTo(full.min), b.max.distanceTo(full.max)) < size * 0.1;
+    },
+    most = Math.floor(m.index.length / 5) * 3;
+  let ix = null;
+  for (const [how, faces] of [
+    ['simplifySloppy', want],
+    ['simplifySloppy', want * 1.7],
+    ['simplify', want],
+  ]) {
+    const args = [all, pos, 3, ...(how === 'simplify' ? [] : [null]), Math.min(most, Math.round(faces) * 3), 1],
+      [got] = MeshoptSimplifier[how](...args);
+    if (got.length > most || !whole(got)) continue;
+    ix = got;
+    break;
+  }
+  if (!ix) return null;
+  const bvh = tree(m),
     rnd = random(),
     out = { pos: [], nor: [], uv: [], data: [], color: [], index: [] },
     hit = {};
@@ -78,14 +100,23 @@ function rough(m) {
   }
   return out.index.length ? out : null;
 }
-/** A crown of fewer and larger cards: every third one, as wide as three. */
-function sparse(m) {
+const ball = ({ pos }) => new THREE.Sphere().setFromPoints(Array.from({ length: pos.length / 3 }, (_, i) => V(pos, i)));
+/** A crown of fewer and larger cards that stands where the full one does: every third, as wide as three. */
+function sparse(m, full) {
+  if (m.index.length / 6 < 60) return null;
+  const want = ball(full),
+    all = [0, 1, 2].map((first) => {
+      const g = thin(m, 3, first),
+        b = ball(g);
+      return { g, off: b.center.distanceTo(want.center) / want.radius + Math.abs(b.radius / want.radius - 1) };
+    });
+  return all.sort((a, b) => a.off - b.off)[0].g;
+}
+function thin(m, step, first) {
   const cards = m.index.length / 6,
-    step = 3,
     grow = Math.sqrt(step),
     mid = new THREE.Vector3(),
     out = { pos: [], nor: [], uv: [], data: [], color: [], index: [] };
-  if (cards < 60) return null;
   for (let i = 0; i < m.pos.length / 3; i++) mid.add(V(m.pos, i));
   mid.multiplyScalar(3 / m.pos.length);
   // from the foot of the crown to its top, so that none of it goes bare
@@ -94,7 +125,7 @@ function sparse(m) {
     return { v, at: v.reduce((s, i) => s.add(V(m.pos, i)), new THREE.Vector3()).multiplyScalar(1 / v.length), ix: k * 6 };
   }).sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x);
   all.forEach(({ v, at, ix }, k) => {
-    if (k % step !== 1) return;
+    if (k % step !== first) return;
     const base = out.pos.length / 3,
       wide = Math.max(...v.map((i) => V(m.pos, i).distanceTo(at))),
       far = at.distanceTo(mid),
@@ -121,11 +152,12 @@ export function farther(geoms) {
   for (const name of new Set(geoms.map((g) => g.name))) {
     const lods = (kind) => geoms.filter((g) => g.name === name && g.kind === kind && g.lod < 3).sort((a, b) => a.lod - b.lod),
       [solid, leaf] = [lods('mesh'), lods('leaf')],
-      crown = leaf.length === 3 && solid.length ? sparse(leaf[2]) : null,
+      crown = leaf.length === 3 && solid.length ? sparse(leaf[2], leaf[0]) : null,
       far = !leaf.length && solid[2]?.index.length ? rough(solid[2]) : null;
     if (crown) {
       more.push({ ...crown, name, lod: 3, kind: 'leaf' });
-      const [ix] = MeshoptSimplifier.simplifySloppy(Uint32Array.from(solid[2].index), Float32Array.from(solid[2].pos), 3, null, 14 * 3, 1);
+      // a stem of three or four sides
+      const [ix] = MeshoptSimplifier.simplify(Uint32Array.from(solid[2].index), Float32Array.from(solid[2].pos), 3, 14 * 3, 1);
       more.push({ ...solid[2], index: Array.from(ix), lod: 3 });
     }
     if (far) more.push({ ...far, name, lod: 3, kind: 'mesh' });

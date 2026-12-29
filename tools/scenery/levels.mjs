@@ -9,7 +9,7 @@ import path from 'node:path';
 import { chromium } from '../lib/playwright.mjs';
 
 const FILE = path.join(import.meta.dirname, '../../src/data/levels.json'),
-  /** what one triangle has to set right: pixels times the square of how far they were off, out of 255 */ PRICE = 300,
+  /** what one triangle has to set right: pixels times the square of how far they were off, out of 255 */ PRICE = 600,
   /** nothing fills more than a screen */ SCREEN = 1.3e6,
   [base = 'http://localhost:5173', ...only] = process.argv.slice(2);
 /** Between the distances looked at, straight over their logarithms; nearer it stays the same, and further away it fades. */
