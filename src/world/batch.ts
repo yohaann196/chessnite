@@ -37,7 +37,8 @@ const m4 = new THREE.Matrix4(),
   ball = new THREE.Sphere();
 
 export class Batch extends THREE.BatchedMesh {
-  /** shape to use for shadows, by shape */ readonly shade: Uint16Array;
+  /** shape to use for shadows, by shape: for sharp ones, and for those far and wide */ readonly shade: Uint16Array;
+  readonly shadeFar: Uint16Array;
   private readonly heads: number;
   private readonly on: Uint8Array;
   private readonly shape: Uint16Array;
@@ -65,6 +66,7 @@ export class Batch extends THREE.BatchedMesh {
     this.seen = new Uint32Array(objects);
     this.at = new Float32Array(objects * 4);
     this.shade = new Uint16Array(shapes);
+    this.shadeFar = new Uint16Array(shapes);
     [this.from, this.long, this.tally, this.next, this.counts, this.offsets, this.many] = Array.from(
       { length: 7 },
       () => new Int32Array(shapes),
@@ -84,7 +86,7 @@ export class Batch extends THREE.BatchedMesh {
       { start, count } = this.getGeometryRangeAt(id)!;
     this.from[id] = start;
     this.long[id] = count;
-    this.shade[id] = id;
+    this.shade[id] = this.shadeFar[id] = id;
     this.round[id] = g.boundingSphere!.clone();
     return id;
   }
@@ -121,7 +123,8 @@ export class Batch extends THREE.BatchedMesh {
   }
   /** What this camera sees, sorted by shape. */
   private gather(cam: THREE.Camera, shadow: boolean) {
-    const { on, at, shape, shade, tally, next, seen, look, list } = this,
+    const { on, at, shape, tally, next, seen, look, list } = this,
+      shade = cam.userData.coarse ? this.shadeFar : this.shade,
       p = frustum.setFromProjectionMatrix(
         m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
         cam.coordinateSystem,

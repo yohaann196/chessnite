@@ -82,6 +82,8 @@ export class Scenery {
   private v4 = new THREE.Vector4();
   private c = new THREE.Color();
   lodScale = 1;
+  /** within this distance shadows are drawn; and whether something came or went there */ near = 64;
+  changed = true;
   readonly breakable: Item[] = [];
   private constructor(
     private packs: Map<string, PackEntry>,
@@ -147,10 +149,14 @@ export class Scenery {
         );
       yield;
     }
-    // Shadows are thrown by the next coarser shape, which nobody can tell on the ground. Leaves need the middle one, or
-    // the crowns of trees look flat.
-    for (const ids of this.geoSolid.values()) ids.forEach((id, l) => (this.solid.shade[id] = ids[Math.min(l + 1, ids.length - 1)]));
-    for (const ids of this.geoLeaf.values()) this.leaf.shade[ids[0]] = ids[Math.min(1, ids.length - 1)];
+    // Shadows are thrown by the next coarser shape, which nobody can tell on the ground, and by the coarsest where they
+    // are not so sharp. Leaves need the middle one, or the crowns of trees look flat.
+    for (const ids of this.geoSolid.values())
+      ids.forEach((id, l) => {
+        this.solid.shade[id] = ids[Math.min(l + 1, ids.length - 1)];
+        this.solid.shadeFar[id] = ids[ids.length - 1];
+      });
+    for (const ids of this.geoLeaf.values()) this.leaf.shade[ids[0]] = this.leaf.shadeFar[ids[0]] = ids[Math.min(1, ids.length - 1)];
     // the graphics card keeps the only copy
     for (const { geometry: g } of [this.solid, this.leaf])
       for (const a of [g.index!, ...Object.values(g.attributes)] as THREE.BufferAttribute[]) a.onUpload(empty);
@@ -327,8 +333,9 @@ export class Scenery {
     if (it.dead || d > it.far * Math.min(1.2, 0.5 + k * 0.5)) l = 9;
     else l = d < big * k ? 0 : d < big * 3 * k ? 1 : 2;
     if (l === it.lod) return;
-    it.lod = l;
     const on = l < 9;
+    if (it.kind !== 'plant' && d < this.near && (it.lod < 0 || on !== it.lod < 9)) this.changed = true;
+    it.lod = l;
     if (it.solid >= 0) {
       this.solid.setVisibleAt(it.solid, on);
       if (on) this.solid.setGeometryIdAt(it.solid, it.geoS[Math.min(l, it.geoS.length - 1)]);

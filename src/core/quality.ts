@@ -4,6 +4,7 @@ export interface Quality {
   shadow: number;
   shadowR: number;
   /** how many times sharper shadows are close to the camera; 1: as sharp as elsewhere */ fine: number;
+  /** the shadows of leaves close to the camera move with the wind */ sway: boolean;
   /** size of the one shadow picture of the whole valley */ far: number;
   grass: number;
   grassReach: number;
@@ -23,6 +24,7 @@ export const QUALITY: Record<QualityId, Quality> = {
     shadow: 1024,
     shadowR: 38,
     fine: 1,
+    sway: false,
     far: 1024,
     grass: 0.35,
     grassReach: 0.4,
@@ -41,6 +43,7 @@ export const QUALITY: Record<QualityId, Quality> = {
     shadow: 1536,
     shadowR: 54,
     fine: 4,
+    sway: false,
     far: 2048,
     grass: 0.7,
     grassReach: 0.8,
@@ -59,6 +62,7 @@ export const QUALITY: Record<QualityId, Quality> = {
     shadow: 2048,
     shadowR: 64,
     fine: 4,
+    sway: false,
     far: 2048,
     grass: 1,
     grassReach: 1,
@@ -77,6 +81,7 @@ export const QUALITY: Record<QualityId, Quality> = {
     shadow: 3072,
     shadowR: 84,
     fine: 4,
+    sway: true,
     far: 4096,
     grass: 1.5,
     grassReach: 1.3,

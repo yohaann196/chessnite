@@ -87,8 +87,11 @@ export class World {
     this.valley = assets.valley;
     this.scene.fog = sky.fog;
     scenery.onToggle = (it, on) => it.layout >= 0 && lamps?.set(it.layout, on);
+    sky.shadow.still = [scenery.solid];
+    sky.shadow.leaves = scenery.leaf;
     this.grass = new Grass(tx, noise, assets.leaves, this.mown, 0, 0);
     this.scene.add(
+      this.sky.shadow.bring, // first, before anything else throws a shadow
       this.sky.dome,
       this.sky.sun,
       this.sky.sun.target,
@@ -120,7 +123,6 @@ export class World {
     const range = yield* Range.make(assets.range, valley.field, noise);
     yield* findRim();
     const distant = leafDepthMaterial(leaves);
-    distant.colorWrite = false;
     const scenery = yield* Scenery.make(valley, assets.packs, solid, leaf, leafDepthMaterial(leaves), distant, physics);
     for (const e of assets.packs.values()) e.rest();
     yield;
@@ -133,16 +135,13 @@ export class World {
   setQuality(q: Quality) {
     this.scenery.lodScale = q.lod;
     this.terrain.detail = q.terrain;
-    this.sky.shadowRadius = q.shadowR;
+    this.sky.shadowRadius = this.scenery.near = q.shadowR;
+    this.sky.shadow.sway = q.sway;
     this.water.mirror(q.mirror);
     const s = this.sky.sun;
     s.castShadow = q.shadow > 0;
-    if (q.shadow && (s.shadow.mapSize.x !== q.shadow || this.sky.shadow.fine !== q.fine)) {
-      s.shadow.mapSize.set(q.shadow, q.shadow);
-      this.sky.shadow.fine = q.fine;
-      s.shadow.map?.dispose();
-      s.shadow.map = null;
-    }
+    if (q.shadow) s.shadow.mapSize.set(q.shadow, q.shadow);
+    this.sky.shadow.fine = q.fine;
     this.farSize = q.far;
     const k = `${q.grass}|${q.grassReach}`;
     if (k !== this.grassKey) {
@@ -157,6 +156,7 @@ export class World {
   }
   /** Light that is drawn rather than worked out: far shadows, and what shines from the sky. Costs only when the sun moves on. */
   prepare(gl: THREE.WebGLRenderer, eye: THREE.Vector3) {
+    this.sky.shadow.attach(gl);
     if (this.far?.size !== this.farSize) {
       this.far?.dispose();
       this.far = new FarShadow(this.valley.field, this.farSize);
@@ -172,6 +172,10 @@ export class World {
     worldU.uTime.value += dt;
     this.terrain.update(cam);
     this.scenery.update(cam.position, all);
+    if (this.scenery.changed) {
+      this.scenery.changed = false;
+      this.sky.shadow.touch();
+    }
     this.grass.update(cam.position);
     this.sky.follow(focus, cam);
   }

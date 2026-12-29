@@ -146,7 +146,7 @@ spottedMaterial.onBeforeCompile = (s) => {
 
 /** Shadow version: hair keeps its holes and capes swing the same way. */
 export function bodyDepthMaterial(src: BodyMaterial): THREE.MeshDepthMaterial {
-  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  const m = new THREE.MeshDepthMaterial({ colorWrite: false, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     s.uniforms.uCape = src.u.uCape;
     s.uniforms.uTime = src.u.uTime;

@@ -9,6 +9,7 @@ import type { GearAsset, GearLibrary } from './gear';
 import { type Hold, holdOf } from './holds';
 import type { PeopleLibrary, PersonAsset } from './people';
 import type { BoneName } from './rig';
+import { shadeOnly } from '../world/sunshadow';
 
 export interface ActorAssets {
   people: PeopleLibrary;
@@ -34,6 +35,7 @@ const ONE = new THREE.Vector3(1, 1, 1),
 /** A weapon that somebody owns: in their hands, or slung across the back. */
 class Held {
   readonly mesh: THREE.Mesh;
+  private shade: THREE.Mesh;
   readonly hold: Hold;
   private string: BowString | null = null;
   readonly arrow: THREE.Mesh | null = null;
@@ -45,9 +47,10 @@ class Held {
   ) {
     const mat = new BodyMaterial(gear.tex, 'gear').follow(body);
     this.mesh = new THREE.Mesh(gear.lods[0], mat);
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
     this.mesh.matrixAutoUpdate = false;
+    this.shade = shadeOnly(new THREE.Mesh(gear.lods[2], mat));
+    this.mesh.add(this.shade);
     this.hold = holdOf(id);
     if (this.hold.style === 'bow') {
       this.string = new BowString(gear, mat);
@@ -59,7 +62,8 @@ class Held {
   }
   lod(l: number) {
     this.mesh.geometry = this.gear.lods[l];
-    this.mesh.castShadow = l < 2;
+    this.shade.geometry = this.gear.lods[l ? 2 : 1];
+    this.shade.visible = l < 2;
     if (this.string) this.string.visible = l < 2;
   }
   pull(z: number, nocked: boolean) {
@@ -114,6 +118,7 @@ export class ActorView {
   readonly model: THREE.Object3D;
   private body: THREE.SkinnedMesh;
   private shape: THREE.SkinnedMesh | null = null;
+  /** a simpler body that throws the shadow */ private shade: THREE.SkinnedMesh;
   readonly mat: BodyMaterial;
   readonly anim: Animator;
   private head: THREE.Object3D;
@@ -157,9 +162,13 @@ export class ActorView {
     this.body = this.model.getObjectByName('body') as THREE.SkinnedMesh;
     this.mat = new BodyMaterial(as.tex);
     this.body.material = this.mat;
-    this.body.customDepthMaterial = bodyDepthMaterial(this.mat);
-    this.body.castShadow = this.body.receiveShadow = true;
+    this.body.receiveShadow = true;
     this.body.frustumCulled = false;
+    this.shade = shadeOnly(this.twin(as.lods[2], this.mat));
+    this.shade.customDepthMaterial = bodyDepthMaterial(this.mat);
+    // arms and legs reach farther than in the pose it was made in
+    this.shade.boundingSphere = as.lods[2].boundingSphere!.clone();
+    this.shade.boundingSphere.radius *= 1.5;
     for (const [n, shut] of as.fingers.grip) {
       const bone = this.model.getObjectByName(n),
         open = as.fingers.relaxed.get(n);
@@ -182,7 +191,7 @@ export class ActorView {
     if (l === this.lod) return;
     this.lod = l;
     this.body.geometry = this.asset.lods[l];
-    this.body.castShadow = l < 2;
+    this.shade.geometry = this.asset.lods[l ? 2 : 1];
     if (this.shape) this.shape.geometry = this.body.geometry;
     for (const h of this.held) h.lod(l);
   }
@@ -348,7 +357,7 @@ export class ActorView {
       this.mat.needsUpdate = true;
       for (const h of this.held) h.see(tr);
     }
-    this.body.castShadow = this.lod < 2 && u.uGhost.value < 0.5;
+    this.shade.visible = this.lod < 2 && u.uGhost.value < 0.5;
     u.uFade.value = a.alive ? 0 : clamp((a.deadT - (a.data.keep ? 1e9 : FADE_AFTER)) / 1.2, 0, 1);
     // seen through walls
     const seen = a.alive && a.has('mark') && !this.preview;
@@ -378,15 +387,20 @@ export class ActorView {
   /** What shows through the walls of somebody who has been spotted. */
   outline() {
     if (this.shape) return;
-    const { body } = this,
-      s = (this.shape = new THREE.SkinnedMesh(body.geometry, spottedMaterial));
-    s.bind(body.skeleton, body.bindMatrix);
+    const s = (this.shape = this.twin(this.body.geometry, spottedMaterial));
     s.frustumCulled = s.visible = false;
     s.renderOrder = 5;
+  }
+  /** Another body on the same bones. */
+  private twin(shape: THREE.BufferGeometry, m: THREE.Material) {
+    const { body } = this,
+      s = new THREE.SkinnedMesh(shape, m);
+    s.bind(body.skeleton, body.bindMatrix);
     s.position.copy(body.position);
     s.quaternion.copy(body.quaternion);
     s.scale.copy(body.scale);
     body.parent!.add(s);
+    return s;
   }
   /** Weapons and tools go where the body has put them. */
   private place(dt: number) {
@@ -609,7 +623,7 @@ export class ActorView {
     this.mat.dispose();
     for (const h of this.held) h.dispose();
     for (const m of this.tools.values()) (m.material as THREE.Material).dispose();
-    (this.body.customDepthMaterial as THREE.Material).dispose();
+    (this.shade.customDepthMaterial as THREE.Material).dispose();
     this.body.skeleton.dispose();
   }
 }

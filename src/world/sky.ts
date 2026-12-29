@@ -230,7 +230,7 @@ export class Sky {
     s.castShadow = shadowSize > 0;
     s.shadow = this.shadow as unknown as THREE.DirectionalLightShadow;
     s.shadow.mapSize.set(shadowSize || 512, shadowSize || 512);
-    s.shadow.bias = -0.00025;
+    s.shadow.bias = -0.00019;
     s.shadow.normalBias = 0.035;
     s.shadow.radius = 2;
     this.setHour(12);

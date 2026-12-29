@@ -18,6 +18,7 @@ export const farU = {
   /** how much lower than a thing its shadow starts, within the finer part and outside; size of a texel */
   uFarBias: { value: new THREE.Vector3(0.01, 0.001, 1 / 2048) },
   /** see SunShadow */ uSunFine: { value: new THREE.Vector4() },
+  uSunMid: { value: new THREE.Vector4() },
   /** which slopes of the mountains the sun reaches, and how to find a place in that picture */
   uRange: { value: null as THREE.Texture | null },
   uRangeAt: { value: new THREE.Vector2(1, 0.5) },

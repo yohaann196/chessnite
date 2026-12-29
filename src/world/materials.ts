@@ -81,7 +81,7 @@ const LEAF_PROJECT = /* glsl */ `
 
 /** Shadow material for foliage: keeps the holes between leaves. */
 export function leafDepthMaterial(leaves: THREE.DataArrayTexture) {
-  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, alphaTest: 0.4 });
+  const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, alphaTest: 0.4, colorWrite: false });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uLeaves: { value: leaves }, uTime: worldU.uTime, uWind: worldU.uWind });
     s.vertexShader =
