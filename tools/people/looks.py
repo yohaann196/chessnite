@@ -60,7 +60,7 @@ def badges(c, name=None, back='#3e4031', fore='#b9b293', arm=True, chest=None, k
     if t and name:
         c.decal(tape(name, back, fore), t[0], t[1], .105, .024, reach=.03)
     elif chest and name:
-        c.decal(tape(name, back, fore), chest, (0, .05, 1), .105, .024, reach=.05)
+        c.decal(tape(name, back, fore), chest, (0, .05, 1), .105, .024, reach=.08)
     if arm and 'sleeve' in c.marks:  # where the scan has a panel for it
         p, n, up = c.marks['sleeve']
         c.decal(patch(kind, back, fore), p, n, .056, .064, up=up, reach=.03)
@@ -383,9 +383,9 @@ def icarus_hair(c):
     behind = (p[:, 2] < np.interp(y, line[::-1, 1], line[::-1, 2])) | (y > 1.709)
     hair = np.zeros(s.shape, np.float32); hair[s] = behind * step(.002, .030, way)
     bun = c.tex('head', (.66, .62, 1, 1)) & c.on(piece='head', y=(1.6, 2)); hair[bun] = 1
-    c.comb(hair, wide=14)
+    c.comb(hair)
     c.strands(hair * ~bun, (0, 1.70, -.165), (0, .5, -.86), k=.42, gain=.74, rough=.62)
-    c.strands(bun, (0, 1.705, -.165), (1, 0, 0), k=.42, gain=.70, rough=.62, seed=9)
+    c.strands(bun, (0, 1.705, -.165), (1, 0, 0), width=.0052, deep=.0007, k=.5, gain=.70, rough=.62, seed=9)
 
 
 def icarus_paint(jacket, legs, boots='#3b2d20', gloves='#2b2823', shirt='#3a3c34'):
@@ -485,7 +485,7 @@ def heavy_gear(g):
 
 
 def heavy_paint(c):
-    c.erase(c.on(piece='body') & (c.lum > .55), 2, 10)
+    c.erase(c.on(piece='body') & (c.lum > .55), 2, 10); c.erase(c.on(piece='head', z=(-1, .02)) & (c.lum > .26), 2)
     c.cloth(c.on(*CLOTH, piece='body') & c.tex('body', (0, 0, .30, .82), (.70, 0, 1, .82)), '#34383b', folds=.75, blur=1)
     c.mud(.45, .4)
 
@@ -586,9 +586,9 @@ def ahab_paint(c):
     c.cloth(shirt, '#1c232e', folds=1.3, blur=1)
     c.grade(c.on(piece='head') & (c.lum > .42) & (np.ptp(c.src, axis=-1) < .09) & c.on('head', piece='head', y=(1.70, 2.)), .74, .7)
     # an anchor in a wreath; the scan's badge was that of a real navy
-    x, y = .1762, .6820; badge = c.panel('head', x, y - .010, .108, .118) & ~c.panel('head', x, y, .0410, .0560) & (c.lum < .75)
+    x, y = .1762, .6820; badge = c.panel('head', x, y - .010, .108, .118) & ~c.panel('head', x, y, .0415, .0555, oval=True) & (c.lum < .75)
     c.a[badge, :3] = rgb('#111413'); c.nor[badge, :2] = .5; c.rough[badge] = .85
-    c.stamp('head', wreath(), x, y, .082, .096, raised=.0009, rough=.45)
+    c.stamp('head', wreath(), x, y - .018, .082, .1312, raised=.0009, rough=.45)
     c.mud(.5, .5)
 
 

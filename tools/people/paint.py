@@ -260,13 +260,13 @@ class Canvas:
         for _ in range(6): v[s] = (_box(v * ok, 4) / w)[s]
         return v
 
-    def panel(self, piece, u, v, w, h, deg=0.):
-        """dots of a turned rectangle in a piece's photograph: centre, width and height, 0…1 from the top left"""
+    def panel(self, piece, u, v, w, h, deg=0., oval=False):
+        """dots of a turned rectangle, or the oval inside it, in a piece's photograph: centre, width and height, 0…1 from the top left"""
         (x, y, W, H), (u0, v0, u1, v1) = self.rects[piece]
         px = u0 + (np.arange(self.m.ok.shape[1]) + .5 - x) / W * (u1 - u0) - u
         py = (1 - v1 + (np.arange(self.m.ok.shape[0]) + .5 - y) / H * (v1 - v0) - v)[:, None]
-        a, b = np.cos(np.radians(deg)), np.sin(np.radians(deg))
-        return (np.abs(px * a + py * b) < w / 2) & (np.abs(py * a - px * b) < h / 2) & self.on(piece=piece)
+        a, b = np.cos(np.radians(deg)), np.sin(np.radians(deg)); s, t = np.abs(px * a + py * b) * 2 / w, np.abs(py * a - px * b) * 2 / h
+        return ((s * s + t * t < 1) if oval else (s < 1) & (t < 1)) & self.on(piece=piece)
 
     def place(self, piece, u, v, deg=0.):
         """where such a rectangle is on the body → centre, direction outwards, direction up; None if that part was cut away"""
@@ -374,15 +374,20 @@ class Canvas:
         y, x = np.flatnonzero(sel.any(1)), np.flatnonzero(sel.any(0))
         return np.s_[max(0, y[0] - 20):y[-1] + 21, max(0, x[0] - 20):x[-1] + 21]
 
-    def comb(self, sel, k=.85, wide=9):
-        """wild hair of a photograph calmed down: its colours run into each other and its relief goes; sel may be a weight"""
-        at = self._part(sel > .02); s, ok = sel[at], self.m.ok[at]
-        w = s.astype(np.float32) * ok * k; o = ((s > .02) & ok).astype(np.float32); n = np.maximum(_box(o, wide), 1e-4)
-        for v in (self.a[at], self.nor[at]):
-            for i in range(v.shape[-1] - (v.shape[-1] == 4)):
-                q = v[..., i] * o
-                for _ in range(2): q = _box(q, wide) / n * o
-                v[..., i] += (q - v[..., i]) * w
+    def comb(self, sel, k=1, wide=.016):
+        """wild hair of a photograph calmed down: its colours run into each other on the head itself, so across the seams of the picture, and
+        its relief goes; sel may be a weight"""
+        s = (sel > .02) & self.m.ok; w = sel[s].astype(np.float32); P = self.m.pos[s]
+        g = (P - P.min(0)) / wide + 3; i = np.floor(g).astype(int); f = g - i; dims = i.max(0) + 5
+        near = [(np.ravel_multi_index((i + q).T, dims), np.prod(np.where(q, f, 1 - f), 1)) for q in np.ndindex(2, 2, 2)]
+
+        def run(v):  # into cells of the space around the head, over their neighbours and back
+            b = sum(np.bincount(j, v * t, dims.prod()) for j, t in near).reshape(dims)
+            for ax in (0, 1, 2) * 2: b = (np.roll(b, 1, ax) + np.roll(b, -1, ax) + 2 * b) / 4
+            return sum(b.ravel()[j] * t for j, t in near)
+        n = run(w)
+        for v in range(3): self.a[s, v] += (run(self.a[s, v] * w) / n - self.a[s, v]) * w * k
+        self.nor[s, :2] += (.5 - self.nor[s, :2]) * w[:, None] * k
         return self
 
     def strands(self, sel, at, way=(0, 1, 0), lean=None, width=.0026, deep=.0003, k=.34, gain=.7, rough=.68, seed=4):
@@ -395,14 +400,16 @@ class Canvas:
         y = q @ u + at[1]; s = (np.arctan2(q @ a, q @ b) - (lean(y) if lean else 0)) * .09
         lock = lambda wide, tall, o: noise(np.stack([s / wide + .5 * noise(np.stack([s / .016, y / .05, np.full_like(y, o)], -1), seed), y / tall, np.full_like(y, o)], -1), seed)
         far = step(.09, .16, np.linalg.norm(q - (q @ u)[..., None] * u, axis=-1))  # further out they would get broader
-        h = np.clip(.62 * (lock(width, .10, 1.3) * (1 - far) + lock(width / 2, .10, 7.7) * far) + .5 * lock(width * 2.7, .16, 5.1), -1, 1)
-        fine, slope = np.zeros_like(h), []
+        fine, slope, h, left = np.zeros_like(s), [], 0, 1
+        for i in (1, 0): fine = np.maximum(fine, np.minimum(np.abs(np.roll(s, -1, i) - s), np.abs(np.roll(s, 1, i) - s)) / width)
+        for q in (1, 2.2, 4.8):  # broader where the picture is too coarse for them
+            shown = left * (1 - step(.3, .6, fine / q)); left = left - shown
+            h = h + shown * np.clip(.62 * (lock(width * q, .10, 1.3) * (1 - far) + lock(width * q / 2, .10, 7.7) * far) + .5 * lock(width * q * 2.7, .16, 5.1), -1, 1)
         for i in (1, 0):  # from dot to dot, on the near side only where the picture has a seam
             f, b = (np.linalg.norm(np.roll(P, o, i) - P, axis=-1) + 1e-5 for o in (-1, 1))
             hf, hb = (np.roll(h, -1, i) - h) / f, (h - np.roll(h, 1, i)) / b
             slope.append(np.where(np.maximum(f, b) < 3 * np.minimum(f, b), (hf + hb) / 2, np.where(f < b, hf, hb)) * deep)
-            fine = np.maximum(fine, np.minimum(np.abs(np.roll(s, -1, i) - s), np.abs(np.roll(s, 1, i) - s)) / width)
-        w = w * self.m.ok[here] * (1 - step(.3, .6, fine))  # no finer than the picture can show
+        w = w * self.m.ok[here]
         n, c, r = self.nor[here], self.a[here], self.rough[here]
         n[..., 0] = np.clip(n[..., 0] - slope[0] * w * .5, 0, 1)
         n[..., 1] = np.clip(n[..., 1] + slope[1] * w * .5, 0, 1)
@@ -479,21 +486,24 @@ def tape(text, back='#4a4b39', fore='#c9c3a5', w=256, h=52):
 
 
 def wreath(gold='#b98a34', s=96, leaves=9, around=(.52, .55)):
-    """a laurel wreath, open at the top, for a cap badge; around: share of it that stays free in the middle"""
-    k = 4; im = Image.new('RGBA', (s * k, int(s * 1.16) * k), (0, 0, 0, 0)); W, H = im.size
+    """a laurel wreath, open at the top below a star, for a cap badge; around: share of it that stays free in the middle"""
+    k = 4; im = Image.new('RGBA', (s * k, int(s * 1.60) * k), (0, 0, 0, 0)); W, H = s * k, int(s * 1.16) * k; top = im.size[1] - H
     light, dark = (tuple(int(np.clip(q * g, 0, 1) * 255) for q in rgb(gold)) for g in (1.25, .55))
     for side in (-1, 1):
         for i in range(leaves):
             a = np.radians(8 + i * 150 / leaves)  # from the bottom up
             for o in (-1, 1):
-                r = 1 + o * .10; p = np.array((W / 2 + side * np.sin(a) * W * .40 * r, H * .50 + np.cos(a) * H * .40 * r))
-                if (abs(p[0] - W / 2) / (W * around[0] / 2)) ** 2 + (abs(p[1] - H / 2) / (H * around[1] / 2)) ** 2 < 1: continue
+                r = 1 + o * .10; p = np.array((W / 2 + side * np.sin(a) * W * .40 * r, top + H * .50 + np.cos(a) * H * .40 * r))
+                if (abs(p[0] - W / 2) / (W * around[0] / 2)) ** 2 + (abs(p[1] - top - H / 2) / (H * around[1] / 2)) ** 2 < 1: continue
                 go = np.array((side * np.cos(a), -np.sin(a))); out = np.array((side * np.sin(a), np.cos(a))) * o
                 go = go * .86 + out * .5; go /= np.linalg.norm(go); q = np.array((-go[1], go[0])); L, B = W * .105, W * .034
                 line = [(t, np.sin(np.pi * t ** .8)) for t in np.linspace(0, 1, 13)]
                 for c, d in ((light, -1), (dark, 1)):  # its two halves
                     ImageDraw.Draw(im).polygon([tuple(p + go * L * (2 * t - 1) + q * B * b * d) for t, b in line], fill=c + (255,))
-    return im.resize((W // k, H // k), Image.LANCZOS)
+    tips = [(W / 2 + np.sin(i * np.pi / 5) * W * (.05 if i % 2 else .125), W * .37 - np.cos(i * np.pi / 5) * W * (.05 if i % 2 else .125)) for i in range(10)]
+    for i in range(10):  # each point of the star has a light and a dark half
+        ImageDraw.Draw(im).polygon([(W / 2, W * .37), tips[i], tips[(i + 1) % 10]], fill=(light if i % 2 else dark) + (255,))
+    return im.resize((im.width // k, im.height // k), Image.LANCZOS)
 
 
 def patch(kind='north', back='#3b3f33', fore='#c4bfa4', edge=None, s=160):

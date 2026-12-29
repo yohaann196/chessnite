@@ -186,15 +186,19 @@ class Gear(Forge):
         for a, b, c in ((0, 1, 2), (0, 2, 3)):
             bm.faces.new((o[a], o[b], o[c])); bm.faces.new((i[c], i[b], i[a]))[lining] = 1
 
-    def sheet(self, P, t, mat, close=False, hem=0., out=None, bevel=0):
-        """a thick cloth from a grid of points on its outer side; hem: how far the rim curls in (share of t)"""
+    def sheet(self, P, t, mat, close=False, hem=0., out=None, bevel=0, cut=None):
+        """a thick cloth from a grid of points on its outer side; hem: how far the rim curls in (share of t); cut: fields that are left out"""
         P = np.asarray(P, float)
         if close:
             P = P[:, :-1]
         nv, nu = P.shape[:2]
         du = (np.roll(P, -1, 1) - np.roll(P, 1, 1)) if close else np.gradient(P, axis=1)
         dv = np.gradient(P, axis=0) if nv > 1 else np.zeros_like(P) + (0, 1, 0)
-        N = np.cross(du, dv); N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
+        N = np.cross(du, dv)
+        if cut is not None:  # from the fields that are there
+            N, X = np.zeros_like(P), np.cross(P[1:, 1:] - P[:-1, :-1], P[1:, :-1] - P[:-1, 1:]) * ~cut[..., None]
+            N[:-1, :-1] += X; N[:-1, 1:] += X; N[1:, :-1] += X; N[1:, 1:] += X
+        N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
         ref = P - (P.mean((0, 1)) if out is None else np.array(out, float))
         ref[..., 1] = 0
         if (N * ref).sum() < 0:
@@ -209,18 +213,16 @@ class Gear(Forge):
         vo = [[bm.verts.new(p) for p in r] for r in O]
         vi = [[bm.verts.new(p) for p in r] for r in I]
         m = nu if close else nu - 1
-        for j in range(nv - 1):
-            for i in range(m):
-                k = (i + 1) % nu
-                self._field(bm, [vo[j][i], vo[j][k], vo[j + 1][k], vo[j + 1][i]], [vi[j][i], vi[j][k], vi[j + 1][k], vi[j + 1][i]])
-        for i in range(m):
-            k = (i + 1) % nu
-            bm.faces.new((vi[0][i], vi[0][k], vo[0][k], vo[0][i]))
-            bm.faces.new((vo[-1][i], vo[-1][k], vi[-1][k], vi[-1][i]))
-        if not close:
-            for j in range(nv - 1):
-                bm.faces.new((vo[j][0], vo[j + 1][0], vi[j + 1][0], vi[j][0]))
-                bm.faces.new((vi[j][-1], vi[j + 1][-1], vo[j + 1][-1], vo[j][-1]))
+        there = lambda j, i: 0 <= j < nv - 1 and (close or 0 <= i < m) and (cut is None or not cut[j, i])
+        fields = [(j, i, (i + 1) % nu) for j in range(nv - 1) for i in range(m) if there(j, i)]
+        for j, i, k in fields:
+            self._field(bm, [vo[j][i], vo[j][k], vo[j + 1][k], vo[j + 1][i]], [vi[j][i], vi[j][k], vi[j + 1][k], vi[j + 1][i]])
+        for j, i, k in fields:  # its edges
+            if not there(j - 1, i): bm.faces.new((vi[j][i], vi[j][k], vo[j][k], vo[j][i]))
+            if not there(j + 1, i): bm.faces.new((vo[j + 1][i], vo[j + 1][k], vi[j + 1][k], vi[j + 1][i]))
+            if not there(j, i - 1): bm.faces.new((vo[j][i], vo[j + 1][i], vi[j + 1][i], vi[j][i]))
+            if not there(j, i + 1): bm.faces.new((vi[j][k], vi[j + 1][k], vo[j + 1][k], vo[j][k]))
+        if cut is not None: bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
         return self._done(bm, mat, (0, 0, 0), (0, 0, 0), bevel, 50)
 
     def pillow(self, size, at=(0, 0, 0), mat='cordura', rot=(0, 0, 0), soft=.35, cuts=2, taper=None, sag=0, seed=0):
@@ -573,7 +575,7 @@ class Gear(Forge):
         F[np.ix_(up, ear)] = np.minimum(F[np.ix_(up, ear)], F[lobe][ear] + .003)
         R = np.array([F[np.abs(fine - y) <= gap].max(0) for y in ys]); R = np.maximum(R, np.maximum(np.roll(R[:, :-1], 1, 1), np.roll(R[:, :-1], -1, 1))[:, list(range(2 * n)) + [0]])[:, ::2]
         c, a = [cz(y) for y in ys], np.radians(ang)
-        self.marks['gaiter'] = (top - .007, '#' + mat.split('#')[1] if '#' in mat else '#2a2c2e')
+        self.marks['gaiter'] = (top - .007, '#' + mat.split('#')[1] if '#' in mat else '#2a2c2e', under or 180)
         P, over = np.zeros((*R.shape, 3)), self.tree('=body', '=hood.body')
         for j in range(R.shape[0]):
             v = j / (R.shape[0] - 1)
@@ -813,17 +815,23 @@ class Gear(Forge):
         self.sling_points = pts
         return self
 
-    def cape(self, mat='smock', length=.62, spread=.07, tag='cape', a0=62, seed=7, d=.014, y=None, n=34, rows=15, folds=.026, t=.003, ragged=.05):
-        """hangs from the neck over the shoulders and down the back; the game moves it (_sway)"""
+    def cape(self, mat='smock', length=.62, spread=.07, tag='cape', a0=62, behind=124, seed=7, d=.014, y=None, n=44, rows=15, folds=.026, t=.003, ragged=.05):
+        """a mantle over the shoulders that lies on the upper arms, and from it a cloth that hangs free behind them; the game moves it (_sway)"""
         nk = self.J['Neck']
         y = y or nk.y + .012
         cz = nk.z - .010
-        self.wear(tag, near=CHEST + ('Bip01 Spine', 'Bip01 L Clavicle', 'Bip01 R Clavicle'), on=('torso',))
-        ang = np.linspace(a0, 360 - a0, n + 1)
+        self.wear(tag, near=CHEST + ('Bip01 Spine', 'Bip01 L Clavicle', 'Bip01 R Clavicle', 'Bip01 L UpperArm', 'Bip01 R UpperArm'), on=('torso', 'upperarm'))
+        ang = np.linspace(a0, 360 - a0, n + 1); beside = np.minimum(ang, 360 - ang)
         ys = np.concatenate([np.linspace(y, y - .20, 7), np.linspace(y - .20, y - length, rows - 6)[1:]])
+        K = 6; cut = np.zeros((rows - 1 + 1, n), bool); cut[K + 1:] = np.maximum(beside[:-1], beside[1:]) <= behind  # one row more for its start below the scarf
+        # the lower edge of the mantle: shortest on the arm
+        edge = np.array([.105 + (.045 * smooth(90, a0, q) if q < 90 else .095 * smooth(96, behind + 8, q)) for q in beside])
+        tall = lambda j, i: y - edge[i] * j / K if j <= K else ys[j]
         R, c, a = self.field(np.maximum(ys, 1.0), ang, ('torso', 'pelvis', 'neck'), 4, (0, cz))
+        arm = np.stack([self.field([y - q * j / K for j in range(K + 1)], [b - 4, b, b + 4], ('torso', 'neck', 'upperarm'), 0, (0, cz))[0].max(1) for b, q in zip(ang, edge)], 1)
+        for _ in range(3): arm = np.maximum(arm, sum(np.pad(arm, ((1, 1), (1, 1)), 'edge')[1 + p:K + 2 + p, 1 + q:n + 2 + q] for p, q in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0))) / 5)
         vt = getattr(self, 'vest', dict(t=0))['t'] * .6
-        P = np.zeros((*R.shape, 3))
+        P = np.zeros((*R.shape, 3)); lifts = np.zeros(n + 1)
         far = R[0] * 0
         rng = np.random.default_rng(seed)
         jag = np.convolve(rng.uniform(0, 1, n + 7), np.ones(3) / 3, 'same')[3:n + 4]
@@ -835,18 +843,21 @@ class Gear(Forge):
                 u = i / n
                 f = folds * smooth(.10, .8, v) * (math.sin(u * 6.3 * math.tau + seed + 1.2 * math.sin(u * 9 + seed)) + float(fbm(np.array([u * 8, v * 1.4, seed]), 2)) * .7)
                 r = far[i] + d + spread * v ** 1.2 + f + vt * smooth(.02, .2, v) * (.4 + .6 * (1 - side[i]))
-                P[j, i] = (math.sin(a[i]) * r, ys[j] - ragged * jag[i] * smooth(.75, 1, v), cz + math.cos(a[i]) * r)
+                if j <= K: r = lift = max(r, arm[j, i] + d); lifts[i] = lift - (far[i] + d)
+                else: r += max(0, lifts[i]) * .6 ** (j - K)
+                P[j, i] = (math.sin(a[i]) * r, tall(j, i) - ragged * jag[i] * smooth(.75, 1, v), cz + math.cos(a[i]) * r)
         # it comes out from under the scarf
         top, _, _ = self.field([y + .022], ang, ('torso', 'neck'), 4, (0, cz))
         r = np.minimum(np.minimum(top[0], .092) + .004, np.linalg.norm(P[0][:, [0, 2]] - (0, cz), axis=1) - .006)
         P = np.concatenate([np.stack([np.sin(a) * r, 0 * a + y + .022, cz + np.cos(a) * r], -1)[None], P])
-        o = self.sheet(P, t, mat, out=(0, 0, 0)); self.capes.append(o)
+        o = self.sheet(P, t, mat, out=(0, 0, 0), cut=cut); self.capes.append(o)
         inner = P - np.stack([np.sin(a), 0 * a, np.cos(a)], -1)[None] * (t + .004)
-        quads = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(P.shape[0] - 1) for i in range(n)]
+        quads = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(P.shape[0] - 1) for i in range(n) if not cut[j, i]]
         self.covers.append((BVHTree.FromPolygons([Vector(q) for q in inner.reshape(-1, 3)], quads), lambda p: Vector((0, p.y, cz))))
         sw = o.data.attributes.new('_sway', 'FLOAT', 'POINT')
         co = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', co)
         sw.data.foreach_set('value', np.clip((y - .24 - co.reshape(-1, 3)[:, 1]) / (length - .24), 0, 1) ** 1.3)
+        fr = o.data.attributes.new('_free', 'FLOAT', 'POINT'); fr.data.foreach_set('value', np.clip((y - .185 - co.reshape(-1, 3)[:, 1]) / .05, 0, 1))
         return o
 
     def strips(self, where, count=160, size=(.016, .085), mats=('burlap#8d8660', 'burlap#6f7346', 'burlap#a08f68', 'burlap#5a5638'), regions=TORSO, seed=9, tag='ghillie', near=None, d=.004, down=1.):
@@ -947,15 +958,20 @@ class Gear(Forge):
             self.box((.006, ry * 1.8, .006), (0, notch * .3, .003), frame, bevel=.001)
         return self
 
-    def _press(self, rx, ry, R, on, air=.004):
-        """cap and hood give way behind a lens"""
-        M = np.array(self.frame); T = np.linalg.inv(M); v = np.unique(self.pick(on))
-        q = self.V[v] @ T[:3, :3].T + T[:3, 3]; z = -q[:, 0] ** 2 / (2 * R) - air
-        s = (np.abs(q[:, 0]) < rx) & (np.abs(q[:, 1]) < ry * 1.15) & (q[:, 2] > z)
-        q[s, 2] = z[s]; self.V[v[s]] = q[s] @ M[:3, :3].T + M[:3, 3]; self.moved = True
+    def _press(self, rx, ry, R, on, strap, air=.004):
+        """cap, hood and the strap over them give way behind a lens"""
+        M = np.array(self.frame); T = np.linalg.inv(M)
 
-    def collar(self, air=.005):
-        """the neck stays inside the shirt's collar"""
+        def back(p, air):
+            q = p @ T[:3, :3].T + T[:3, 3]; z = -q[:, 0] ** 2 / (2 * R) - air
+            s = (np.abs(q[:, 0]) < rx) & (np.abs(q[:, 1]) < ry * 1.15) & (q[:, 2] > z)
+            q[s, 2] = z[s]; return np.where(s[:, None], q @ M[:3, :3].T + M[:3, 3], p)
+        if on: v = np.unique(self.pick(on)); self.V[v] = back(self.V[v], air); self.moved = True
+        co = np.empty(len(strap.data.vertices) * 3, np.float32); strap.data.vertices.foreach_get('co', co)
+        strap.data.vertices.foreach_set('co', back(co.reshape(-1, 3), air * .6).astype(np.float32).ravel()); strap.data.update()
+
+    def collar(self, air=.015):
+        """the neck stays inside the shirt's collar, with room to bend"""
         v = np.unique(self.pick(('=head',))); low = self.J['Neck'].y - .02; v = v[(self.V[v, 1] < low + .11) & (self.V[v, 2] < self.J['Neck'].z + .03)]
         c = self.J['Neck']; q = self.V[v] - (c.x, 0, c.z); r = np.hypot(q[:, 0], q[:, 2])
         for i, (x, y, z) in enumerate(q):
@@ -967,11 +983,11 @@ class Gear(Forge):
         e = self.J['LEye']
         y = y if y is not None else (.066 if up else .002)
         p = self.face(y)
-        self.head_strap(y + (.004 if up else .0), .030, strap, tag=tag, dip=.012 if up else -.004)
+        band = self.head_strap(y + (.004 if up else .0), .030, strap, tag=tag, dip=.012 if up else -.004)
         self.wear(tag, bone='Bip01 Head')
         self.on(p + Vector((0, 0, .020 if up else .017)), (0, .42 if up else -.06, 1))
         self.visor(.086 * size, .036 * size, .085, .010, glass, frame, 'rubber', .026, .0055, 3.2)
-        self._press(.086 * size, .036 * size, .085, ('=hood.body', '=head') if up else ('=hood.body',))
+        self._press(.086 * size, .036 * size, .085, ('=hood.body', '=head') if up else ('=hood.body',), band)
         for s in (1, -1):
             self.box((.012, .034, .020), (s * .088 * size, 0, -.048), frame, rot=(0, s * 45, 0), bevel=.002)
         return self.off()
@@ -979,11 +995,11 @@ class Gear(Forge):
     def dive_mask(self, up=True, glass='lens_blue', tag='divemask', y=None, frame='polymer'):
         y = y if y is not None else (.078 if up else -.004)
         p = self.face(y)
-        self.head_strap(y - .002, .024, 'rubber', tag=tag, dip=.014 if up else 0, t=.004)
+        band = self.head_strap(y - .002, .024, 'rubber', tag=tag, dip=.014 if up else 0, t=.004)
         self.wear(tag, bone='Bip01 Head')
         self.on(p + Vector((0, 0, .040)), (0, .55 if up else 0, 1))
         self.visor(.078, .048, .16, .020, glass, frame, 'rubber', .044, .0062, 2.7)
-        if up: self._press(.078, .048, .16, ('=hood.body', '=head'))
+        self._press(.078, .048, .16, ('=hood.body', '=head') if up else (), band)
         return self.off()
 
     def nvg(self, glow='lens_green', tag='nvg', strap='webbing#1f2022', up=False, tubes=4):
@@ -1245,11 +1261,13 @@ class Gear(Forge):
             r, sel = self.rules[u], np.flatnonzero(unit == u)
             if r['bone']:
                 W[sel, self.bones.index(r['bone'])] = 1; continue
-            ok = np.array([b in r['near'] for b in self.bones])
-            tree = self.tree(*(r['on'] or ()))
-            T = self.pick(r['on'] or ())
+            allowed = np.array([b in r['near'] for b in self.bones])
+            free = np.zeros(n, np.float32)  # how much of it hangs beside the arm instead of lying on it
+            if '_free' in me.attributes: me.attributes['_free'].data.foreach_get('value', free)
 
-            def of(p):
+            def of(p, off=False):
+                on = [q for q in r['on'] or () if not (off and q == 'upperarm')]
+                ok = allowed & ~(off & np.array(['UpperArm' in b for b in self.bones])); tree, T = self.tree(*on), self.pick(on)
                 loc, _, i, _ = tree.find_nearest(Vector(p))
                 a, b, c = (self.V[k] for k in T[i])
                 d = np.array([1 / (np.linalg.norm(np.array(loc) - q) + 1e-4) for q in (a, b, c)]); d /= d.sum()
@@ -1263,7 +1281,8 @@ class Gear(Forge):
                 W[sel] = of(co[sel].mean(0))
             else:
                 for i in sel:
-                    W[i] = of(co[i])
+                    W[i] = of(co[i]) if free[i] < 1 else 0
+                    if free[i] > 0: W[i] = W[i] * (1 - free[i]) + of(co[i], True) * free[i]
                 # both sides of a cloth move as one, or the lining shows through where somebody bends
                 near = KDTree(len(sel))
                 for k, i in enumerate(sel): near.insert(co[i], k)

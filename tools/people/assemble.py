@@ -416,8 +416,10 @@ def build(root, look):
     if look.get('paint'):
         look['paint'](c)
     if 'gaiter' in c.marks:  # the face below a mask of cloth takes its colour, so nothing can shine through
-        top, tint = c.marks.pop('gaiter')
-        c.cloth(c.on('head', 'neck', piece='head', y=(1.30, top), z=(-.02, 1)) | c.on('head', 'neck', piece='head', y=(1.30, top - .020)), tint, folds=.4)
+        top, tint, under = c.marks.pop('gaiter')
+        s = c.on('head', 'neck', piece='head', y=(1.30, top), z=(-.02, 1)) | c.on('head', 'neck', piece='head', y=(1.30, top - .020))
+        s &= np.abs(np.degrees(np.arctan2(c.m.pos[..., 0], c.m.pos[..., 2] - c.joints['LEye'][2] + .075))) < under  # hair that hangs over it stays hair
+        c.cloth(s, tint, folds=.4)
     atlas = c.pictures(ao, look.get('gather', .6))
     # which part a vertex belongs to and how much it swings
     part = me.attributes.new('_part', 'FLOAT', 'POINT')
