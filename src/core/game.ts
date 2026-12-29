@@ -195,7 +195,7 @@ export class Game {
       gear.need(['case', 'frag', 'spade', 'parachute']).then(step('Loading equipment')),
     ]);
     await breathe();
-    await inTurns(settleSurfaces(renderer.gl, await packs));
+    await settleSurfaces(renderer.gl, await packs);
     await breathe();
     const world = await inTurns(World.make(wa, q));
     step('Building the valley')();
@@ -365,7 +365,7 @@ export class Game {
   private async sharpen() {
     const s = await this.renderer.squeezer(),
       frugal = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (s && this.quality.sharp && !frugal) await sharpenSurfaces(s);
+    if (s?.sound && this.quality.sharp && !frugal) await sharpenSurfaces(s);
   }
   /** The graphics card has given up on the page; it does not come back by itself. */
   static onLost: () => void = () => {};

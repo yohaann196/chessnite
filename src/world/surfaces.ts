@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import SURF from '../data/surfaces.json';
 import { BASE, letGo } from '../core/assets';
 import type { Squeezer } from '../core/squeeze';
-import { inTurns } from '../core/turns';
+import { breathe, inTurns } from '../core/turns';
 import { withFog } from './fog';
 import { farU, SUNLIT, worldU } from './light';
 
@@ -63,12 +63,12 @@ export async function loadSurfaces() {
 }
 
 /** Hand both stacks to the graphics card, packed where it can. */
-export function* settleSurfaces(r: THREE.WebGLRenderer, s: Squeezer | null) {
+export async function settleSurfaces(r: THREE.WebGLRenderer, s: Squeezer | null) {
   for (const { value: t } of Object.values(surfU)) {
     r.initTexture(t!);
-    yield;
-    s?.packStack(t!);
-    yield;
+    await breathe();
+    await s?.packStack(t!);
+    await breathe();
   }
 }
 
@@ -83,8 +83,9 @@ export function sharpenSurfaces(s: Squeezer) {
         const i = next++,
           b = await bitmap(`${SURF[i >> 1].id}_${i & 1 ? 'n' : 'c'}.webp`);
         await new Promise(requestAnimationFrame);
-        both[i & 1].put(i >> 1, b);
+        const done = both[i & 1].put(i >> 1, b);
         b.close();
+        await done;
       }
     };
     try {

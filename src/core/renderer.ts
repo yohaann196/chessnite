@@ -105,10 +105,11 @@ export class Renderer {
   }
   /** Hand pictures and shapes to the graphics card before they are seen, and let go of the pictures in memory. */
   async take(pictures: THREE.Texture[], shapes: THREE.BufferGeometry[]) {
-    const s = await this.squeezer();
+    const s = await this.squeezer(),
+      packed: Promise<boolean>[] = [];
     for (const t of pictures) {
       await pause(0); // each takes a few milliseconds
-      if (s) s.pack(t);
+      if (s) packed.push(s.pack(t));
       else this.gl.initTexture(t);
       (t.image as Partial<ImageBitmap>).close?.();
     }
@@ -121,6 +122,7 @@ export class Renderer {
     gl.setRenderTarget(this.point);
     gl.render(all, this.nobody);
     gl.setRenderTarget(was);
+    await Promise.all(packed);
   }
   /** `air` holds what floats; true comes back when it is drawn separately, otherwise it belongs into the scene. */
   configure(q: Quality, scene: THREE.Scene, cam: THREE.PerspectiveCamera, w: number, h: number, air?: THREE.Scene): boolean {
