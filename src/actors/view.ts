@@ -8,6 +8,7 @@ import { inFist } from './carry';
 import type { GearAsset, GearLibrary } from './gear';
 import { type Hold, holdOf } from './holds';
 import type { PeopleLibrary, PersonAsset } from './people';
+import type { BoneName } from './rig';
 
 export interface ActorAssets {
   people: PeopleLibrary;
@@ -84,6 +85,18 @@ class Held {
   }
 }
 const ARROWS: Record<string, string> = { bow_2: 'arrow_2', bow_3: 'arrow_3' };
+/** What keeps light from the floor below somebody: bones, and how thick it is there with everything that is worn. */
+export const BULK: [BoneName, number][] = [
+  ['foot_l', 0.085],
+  ['ball_l', 0.08],
+  ['foot_r', 0.085],
+  ['ball_r', 0.08],
+  ['calf_l', 0.1],
+  ['calf_r', 0.1],
+  ['pelvis', 0.24],
+  ['spine_03', 0.27],
+  ['Head', 0.13],
+];
 /** Models that must be there before somebody with these weapons can be shown. */
 export const gearFor = (id: string) => (holdOf(id).style === 'bow' ? [id, ARROWS[id] ?? 'arrow'] : [id]);
 
@@ -96,6 +109,7 @@ export class ActorView {
   readonly mat: BodyMaterial;
   readonly anim: Animator;
   private head: THREE.Object3D;
+  private parts: THREE.Object3D[];
   /** metres from the feet to just above the head, crouched or lying too: where a name goes */ top = 1.95;
   private held: Held[] = [];
   private tools = new Map<string, THREE.Mesh>();
@@ -122,6 +136,8 @@ export class ActorView {
   private fingers: { bone: THREE.Object3D; open: THREE.Quaternion; shut: THREE.Quaternion }[][] = [[], []];
   private closed = [1, 1];
   /** menus: always in full detail */ preview = false;
+  /** which of seven directions show the sky, one bit each, and which is looked at next */ sky = 127;
+  probe = -1;
   /** how much a scope brings things closer */ static zoom = 1;
   /** quality: 1 is far, smaller is nearer */ static reach = 1;
   constructor(
@@ -144,6 +160,7 @@ export class ActorView {
     }
     this.anim = new Animator(as, this.model);
     this.head = this.model.getObjectByName('Head')!;
+    this.parts = BULK.map(([n]) => this.model.getObjectByName(n)!);
     this.root.add(this.model);
     this.root.scale.setScalar(a.scale);
     this.yaw = a.yaw;
@@ -242,6 +259,16 @@ export class ActorView {
   /** On the screen right now. */
   get seen() {
     return this.root.visible;
+  }
+  /** Where the parts of BULK are, each as x, y, z and radius. Says how solid they are: ghosts keep little light away. */
+  bulk(out: Float32Array, at: number) {
+    this.parts.forEach((p, i) => {
+      const e = p.matrixWorld.elements;
+      for (let k = 0; k < 3; k++) out[at++] = e[12 + k];
+      out[at++] = BULK[i][1] * this.a.scale;
+    });
+    const { uGhost, uFade } = this.mat.u;
+    return (1 - uGhost.value) * (1 - uFade.value);
   }
   /** A shot: the weapon jumps. */
   shoot(power: number) {

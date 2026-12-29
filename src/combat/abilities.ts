@@ -76,7 +76,7 @@ export class Abilities {
     a.motion = { kind: 'slide', t: 0, dur: 0.72, vel: v.clone().multiplyScalar(Math.max(9.4, s * 1.22)), ghost: false };
     a.rollCd = 0.9;
     if (this.sim.heard(a, 35)) {
-      const g = this.sim.world.island.surface(a.pos.x, a.pos.z);
+      const g = this.sim.world.valley.surface(a.pos.x, a.pos.z);
       this.sim.sfx('slide', a.pos, 0.55);
       this.sim.fx.dust(a.pos, g, 4, 1.1);
     }
@@ -329,7 +329,7 @@ export class Abilities {
     };
     a.vel.y = Math.max(0, a.vel.y);
     a.busy = a.drawT = 0;
-    this.sim.fx.dust(a.pos, this.sim.world.island.surface(a.pos.x, a.pos.z), 4, 1.3);
+    this.sim.fx.dust(a.pos, this.sim.world.valley.surface(a.pos.x, a.pos.z), 4, 1.3);
     if (this.sim.heard(a, 40)) this.sim.sfx('rush', a.pos, 0.6);
   }
   ram(a: Actor) {
@@ -364,7 +364,7 @@ export class Abilities {
       },
     };
     a.busy = a.drawT = 0;
-    sim.fx.dust(a.pos, sim.world.island.surface(a.pos.x, a.pos.z), 6, 1.6);
+    sim.fx.dust(a.pos, sim.world.valley.surface(a.pos.x, a.pos.z), 6, 1.6);
     sim.sfx('rush', a.pos, 0.8, 0.8);
   }
   /** Pulls to wherever the hook holds. */
@@ -396,7 +396,7 @@ export class Abilities {
           at,
           h.normal.y > 0.5 ? UP : w.copy(d).negate(),
           h.kind === 'ground' ? 'ground' : 'stone',
-          sim.world.island.surface(at.x, at.z),
+          sim.world.valley.surface(at.x, at.z),
           0.8,
         );
         const sp = 23;
@@ -455,7 +455,7 @@ export class Abilities {
       },
     };
     sim.support.lift(a, dur);
-    sim.fx.dust(a.pos, sim.world.island.surface(a.pos.x, a.pos.z), 10, 2.4);
+    sim.fx.dust(a.pos, sim.world.valley.surface(a.pos.x, a.pos.z), 10, 2.4);
   }
 
   // ---------------------------------------------------------------- putting things up
@@ -492,8 +492,8 @@ export class Abilities {
     g.position.copy(at);
     g.rotation.y = yaw;
     // it stands the way the ground does
-    if (at.y < W.island.field.at(at.x, at.z) + 0.1) {
-      W.island.field.normal(at.x, at.z, w);
+    if (at.y < W.valley.field.at(at.x, at.z) + 0.1) {
+      W.valley.field.normal(at.x, at.z, w);
       if (w.y > 0.75) g.quaternion.premultiply(q.setFromUnitVectors(UP, w));
     }
     const c: Placed = {
@@ -559,7 +559,7 @@ export class Abilities {
         );
       }
     }
-    this.sim.fx.dust(at, this.sim.world.island.surface(at.x, at.z), 7, 1.5);
+    this.sim.fx.dust(at, this.sim.world.valley.surface(at.x, at.z), 7, 1.5);
     this.sim.sfx(bags ? 'sandbags' : 'barricade', at, 0.8);
     a.view?.left('push', 1.8);
   }
@@ -634,7 +634,7 @@ export class Abilities {
       }
     };
     sim.sfx('post_up', at, 0.8);
-    sim.fx.dust(at, sim.world.island.surface(at.x, at.z), 5, 1.2);
+    sim.fx.dust(at, sim.world.valley.surface(at.x, at.z), 5, 1.2);
     a.view?.left('push', 1.8);
   }
   claymore(a: Actor): string | void {

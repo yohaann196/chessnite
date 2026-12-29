@@ -75,7 +75,7 @@ export type Step = Base &
 
 /** The highest thing one could put something on, at most `up` metres above the ground: a desk, a crate, the floor of a house. */
 export function rest(g: Game, [x, z]: At, up = 0.3) {
-  const y = Math.max(0, g.world.island.field.at(x, z));
+  const y = Math.max(0, g.world.valley.field.at(x, z));
   return new THREE.Vector3(x, g.world.physics.floor(x, y + up, z, 0, up + 1), z);
 }
 /** A step while it is going on. */
@@ -219,7 +219,7 @@ export const standing = (f: Field, name: string, [x, z]: At, r: number): Item[] 
 
 function make(f: Field, s: Step): Live {
   const { g } = f,
-    ground = (x: number, z: number) => g.world.island.field.at(x, z),
+    ground = (x: number, z: number) => g.world.valley.field.at(x, z),
     spot = ([x, z]: At, up = 0) => new THREE.Vector3(x, Math.max(0, ground(x, z)) + up, z),
     // somebody else has arrived, not only you
     near = (a: At, r: number) => f.me.alive && Math.hypot(f.me.pos.x - a[0], f.me.pos.z - a[1]) < r,

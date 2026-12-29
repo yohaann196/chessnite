@@ -21,7 +21,7 @@ export interface Plant {
 }
 
 /** Decoded output of tools/world/bake.ts. */
-export class Island {
+export class Valley {
   field!: Heightfield;
   head!: Head;
   weightsA!: Uint8Array;
@@ -55,7 +55,7 @@ export class Island {
 }
 export type Surface = 'grass' | 'path' | 'cobble' | 'sand' | 'rock' | 'snow' | 'soil' | 'litter' | 'needles' | 'wood' | 'stone' | 'water';
 const SURFACES: Surface[] = ['path', 'cobble', 'sand', 'rock', 'snow', 'soil', 'litter', 'needles'];
-export const decodeIsland = (buf: ArrayBuffer): Island => atOnce(decoding(buf));
+export const decodeValley = (buf: ArrayBuffer): Valley => atOnce(decoding(buf));
 export function* decoding(buf: ArrayBuffer) {
   const len = new DataView(buf).getUint32(0, true),
     head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))) as Head;
@@ -65,7 +65,7 @@ export function* decoding(buf: ArrayBuffer) {
     S[k] = new Uint8Array(buf, off, n);
     off += n;
   }
-  const o = new Island();
+  const o = new Valley();
   o.head = head;
   const { n, m, t } = head;
   const q = new Uint16Array(n * n),

@@ -3,7 +3,6 @@ node_modules
 public
 src/audio/sprite.ts
 src/audio/tracks.ts
-src/data/puzzles.ts
 src/data/*.json
-src/ui/icons.ts
 package-lock.json
+tools/**/*.json

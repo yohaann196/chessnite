@@ -129,7 +129,7 @@ export function upkeep(g: Game, a: Actor, dt: number) {
 /** Seen from the camera, is this place in view and near enough to notice somebody turning up? */
 export function inView(g: Game, x: number, z: number, y?: number) {
   const c = g.rig.cam;
-  v.set(x, y ?? g.world.island.field.at(x, z) + 1, z);
+  v.set(x, y ?? g.world.valley.field.at(x, z) + 1, z);
   const d = v.distanceTo(c.position);
   v.project(c);
   return d < 90 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.2;

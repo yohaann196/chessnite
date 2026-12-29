@@ -720,7 +720,7 @@ export class LastSquad implements Mode, Match {
     if (me.alive && !this.riding && me.body.grounded && d > z.nr + 4 && (z.shrink || z.t < 25 || this.ring.outside(me.pos))) {
       const x = z.nx + ((me.pos.x - z.nx) / d) * Math.max(0, z.nr - 8),
         y = z.nz + ((me.pos.z - z.nz) / d) * Math.max(0, z.nr - 8);
-      l.push({ x, y: g.world.island.field.at(x, y) + 2, z: y, tone: 'task', label: 'Out of the barrage' });
+      l.push({ x, y: g.world.valley.field.at(x, y) + 2, z: y, tone: 'task', label: 'Out of the barrage' });
     }
   }
   camera(dt: number) {
@@ -761,7 +761,7 @@ export class LastSquad implements Mode, Match {
         l = d.length(),
         hit = ph.raycast(h, d.normalize(), l);
       if (hit) at.copy(h).addScaledVector(d, Math.max(1.2, hit.dist - 0.3));
-      at.y = Math.max(at.y, g.world.island.field.at(at.x, at.z) + 0.4);
+      at.y = Math.max(at.y, g.world.valley.field.at(at.x, at.z) + 0.4);
       c.position.lerp(at, 1 - Math.exp(-dt * 7));
       c.up.set(0, 1, 0);
       c.lookAt(h);

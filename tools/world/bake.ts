@@ -1303,8 +1303,8 @@ const len = Buffer.alloc(4);
 len.writeUInt32LE(head.length);
 const raw = Buffer.concat([len, head, ...Object.values(secs).map((s) => Buffer.from(s.buffer, s.byteOffset, s.byteLength))]);
 const gz = gzipSync(raw, { level: 9 });
-writeFileSync(path.join(ROOT, 'public/assets/world/island.bin'), gz);
-log(`height ${mn}..${mx.toFixed(1)}  chests ${chestSpots(pack.spots).length}  island.bin ${(gz.length / 1024).toFixed(0)} KB`);
+writeFileSync(path.join(ROOT, 'public/assets/world/valley.bin'), gz);
+log(`height ${mn}..${mx.toFixed(1)}  chests ${chestSpots(pack.spots).length}  valley.bin ${(gz.length / 1024).toFixed(0)} KB`);
 console.log(
   ' ',
   Object.entries(secs)

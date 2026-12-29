@@ -120,7 +120,7 @@ function walk(g: Game, m: Field, limit = 400) {
   const dt = 1 / 30,
     put = (x: number, z: number, y?: number) => {
       const p = g.nav.nearest(x, z, 12) ?? { x, z };
-      m.me.pos.set(p.x, g.world.physics.floor(p.x, (y ?? Math.max(0, g.world.island.field.at(p.x, p.z))) + 1.2, p.z, 0.4, 30), p.z);
+      m.me.pos.set(p.x, g.world.physics.floor(p.x, (y ?? Math.max(0, g.world.valley.field.at(p.x, p.z))) + 1.2, p.z, 0.4, 30), p.z);
       m.me.vel.set(0, 0, 0);
       return Math.hypot(p.x - x, p.z - z);
     };
@@ -168,7 +168,7 @@ function walk(g: Game, m: Field, limit = 400) {
       else if (me.dist(p.pos) > 2) {
         const far = put(p.pos.x, p.pos.z, p.pos.y);
         if (far > 1.9) log.push(`NOT REACHED take ${far.toFixed(1)} m`);
-        log.push(`thing at height ${(p.pos.y - g.world.island.field.at(p.pos.x, p.pos.z)).toFixed(2)}`);
+        log.push(`thing at height ${(p.pos.y - g.world.valley.field.at(p.pos.x, p.pos.z)).toFixed(2)}`);
       } else g.loot.take(me, p);
     } else {
       const w = r.ways()[0];

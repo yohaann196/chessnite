@@ -15,7 +15,7 @@ const conc = P('concrete', '#cfcabf'),
   galv = P('paint', '#a9aca6'),
   soil = P('gravel', '#dcdcc8'),
   canvas = P('cloth', '#8b8768', { u: 2.4 }),
-  canvasIn = P('cloth', '#6f6c57', { u: 2.4 }),
+  canvasIn = P('cloth', '#85806a', { u: 2.4 }),
   bagC = ['#b0a383', '#a89a78', '#b9ad8f', '#a39776'],
   hole = P('flat', '#101110'),
   amber = '#ffcf87';
@@ -343,6 +343,7 @@ function frameTent(k: Kit, L: number, inside: () => void, o: { cross?: boolean }
           [0, R, z1 + OUT],
         ],
         d = f * s > 0;
+      k.canvas = 0.24;
       for (const q of [w, r])
         k.poly(
           (d ? q : [...q].reverse()).map(([x, y, z]): V3 => [f > 0 ? x : x * 0.985, f > 0 ? y : y - 0.03, z]),
@@ -2296,7 +2297,7 @@ export const dam: Plan = (k) => {
     k.cbox([34, 9, 9], [0, 2, 0]);
   });
 };
-/** Round intake tower on its island. */
+/** Round intake tower on its islet. */
 export const intake: Plan = (k) => {
   const R = 5,
     seg = 12,

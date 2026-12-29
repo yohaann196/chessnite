@@ -7,7 +7,7 @@ import { FarShadow } from './farshadow';
 import { Lamps } from './lamps';
 import { installFog } from './fog';
 import { Grass, Mown } from './grass';
-import { decoding, type Island } from './island';
+import { decoding, type Valley } from './valley';
 import { leafDepthMaterial, leafMaterial, worldU } from './materials';
 import { PackEntry } from './meshpack';
 import { noiseTexture } from './noise';
@@ -21,7 +21,7 @@ import { Mirror } from './mirror';
 import { makeWater } from './water';
 
 export interface WorldAssets {
-  island: Island;
+  valley: Valley;
   range: ArrayBuffer;
   packs: Map<string, PackEntry>;
   /** places for chests, by building */ spots: Record<string, number[][]>;
@@ -35,8 +35,8 @@ export async function loadWorldAssets(onStep: () => void): Promise<WorldAssets> 
       onStep();
       return v;
     });
-  const [island, range, st, na, leaves, , ...skies] = await Promise.all([
-    s(fetchBin('world/island.bin').then((b) => inTurns(decoding(b)))),
+  const [valley, range, st, na, leaves, , ...skies] = await Promise.all([
+    s(fetchBin('world/valley.bin').then((b) => inTurns(decoding(b)))),
     s(fetchBin('world/range.bin')),
     s(loadPack('world/structures.bin')),
     s(loadPack('world/nature.bin')),
@@ -51,7 +51,7 @@ export async function loadWorldAssets(onStep: () => void): Promise<WorldAssets> 
     if (base) packs.set(n, new PackEntry(n, { ...base.from, leaves: e.from.leaves }));
   }
   return {
-    island,
+    valley,
     range,
     packs,
     spots: st.spots,
@@ -60,10 +60,10 @@ export async function loadWorldAssets(onStep: () => void): Promise<WorldAssets> 
   };
 }
 
-/** Everything that makes up the island: visuals, colliders and light. */
+/** Everything that makes up the valley: visuals, colliders and light. */
 export class World {
   readonly scene = new THREE.Scene();
-  readonly island: Island;
+  readonly valley: Valley;
   grass: Grass;
   readonly mown = new Mown();
   private far: FarShadow | null = null;
@@ -84,7 +84,7 @@ export class World {
     readonly water: ReturnType<typeof makeWater>,
     q: Quality,
   ) {
-    this.island = assets.island;
+    this.valley = assets.valley;
     this.scene.fog = sky.fog;
     scenery.onToggle = (it, on) => it.layout >= 0 && lamps?.set(it.layout, on);
     this.grass = new Grass(tx, noise, assets.leaves, this.mown, 0, 0);
@@ -105,28 +105,28 @@ export class World {
   /** Puts the valley together. That takes a while, so it can be done in turns. */
   static *make(assets: WorldAssets, q: Quality) {
     installFog();
-    const { island, leaves } = assets,
+    const { valley, leaves } = assets,
       noise = noiseTexture();
     yield;
     const sky = new Sky(assets.skies, noise, q.shadow);
     yield;
-    const physics = new Physics(island.field),
-      tx = terrainTextures(island);
+    const physics = new Physics(valley.field),
+      tx = terrainTextures(valley);
     yield;
     const solid = surfaceMaterial(noise),
       leaf = leafMaterial(leaves),
-      terrain = new Terrain(island, tx, noise);
+      terrain = new Terrain(valley, tx, noise);
     yield;
-    const range = yield* Range.make(assets.range, island.field, noise);
+    const range = yield* Range.make(assets.range, valley.field, noise);
     yield* findRim();
     const distant = leafDepthMaterial(leaves);
     distant.colorWrite = false;
-    const scenery = yield* Scenery.make(island, assets.packs, solid, leaf, leafDepthMaterial(leaves), distant, physics);
+    const scenery = yield* Scenery.make(valley, assets.packs, solid, leaf, leafDepthMaterial(leaves), distant, physics);
     for (const e of assets.packs.values()) e.rest();
     yield;
-    const lamps = island.lamps ? yield* Lamps.make(island.lamps, island.head.lamps ?? 0) : null;
-    const mirror = yield* Mirror.make(island, scenery.items, physics, range);
-    const water = makeWater(tx.height, island.field, noise, sky, mirror);
+    const lamps = valley.lamps ? yield* Lamps.make(valley.lamps, valley.head.lamps ?? 0) : null;
+    const mirror = yield* Mirror.make(valley, scenery.items, physics, range);
+    const water = makeWater(tx.height, valley.field, noise, sky, mirror);
     yield;
     return new World(assets, noise, sky, physics, tx, solid, leaf, terrain, range, scenery, lamps, water, q);
   }
@@ -158,7 +158,7 @@ export class World {
   prepare(gl: THREE.WebGLRenderer, eye: THREE.Vector3) {
     if (this.far?.size !== this.farSize) {
       this.far?.dispose();
-      this.far = new FarShadow(this.island.field, this.farSize);
+      this.far = new FarShadow(this.valley.field, this.farSize);
     }
     if (this.far.update(gl, worldU.uSunDir.value, this.scenery)) this.scenery.update(eye, true);
     this.range.light(worldU.uSunDir.value);

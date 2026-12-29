@@ -48,7 +48,7 @@ export class Zones {
   }
   add(o: ZoneSpec): Zone {
     const s = this.sim,
-      ground = s.world.island.field.at(o.x, o.z),
+      ground = s.world.valley.field.at(o.x, o.z),
       y = s.world.physics.floor(o.x, (o.y ?? ground) + 0.3, o.z, 0.6, 20),
       flat = y > ground + 0.12,
       z: Zone = {
@@ -103,7 +103,7 @@ export class Zones {
   }
   private inside(z: Zone, a: Actor) {
     if (this.off(z, a.pos.x, a.pos.z) > z.r + a.body.r * 0.6) return false;
-    const y = z.line ? this.sim.world.island.field.at(a.pos.x, a.pos.z) : z.y;
+    const y = z.line ? this.sim.world.valley.field.at(a.pos.x, a.pos.z) : z.y;
     return a.pos.y - y < HIGH[z.kind] && y - a.pos.y < 3;
   }
   /** Does smoke stand between these two points? */
@@ -147,7 +147,7 @@ export class Zones {
         a = Math.random() * 6.283,
         r = Math.sqrt(Math.random()) * z.r * 0.85;
       q.set(z.x + (z.x2 - z.x) * t + Math.sin(a) * r, z.y, z.z + (z.z2 - z.z) * t + Math.cos(a) * r);
-      if (z.line) q.y = s.world.physics.floor(q.x, s.world.island.field.at(q.x, q.z) + 1, q.z, 1, 3);
+      if (z.line) q.y = s.world.physics.floor(q.x, s.world.valley.field.at(q.x, q.z) + 1, q.z, 1, 3);
       if (z.kind === 'fire') {
         z.puffT = Math.max(0.016, 0.24 / Math.max(1, (z.r * z.r + l * z.r) / 3)) / P.budget;
         // high in the middle, low at the edge

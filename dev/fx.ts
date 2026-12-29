@@ -26,13 +26,13 @@ async function main() {
   gear.init(loader);
   await fx.load(w.water.height16, w.noise, gear);
   const [x, z] = (q.get('at') ?? '40,262').split(',').map(Number),
-    y = w.physics.floor(x, w.island.field.at(x, z) + 1, z, 2, 3) + num('y', 0),
+    y = w.physics.floor(x, w.valley.field.at(x, z) + 1, z, 2, 3) + num('y', 0),
     a = num('yaw', 0.6),
     d = num('d', 14),
     at = new THREE.Vector3(x, y, z);
   w.sky.setHour(num('hour', 10.4));
   cam.position.set(x + Math.sin(a) * d, y + num('cy', 2), z + Math.cos(a) * d);
-  cam.position.y = Math.max(cam.position.y, w.island.field.at(cam.position.x, cam.position.z) + 1);
+  cam.position.y = Math.max(cam.position.y, w.valley.field.at(cam.position.x, cam.position.z) + 1);
   cam.lookAt(x, y + num('ty', 1.4), z);
   cam.updateMatrixWorld();
   w.scene.add(fx.ground);

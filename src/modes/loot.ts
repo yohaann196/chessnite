@@ -202,7 +202,7 @@ export class Loot {
     chestSpots(w.assets.spots).forEach((s, i) => {
       const tier = pick(s, i);
       if (tier === false) return;
-      const m = placeMatrix({ p: 'case', x: s.x, z: s.z, ry: s.ry, y: s.y, abs: s.abs }, (x, z) => w.island.field.at(x, z)),
+      const m = placeMatrix({ p: 'case', x: s.x, z: s.z, ry: s.ry, y: s.y, abs: s.abs }, (x, z) => w.valley.field.at(x, z)),
         y = w.physics.floor(s.x, m.elements[13] + 0.4, s.z, 0.8, 2.2);
       this.solid(this.box('case', new THREE.Vector3(s.x, y, s.z), s.ry, tier, i));
     });
@@ -348,8 +348,8 @@ export class Loot {
         if (p.mesh.visible) {
           p.mesh.position.copy(p.pos);
           q.setFromAxisAngle(UP, p.yaw);
-          if (p.rest && Math.abs(p.ground - this.sim.world.island.field.at(p.pos.x, p.pos.z)) < 0.04) {
-            this.sim.world.island.field.normal(p.pos.x, p.pos.z, v);
+          if (p.rest && Math.abs(p.ground - this.sim.world.valley.field.at(p.pos.x, p.pos.z)) < 0.04) {
+            this.sim.world.valley.field.normal(p.pos.x, p.pos.z, v);
             q.premultiply(q2.setFromUnitVectors(UP, v));
           }
           p.mesh.quaternion.copy(q);
@@ -375,7 +375,7 @@ export class Loot {
         if (c.fall === 0) {
           c.group.rotation.x = c.group.rotation.z = 0;
           this.solid(c);
-          this.sim.fx.dust(c.pos, this.sim.world.island.surface(c.pos.x, c.pos.z), 14, 1.4);
+          this.sim.fx.dust(c.pos, this.sim.world.valley.surface(c.pos.x, c.pos.z), 14, 1.4);
           this.sim.sfx('thud', c.pos, 1, 0.7);
           c.smoke = 45;
         }

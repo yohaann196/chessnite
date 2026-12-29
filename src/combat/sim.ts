@@ -8,8 +8,8 @@ import type { Grade, HeroId } from '../data/types';
 import { dry, PIT } from '../data/world';
 import type { WeaponInfo } from '../data/weapons';
 import type { Fx } from '../fx/fx';
-import type { Surface } from '../world/island';
-import type { Shape } from '../world/physics';
+import type { Surface } from '../world/valley';
+import { newHit, type Shape } from '../world/physics';
 import type { Item } from '../world/scenery';
 import type { World } from '../world/world';
 import { Abilities } from './abilities';
@@ -77,6 +77,8 @@ export const SUPPORT_COST = 520;
 const FLINCH = 14;
 const v = new THREE.Vector3(),
   sph = new THREE.Sphere(),
+  feel = new THREE.Ray(),
+  felt = newHit(),
   fr = new THREE.Frustum(),
   pm = new THREE.Matrix4();
 /** what bigger things are made of, by the name of their model */
@@ -124,7 +126,7 @@ export class Sim {
     };
     this.mw = {
       physics: world.physics,
-      island: world.island,
+      valley: world.valley,
       surfaceOf: (a) => this.surfaceOf(a),
       events: {
         land: (a, s, h) => this.landed(a, s, h),
@@ -186,7 +188,7 @@ export class Sim {
   }
   /** What somebody stands on. */
   under(a: Actor): Surface {
-    return a.body.floor === 'ground' ? this.world.island.surface(a.pos.x, a.pos.z) : this.surfaceOf(a);
+    return a.body.floor === 'ground' ? this.world.valley.surface(a.pos.x, a.pos.z) : this.surfaceOf(a);
   }
   private surfaceOf(a: Actor): Surface {
     const r = a.body.floorShape?.ref as Item | Structure | undefined;
@@ -433,8 +435,8 @@ export class Sim {
     amount: number,
     o: { air?: boolean; ground?: string; ability?: string; props?: number; quiet?: boolean } = {},
   ) {
-    const g = this.world.island.field.at(at.x, at.z),
-      ground = o.ground ?? (g < 0.02 && at.y < 0.4 && !dry(at.x, at.z) ? 'water' : this.world.island.surface(at.x, at.z));
+    const g = this.world.valley.field.at(at.x, at.z),
+      ground = o.ground ?? (g < 0.02 && at.y < 0.4 && !dry(at.x, at.z) ? 'water' : this.world.valley.surface(at.x, at.z));
     this.fx.blast(at, r, { air: o.air, ground });
     this.sfx(r > 6 ? 'blast_big' : r > 3 ? 'blast' : 'blast_small', at, 1, 0.94 + Math.random() * 0.12);
     this.on.emit('boom', at, r);
@@ -659,6 +661,26 @@ export class Sim {
     void gear.need(ids).catch(() => 0);
     return false;
   }
+  /** How much sky somebody stands under, felt out with one ray at a time, so that they are as dim as the room they are in. */
+  private roofed(a: Actor, w: ActorView, dt: number) {
+    const look = (i: number) => {
+        const up = i ? 0.64 : 1,
+          k = Math.sqrt(1 - up * up);
+        feel.origin.set(a.pos.x, a.pos.y + a.height * 0.6, a.pos.z);
+        feel.direction.set(Math.sin((i * Math.PI) / 3) * k, up, Math.cos((i * Math.PI) / 3) * k);
+        const open = !!a.seat || !this.world.physics.raycast(feel.origin, feel.direction, 16, felt);
+        w.sky = open ? w.sky | (1 << i) : w.sky & ~(1 << i);
+      },
+      first = w.probe < 0;
+    if (first) for (let i = 0; i < 7; i++) look(i);
+    else if (w.probe % 3 === 0) look((w.probe / 3) % 7);
+    w.probe = (w.probe + 1) % 21;
+    let open = w.sky & 1 ? 0.28 : 0;
+    for (let i = 1; i < 7; i++) if (w.sky & (1 << i)) open += 0.12;
+    const u = w.mat.u.uShade,
+      to = 0.3 + 0.7 * open;
+    u.value += (to - u.value) * (first ? 1 : 1 - Math.exp(-dt * 5));
+  }
   private views(dt: number, cam: THREE.PerspectiveCamera) {
     pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     fr.setFromProjectionMatrix(pm);
@@ -682,6 +704,7 @@ export class Sim {
         sph.center.y += a.height * 0.5;
         sph.radius = a.height * 1.1 + 1.2;
         a.view.update(dt, cam.position, fr.intersectsSphere(sph) || d < 9);
+        if (a.view.seen && d < 60) this.roofed(a, a.view, dt);
       } else if (a.view) {
         a.view.dispose();
         a.view = null;

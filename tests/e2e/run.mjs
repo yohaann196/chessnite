@@ -192,7 +192,7 @@ class Player {
           const me = m.me,
             put = (x, z, y) => {
               const p = g.nav.nearest(x, z, 12) ?? { x, z };
-              me.pos.set(p.x, g.world.physics.floor(p.x, (y ?? Math.max(0, g.world.island.field.at(p.x, p.z))) + 1.2, p.z, 0.4, 30), p.z);
+              me.pos.set(p.x, g.world.physics.floor(p.x, (y ?? Math.max(0, g.world.valley.field.at(p.x, p.z))) + 1.2, p.z, 0.4, 30), p.z);
               me.vel.set(0, 0, 0);
             },
             thing = r.things()[0],

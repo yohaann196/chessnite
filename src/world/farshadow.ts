@@ -5,7 +5,7 @@ import type { Scenery } from './scenery';
 
 const HALF = 420;
 /**
- * One shadow picture of the whole island from the sun, for everything beyond the reach of the finer shadows round the
+ * One shadow picture of the whole valley from the sun, for everything beyond the reach of the finer shadows round the
  * player: hills, woods, castles. Drawn when the world is made and whenever the sun has moved on.
  */
 export class FarShadow {

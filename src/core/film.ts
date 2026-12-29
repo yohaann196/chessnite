@@ -28,7 +28,7 @@ export class Film extends Effect {
         c = max(l + (c - l) * sat * (1. - hurt * .8), 0.);
         c = mat3(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417, -.0980434501171241, -.0990297440797205, -.0989611768448433, 1.15107367264116) * c;
         c += (grainAt(gl_FragCoord.xy + seed) - .5) * .014;
-        dst = vec4(pow(clamp(c, 0., 1.), vec3(2.2)), src.a);
+        dst = vec4(pow(clamp(c, 0., 1.), vec3(2.2)), 1.);
       }`,
       {
         blendFunction: BlendFunction.SRC,

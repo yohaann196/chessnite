@@ -266,7 +266,7 @@ export abstract class Field implements Mode {
     if (!f) return false;
     const c = this.g.rig.cam;
     c.position.copy(f.pos);
-    c.position.y = Math.max(c.position.y, this.g.world.island.field.at(f.pos.x, f.pos.z) + 0.4);
+    c.position.y = Math.max(c.position.y, this.g.world.valley.field.at(f.pos.x, f.pos.z) + 0.4);
     c.up.set(0, 1, 0);
     c.lookAt(f.look);
     if (Math.abs(c.fov - f.fov) > 0.02) {
@@ -502,7 +502,7 @@ export abstract class Field implements Mode {
     const w = ui.waypoint.value;
     if (w) {
       if (Math.hypot(w.x - this.me.pos.x, w.z - this.me.pos.z) < 8) ui.waypoint.value = null;
-      else l.push({ x: w.x, y: Math.max(0, this.g.world.island.field.at(w.x, w.z)) + 1.8, z: w.z, tone: 'plain' });
+      else l.push({ x: w.x, y: Math.max(0, this.g.world.valley.field.at(w.x, w.z)) + 1.8, z: w.z, tone: 'plain' });
     }
     return l;
   }

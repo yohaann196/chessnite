@@ -7,7 +7,7 @@ import { dry } from '../data/world';
 import { Flying } from '../fx/flying';
 import { newHit, type Hit } from '../world/physics';
 import type { Sim } from './sim';
-import type { Surface } from '../world/island';
+import type { Surface } from '../world/valley';
 
 /** Something on its way from one person to another. */
 export interface Shot {
@@ -509,7 +509,7 @@ export class Shots {
       { w, owner: a } = s,
       at = h.point.clone(),
       n = h.normal.clone(),
-      surface = h.kind === 'ground' ? sim.world.island.surface(at.x, at.z) : '',
+      surface = h.kind === 'ground' ? sim.world.valley.surface(at.x, at.z) : '',
       mat: Mat | 'ground' = h.kind === 'ground' ? 'ground' : h.shape ? h.shape.mat : sim.matOf(h.owner, at),
       water = h.kind === 'ground' && at.y < 0.05 && !dry(at.x, at.z);
     if (w.round === 'flame') {

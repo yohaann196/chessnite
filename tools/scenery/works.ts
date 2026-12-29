@@ -234,10 +234,22 @@ export const track: Plan = (k) => {
   if (k.lod < 2)
     for (let i = 0; i < 14; i++)
       k.box([0.26, 0.16, 2.5], [-4.64 + i * 0.714, 0.15, 0], tar, { cut: false, ry: k.rnd() * 2 - 1, skip: 'y' });
-  for (const s of [-1, 1]) {
-    k.box([10, 0.05, 0.075], [0, 0.375, s * 0.72], P('plating', '#c9c6c2'), { fix: true, cut: false });
-    k.box([10, 0.12, 0.03], [0, 0.29, s * 0.72], P('rust', '#c7ab98'), { cut: false, skip: 'yY' });
-    k.box([10, 0.03, 0.13], [0, 0.235, s * 0.72], P('rust', '#c7ab98'), { cut: false, skip: 'y' });
+  // brown all over, and bright where the wheels run
+  const brown = P('paint', '#a17b63');
+  for (const z of [-0.72, 0.72]) {
+    k.poly(
+      [
+        [-5, 0.4, z + 0.0375],
+        [5, 0.4, z + 0.0375],
+        [5, 0.4, z - 0.0375],
+        [-5, 0.4, z - 0.0375],
+      ],
+      P('paint', '#c4c0b9'),
+      { cut: false },
+    );
+    k.box([10, 0.05, 0.075], [0, 0.375, z], brown, { fix: true, cut: false, skip: 'yY' });
+    k.box([10, 0.12, 0.03], [0, 0.29, z], brown, { cut: false, skip: 'yY' });
+    k.box([10, 0.03, 0.13], [0, 0.235, z], brown, { cut: false, skip: 'y' });
   }
 };
 /** Rock-faced portal, 12 m of lined tunnel behind it. */

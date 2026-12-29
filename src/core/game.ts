@@ -218,7 +218,7 @@ export class Game {
       rig = new CameraRig(innerWidth / innerHeight),
       player = new PlayerController(sim, rig, input, build, items),
       overlay = new Overlay(parent),
-      nav = new Nav(wa.island.nav, wa.island.shut);
+      nav = new Nav(wa.valley.nav, wa.valley.shut);
     await breathe();
     const g = new Game(canvas, renderer, world, fx, sim, loot, build, items, input, rig, player, overlay, nav, save, guess);
     g.forced = !!force;
@@ -448,6 +448,7 @@ export class Game {
     this.world.update(still ? 0 : k, cam, this.focus);
     this.world.prepare(this.renderer.gl, cam.position);
     this.renderer.exposure = this.world.sky.exposure;
+    this.fx.contact.update(sim.actors, cam.position);
     this.fx.update(still ? 0 : k, cam);
     if (m.id !== 'lobby') this.places.update(still ? 0 : dt);
     if (p?.alive && !still && p.hp < p.maxHp * 0.28 && (this.heart -= dt) <= 0) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Physics } from '../world/physics';
-import type { Island, Surface } from '../world/island';
+import type { Valley, Surface } from '../world/valley';
 import type { Actor } from './actor';
 
 export interface MoveEvents {
@@ -12,7 +12,7 @@ export interface MoveEvents {
 }
 export interface MoveWorld {
   physics: Physics;
-  island: Island;
+  valley: Valley;
   events: MoveEvents;
   /** surface name of a building or prop under a body */ surfaceOf(a: Actor): Surface;
 }
@@ -151,7 +151,7 @@ export function stepActor(a: Actor, dt: number, w: MoveWorld) {
     const stride = hs > 6.4 ? 2.5 : hs > 3 ? 1.95 : 1.15;
     if (a.stepAcc > stride) {
       a.stepAcc = 0;
-      ev.step(a, b.floor === 'ground' ? w.island.surface(b.pos.x, b.pos.z) : w.surfaceOf(a));
+      ev.step(a, b.floor === 'ground' ? w.valley.surface(b.pos.x, b.pos.z) : w.surfaceOf(a));
     }
   } else if (b.swim && hs > 0.5) {
     a.stepAcc += hs * dt;

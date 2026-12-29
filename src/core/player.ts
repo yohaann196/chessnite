@@ -371,7 +371,7 @@ export class PlayerController {
       const s = shape as Shape | null,
         m = s ? ((s.ref as Item | undefined)?.mat ?? s.mat) : 'stone',
         ground = !s && h?.kind === 'ground';
-      this.sim.fx.impact(p, n, ground ? 'ground' : m, this.sim.world.island.surface(p.x, p.z), 0.9);
+      this.sim.fx.impact(p, n, ground ? 'ground' : m, this.sim.world.valley.surface(p.x, p.z), 0.9);
       this.sim.sfx(
         ground ? 'impact_dirt' : `chop_${m === 'wood' || m === 'plant' || m === 'cloth' ? 'wood' : m === 'metal' ? 'metal' : 'stone'}`,
         p,

@@ -1032,7 +1032,7 @@ export const heli: Plan = (k) => heliBody(k, HELI),
   heli_parked: Plan = (k) => {
     k.dirty(0.7);
     heliBody(k, HELI);
-    rotorAt(k, 0, 3.66, -0.1, 0.62, 38, false, true);
+    rotorAt(k, 0, 3.66, -0.1, 0.62, 16, false, true); // in the menus no blade ends behind a head
     // blades tied down, chocks, covers on the intakes
     for (const s of [-1, 1])
       for (const e of [-1, 1]) k.box([0.2, 0.13, 0.12], [s * 1.52, 0.06, 2.0 + e * 0.36], P('paint', '#a3782f'), { cut: false });

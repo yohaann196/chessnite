@@ -11,7 +11,7 @@ import sharp from 'sharp';
 import { LAYOUT } from '../../src/data/layout.ts';
 import { NATURE, NATURE_IDS } from '../../src/data/props.ts';
 import { BRIDGES, dry, FALLS, RIVERS, ROADS, smooth } from '../../src/data/world.ts';
-import { decodeIsland } from '../../src/world/island.ts';
+import { decodeValley } from '../../src/world/valley.ts';
 import { parsePack } from '../../src/world/meshpack.ts';
 import { type P, thin, trace } from '../lib/trace.ts';
 import { range, rangeAt } from './range.ts';
@@ -21,7 +21,7 @@ const OUT = path.join(import.meta.dirname, '../../public/assets/world'),
     const b = gunzipSync(readFileSync(path.join(OUT, f)));
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
   };
-const isl = decodeIsland(read('island.bin')),
+const valley = decodeValley(read('valley.bin')),
   pack = await parsePack(read('structures.bin')),
   far = range();
 /** half the sheet, metres */
@@ -32,11 +32,11 @@ const W = 780,
   NZ = (D * 2) / C + 1;
 const ground = (x: number, z: number) => {
   const e = Math.max(Math.abs(x), Math.abs(z));
-  if (e < 480) return isl.field.at(x, z);
+  if (e < 480) return valley.field.at(x, z);
   const r = rangeAt(far.h, x, z);
   if (e >= 508) return r;
   const t = smooth(480, 508, e);
-  return isl.field.at(x, z) * (1 - t) + r * t;
+  return valley.field.at(x, z) * (1 - t) + r * t;
 };
 const long = (l: P[]) => l.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
 /** Half metres, each point relative to the last. */
@@ -133,7 +133,7 @@ const n2 = 424,
       for (let i = 1; i < n2 - 1; i++) {
         const x = i * 2 - n2,
           z = j * 2 - n2;
-        v[j * n2 + i] = dry(x, z) ? 0 : Math.max(0, 5 - isl.field.at(x, z));
+        v[j * n2 + i] = dry(x, z) ? 0 : Math.max(0, 5 - valley.field.at(x, z));
       }
     return trace(blur(v, n2, n2, 0.7), n2, n2, 5)
       .map((l) => l.map(([i, j]): P => [i * 2 - n2, j * 2 - n2]))
@@ -143,7 +143,7 @@ const n2 = 424,
   woods = (() => {
     const n = 260,
       v = new Float32Array(n * n);
-    for (const p of isl.plants) {
+    for (const p of valley.plants) {
       const k = NATURE_IDS[p.type];
       if (NATURE[k].kind !== 'tree' || k.startsWith('dead')) continue;
       for (let j = Math.floor((p.z + 520 - 26) / 4); j <= (p.z + 520 + 26) / 4; j++)

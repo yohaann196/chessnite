@@ -139,6 +139,7 @@ export class Renderer {
       const ao = new N8AOPostPass(scene, cam, w, h) as unknown as {
         configuration: Record<string, unknown>;
         autoDetectTransparency: boolean;
+        effectCompositerQuad: { material: THREE.ShaderMaterial };
       } & import('postprocessing').Pass;
       // water needs no special care, and looking for it takes longer than the shading
       ao.autoDetectTransparency = false;
@@ -155,6 +156,11 @@ export class Renderer {
         gammaCorrection: false,
       });
       (ao.configuration.color as THREE.Color | undefined)?.set('#0b0a09');
+      // Thin blades and leaves look like deep cracks to it. They write into alpha how much of it they take.
+      const m = ao.effectCompositerQuad.material;
+      m.fragmentShader = m.fragmentShader
+        .replace('finalAo = mix(finalAo, 1.0, fogFactor);', 'finalAo = mix(1., finalAo, (1. - fogFactor) * sceneTexel.a);')
+        .replaceAll(', sceneTexel.a);', ', 1.);');
       c.addPass(ao);
     }
     if (apart) c.addPass(new AirPass(air, cam));
@@ -169,8 +175,9 @@ export class Renderer {
     if (q.bloom) {
       const b = new BloomEffect({
         intensity: 0.42,
-        luminanceThreshold: 1.6,
-        luminanceSmoothing: 0.6,
+        // white cloth in the sun reaches 4 where it shines; lamps, fire and the flash of a shot lie above
+        luminanceThreshold: 3.4,
+        luminanceSmoothing: 1.8,
         mipmapBlur: true,
         radius: 0.72,
       });

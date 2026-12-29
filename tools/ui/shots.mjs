@@ -56,7 +56,7 @@ async function arrange(s) {
     ui = globalThis.__ui,
     m = g.mode,
     V = g.rig.cam.position.constructor,
-    field = g.world.island.field;
+    field = g.world.valley.field;
   for (let i = 0; i < 60 && (ui.film.value || ui.talk.value); i++) {
     m.skip?.();
     ui.talk.value?.next?.();

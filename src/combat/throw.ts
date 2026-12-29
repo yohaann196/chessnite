@@ -148,7 +148,7 @@ export class Throwing {
             v.copy(n).multiplyScalar(o.vel.dot(n));
             o.vel.sub(v).multiplyScalar(0.72).add(v);
             if (fast > 2.5 && sim.near(o.pos, 35)) {
-              const mat = h.kind === 'ground' ? sim.world.island.surface(o.pos.x, o.pos.z) : 'stone';
+              const mat = h.kind === 'ground' ? sim.world.valley.surface(o.pos.x, o.pos.z) : 'stone';
               sim.sfx(['rock', 'cobble', 'stone', 'path'].includes(mat) ? 'clank' : 'thud', o.pos, Math.min(0.6, fast * 0.05));
             }
             if (!o.landed) {

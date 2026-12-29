@@ -18,7 +18,7 @@ import { falloff, WEAPONS } from '../../src/data/weapons';
 import { BRIDGES, CAMPS, dry, HALF, POI, POIS, RELAYS } from '../../src/data/world';
 import type { At, Step } from '../../src/modes/mission';
 import { Nav } from '../../src/ai/nav';
-import { decodeIsland } from '../../src/world/island';
+import { decodeValley } from '../../src/world/valley';
 import { parsePack } from '../../src/world/meshpack';
 
 const file = (p: string) => new URL(`../../public/assets/${p}`, import.meta.url),
@@ -26,11 +26,11 @@ const file = (p: string) => new URL(`../../public/assets/${p}`, import.meta.url)
     const b = gunzipSync(readFileSync(file(p)));
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
   },
-  island = decodeIsland(open('world/island.bin')),
+  valley = decodeValley(open('world/valley.bin')),
   pack = await parsePack(open('world/structures.bin')),
   nature = await parsePack(open('world/nature.bin')),
-  nav = new Nav(island.nav, island.shut),
-  ground = ([x, z]: At) => island.field.at(x, z),
+  nav = new Nav(valley.nav, valley.shut),
+  ground = ([x, z]: At) => valley.field.at(x, z),
   onBridge = ([x, z]: At) =>
     BRIDGES.some((b) => {
       const a = (b.ry * Math.PI) / 180,

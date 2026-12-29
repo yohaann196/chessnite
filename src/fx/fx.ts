@@ -4,6 +4,7 @@ import { BASE } from '../core/assets';
 import type { Mat } from '../data/props';
 import type { Sky } from '../world/sky';
 import { Decals } from './decals';
+import { Contact } from './contact';
 import { Cases, Flying } from './flying';
 import { Marks } from './marks';
 import { Particles } from './particles';
@@ -48,6 +49,7 @@ export class Fx {
   ribbons = new Ribbons();
   marks!: Marks;
   decals!: Decals;
+  /** the shade right below people */ contact!: Contact;
   readonly cases = new Cases();
   flying!: Flying;
   /** what floats in the air; drawn after everything solid */
@@ -67,6 +69,7 @@ export class Fx {
     this.particles = new Particles(sheets, height16, noise, detail === 1024);
     this.marks = new Marks(height16, noise);
     this.decals = new Decals(holes);
+    this.contact = new Contact(height16);
     this.flying = new Flying(gear);
     this.airGroup.add(this.particles.mesh, this.ribbons.mesh);
     this.ground.add(this.marks.mesh, this.decals.mesh, this.cases.mesh, this.flying.group);
@@ -88,7 +91,8 @@ export class Fx {
       m.depthTest = !on;
       m.needsUpdate = true;
     }
-    (on ? this.air : this.ground).add(this.airGroup);
+    if (!!this.contact.mat.defines.SOFT !== on || !this.contact.mesh.parent) this.contact.soft(on);
+    (on ? this.air : this.ground).add(this.airGroup, this.contact.mesh);
   }
   /** Take over the light of the day. */
   sky(s: Sky) {
@@ -96,6 +100,9 @@ export class Fx {
     airU.uSun.value.copy(s.sun.color).multiplyScalar(s.sun.intensity / Math.PI);
     airU.uSkyLight.value.copy(s.u.uZenith.value).lerp(s.u.uHorizon.value, 0.45).multiplyScalar(e);
     airU.uGroundLight.value.set('#6f6a55').multiplyScalar(0.3 + (s.sun.intensity * Math.max(0, airU.uSunDir.value.y)) / Math.PI / 2);
+    const { r, g, b } = airU.uSkyLight.value,
+      sun = airU.uSun.value;
+    this.contact.sky((sun.r * 0.21 + sun.g * 0.72 + sun.b * 0.07) * Math.max(0, airU.uSunDir.value.y), r * 0.21 + g * 0.72 + b * 0.07);
     this.air.fog = s.fog;
   }
   flash(at: THREE.Vector3, color: THREE.ColorRepresentation, intensity: number, life: number, dist: number) {

@@ -200,6 +200,7 @@ export class Grass {
       s.fragmentShader =
         `precision highp sampler2DArray; uniform sampler2DArray uLeaves; varying vec3 vCol, vLamp; varying float vSun, vAO; ${code.pars.replaceAll('VARY', 'in')}\n${s.fragmentShader}`
           .replace('#include <color_fragment>', code.color)
+          .replace('#include <dithering_fragment>', 'gl_FragColor.a = 0.;') // it is darker at the root already, see Renderer
           .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
           .replace(
             '#include <lights_fragment_begin>',

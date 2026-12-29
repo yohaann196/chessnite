@@ -193,7 +193,7 @@ export class Campaign extends Field {
       const m = new THREE.Mesh(lamp, new THREE.MeshBasicMaterial({ color: '#ff3b28' })),
         c = Math.cos(r.ry * RAD),
         n = Math.sin(r.ry * RAD);
-      m.position.set(r.x + 0.42 * c - 0.3 * n, world.island.field.at(r.x, r.z) + 6.28, r.z - 0.42 * n - 0.3 * c);
+      m.position.set(r.x + 0.42 * c - 0.3 * n, world.valley.field.at(r.x, r.z) + 6.28, r.z - 0.42 * n - 0.3 * c);
       m.name = r.id;
       sim.root.add(m);
       this.lamps.push(m);
@@ -225,7 +225,7 @@ export class Campaign extends Field {
     if (s.mission === 0 && s.step === 0) return [227, 0, 33];
     const p = s.pos;
     if (p && !this.garrisons.defs.some((d) => s.camps[d.id] === undefined && far(d, p[0], p[2]) < d.r + 24))
-      return [p[0], Math.max(p[1], this.g.world.island.field.at(p[0], p[2])) + 0.4, p[2]];
+      return [p[0], Math.max(p[1], this.g.world.valley.field.at(p[0], p[2])) + 0.4, p[2]];
     const [x, z] = p ? this.haven(p[0], p[2]) : CAMP.gate;
     return [x, undefined, z];
   }
@@ -463,14 +463,14 @@ export class Campaign extends Field {
     SOLDIERS.forEach((w, i) => {
       const id = `soldier${i}`;
       if (this.folk.has(id)) return;
-      const y = w.up ? this.g.world.physics.floor(w.at[0], this.g.world.island.field.at(w.at[0], w.at[1]) + 6, w.at[1], 0.2, 5) : undefined,
+      const y = w.up ? this.g.world.physics.floor(w.at[0], this.g.world.valley.field.at(w.at[0], w.at[1]) + 6, w.at[1], 0.2, 5) : undefined,
         a = sim.spawn({ kind: 'npc', team: w.range ? 1 : 0, unit: w.who, name: 'Rifleman' }, w.at[0], w.at[1], y);
       stand(id, a, w.yaw, w.clip);
       a.guard = w.clip === null;
       if (w.sits !== undefined)
         a.seat = {
           on: this.ground,
-          at: new THREE.Vector3(w.at[0], this.g.world.island.field.at(w.at[0], w.at[1]) + w.sits, w.at[1]),
+          at: new THREE.Vector3(w.at[0], this.g.world.valley.field.at(w.at[0], w.at[1]) + w.sits, w.at[1]),
           yaw: w.yaw * RAD,
         };
       if (w.range) {
@@ -532,7 +532,7 @@ export class Campaign extends Field {
         return [
           {
             x,
-            y: Math.max(0, this.g.world.island.field.at(x, z)) + 2.2,
+            y: Math.max(0, this.g.world.valley.field.at(x, z)) + 2.2,
             z,
             tone: 'task',
             label: this.me.dist({ x, z }) < 40 ? VOICE[q.to].name : undefined,

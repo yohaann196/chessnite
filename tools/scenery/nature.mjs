@@ -557,23 +557,19 @@ function rock(name, o) {
       for (let e = 0; e < 3; e++) round.set(q[i + e], [...(round.get(q[i + e]) ?? []), i / 3]);
     }
     for (let i = 0; i < q.length; i += 3) {
-      const own = face[i / 3],
-        f = own.clone().normalize();
-      const ax = Math.abs(f.y) > 0.62 ? 1 : Math.abs(f.x) > Math.abs(f.z) ? 0 : 2,
-        s = ax === 1 && f.y > 0 && o.moss ? o.moss : o.surf,
-        m = SIZE[s] * (o.u ?? 1);
+      const own = face[i / 3];
       for (const k of [q[i], q[i + 1], q[i + 2]]) {
         // light has to fall on the faces that are there, or they would throw shadows on each other: round over blunt edges only
         const n = V();
         for (const t of round.get(k)) if (face[t].angleTo(own) < 0.6) n.add(face[t]);
         n.normalize();
-        const key = `${k}|${ax}|${s}|${n.toArray().map((v) => Math.round(v * 20))}`;
+        const key = `${k}|${n.toArray().map((v) => Math.round(v * 20))}`;
         let v = seen.get(key);
         if (v === undefined) {
           const a = at[k],
-            uv = ax === 1 ? [a.x, -a.z] : ax === 0 ? [a.z * (f.x > 0 ? -1 : 1), a.y] : [a.x * (f.z > 0 ? 1 : -1), a.y],
             sky = clamp(0.4 + a.y / (o.s[1] * 0.8), 0.3, 1) * (0.72 + 0.28 * n.y);
-          v = G.v(a, n, uv[0] / m, uv[1] / m, 1, [LAYER[s], 0, 255 * clamp(sky + 0.12), 0]);
+          // the game lays the picture on, from three sides; the second number says whether moss grows on top
+          v = G.v(a, n, 0, 0, 1, [LAYER[o.surf], o.moss ? 2 : 1, 255 * clamp(sky + 0.12), 0]);
           seen.set(key, v);
         }
         G.index.push(v);
@@ -584,13 +580,13 @@ function rock(name, o) {
   const hi = Math.max(...at.map((v) => v.y));
   info[name] = { h: +hi.toFixed(2), r: +((o.s[0] + o.s[2]) * 0.4).toFixed(2), crown: +Math.max(o.s[0], o.s[2]).toFixed(1) };
 }
-rock('rock1', { seed: 3, cuts: 13, s: [1.7, 1.25, 1.35], t: 620, surf: 'rock', moss: 'mossrock' });
+rock('rock1', { seed: 3, cuts: 13, s: [1.7, 1.25, 1.35], t: 620, surf: 'rock', moss: true });
 rock('rock2', { seed: 8, cuts: 11, s: [1.35, 1.0, 1.6], t: 560, surf: 'mossrock' });
-rock('rock3', { seed: 21, cuts: 15, s: [1.35, 1.35, 1.2], t: 620, surf: 'rock', moss: 'mossrock' });
-rock('crag1', { seed: 34, cuts: 17, s: [3.2, 2.8, 2.5], t: 1500, surf: 'rock', u: 1.5 });
-rock('crag2', { seed: 55, cuts: 16, s: [3.5, 2.2, 2.6], t: 1500, surf: 'rock', u: 1.5 });
-rock('stone1', { seed: 5, cuts: 9, s: [0.3, 0.2, 0.25], t: 90, surf: 'rock', u: 0.6 });
-rock('stone2', { seed: 6, cuts: 8, s: [0.2, 0.13, 0.24], t: 70, surf: 'rock', u: 0.6 });
+rock('rock3', { seed: 21, cuts: 15, s: [1.35, 1.35, 1.2], t: 620, surf: 'rock', moss: true });
+rock('crag1', { seed: 34, cuts: 17, s: [3.2, 2.8, 2.5], t: 1500, surf: 'rock' });
+rock('crag2', { seed: 55, cuts: 16, s: [3.5, 2.2, 2.6], t: 1500, surf: 'rock' });
+rock('stone1', { seed: 5, cuts: 9, s: [0.3, 0.2, 0.25], t: 90, surf: 'rock' });
+rock('stone2', { seed: 6, cuts: 8, s: [0.2, 0.13, 0.24], t: 70, surf: 'rock' });
 
 // ------------------------------------------------------------------ small plants
 /** An upright card. */

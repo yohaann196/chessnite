@@ -101,6 +101,8 @@ export class Kit {
   healed = [0, 0];
   /** Mud thrown up from the road: everything below this height takes on its colour. */
   mud: { to: number; c: THREE.Color } | null = null;
+  /** Walls of cloth: this share of the daylight comes through them. */
+  canvas = 0;
   readonly lod: 0 | 1 | 2;
   private seed: number;
   constructor(lod: 0 | 1 | 2, seed = 1) {
@@ -1359,7 +1361,7 @@ export class Kit {
     for (let i = 0; i < V; i++) {
       const w = wgt[i] || 1,
         s = wgt[i] ? sky[i] / w : 0.35;
-      sky[i] = Math.round(Math.min(1, s) * 63) / 63;
+      sky[i] = Math.round(Math.min(1, s + (1 - s) * this.canvas) * 63) / 63;
       warm[i] = Math.round(Math.min(1, warm[i] / w) * 31) / 31;
       const k = `${Math.round(p[i * 3] * 500)},${Math.round(p[i * 3 + 1] * 500)},${Math.round(p[i * 3 + 2] * 500)},${Math.round(n[i * 3] * 60)},${Math.round(n[i * 3 + 1] * 60)},${Math.round(n[i * 3 + 2] * 60)},${Math.round(this.uv[i * 2] * 512)},${Math.round(this.uv[i * 2 + 1] * 512)},${Math.round(this.c[i * 3] * 99)},${Math.round(this.c[i * 3 + 1] * 99)},${this.d[i * 2]},${this.d[i * 2 + 1]},${Math.round(sky[i] * 20)}`;
       let t = map.get(k);

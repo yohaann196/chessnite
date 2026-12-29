@@ -49,6 +49,7 @@ export function leafMaterial(leaves: THREE.DataArrayTexture) {
         #endif
         { float sm = mix(.45, 1., vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm * .13; }`,
         )
+        .replace('#include <dithering_fragment>', 'gl_FragColor.a = .4;') // most of it is baked, see Renderer
         .replace(
           '#include <aomap_fragment>',
           // what a leaf mirrors is mostly other leaves, and only a little sky

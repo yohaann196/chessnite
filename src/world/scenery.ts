@@ -4,7 +4,7 @@ import { NATURE, NATURE_IDS, PROPS, type Mat } from '../data/props';
 import LEAFMEAN from '../data/leafmeans.json';
 import { biomeAt, mulberry, PEAK, type Biome } from '../data/world';
 import { Batch } from './batch';
-import type { Island } from './island';
+import type { Valley } from './valley';
 import type { PackEntry } from './meshpack';
 import { placeMatrix } from './place';
 import type { Physics, Shape } from './physics';
@@ -90,7 +90,7 @@ export class Scenery {
     private leafFar: THREE.Material,
   ) {}
   static *make(
-    isl: Island,
+    valley: Valley,
     packs: Map<string, PackEntry>,
     solidMat: THREE.Material,
     leafMat: THREE.Material,
@@ -119,7 +119,7 @@ export class Scenery {
       }
       yield;
     }
-    const nP = isl.plants.length,
+    const nP = valley.plants.length,
       nB = LAYOUT.length,
       solid = new Batch(nP + nB + 32, ns, vs, is, solidMat);
     yield;
@@ -129,7 +129,7 @@ export class Scenery {
     yield;
     const s = new Scenery(packs, solid, leaf, leafFar);
     yield* s.shapes(e);
-    yield* s.place(isl, solidMat, physics);
+    yield* s.place(valley, solidMat, physics);
     return s;
   }
   /** Hands every shape to the two batches. */
@@ -156,10 +156,10 @@ export class Scenery {
       for (const a of [g.index!, ...Object.values(g.attributes)] as THREE.BufferAttribute[]) a.onUpload(empty);
   }
   /** Buildings, things and plants, each in its place and with what one can bump into. */
-  private *place(isl: Island, solidMat: THREE.Material, physics: Physics) {
+  private *place(valley: Valley, solidMat: THREE.Material, physics: Physics) {
     const { packs } = this,
       statics: { geo: THREE.BufferGeometry; m: THREE.Matrix4; owner: number }[] = [],
-      at = (x: number, z: number) => isl.field.at(x, z),
+      at = (x: number, z: number) => valley.field.at(x, z),
       rnd = mulberry(5);
     for (const [i, l] of LAYOUT.entries()) {
       yield;
@@ -193,12 +193,12 @@ export class Scenery {
       scl = new THREE.Vector3(),
       up = new THREE.Vector3(0, 1, 0),
       nrm = new THREE.Vector3();
-    for (const p of isl.plants) {
+    for (const p of valley.plants) {
       if (!(this.items.length & 15)) yield;
       const name = NATURE_IDS[p.type],
         n = NATURE[name],
         y = at(p.x, p.z);
-      isl.field.normal(p.x, p.z, nrm);
+      valley.field.normal(p.x, p.z, nrm);
       q.setFromAxisAngle(up, p.ry);
       if (n.kind !== 'tree')
         q.premultiply(new THREE.Quaternion().setFromUnitVectors(up, nrm.lerp(up, n.kind === 'plant' ? 0.1 : 0.45).normalize()));

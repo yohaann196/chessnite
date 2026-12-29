@@ -188,7 +188,12 @@ export class Overlay {
       high = 15 * this.scale;
     g.font = `${weight} ${size}px ${FONT}, sans-serif`;
     const w = g.measureText(s).width / 2 + 4 * this.scale;
-    for (const o of this.words) if (Math.abs(o.x - x) < o.w + w && Math.abs(o.y - y) < high) y = o.y + (down ? high : -high);
+    for (let i = 0; i < this.words.length; i++) {
+      const o = this.words[i];
+      if (Math.abs(o.x - x) >= o.w + w || Math.abs(o.y - y) >= high - 0.01) continue;
+      y = o.y + (down ? high : -high);
+      i = -1;
+    }
     this.words.push({ x, y, w });
     this.text(s, x, y, size, color, weight);
   }

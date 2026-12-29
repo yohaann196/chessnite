@@ -8,7 +8,7 @@ export const worldU = {
   uSunDir: { value: new THREE.Vector3(0.4, 0.7, 0.5) },
   uSunColor: { value: new THREE.Color('#fff2d9') },
 };
-/** The sun's view of the whole island, and which part of it has finer shadows of its own. */
+/** The sun's view of the whole valley, and which part of it has finer shadows of its own. */
 export const farU = {
   uFarMap: { value: null as THREE.DepthTexture | null },
   /** until it is known, everything lies outside */

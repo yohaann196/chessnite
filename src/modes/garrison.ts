@@ -118,7 +118,7 @@ export class Garrisons {
       if (!d || t > HOWL) continue;
       // it takes a moment to get going, and runs down once nobody turns it any more
       const k = Math.min(1, 0.1 + t / 2.6, (HOWL - t) / 6);
-      sim.on.emit('hum', `siren_${id}`, 'siren', up.set(d.x, world.island.field.at(d.x, d.z) + 6, d.z), 0.55 * k, 0.5 + 0.5 * k);
+      sim.on.emit('hum', `siren_${id}`, 'siren', up.set(d.x, world.valley.field.at(d.x, d.z) + 6, d.z), 0.55 * k, 0.5 + 0.5 * k);
     }
   }
   update(dt: number) {
@@ -203,7 +203,7 @@ export class Garrisons {
           // the exact spot where it is free, otherwise the middle of the nearest square
           x = p && nav.walkable(p.x, p.z) ? p.x : at.x,
           z = p && nav.walkable(p.x, p.z) ? p.z : at.z,
-          high = p?.kind === 'tower' ? g.world.physics.floor(x, g.world.island.field.at(x, z) + 6, z, 0.2, 5) : undefined,
+          high = p?.kind === 'tower' ? g.world.physics.floor(x, g.world.valley.field.at(x, z) + 6, z, 0.2, 5) : undefined,
           a = sim.spawn({ kind: 'enemy', unit, team: 2, level, hp: foeHp(level), dmg: foeDmg(level) }, x, z, high),
           b = new Soldier(mind, a, squad);
         if (p) {

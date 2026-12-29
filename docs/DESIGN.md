@@ -78,7 +78,7 @@ with `/dev/play.html?mode=operation&op=<id>&grade=1`.
 
 ## Pages for working on one thing
 
-With `npm run dev` running: `/dev/play.html` starts any mode, mission or place directly, `/dev/island.html` shows the
+With `npm run dev` running: `/dev/play.html` starts any mode, mission or place directly, `/dev/valley.html` shows the
 valley from anywhere at any hour, `/dev/kit.html` one building or object, `/dev/people.html`, `/dev/hold.html` and
 `/dev/squad.html` people, `/dev/gear.html` weapons, `/dev/fx.html` effects. Each says at the top of its script what can
 be put into the address.

@@ -84,7 +84,7 @@ export class Chopper {
     this.rotor.position.set(0, 3.78, -0.1);
     body.castShadow = true;
     this.mesh.add(body, this.rotor);
-    this.ground = g.world.physics.floor(lz.x, g.world.island.field.at(lz.x, lz.z) + 2, lz.z, 0, 6);
+    this.ground = g.world.physics.floor(lz.x, g.world.valley.field.at(lz.x, lz.z) + 2, lz.z, 0, 6);
     this.at.set(lz.x + Math.sin(from) * dist, 0, lz.z + Math.cos(from) * dist);
     this.at.y = this.over(this.at.x, this.at.z, 46);
     this.yaw = from + Math.PI;
@@ -94,7 +94,7 @@ export class Chopper {
   }
   /** Height that clears the ground there, and a little ahead. */
   private over(x: number, z: number, h: number) {
-    const f = this.g.world.island.field;
+    const f = this.g.world.valley.field;
     return Math.max(0, f.at(x, z), f.at(x + this.vel.x * 0.9, z + this.vel.z * 0.9), f.at(x + this.vel.x * 1.8, z + this.vel.z * 1.8)) + h;
   }
   /** Metres between the wheels and the ground at the landing zone. */
@@ -196,7 +196,7 @@ export class Chopper {
     const cam = g.rig.cam.position.distanceTo(at);
     g.audio.loop('chopper', cam < 26 ? 'heli_in' : 'heli', at, cam < 26 ? 0.7 : 1, 1);
     // the ground blows away underneath
-    const h = at.y - g.world.island.field.at(at.x, at.z);
+    const h = at.y - g.world.valley.field.at(at.x, at.z);
     this.dustT -= dt;
     if (h < 15 && this.dustT <= 0) {
       this.dustT = 0.09;
@@ -205,8 +205,8 @@ export class Chopper {
         const q = Math.random() * 6.283,
           r = 4 + Math.random() * 7;
         v.set(at.x + Math.sin(q) * r, 0, at.z + Math.cos(q) * r);
-        v.y = Math.max(0, g.world.island.field.at(v.x, v.z)) + 0.15;
-        g.fx.dust(v, g.world.island.surface(v.x, v.z), 1 + Math.round(k * 2), 0.6 + k * 1.1);
+        v.y = Math.max(0, g.world.valley.field.at(v.x, v.z)) + 0.15;
+        g.fx.dust(v, g.world.valley.surface(v.x, v.z), 1 + Math.round(k * 2), 0.6 + k * 1.1);
       }
       if (cam < 40) g.rig.shake(0.02 * k);
     }

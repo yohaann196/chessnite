@@ -68,7 +68,7 @@ export class Support {
     if (mark)
       sim.fx.marks.add('target', x, z, r * 0.8, a ? this.color(a) : HOT, wait, {
         alpha: 0.5,
-        y: y > sim.world.island.field.at(x, z) + 0.3 ? y : undefined,
+        y: y > sim.world.valley.field.at(x, z) + 0.3 ? y : undefined,
       });
     sim.shots.later(Math.max(0, wait - 0.9), () => sim.sfx('incoming', at, 0.8, 0.92 + Math.random() * 0.16));
     // what one sees of it: a dark streak in the last instant
@@ -140,7 +140,7 @@ export class Support {
           w.copy(mesh.position).addScaledVector(dir, 8);
           sim.fx.tracer(d.lerpVectors(w, p, 0.35).clone(), p, 2.2);
           sim.splash(a, p, 2.7, 46 * a.dmgMul, { kind: 'blast', ability: 'x', falloff: 0.4, props: 3 });
-          sim.fx.impact(p, UP, 'ground', sim.world.island.surface(x, z), 3.4);
+          sim.fx.impact(p, UP, 'ground', sim.world.valley.surface(x, z), 3.4);
           if (shot % 3 === 0) sim.fx.blast(p, 1.7, { scorch: shot % 6 === 0 });
           if (shot === 0) {
             sim.sfx('cannon', at, 1);
@@ -207,9 +207,9 @@ export class Support {
           z = o.z + dir.z * f,
           x2 = o.x + dir.x * (f + L / n),
           z2 = o.z + dir.z * (f + L / n);
-        if (sim.world.island.field.at(x, z) < 0.05) return;
+        if (sim.world.valley.field.at(x, z) < 0.05) return;
         sim.zones.add({ kind: 'fire', x, z, x2, z2, r: 2.3, life: 9 - i * 0.05, src: a, dps: 24 * a.dmgMul });
-        v.set(x, sim.world.island.field.at(x, z) + 0.6, z);
+        v.set(x, sim.world.valley.field.at(x, z) + 0.6, z);
         sim.fx.particles.emit({
           sprite: 'flame',
           n: 4,
@@ -334,7 +334,7 @@ export class Support {
       at = new THREE.Vector3(a.pos.x + Math.sin(from) * 190, 0, a.pos.z + Math.cos(from) * 190),
       mid = a.pos.clone();
     rotor.position.set(0, 3.66, -0.1);
-    at.y = Math.max(sim.world.island.field.at(at.x, at.z), a.pos.y) + 45;
+    at.y = Math.max(sim.world.valley.field.at(at.x, at.z), a.pos.y) + 45;
     const vel = new THREE.Vector3();
     let ang = from,
       look = 0,
@@ -351,7 +351,7 @@ export class Support {
         const leave = c.t > dur + 2.5 || !a.alive;
         if (!leave) mid.lerp(a.pos, Math.min(1, dt * 0.6));
         ang += dt * 0.34;
-        const y = Math.max(a.pos.y + 27, sim.world.island.field.at(at.x, at.z) + 20);
+        const y = Math.max(a.pos.y + 27, sim.world.valley.field.at(at.x, at.z) + 20);
         if (leave) w.set(at.x + vel.x * 8, y + 40, at.z + vel.z * 8);
         else w.set(mid.x + Math.sin(ang) * R, y, mid.z + Math.cos(ang) * R);
         d.subVectors(w, at);

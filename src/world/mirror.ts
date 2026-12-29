@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import SIZES from '../data/nature.json';
-import type { Island } from './island';
+import type { Valley } from './valley';
 import type { Physics } from './physics';
 import type { Range } from './range';
 import type { Item } from './scenery';
@@ -36,11 +36,11 @@ export class Mirror {
     /** sine of the angle under which the skyline stands, by direction: mountains only, and with the hills around */
     readonly rim: THREE.DataTexture,
   ) {}
-  static *make(isl: Island, items: Item[], physics: Physics, range: Range) {
+  static *make(valley: Valley, items: Item[], physics: Physics, range: Range) {
     const px = new Float32Array(N * N * 4),
-      { m, t } = isl.head,
-      [T0, T1, T2] = isl.tints,
-      f = isl.field;
+      { m, t } = valley.head,
+      [T0, T1, T2] = valley.tints,
+      f = valley.field;
     // only what is near water has to be exact
     const C = 32,
       near = new Uint8Array(C * C);
@@ -61,8 +61,8 @@ export class Mirror {
           z = j * 2 - 511,
           w = (Math.min(m - 1, Math.floor(((j + 0.5) * m) / N)) * m + Math.min(m - 1, Math.floor(((i + 0.5) * m) / N))) * 4,
           c = (Math.min(t - 1, Math.floor(((j + 0.5) * t) / N)) * t + Math.min(t - 1, Math.floor(((i + 0.5) * t) / N))) * 4,
-          A = isl.weightsA,
-          B = isl.weightsB,
+          A = valley.weightsA,
+          B = valley.weightsB,
           grass = Math.max(0, 255 - A[w] - A[w + 1] - A[w + 2] - A[w + 3] - B[w] - B[w + 1] - B[w + 2] - B[w + 3]);
         for (let k = 0; k < 3; k++)
           px[q + k] =

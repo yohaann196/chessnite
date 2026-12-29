@@ -1,4 +1,4 @@
-// Look at the island from given cameras: /dev/island.html?cam=x,y,z,tx,ty,tz&hour=10&q=high  (y values are above ground)
+// Look at the valley from given cameras: /dev/valley.html?cam=x,y,z,tx,ty,tz&hour=10&q=high  (y values are above ground)
 import * as THREE from 'three';
 import { QUALITY, type QualityId } from '../src/core/quality';
 import { Renderer } from '../src/core/renderer';
@@ -21,7 +21,7 @@ async function main() {
     W = Math.floor(innerWidth / cols),
     H = Math.floor(innerHeight / Math.ceil(views.length / cols));
   const cam = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 62), W / H, 0.15, 4200);
-  const f = w.island.field,
+  const f = w.valley.field,
     dir = new THREE.Vector3(),
     out = document.createElement('canvas');
   out.width = W * cols;

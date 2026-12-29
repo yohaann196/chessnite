@@ -119,7 +119,7 @@ export class Operation extends Field {
   private clearing(r: number, dir: number) {
     const { g } = this,
       [lx, lz] = this.runner ? [this.chopper!.lz.x, this.chopper!.lz.z] : this.op.lz.at,
-      field = g.world.island.field,
+      field = g.world.valley.field,
       tall = g.world.scenery.items.filter((i) => (i.kind === 'tree' || i.size > 3) && Math.hypot(i.x - lx, i.z - lz) < 60),
       best = new THREE.Vector3();
     let top = -Infinity;

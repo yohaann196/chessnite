@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import MEAN from '../data/surfacemeans.json';
 import { DAM } from '../data/world';
-import type { Island } from './island';
+import type { Valley } from './valley';
 import { withFog } from './fog';
 import { farU, SUNLIT, worldU } from './light';
 import { SURFACE, surfU } from './surfaces';
@@ -13,9 +13,9 @@ export interface TerrainTextures {
   wB: THREE.DataTexture;
   tint: THREE.DataTexture[];
 }
-export function terrainTextures(isl: Island): TerrainTextures {
-  const { n, m, t } = isl.head;
-  const h = new THREE.DataTexture(isl.field.data as Float32Array<ArrayBuffer>, n, n, THREE.RedFormat, THREE.FloatType);
+export function terrainTextures(valley: Valley): TerrainTextures {
+  const { n, m, t } = valley.head;
+  const h = new THREE.DataTexture(valley.field.data as Float32Array<ArrayBuffer>, n, n, THREE.RedFormat, THREE.FloatType);
   h.needsUpdate = true;
   const rgba = (d: Uint8Array, s: number, srgb = false) => {
     const x = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, s, s, THREE.RGBAFormat);
@@ -29,10 +29,10 @@ export function terrainTextures(isl: Island): TerrainTextures {
   };
   return {
     height: h,
-    normalAo: rgba(isl.normalAo, n - 1),
-    wA: rgba(isl.weightsA, m),
-    wB: rgba(isl.weightsB, m),
-    tint: isl.tints.map((d) => rgba(d, t, true)),
+    normalAo: rgba(valley.normalAo, n - 1),
+    wA: rgba(valley.weightsA, m),
+    wB: rgba(valley.weightsB, m),
+    tint: valley.tints.map((d) => rgba(d, t, true)),
   };
 }
 
@@ -60,7 +60,7 @@ export class Terrain {
   private uEye = { value: new THREE.Vector3() };
   private n = 0;
   detail = 1;
-  constructor(isl: Island, tx: TerrainTextures, noise: THREE.Texture) {
+  constructor(valley: Valley, tx: TerrainTextures, noise: THREE.Texture) {
     const pos: number[] = [],
       ix: number[] = [];
     for (let j = 0; j <= Q; j++) for (let i = 0; i <= Q; i++) pos.push(i, 0, j);
@@ -84,8 +84,8 @@ export class Terrain {
     this.attr = new THREE.InstancedBufferAttribute(new Float32Array(1200 * 4), 4);
     this.attr.setUsage(THREE.DynamicDrawUsage);
     this.geo.setAttribute('aPatch', this.attr);
-    const H = isl.field.data,
-      n = isl.head.n;
+    const H = valley.field.data,
+      n = valley.head.n;
     const build = (x: number, z: number, level: number): Node => {
       const size = Q << level,
         box = new THREE.Box3(new THREE.Vector3(x - 512, 1e9, z - 512), new THREE.Vector3(x + size - 512, -1e9, z + size - 512));
@@ -204,7 +204,7 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         vec4 a = texture(uWA, uvG), b = texture(uWB, uvG); float grass = max(0., 1. - dot(a, vec4(1.)) - dot(b, vec4(1.))); vec4 t0 = texture(uT0, uvG), t1 = texture(uT1, uvG); vec3 tR = texture(uT2, uvG).rgb;
         float camD = distance(vWPos, cameraPosition); tNear = smoothstep(130., 45., camD); tDx = dFdx(vWPos); tDy = dFdy(vWPos); vec2 P = vWPos.xz, X = tDx.xz, Y = tDy.xz;
         float big = texture(uNoise, P * .0039).r, mid = texture(uNoise, P * .017 + .3).g, fine = texture(uNoise, P * .093).g;
-        vec3 C[9]; float W[9], hh[9], ro[9]; vec2 nn[9], n1, n2, n3; for (int i = 0; i < 9; i++) { W[i] = 0.; C[i] = vec3(0.); hh[i] = 0.; nn[i] = vec2(0.); ro[i] = 1.; }
+        vec3 C[9]; float W[9], hh[9], ro[9]; vec2 nn[9], n1, n2, n3; vec3 bend = vec3(0.); for (int i = 0; i < 9; i++) { W[i] = 0.; C[i] = vec3(0.); hh[i] = 0.; nn[i] = vec2(0.); ro[i] = 1.; }
         W[0] = grass; W[1] = a.r; W[2] = a.g; W[3] = a.b; W[4] = a.a; W[5] = b.r; W[6] = b.g; W[7] = b.b; W[8] = b.a; vec4 q, r;
         #define LUM(v) clamp(dot(v, vec3(.17, .29, .04)), 0., 1.)
         if (W[0] > .012) {
@@ -219,10 +219,10 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         if (W[4] > .012) {
           // sandstone in beds round the quarry, old grey rock everywhere else
           bool beds = tR.r - tR.b + (mid - .5) * .08 > .22; int L = beds ? ${SURFACE.cliff} : ${SURFACE.rock}; vec3 inv = beds ? ${mean('cliff')} : ${mean('rock')};
-          vec3 an = pow(abs(tN), vec3(4.)); an /= an.x + an.y + an.z; q = vec4(0.); float far = smoothstep(55., 105., camD), wide = 0.;
-          if (an.x > .04) { q += side(L, inv, vWPos.zy, tDx.zy, tDy.zy, far, n1) * an.x; nn[4] += n1 * an.x; wide += texture(uSurfC, vec3(vWPos.zy / 41., ${SURFACE.rock}.)).r * an.x; }
-          if (an.y > .04) { q += side(L, inv, vWPos.xz, tDx.xz, tDy.xz, far, n2) * an.y; nn[4] += n2 * an.y; wide += texture(uSurfC, vec3(vWPos.xz / 41., ${SURFACE.rock}.)).r * an.y; }
-          if (an.z > .04) { q += side(L, inv, vWPos.xy, tDx.xy, tDy.xy, far, n3) * an.z; nn[4] += n3 * an.z; wide += texture(uSurfC, vec3(vWPos.xy / 41., ${SURFACE.rock}.)).r * an.z; }
+          vec3 an = max(pow(abs(tN), vec3(4.)) - .02, 0.); an /= an.x + an.y + an.z; q = vec4(0.); float far = smoothstep(55., 105., camD), wide = 0.;
+          if (an.x > 0.) { q += side(L, inv, vWPos.zy, tDx.zy, tDy.zy, far, n1) * an.x; bend += vec3(0., n1.yx) * an.x; wide += texture(uSurfC, vec3(vWPos.zy / 41., ${SURFACE.rock}.)).r * an.x; }
+          if (an.y > 0.) { q += side(L, inv, vWPos.xz, tDx.xz, tDy.xz, far, n2) * an.y; bend += vec3(n2.x, 0., n2.y) * an.y; wide += texture(uSurfC, vec3(vWPos.xz / 41., ${SURFACE.rock}.)).r * an.y; }
+          if (an.z > 0.) { q += side(L, inv, vWPos.xy, tDx.xy, tDy.xy, far, n3) * an.z; bend += vec3(n3, 0.) * an.z; wide += texture(uSurfC, vec3(vWPos.xy / 41., ${SURFACE.rock}.)).r * an.z; }
           C[4] = tR * q.rgb * (.5 + 1.7 * wide); hh[4] = LUM(q.rgb) * 1.1; ro[4] = q.a;
         }
         if (W[5] > .012) { q = lay(${G('snow', 3.4)}, P, X, Y, nn[5]); C[5] = vec3(.74, .78, .84) * mix(vec3(1.), q.rgb, .5); hh[5] = LUM(q.rgb) * .9 + .25; ro[5] = .7; }
@@ -230,14 +230,14 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         if (W[7] > .012) { q = lay(${G('litter', 2.2)}, P, X, Y, nn[7]); C[7] = vec3(.2, .108, .046) * q.rgb; hh[7] = LUM(q.rgb); ro[7] = q.a; }
         if (W[8] > .012) { q = lay(${G('needles', 2.4)}, P, X, Y, nn[8]); C[8] = vec3(.15, .09, .05) * q.rgb; hh[8] = LUM(q.rgb); ro[8] = q.a; }
         float top = 0.; for (int i = 0; i < 9; i++) if (W[i] > .012) { W[i] += (hh[i] - .5) * .5 * min(1., W[i] * 4.); top = max(top, W[i]); }
-        float sum = 0.; vec3 alb = vec3(0.); vec2 dn = vec2(0.); tRough = 0.;
-        for (int i = 0; i < 9; i++) { float w = max(0., W[i] - top + .2); if (w > 0. && ro[i] + W[i] > .02 && W[i] != 0.) { alb += C[i] * w; dn += nn[i] * w; tRough += ro[i] * w; sum += w; W[i] = w; } else W[i] = 0.; }
+        float sum = 0.; vec3 alb = vec3(0.), dn = vec3(0.); tRough = 0.;
+        for (int i = 0; i < 9; i++) { float w = max(0., W[i] - top + .2); if (w > 0. && ro[i] + W[i] > .02 && W[i] != 0.) { alb += C[i] * w; dn += (i == 4 ? bend : vec3(nn[i].x, 0., nn[i].y)) * w; tRough += ro[i] * w; sum += w; W[i] = w; } else W[i] = 0.; }
         alb /= sum; dn /= sum; tRough /= sum; tGlint = W[5] / sum;
         alb *= .8 + .24 * big + .18 * mid;
         // water leaves the ground dark and smooth: at the shore, and in pools on the moor
         float wet = smoothstep(.75, -.1, vWPos.y + mid * .5) * (1. - step(${(DAM.x + 2.5).toFixed(1)}, vWPos.x) * step(abs(vWPos.z - ${DAM.z.toFixed(1)}), 96.)), pool = W[6] / sum * t1.a * smoothstep(.56, .64, fine * .5 + mid * .5) * step(.05, vWPos.y);
         wet = max(wet, W[6] / sum * t1.a * .5); alb *= mix(vec3(1.), vec3(.56, .53, .49), wet) * (1. - .45 * pool); tRough = mix(mix(clamp(tRough * 1.05, .3, 1.), .42, wet * .8), .06, pool);
-        tN = normalize(tN + vec3(dn.x, 0., -dn.y) * .75 * (1. - .4 * wet)); tN = normalize(mix(tN, vec3(0., 1., 0.), pool * .97));
+        tN = normalize(tN + dn * .75 * (1. - .4 * wet)); tN = normalize(mix(tN, vec3(0., 1., 0.), pool * .97));
         diffuseColor.rgb = alb * mix(1., tAO, .3);`,
         )
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;')

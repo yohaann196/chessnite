@@ -391,7 +391,7 @@ export class BuildSystem {
         const t = Math.min(1, p.age / FALL);
         this.batch.setMatrixAt(p.id, this.matrix(p.spot, DROP * (1 - t * t)));
         if (t >= 1 && p.grounded && this.sim.heard(p.owner as Actor))
-          this.sim.fx.dust(v.set(p.spot.x, p.spot.y + 0.1, p.spot.z), this.sim.world.island.surface(p.spot.x, p.spot.z), 6, 1.1);
+          this.sim.fx.dust(v.set(p.spot.x, p.spot.y + 0.1, p.spot.z), this.sim.world.valley.surface(p.spot.x, p.spot.z), 6, 1.1);
       }
     }
   }

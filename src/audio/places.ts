@@ -66,7 +66,7 @@ export class Places {
         l = Math.hypot(x - at.x, z - at.z);
       if (l < d) {
         d = l;
-        this.water.p.set(x, world.island.field.at(x, z) + 0.4, z);
+        this.water.p.set(x, world.valley.field.at(x, z) + 0.4, z);
       }
     }
     if (d < this.water.far) this.now.push(this.water);
