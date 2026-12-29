@@ -50,11 +50,23 @@
 - Ground, walls and objects share one stack of photographed surfaces (`src/data/surfaces.json`). Buildings and objects
   are drawn as two batches, whatever their number.
 - The ground reads sixteen pictures in one go, and sixteen is all that WebGL promises. Whoever adds one has to take
-  another one out, even if it seems to work here and there.
-- The sun has two shadow maps. One covers the whole valley and is drawn once per time of day. The other has two halves
-  (`src/world/sunshadow.ts`): 130 metres around the player, and the ground in front of the camera four times as sharp.
-  Only the sharp half is drawn in every frame. Edges are softened with nine filtered looks, and with four on leaves and
-  grass, so that they show no grain.
+  another one out, even if it seems to work here and there. Of its nine surfaces a pixel only looks at the three that
+  weigh most there, and at two on the lowest level: this shader fills half the screen and costs more than any other.
+- Every thing has three or four shapes of its own, one coarser than the other. At what distance each takes over was
+  found by comparing pictures (`tools/scenery/levels.mjs`), so a house keeps its windows for longer than a pile of
+  sandbags its seams.
+- The sun has two kinds of shadow maps. One covers the whole valley and is drawn once per time of day. The others are
+  layers of one texture (`src/world/sunshadow.ts`). What stands still is kept in two squares, 130 metres around the
+  player and the ground in front of the camera four times as sharp. They are only drawn again once one has moved on, a
+  part with every picture, on a spare layer. What moves has a layer to itself and is drawn every time. Edges are softened
+  with nine filtered looks, and with four on leaves and grass, so that they show no grain.
+- `src/core/chain.ts` turns the light of the world into a picture: contact shade, smoke, glow, film, smooth edges. All of
+  it is ours and takes few passes, because on laptops every pass over the whole screen counts.
+- What a picture needs is sent before it begins (`Renderer.before`). A graphics card that works in tiles has to put
+  everything aside when something arrives half way through.
+- On Windows, browsers translate shaders for Direct3D, which refuses things that work everywhere else. A vertex shader
+  may only compare a depth with `textureGrad`, for one; with `textureLod` the whole picture is lost. `driver.d3d` says
+  when to take the other way, and a push with `[speed windows]` in its message tries it out.
 - Lamps are added up into a single map; which places a lamp can see was worked out beforehand. In a dim room the picture
   slowly gets brighter, as it does for an eye (`src/core/eyes.ts`).
 - In the open, a side in the sun is about three and a half times as bright as one in the shade. People feel for a roof
@@ -80,8 +92,11 @@
 - Pictures travel as WebP and are packed on the graphics card when they arrive (`src/core/squeeze.ts`): BC7 on computers,
   ASTC on phones, a quarter of the memory either way. Each one is compared with its original before it takes over, because
   drivers make mistakes; after the first one the pictures stay unpacked.
-- `src/core/quality.ts` has four levels. `governor.ts` watches the frame time and first lowers the resolution, then the
-  level. A machine that draws in software is found out at the start and gets the lowest level.
+- `src/core/quality.ts` has four levels. The name of the graphics card gives a first guess, and the pictures drawn behind
+  the loading page correct it. In play `governor.ts` aims at sixty pictures a second: it is told how long the graphics card
+  was busy (`stopwatch.ts`) and first lowers the resolution, then the level. Pictures that are late for another reason, as
+  with a battery saver, change nothing. A machine that draws in software is found out at the start, gets the lowest level,
+  and its owner is told how to switch the graphics card on.
 - Shaders are compiled behind the loading page (`Renderer.warm`), so that nothing stops the game later.
 
 ## Files

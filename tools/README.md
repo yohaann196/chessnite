@@ -44,12 +44,19 @@ soldiers walk on, and which square metres lie under a floor or a slab, where no 
 ## Buildings, vehicles and plants
 
 Houses and objects are built by the plans in `tools/scenery/*.ts` with the kit in `kit.ts`: walls with openings, roofs,
-stairs, lathes, letters. The kit makes three levels of detail, closes faces that could be seen from behind, and bakes how
+stairs, lathes, letters. The kit makes four levels of detail, closes faces that could be seen from behind, and bakes how
 much sky and lamp light reaches every corner, including what the walls throw back. Where a wall parts light from dark, the
 faces behind it are cut, so that no light creeps into the next room. Name the pieces you changed, or `all`:
 
 ```bash
 node tools/scenery/pack.ts cottage barn
+```
+
+From how far away each level is used is found by comparing pictures. With the dev server running, and names if you only
+changed a few:
+
+```bash
+node tools/scenery/levels.mjs http://localhost:5173 cottage barn
 ```
 
 Vehicles, guns, rolling stock and wrecks are modelled in Blender first and then painted by the kit:

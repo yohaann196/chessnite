@@ -72,6 +72,18 @@ relays to bring back on the air, twelve outposts to clear, five leaders to find.
 Phones and tablets get a thumb stick and buttons. Put the game on the home screen, and it opens without the browser
 around it.
 
+## If it does not run smoothly
+
+The game measures how fast your computer draws and chooses resolution and quality by itself, for sixty pictures a second.
+If it stutters all the same, look at Settings, Picture: the last entry says which graphics card draws the picture and
+what is in the way.
+
+- **The graphics card is not in use.** Open the settings of the browser, search for "graphics acceleration", turn it on
+  and start the browser again. Without it, the processor has to draw everything.
+- **A laptop with two graphics cards.** On Windows, open Settings, System, Display, Graphics, pick your browser and choose
+  High performance.
+- **On battery.** Many laptops and some browsers show only thirty pictures a second then. Plug in the charger.
+
 ## Run it yourself
 
 You need [Node.js](https://nodejs.org) 22 or newer and a browser with WebGL 2.
@@ -123,13 +135,21 @@ npm test
 npm run build && npm run test:e2e
 ```
 
+```bash
+npm run build && npm run test:speed
+```
+
 The first checks the data and the rules. The second plays the built game in a real browser: the menus, all 27 outfits,
 an operation, a quiet approach, the campaign's opening, a round of Last Squad, a gamepad, a phone by touch, blocked
-storage and a machine without WebGL. It needs [Playwright](https://playwright.dev):
+storage and a machine without WebGL. The third says how long a picture takes at each quality, and with `--parts` what
+the time goes into. The last two need [Playwright](https://playwright.dev):
 
 ```bash
 npm install --no-save playwright && npx playwright install chromium
 ```
+
+[speed.yml](.github/workflows/speed.yml) runs them on a Mac with Apple graphics and through Direct3D on Windows when a
+commit has `[speed]` or `[speed windows]` in its message.
 
 ## Taking part
 
