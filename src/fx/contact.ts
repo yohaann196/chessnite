@@ -181,4 +181,8 @@ export class Contact {
     this.box.instanceCount = this.sheet.instanceCount = n;
     this.who.needsUpdate = n > 0;
   }
+  /** Before a picture is begun. */
+  send(gl: THREE.WebGLRenderer) {
+    gl.initTexture(this.who);
+  }
 }

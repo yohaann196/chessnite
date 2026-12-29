@@ -68,10 +68,13 @@ void main() {
   #endif
   o = vec4(open, 1., keyOf(z));
 }`;
+/** Averages the pattern away, but only along the surface: as far as it slopes by itself, and not into a crack. */
 const EVEN = /* glsl */ `uniform sampler2D uKey; ${KEY}
 void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(uKey, 0) - 1; vec4 k = texelFetch(uKey, at, 0); float z = keyAt(k.ba), near = 1. / (.04 * z + .0012 * z * z + .02), s = 0., all = 1e-4;
-  for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) { vec4 q = texelFetch(uKey, clamp(at + ivec2(x, y), ivec2(0), last), 0); float w = max(0., 1. - abs(keyAt(q.ba) - z) * near); s += q.r * w; all += w; }
+  ivec2 at = ivec2(gl_FragCoord.xy), last = textureSize(uKey, 0) - 1; vec4 k = texelFetch(uKey, at, 0); float z = keyAt(k.ba), s = 0., all = 1e-4; vec2 v[16];
+  for (int i = 0; i < 16; i++) { vec4 q = texelFetch(uKey, clamp(at + ivec2(i & 3, i >> 2) - 2, ivec2(0), last), 0); v[i] = vec2(q.r, abs(keyAt(q.ba) - z)); }
+  float near = 1. / (3. * (min(v[9].y, v[11].y) + min(v[6].y, v[14].y)) + .005 * z + .015);
+  for (int i = 0; i < 16; i++) { float w = max(0., 1. - v[i].y * near); s += v[i].x * w; all += w; }
   o = vec4(pow(s / all, 2.1), 1., k.ba);
 }`;
 /** What shines more than white cloth in the sun: lamps, fire, the flash of a shot. */
@@ -284,8 +287,8 @@ export class Chain {
   constructor(
     private gl: THREE.WebGLRenderer,
     readonly look: Look,
-    private scene: THREE.Scene,
-    private cam: THREE.PerspectiveCamera,
+    readonly scene: THREE.Scene,
+    readonly cam: THREE.PerspectiveCamera,
     private extras: Extras | null,
     film: Film,
   ) {

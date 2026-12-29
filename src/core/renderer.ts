@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Chain, Film, type Extras } from './chain';
 import type { Quality } from './quality';
+import { Batch } from '../world/batch';
 import { Squeezer } from './squeeze';
-import { worldU } from '../world/light';
+import { driver, worldU } from '../world/light';
 
 type Program = NonNullable<THREE.WebGLRenderer['info']['programs']>[number] & { isReady(): boolean };
 /** Shadows are drawn from the back of things. */
@@ -19,6 +20,11 @@ export class Renderer {
   private size: { w: number; h: number; dpr: number; scale: number } | null = null;
   scale = 1;
   exposure = 1;
+  /**
+   * Sends what is new for the next picture. A graphics card that draws in tiles, as those of Apple and of phones do, has
+   * to put a picture aside and fetch it again when something arrives while it is at it.
+   */
+  before: ((gl: THREE.WebGLRenderer) => void) | null = null;
   /** the name of the graphics card */ readonly card: string;
   /** a test wants pictures packed or not, whatever draws them */ static packs: boolean | null = null;
   private squeeze: Promise<Squeezer | null> | null = null;
@@ -48,6 +54,7 @@ export class Renderer {
     const c = this.gl.getContext(),
       e = c.getExtension('WEBGL_debug_renderer_info');
     this.card = String(e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER)).toLowerCase();
+    driver.d3d = /direct3d|d3d\d/.test(this.card);
   }
   /** Drawn by the processor, without a graphics card. */
   get soft() {
@@ -88,6 +95,7 @@ export class Renderer {
     this.key = key;
     this.chain?.dispose();
     this.chain = new Chain(this.gl, { ao: q.ao, bloom: q.bloom, soft }, scene, cam, extras, this.film);
+    scene.matrixWorldAutoUpdate = false; // done ahead, see render()
     this.focus(this.sharp.at, this.sharp.range, this.sharp.size);
     return soft;
   }
@@ -236,6 +244,10 @@ export class Renderer {
     }
     gl.info.reset();
     this.film.set('exposure', this.exposure);
+    c.scene.updateMatrixWorld();
+    if (!c.cam.parent) c.cam.updateMatrixWorld();
+    this.before?.(gl);
+    for (const b of Batch.all) if (b.visible) b.ready(gl, c.cam, false);
     c.render();
   }
 }

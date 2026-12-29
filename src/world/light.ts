@@ -10,6 +10,8 @@ export const worldU = {
   /** height of the picture in pixels */ uHigh: { value: 1080 },
   /** 1: leave out what is hardly seen, for a slow graphics card */ uEase: { value: 0 },
 };
+/** Direct3D works out both sides of a branch when it has to know there how fast a picture changes. */
+export const driver = { d3d: false };
 /** The sun's view of the whole valley, and which part of it has finer shadows of its own. */
 export const farU = {
   uFarMap: { value: null as THREE.DepthTexture | null },
@@ -18,8 +20,11 @@ export const farU = {
   /** middle and half size of the finer part */ uFarNear: { value: new THREE.Vector4(0, 0, 1e-6, 1e-6) },
   /** how much lower than a thing its shadow starts, within the finer part and outside; size of a texel */
   uFarBias: { value: new THREE.Vector3(0.01, 0.001, 1 / 2048) },
-  /** see SunShadow */ uSunFine: { value: new THREE.Vector4() },
+  /** see SunShadow */ uSunMap: { value: null as THREE.Texture | null },
+  uSunFine: { value: new THREE.Vector4() },
   uSunMid: { value: new THREE.Vector4() },
+  uSunLayer: { value: new THREE.Vector3() },
+  uSunMove: { value: [0, 1, 2].map(() => new THREE.Vector4()) },
   /** which slopes of the mountains the sun reaches, and how to find a place in that picture */
   uRange: { value: null as THREE.Texture | null },
   uRangeAt: { value: new THREE.Vector2(1, 0.5) },

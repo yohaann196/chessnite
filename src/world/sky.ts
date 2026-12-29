@@ -225,7 +225,6 @@ export class Sky {
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), m);
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -10;
     const s = this.sun;
     s.castShadow = shadowSize > 0;
     s.shadow = this.shadow as unknown as THREE.DirectionalLightShadow;

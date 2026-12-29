@@ -87,11 +87,9 @@ export class World {
     this.valley = assets.valley;
     this.scene.fog = sky.fog;
     scenery.onToggle = (it, on) => it.layout >= 0 && lamps?.set(it.layout, on);
-    sky.shadow.still = [scenery.solid];
-    sky.shadow.leaves = scenery.leaf;
+    sky.shadow.still = [scenery.solid, scenery.leaf];
     this.grass = new Grass(tx, noise, assets.leaves, this.mown, 0, 0);
     this.scene.add(
-      this.sky.shadow.bring, // first, before anything else throws a shadow
       this.sky.dome,
       this.sky.sun,
       this.sky.sun.target,
@@ -104,6 +102,13 @@ export class World {
       this.grass.group,
     );
     this.setQuality(q);
+  }
+  /** What is near and small is drawn first, then all that hides much of the rest, what has holes in it, and the sky. */
+  private queue() {
+    const { scenery: s } = this;
+    [s.solid, this.terrain.mesh, this.range.group, s.leaf, this.grass.group, this.sky.dome].forEach((o, i) =>
+      o.traverse((c) => (c.renderOrder = 1 + i)),
+    );
   }
   /** Puts the valley together. That takes a while, so it can be done in turns. */
   static *make(assets: WorldAssets, q: Quality) {
@@ -136,7 +141,7 @@ export class World {
     this.scenery.lodScale = q.lod;
     this.terrain.detail = q.terrain;
     this.sky.shadowRadius = this.scenery.near = q.shadowR;
-    this.sky.shadow.sway = q.sway;
+    this.sky.shadow.soft = q.ao;
     this.water.mirror(q.mirror);
     worldU.uEase.value = +q.ease;
     const s = this.sky.sun;
@@ -153,6 +158,7 @@ export class World {
       this.grass = new Grass(this.tx, this.noise, this.assets.leaves, this.mown, q.grass, q.grassReach);
       old.forEach((p, i) => this.grass.pushers[i].copy(p));
       this.scene.add(this.grass.group);
+      this.queue();
     }
   }
   /** Light that is drawn rather than worked out: far shadows, and what shines from the sky. Costs only when the sun moves on. */
@@ -165,7 +171,7 @@ export class World {
     if (this.far.update(gl, worldU.uSunDir.value, this.scenery)) this.scenery.update(eye, true);
     this.range.light(worldU.uSunDir.value);
     const s = this.sky;
-    this.far.finer(s.sun.target.position, s.sun.castShadow ? s.shadowRadius : 0);
+    this.far.finer(s.shadow.middle, s.sun.castShadow ? s.shadowRadius : 0);
     s.environment(gl, this.scene);
   }
   /** Per-frame visuals. `focus` is what the shadows centre on. */

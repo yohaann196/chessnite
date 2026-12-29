@@ -160,6 +160,12 @@ export class ActorView {
     const as = (this.asset = lib.people.get(a.look));
     this.model = clone(as.template);
     this.body = this.model.getObjectByName('body') as THREE.SkinnedMesh;
+    // once a picture is enough, see send()
+    const bones = this.body.skeleton,
+      update = bones.update.bind(bones);
+    bones.update = () => {
+      if (!this.sent) update();
+    };
     this.mat = new BodyMaterial(as.tex);
     this.body.material = this.mat;
     this.body.receiveShadow = true;
@@ -273,6 +279,17 @@ export class ActorView {
     dir.set(-1, 0.55, -0.15).transformDirection(h.mesh.matrix).transformDirection(this.model.matrixWorld);
     return true;
   }
+  /** Hands the pose to the graphics card before a picture is begun, instead of when it is drawn. */
+  send(gl: THREE.WebGLRenderer) {
+    if (!this.seen) return;
+    const { skeleton: s } = this.body;
+    this.sent = false;
+    s.update();
+    this.sent = true;
+    if (!s.boneTexture) s.computeBoneTexture();
+    gl.initTexture(s.boneTexture!);
+  }
+  private sent = false;
   /** On the screen right now. */
   get seen() {
     return this.root.visible;

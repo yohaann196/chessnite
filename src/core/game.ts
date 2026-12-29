@@ -223,6 +223,10 @@ export class Game {
       overlay = new Overlay(parent),
       nav = new Nav(wa.valley.nav, wa.valley.shut);
     await breathe();
+    renderer.before = (gl) => {
+      for (const a of sim.actors) a.view?.send(gl);
+      fx.contact.send(gl);
+    };
     const g = new Game(canvas, renderer, world, fx, sim, loot, build, items, input, rig, player, overlay, nav, save, guess);
     g.forced = !!force;
     g.auto = s.quality === 'auto' && !force;

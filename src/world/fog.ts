@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { driver } from './light';
 import { SUN_SHADOW } from './sunshadow';
 
 /** Shared by the sky and every fogged material: distance haze that thins with height and glows toward the sun. */
@@ -43,10 +44,10 @@ export function installFog() {
     'getDirectionalLightInfo( directionalLight, directLight );',
     'getDirectionalLightInfo( directionalLight, directLight );\n\t\t#ifdef FAR_SUN_AT\n\t\tdirectLight.color *= farSun( FAR_SUN_AT );\n\t\t#endif',
   );
-  C.shadowmap_pars_fragment += SUN_SHADOW;
+  C.shadowmap_pars_fragment += (driver.d3d ? '\n#define SUN_SLOPE\n' : '') + SUN_SHADOW;
   C.lights_fragment_begin = C.lights_fragment_begin.replace(
     /getShadow\( directionalShadowMap\[ i \][^;]*?vDirectionalShadowCoord\[ i \] \)/,
-    'sunShadow( directionalShadowMap[ i ], directionalLightShadow, vDirectionalShadowCoord[ i ] )',
+    'sunShadow( directionalLightShadow, vDirectionalShadowCoord[ i ] )',
   );
   // by night the light from the sky is lifted, as eyes do it; but whatever mirrors the sky shows it as it is
   C.envmap_physical_pars_fragment = C.envmap_physical_pars_fragment.replace(

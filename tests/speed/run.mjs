@@ -62,7 +62,7 @@ async function measure({ quality, places, parts, seconds }) {
   /** the shadows of what stands still are kept from one picture to the next, unless this is set */
   let anew = false;
   const draw = () => {
-    if (anew) w.sky.shadow.touch();
+    if (anew) w.sky.shadow.touch(true);
     r.render();
   };
   if (g.qualityId !== quality) {
