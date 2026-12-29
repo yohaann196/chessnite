@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LAYOUT } from '../data/layout';
+import LEVELS from '../data/levels.json';
 import { NATURE, NATURE_IDS, PROPS, type Mat } from '../data/props';
 import LEAFMEAN from '../data/leafmeans.json';
 import { biomeAt, mulberry, PEAK, type Biome } from '../data/world';
@@ -27,6 +28,9 @@ export interface Item {
   geoS: number[];
   geoL: number[];
   lod: number;
+  /** the same for its leaves */ lodL: number;
+  /** from how far away the second level will do, the third and the fourth, for a `lodScale` of 1 */ from: number[];
+  fromL: number[];
   hp: number;
   maxHp: number;
   mat: Mat;
@@ -153,8 +157,8 @@ export class Scenery {
     // are not so sharp. Leaves need the middle one, or the crowns of trees look flat.
     for (const ids of this.geoSolid.values())
       ids.forEach((id, l) => {
-        this.solid.shade[id] = ids[Math.min(l + 1, ids.length - 1)];
-        this.solid.shadeFar[id] = ids[ids.length - 1];
+        this.solid.shade[id] = ids[Math.max(l, Math.min(l + 1, 2, ids.length - 1))];
+        this.solid.shadeFar[id] = ids[Math.max(l, Math.min(2, ids.length - 1))];
       });
     for (const ids of this.geoLeaf.values()) this.leaf.shade[ids[0]] = this.leaf.shadeFar[ids[0]] = ids[Math.min(1, ids.length - 1)];
     // the graphics card keeps the only copy
@@ -295,6 +299,8 @@ export class Scenery {
       geoS: gs,
       geoL: gl,
       lod: -1,
+      lodL: -1,
+      ...levels(name, kind, size),
       hp,
       maxHp: hp,
       mat,
@@ -316,48 +322,37 @@ export class Scenery {
     return it;
   }
   private apply(it: Item, d: number) {
-    const k = this.lodScale;
-    let l: number;
-    const big =
-      it.kind === 'building'
-        ? 34 + it.size * 0.8
-        : it.kind === 'tree'
-          ? 34 + it.size
-          : it.kind === 'prop'
-            ? 7 + it.size * 4
-            : it.kind === 'rock'
-              ? 16 + it.size * 4
-              : it.kind === 'bush'
-                ? 22
-                : 13;
-    if (it.dead || d > it.far * Math.min(1.2, 0.5 + k * 0.5)) l = 9;
-    else l = d < big * k ? 0 : d < big * 3 * k ? 1 : 2;
-    if (l === it.lod) return;
-    const on = l < 9;
+    const k = this.lodScale,
+      on = !it.dead && d <= it.far * Math.min(1.2, 0.5 + k * 0.5),
+      pick = ([a, b, c]: number[]) => (!on ? 9 : d < a * k ? 0 : d < b * k ? 1 : d < c * k ? 2 : 3),
+      l = pick(it.from),
+      m = pick(it.fromL);
+    if (l === it.lod && m === it.lodL) return;
     if (it.kind !== 'plant' && d < this.near && (it.lod < 0 || on !== it.lod < 9)) this.changed = true;
-    it.lod = l;
-    if (it.solid >= 0) {
+    if (it.solid >= 0 && l !== it.lod) {
       this.solid.setVisibleAt(it.solid, on);
       if (on) this.solid.setGeometryIdAt(it.solid, it.geoS[Math.min(l, it.geoS.length - 1)]);
     }
-    if (it.leaf >= 0) {
+    if (it.leaf >= 0 && m !== it.lodL) {
       this.leaf.setVisibleAt(it.leaf, on);
-      if (on) this.leaf.setGeometryIdAt(it.leaf, it.geoL[Math.min(l, it.geoL.length - 1)]);
+      if (on) this.leaf.setGeometryIdAt(it.leaf, it.geoL[Math.min(m, it.geoL.length - 1)]);
     }
+    it.lod = l;
+    it.lodL = m;
   }
-  /** Show the coarsest shape of everything large, draw it with these plain materials, and leave the rest to update(). */
+  /** Show a coarse shape of everything large, draw it with these plain materials, and leave the rest to update(). */
   fromAfar(plain: THREE.Material, draw: (o: THREE.Object3D) => void) {
     for (const it of this.items) {
       const on = !it.dead && it.kind !== 'plant' && it.kind !== 'bush' && it.size > 1.3;
       if (it.solid >= 0) {
         this.solid.setVisibleAt(it.solid, on);
-        if (on) this.solid.setGeometryIdAt(it.solid, it.geoS[it.geoS.length - 1]);
+        if (on) this.solid.setGeometryIdAt(it.solid, it.geoS[Math.min(2, it.geoS.length - 1)]);
       }
       if (it.leaf >= 0) {
         this.leaf.setVisibleAt(it.leaf, on);
-        if (on) this.leaf.setGeometryIdAt(it.leaf, it.geoL[it.geoL.length - 1]);
+        if (on) this.leaf.setGeometryIdAt(it.leaf, it.geoL[Math.min(2, it.geoL.length - 1)]);
       }
-      it.lod = -1;
+      it.lod = it.lodL = -1;
     }
     for (const [o, m] of [
       [this.solid, plain],
@@ -384,7 +379,7 @@ export class Scenery {
   kill(it: Item, physics: Physics) {
     if (it.dead) return;
     it.dead = true;
-    it.lod = -1;
+    it.lod = it.lodL = -1;
     this.apply(it, 0);
     this.onToggle?.(it, false);
     if (it.shape) {
@@ -396,7 +391,7 @@ export class Scenery {
     if (!it.dead) return;
     it.dead = false;
     it.hp = it.maxHp;
-    it.lod = -1;
+    it.lod = it.lodL = -1;
     this.onToggle?.(it, true);
     const n = NATURE[it.name];
     if (n) {
@@ -436,6 +431,13 @@ export class Scenery {
     g.position.y -= 400;
     return g;
   }
+}
+/** From how far away each coarser shape will do, of its solid parts and of its leaves. */
+function levels(name: string, kind: Item['kind'], size: number) {
+  const near = { building: 34 + size * 0.8, tree: 34 + size, prop: 7 + size * 4, rock: 16 + size * 4, bush: 22, plant: 13 }[kind],
+    fromL = [near, near * 3, near * 5];
+  // the leaves hide most of the branches; everything else has been looked at, see tools/scenery/levels.mjs
+  return { from: kind === 'tree' ? [near * 0.55, near * 2, near * 5] : ((LEVELS as Record<string, number[]>)[name] ?? fromL), fromL };
 }
 /** Lets go of numbers that have been handed over. The kind of the array still tells how they are stored. */
 function empty(this: THREE.BufferAttribute) {

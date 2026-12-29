@@ -11,6 +11,8 @@ import { Worker, isMainThread, workerData } from 'node:worker_threads';
 import { build } from './kit.ts';
 import { BUILDINGS } from './buildings.ts';
 // @ts-expect-error plain JavaScript
+import { farther } from './far.mjs';
+// @ts-expect-error plain JavaScript
 import { writePack } from './meshpack.mjs';
 
 const CACHE = path.join(import.meta.dirname, '../../node_modules/.cache/scenery'),
@@ -119,7 +121,7 @@ if (!isMainThread) {
         b.parted,
       );
   }
-  writePack(path.join(import.meta.dirname, '../../public/assets/world/structures.bin'), geoms, { spots });
+  writePack(path.join(import.meta.dirname, '../../public/assets/world/structures.bin'), farther(geoms), { spots });
   console.log(
     `${todo.length} built in ${((Date.now() - t) / 1000).toFixed(1)} s; corners:`,
     size

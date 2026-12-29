@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { farther } from './far.mjs';
 import { writePack } from './meshpack.mjs';
 import { bough, spruce } from './boughs.mjs';
 import { garnish } from './garnish.mjs';
@@ -1096,5 +1097,5 @@ for (const [name, uv] of Object.entries(FLOWERS))
     },
     0.5,
   );
-writePack(path.join(ROOT, 'public/assets/world/nature.bin'), out, { info });
+writePack(path.join(ROOT, 'public/assets/world/nature.bin'), farther(out), { info });
 writeFileSync(path.join(ROOT, 'src/data/nature.json'), JSON.stringify(info) + '\n');
