@@ -8,6 +8,7 @@
  *   npm run test:speed -- --size 1440x900@2         the window, and how sharp the screen is
  *   npm run test:speed -- --gl metal                metal, d3d11, d3d11-warp, gl, vulkan or swiftshader
  *   npm run test:speed -- --browser webkit          Safari's engine instead of Chrome
+ *   npm run test:speed -- --play 15                 what a visitor gets: on automatic, how evenly pictures come for so many seconds
  *   npm run test:speed -- --look                    no times: pictures instead, as text that can be taken from a log
  *   npm run test:speed -- --pack                    pack textures on the graphics card even if there is none
  *
@@ -36,6 +37,7 @@ const args = process.argv.slice(2),
   },
   places = opt('place', Object.keys(PLACES).join()).split(','),
   look = opt('look', false),
+  play = opt('play', false),
   out = opt('out', '');
 if (!existsSync('dist/index.html')) {
   console.error('There is no build to measure yet. Run `npm run build` first.');
@@ -231,6 +233,51 @@ async function measure({ quality, places, parts, seconds, look }) {
   return result;
 }
 
+/** Also in the page: lets the game run as it does for everybody, and notes when each picture comes. */
+async function watch({ seconds, walk }) {
+  const g = game.app.game,
+    beats = [],
+    each = [],
+    from = g.sim.player.pos.clone(),
+    t0 = performance.now();
+  let last = 0,
+    way = 0;
+  await new Promise((done) => {
+    const look = (now) => {
+      way += from.distanceTo(g.sim.player.pos);
+      from.copy(g.sim.player.pos);
+      if (last) beats.push(now - last);
+      last = now;
+      const s = Math.floor((performance.now() - t0) / 1000);
+      each[s] = (each[s] ?? 0) + 1;
+      if (walk) {
+        // along a wide circle, with a look around now and then
+        g.sim.player.invulnerable = true;
+        g.rig.yaw += 0.006 + 0.03 * Math.max(0, Math.sin((now - t0) / 900) - 0.8);
+        g.input.press('fwd', true);
+      }
+      if (s < seconds) requestAnimationFrame(look);
+      else done();
+    };
+    requestAnimationFrame(look);
+  });
+  g.input.press('fwd', false);
+  const over = (ms) => (beats.filter((b) => b > ms).length / beats.length) * 100;
+  return {
+    rate: (beats.length * 1000) / beats.reduce((n, b) => n + b, 0),
+    late: over(25),
+    stuck: over(42),
+    worst: beats.toSorted((a, b) => b - a).slice(0, 5),
+    each: each.slice(0, seconds),
+    preset: g.qualityId,
+    scale: g.renderer.scale,
+    card: g.pace.card,
+    work: g.work,
+    size: [g.renderer.gl.domElement.width, g.renderer.gl.domElement.height].join('x'),
+    way,
+  };
+}
+
 const pw = await playwright(),
   server = await preview({ logLevel: 'error', preview: { port: 4900 + Math.floor(Math.random() * 90), host: '127.0.0.1' } }),
   url = `http://127.0.0.1:${server.httpServer.address().port}/`,
@@ -273,7 +320,10 @@ await page.addInitScript(() => {
   watch('page', (f) => setTimeout(f, 5));
   watch('picture', requestAnimationFrame);
 });
-await page.addInitScript(([q]) => localStorage.setItem('grid-north.save.v1', JSON.stringify({ settings: { quality: q } })), [qualities[0]]);
+await page.addInitScript(
+  ([q]) => localStorage.setItem('grid-north.save.v1', JSON.stringify({ settings: { quality: q } })),
+  [play ? 'auto' : qualities[0]],
+);
 const t0 = Date.now(),
   took = () => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
 if (opt('pack', false))
@@ -301,6 +351,27 @@ await page.waitForFunction(() => game.ui.screen.value === 'game' && !game.ui.sta
 const { page: stuck, picture: frozen } = await page.evaluate(() => still);
 console.log(`the engine was there after ${loaded}, the operation after ${took()}`);
 console.log(`meanwhile the page stood still for at most ${Math.round(stuck)} ms, and the picture for ${Math.round(frozen)} ms`);
+if (play) {
+  const tell = (what, r) =>
+    console.log(
+      `${what}: ${r.rate.toFixed(1)} pictures a second, ${r.late.toFixed(1)} % later than 25 ms, ${r.stuck.toFixed(1)} % later than 42 ms, the longest ${r.worst.map((b) => Math.round(b)).join(', ')} ms\n` +
+        `  ${r.preset}, ${r.size} (${Math.round(r.scale * 100)} %), graphics card ${r.card.toFixed(1)} ms, own code ${r.work.toFixed(1)} ms, ${Math.round(r.way)} metres; second by second: ${r.each.join(' ')}`,
+    );
+  console.log(await page.evaluate(() => game.app.game.renderer.card));
+  const seconds = play === true ? 15 : Number(play);
+  tell('on the way in', await page.evaluate(watch, { seconds: Math.min(9, seconds), walk: false }));
+  for (let i = 0; i < 40 && (await page.evaluate(() => !!game.ui.film.value)); i++) {
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(250);
+    await page.keyboard.up('Space');
+    await page.waitForTimeout(250);
+  }
+  tell('on foot', await page.evaluate(watch, { seconds, walk: true }));
+  tell('later', await page.evaluate(watch, { seconds, walk: true }));
+  await browser.close();
+  await server.close();
+  process.exit(0);
+}
 const about = await page.evaluate(async () => {
   const g = game.app.game,
     c = g.renderer.gl.getContext();
