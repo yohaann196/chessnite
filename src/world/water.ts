@@ -21,17 +21,23 @@ vec3 mirrored(vec3 at, vec3 R, float soft) {
   R.y = max(abs(R.y), .004); vec3 c = skyAt(R, soft); vec2 dir = normalize(R.xz + 1e-5); float up = R.y / max(length(R.xz), .001), az = atan(R.z, R.x) * .15915494 + .5; vec4 rim = textureLod(uRim, vec2(az, .5), 0.);
   #if STEPS > 0
     c = mix(c, shoreLit(vec3(.105, .115, .062), dir, 950., R), smoothstep(-.012, .012, rim.r - R.y));
-    vec3 near = vec3(0.); float a = 0., d = 0., len = 2.;
+    vec3 near = vec3(0.); float a = 0., d = 0., len = 2., e0 = 0., h0 = -1.;
     for (int i = 0; i < STEPS; i++) {
       // is there anything as high as the ray on the next stretch? Then look closer
       float lod = max(0., log2(len * .5));
       if (textureLod(uPlan, (at.xz + dir * (d + len * .5) + 512.) / 1024., lod + .5).a > at.y + d * up - .3) {
         for (int j = 0; j < 4; j++) {
-          float e = d + len * (float(j) + .5) * .25, wide = .2 + e * .011; vec2 q = at.xz + dir * e; vec4 m = textureLod(uPlan, (q + 512.) / 1024., max(0., lod - 1.6));
-          float k = smoothstep(-wide, wide, m.a - at.y - e * up) * (1. - a) * step(max(abs(q.x), abs(q.y)), 510.); if (k > .004) { near += shoreLit(m.rgb, dir, e, R) * k; a += k; }
+          float e = d + len * (float(j) + .5) * .25, wide = .2 + e * .011, x = e; vec2 q = at.xz + dir * e; vec4 m = textureLod(uPlan, (q + 512.) / 1024., max(0., lod - 1.6));
+          float h = m.a - at.y - e * up, k = smoothstep(-wide, wide, h) * (1. - a) * step(max(abs(q.x), abs(q.y)), 510.);
+          if (k > .004) {
+            // it went in somewhere between the last look and this one: the colour is the one of that place
+            if (h > 0. && h0 < 0.) { x = mix(e0, e, h0 / (h0 - h)); m.rgb = textureLod(uPlan, (at.xz + dir * x + 512.) / 1024., max(0., lod - 1.6)).rgb; }
+            near += shoreLit(m.rgb, dir, x, R) * k; a += k;
+          }
+          e0 = e; h0 = h;
         }
         if (a > .97) break;
-      }
+      } else { e0 = d + len; h0 = -.3; }
       d += len; len = d * (GROW - 1.) + 1.2;
     }
     return c * (1. - a) + near;

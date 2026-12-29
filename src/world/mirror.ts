@@ -15,6 +15,7 @@ const FLAT = {
   soil: [0.1, 0.07, 0.044],
   litter: [0.2, 0.108, 0.046],
   needles: [0.15, 0.09, 0.05],
+  shingle: [0.17, 0.15, 0.12],
 } as const;
 /** how tall a tree stands, and how wide */
 const treeOf = (o: Item) => {
@@ -69,7 +70,7 @@ export class Mirror {
             (grass * linear[T0[c + k]] +
               A[w] * FLAT.path[k] +
               A[w + 1] * FLAT.cobble[k] +
-              A[w + 2] * linear[T1[c + k]] * 0.92 +
+              A[w + 2] * (f.at(x, z) < 3 ? FLAT.shingle[k] : linear[T1[c + k]] * 0.92) +
               A[w + 3] * linear[T2[c + k]] * 0.9 +
               B[w] * FLAT.snow[k] +
               B[w + 1] * FLAT.soil[k] +

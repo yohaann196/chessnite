@@ -2755,7 +2755,7 @@ export const intake: Plan = (k) => {
         });
       else if (i % 3 === 1 && i !== 1)
         h.push({ x: w / 2, y: 1.6, w: 0.9, h: 1.1, fill: win({ frame: '#454b48', nx: 1, ny: 2, recess: 0.2 }) });
-      k.wall([-w / 2, R], [w / 2, R], -4, H, 0.4, P('blocks', '#c3bdae'), P('concrete', '#c9c5b9'), h);
+      k.wall([-w / 2, R], [w / 2, R], -4, H, 0.4, P('castle', '#d8d2c5'), P('concrete', '#c9c5b9'), h, { from: i * 1.63 });
     });
   for (const [y0, y1, by] of [
     [-4, 0.5, 0.35],

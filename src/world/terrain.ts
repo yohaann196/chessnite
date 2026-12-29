@@ -216,7 +216,14 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         }
         if (W[1] > .012) { q = lay(${G('gravel', 2.6)}, P, X, Y, nn[1]); float wet = smoothstep(.4, .64, mid * .55 + fine * .45); C[1] = mix(mix(vec3(.188, .164, .133), t1.rgb * .45, .16), vec3(.104, .084, .063), wet * .9) * q.rgb * (.84 + .32 * big); hh[1] = LUM(q.rgb) * (.9 - .3 * wet); ro[1] = mix(q.a, .5, wet * .6); nn[1] *= 1. - .5 * wet; }
         if (W[2] > .012) { q = lay(${G('cobble', 2.2)}, P, X, Y, nn[2]); C[2] = vec3(.225, .205, .18) * q.rgb; hh[2] = LUM(q.rgb) * 1.1; ro[2] = q.a * .92; }
-        if (W[3] > .012) { q = lay(${G('sand', 4)}, P, X, Y, nn[3]); C[3] = t1.rgb * mix(vec3(1.), q.rgb, .8) * .92; hh[3] = LUM(q.rgb) * .7; ro[3] = q.a; }
+        if (W[3] > .012) {
+          // shingle round the loch, with the lines that a falling level leaves behind; sand elsewhere
+          float bank = smoothstep(3.7, 2.9, vWPos.y + fine * .8), was = vWPos.y * 2.1 + mid * .9 + fine * .5 + big * 2., line = smoothstep(.0, .1, fract(was)) * smoothstep(.42, .16, fract(was)) * fract(sin(floor(was) * 12.9898) * 43758.5453) * smoothstep(.25, .55, fine);
+          q = bank < .99 ? lay(${G('sand', 4)}, P, X, Y, n1) : vec4(0.); if (bank < .99) nn[3] += n1 * (1. - bank);
+          r = bank > .01 ? lay(${G('pebble', 1.8)}, P, X, Y, n1) : vec4(0.); if (bank > .01) nn[3] += n1 * bank;
+          C[3] = mix(t1.rgb * mix(vec3(1.), q.rgb, .8) * .92, mix(vec3(.21, .19, .158), vec3(.15, .128, .098), smoothstep(.42, .62, mid)) * r.rgb * (1. - .36 * line), bank);
+          hh[3] = mix(LUM(q.rgb) * .7, LUM(r.rgb) * .9, bank); ro[3] = mix(q.a, r.a, bank);
+        }
         if (W[4] > .012) {
           // sandstone in beds round the quarry, old grey rock everywhere else
           bool beds = tR.r - tR.b + (mid - .5) * .08 > .22; int L = beds ? ${SURFACE.cliff} : ${SURFACE.rock}; vec3 inv = beds ? ${mean('cliff')} : ${mean('rock')};

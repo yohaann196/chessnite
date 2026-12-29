@@ -958,7 +958,7 @@ export class Kit {
     out: Paint,
     inn: Paint | null,
     holes: Hole[] = [],
-    o: { col?: boolean; top?: boolean; ends?: boolean } = {},
+    o: { col?: boolean; top?: boolean; ends?: boolean; /** metres of the picture that lie before its start */ from?: number } = {},
   ) {
     const dx = b[0] - a[0],
       dz = b[1] - a[1],
@@ -983,6 +983,7 @@ export class Kit {
                 [x0, ys[j + 1], 0],
               ],
               out,
+              { o: [o.from ?? 0, 0] },
             );
             if (inn)
               this.poly(
