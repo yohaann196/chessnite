@@ -8,6 +8,7 @@
  *   npm run test:speed -- --size 1440x900@2         the window, and how sharp the screen is
  *   npm run test:speed -- --gl metal                metal, d3d11, d3d11-warp, gl, vulkan or swiftshader
  *   npm run test:speed -- --browser webkit          Safari's engine instead of Chrome
+ *   npm run test:speed -- --look                    no times: pictures instead, as text that can be taken from a log
  *
  * Needs Playwright, see tests/e2e/run.mjs. Numbers from a computer without a graphics card only compare parts with each other.
  */
@@ -33,6 +34,7 @@ const args = process.argv.slice(2),
     loch: [214, 98, 326, 76],
   },
   places = opt('place', Object.keys(PLACES).join()).split(','),
+  look = opt('look', false),
   out = opt('out', '');
 if (!existsSync('dist/index.html')) {
   console.error('There is no build to measure yet. Run `npm run build` first.');
@@ -47,7 +49,7 @@ async function playwright() {
 }
 
 /** Everything below runs in the page. */
-async function measure({ quality, places, parts, seconds }) {
+async function measure({ quality, places, parts, seconds, look }) {
   const { app, ui } = game,
     g = app.game,
     { renderer: r, world: w, sim } = g,
@@ -60,12 +62,12 @@ async function measure({ quality, places, parts, seconds }) {
     middle = (a) => a.sort((x, y) => x - y)[a.length >> 1] ?? 0,
     round = (v) => Math.round(v * 100) / 100;
   /** the shadows of what stands still are kept from one picture to the next, unless this is set */
-  let anew = false,
-    tries = false;
+  let anew = false;
   const draw = () => {
     if (anew) w.sky.shadow.touch(true);
     r.render();
   };
+  const began = performance.now();
   if (g.qualityId !== quality) {
     g.auto = false;
     g.forced = true;
@@ -136,7 +138,7 @@ async function measure({ quality, places, parts, seconds }) {
     }
     return round(middle(saved));
   };
-  const result = { quality, size: 0, places: {} };
+  const result = { quality, size: 0, places: {}, change: performance.now() - began };
   for (const [name, [x, z, lx, lz]] of Object.entries(places)) {
     const me = sim.player,
       put = (a, x, z) => {
@@ -152,6 +154,13 @@ async function measure({ quality, places, parts, seconds }) {
     g.step(1 / 30, 45, false);
     g.step(1 / 60, 3, true);
     sync();
+    if (look) {
+      // what the page would show, before the browser has cleared it
+      draw();
+      result.size = [c.drawingBufferWidth, c.drawingBufferHeight].join('x');
+      result.places[name] = { picture: r.gl.domElement.toDataURL('image/webp', 0.8), error: c.getError() };
+      continue;
+    }
     const own = [],
       hand = [];
     for (let i = 0; i < 60; i++) {
@@ -177,10 +186,8 @@ async function measure({ quality, places, parts, seconds }) {
       people: sim.actors.filter((a) => a.view?.seen).length,
     });
     if (!parts) continue;
-    if (parts === true && tries) parts = 'try';
     const { scenery } = w,
-      { look } = r.chain,
-      had = { ...look },
+      had = { ...r.chain.look },
       skins = [],
       things = [];
     sim.root.traverse((o) => o.castShadow && (o.isSkinnedMesh ? skins : things).push(o));
@@ -201,63 +208,12 @@ async function measure({ quality, places, parts, seconds }) {
         sky: see(w.sky.dome),
         people: see(sim.root),
         ...((had.ao || had.soft) && {
-          'shade in corners, smoke': [() => (look.ao = look.soft = false), () => Object.assign(look, had)],
+          'shade in corners, smoke': [() => (r.chain.look.ao = r.chain.look.soft = false), () => Object.assign(r.chain.look, had)],
         }),
-        ...(had.bloom && { glow: [() => (look.bloom = false), () => Object.assign(look, had)] }),
+        ...(had.bloom && { glow: [() => (r.chain.look.bloom = false), () => Object.assign(r.chain.look, had)] }),
       };
-    // for one measurement: what the ground's cost is made of
-    if (parts === 'try') {
-      const mesh = w.terrain.mesh,
-        m = mesh.material,
-        U = r.gl.properties.get(m).uniforms,
-        ext = c.getExtension('EXT_texture_filter_anisotropic'),
-        slant = (n, ...names) => () => {
-          for (const u of names) {
-            const t = r.gl.properties.get(U[u].value).__webglTexture,
-              kind = U[u].value.isDataArrayTexture ? c.TEXTURE_2D_ARRAY : c.TEXTURE_2D;
-            c.activeTexture(c.TEXTURE0);
-            c.bindTexture(kind, t);
-            c.texParameterf(kind, ext.TEXTURE_MAX_ANISOTROPY_EXT, n);
-          }
-          r.gl.resetState();
-        },
-        all = ['uSurfC', 'uSurfN'],
-        maps = ['uNA', 'uWA', 'uWB', 'uT0', 'uT1', 'uT2'],
-        variant = (k, edit) => {
-          const v = m.clone();
-          v.defines = { ...m.defines };
-          v.onBeforeCompile = (s, gl) => {
-            m.onBeforeCompile(s, gl);
-            const f = s.fragmentShader;
-            s.fragmentShader = edit(f);
-            if (s.fragmentShader === f) console.log('nothing changed', k);
-          };
-          v.customProgramCacheKey = () => 'terrain' + k;
-          return [() => (mesh.material = v), () => (mesh.material = m)];
-        };
-      for (const k of Object.keys(cases)) delete cases[k];
-      Object.assign(cases, {
-        'try ground': see(mesh),
-        'try slant 4': [slant(4, ...all), slant(8, ...all)],
-        'try slant 2': [slant(2, ...all), slant(8, ...all)],
-        'try slant 1': [slant(1, ...all), slant(8, ...all)],
-        'try maps slant 1': [slant(1, ...maps), slant(4, ...maps)],
-        'try no shadow of the sun': variant('a', (f) => f.replace('#define FAR_SUN_AT vWPos', '')),
-        'try no light from the sky': variant('b', (f) => f.replace('#include <lights_fragment_maps>', '')),
-        'try one ground only': variant('c', (f) => f.replaceAll('n < 3', 'n < 1').replaceAll('n < 2 ||', 'n < 1 ||')),
-        'try two grounds only': variant('d', (f) => f.replaceAll('n < 3', 'n < 2')),
-        'try no bends': variant('e', (f) => f.replace('uEase > .5 ? 0. : smoothstep(95., 40., camD)', '0.')),
-        'try one colour': variant('f', (f) =>
-          f.replaceAll('n < 3', 'n < 1').replaceAll('n < 2 ||', 'n < 1 ||').replace(/lay\(int\(k\.x\)[^;]*;/, 'vec4(.8);'),
-        ),
-        'try leaves': see(scenery.leaf),
-        'try grass': see(w.grass.group),
-      });
-      parts = true;
-      tries = true;
-    }
     at.parts = {};
-    for (const scale of tries ? [1] : [1, 0.1]) {
+    for (const scale of [1, 0.1]) {
       r.scale = scale;
       g.resize();
       const o = (at.parts[scale] = { all: await time() });
@@ -283,14 +239,25 @@ const pw = await playwright(),
     engine === 'webkit'
       ? await pw.webkit.launch({ headless: false })
       : await pw.chromium.launch({
-          headless: soft,
+          headless: soft && !opt('head', false),
           channel: opt('channel', undefined),
-          args: ['--use-gl=angle', `--use-angle=${gl}`, '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
+          args: [
+            '--use-gl=angle',
+            `--use-angle=${gl}`,
+            '--ignore-gpu-blocklist',
+            '--enable-unsafe-swiftshader',
+            // a processor that draws is slower than Chrome thinks a graphics card may be
+            ...(soft ? ['--disable-gpu-watchdog'] : []),
+          ],
         }),
   page = await browser.newPage({ viewport: { width: +W, height: +H }, deviceScaleFactor: +SHARP }),
   all = [];
 page.setDefaultTimeout(400000);
 page.on('pageerror', (e) => console.log('page error:', e.message));
+page.on('console', (m) => /warn|error/.test(m.type()) && console.log(`${m.type()}: ${m.text().slice(0, 1500)}`));
+await page.addInitScript(() =>
+  document.addEventListener('webglcontextlost', (e) => console.error(`the graphics card is lost: ${e.statusMessage}`), true),
+);
 await page.addInitScript(([q]) => localStorage.setItem('grid-north.save.v1', JSON.stringify({ settings: { quality: q } })), [qualities[0]]);
 const t0 = Date.now(),
   took = () => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
@@ -326,8 +293,16 @@ for (const quality of qualities) {
     places: Object.fromEntries(places.map((p) => [p, PLACES[p]])),
     parts: opt('parts', false),
     seconds: Number(opt('seconds', soft ? 4 : 1.2)),
+    look,
   });
   all.push(r);
+  if (look) {
+    for (const [name, { picture, error }] of Object.entries(r.places)) {
+      console.log(`\npicture ${name} ${quality} ${r.size}, ready after ${Math.round(r.change)} ms, error ${error}`);
+      for (const line of picture.split(',')[1].match(/.{1,2000}/g)) console.log(`| ${line}`);
+    }
+    continue;
+  }
   console.log(`\n${quality}, ${r.size}`);
   for (const [name, t] of Object.entries(r.places)) {
     const card = t.card === null ? '' : `, graphics card ${t.card} ms`;
@@ -335,7 +310,7 @@ for (const quality of qualities) {
       `  ${name.padEnd(9)} ${String(t.all).padStart(7)} ms a picture${card}, own code ${t.own} (at most ${t.worst}) + ${t.hand} ms, ${t.calls} calls, ${t.triangles} k triangles, ${t.people} people`,
     );
     if (!t.parts) continue;
-    const [full, tiny] = [t.parts[1], t.parts[0.1] ?? t.parts[1]],
+    const [full, tiny] = [t.parts[1], t.parts[0.1]],
       whole = (q) => q.all.card ?? q.all.all,
       ms = (v) => `${v.toFixed(2).padStart(7)} ms`,
       share = (v, q) => `${Math.round((v / whole(q)) * 100)} %`.padStart(5);

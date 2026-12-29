@@ -20,8 +20,8 @@ jobs:
         include:
           - browser: chromium
             run: >-
-              node tests/speed/run.mjs --size 1440x900@2 --quality low,medium,high --place woods,harrow &&
-              node tests/speed/run.mjs --size 1440x900@2 --quality high,low --place woods,harrow --parts try --seconds 2.5
+              node tests/speed/run.mjs --size 1440x900@2 &&
+              node tests/speed/run.mjs --size 1440x900@2 --quality high,low --place harrow,woods --parts --seconds 2
           - browser: webkit
             run: node tests/speed/run.mjs --browser webkit --size 1440x900@2
     runs-on: macos-15
@@ -40,9 +40,19 @@ jobs:
   # Without a graphics card, but through the same Direct3D compiler as on every Windows computer.
   windows:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[speed windows]')
-    name: Windows, Direct3D
+    name: Windows, ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Chromium
+            browser: --gl d3d11-warp
+          - name: Chrome with a window
+            browser: --gl d3d11-warp --channel chrome --head
+          - name: Edge with a window
+            browser: --gl d3d11 --channel msedge --head
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
@@ -55,5 +65,4 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm i --no-save --no-package-lock playwright && npx playwright install chromium
-      - run: node tests/speed/run.mjs --gl d3d11-warp --size 640x400 --quality low,medium --place woods
-      - run: node tests/speed/run.mjs --gl swiftshader --size 640x400 --quality low,medium --place woods
+      - run: node tests/speed/run.mjs ${{ matrix.browser }} --look --size 480x300 --quality low,medium,high --place woods,harrow

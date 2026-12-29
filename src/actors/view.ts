@@ -170,11 +170,12 @@ export class ActorView {
     this.body.material = this.mat;
     this.body.receiveShadow = true;
     this.body.frustumCulled = false;
+    // Without one, three.js poses every single point to work it out, in the middle of a picture. Arms and legs reach
+    // farther than in the pose it was made in.
+    this.body.boundingSphere = as.lods[2].boundingSphere!.clone();
+    this.body.boundingSphere.radius *= 1.5;
     this.shade = shadeOnly(this.twin(as.lods[2], this.mat));
     this.shade.customDepthMaterial = bodyDepthMaterial(this.mat);
-    // arms and legs reach farther than in the pose it was made in
-    this.shade.boundingSphere = as.lods[2].boundingSphere!.clone();
-    this.shade.boundingSphere.radius *= 1.5;
     for (const [n, shut] of as.fingers.grip) {
       const bone = this.model.getObjectByName(n),
         open = as.fingers.relaxed.get(n);
@@ -413,6 +414,7 @@ export class ActorView {
     const { body } = this,
       s = new THREE.SkinnedMesh(shape, m);
     s.bind(body.skeleton, body.bindMatrix);
+    s.boundingSphere = body.boundingSphere;
     s.position.copy(body.position);
     s.quaternion.copy(body.quaternion);
     s.scale.copy(body.scale);
