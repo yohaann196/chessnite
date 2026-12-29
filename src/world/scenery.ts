@@ -5,7 +5,8 @@ import { NATURE, NATURE_IDS, PROPS, type Mat } from '../data/props';
 import LEAFMEAN from '../data/leafmeans.json';
 import { biomeAt, mulberry, PEAK, type Biome } from '../data/world';
 import { BASE } from '../core/assets';
-import type { Later, NearShapes } from './near';
+import { fetchPacked } from '../core/bin';
+import { unpackNear, type Later, type NearShapes } from './near';
 import type { NearAnswer, NearOrder } from './near.worker';
 import { Batch } from './batch';
 import type { Valley } from './valley';
@@ -180,28 +181,14 @@ export class Scenery {
   finer(r: THREE.WebGLRenderer, turn: () => Promise<boolean>) {
     if (![...this.packs.values()].some((p) => p.later)) return Promise.resolve();
     return (this.coming ??= (async () => {
-      const w = new Worker(new URL('./near.worker.ts', import.meta.url), { type: 'module' });
-      try {
-        const s = await new Promise<NearShapes>((yes, no) => {
-          w.onmessage = ({ data: a }: MessageEvent<NearAnswer>) => ('error' in a ? no(new Error(a.error)) : yes(a));
-          w.onerror = (e) => no(new Error(e.message || 'no second thread'));
-          w.postMessage({
-            url: new URL(`${BASE}world/near.bin`, document.baseURI).href,
-            built: import.meta.env.PROD,
-            base: this.solid.corners,
-          } satisfies NearOrder);
-        });
-        w.terminate();
-        const job = this.solid.grow(r, s, new Map([...this.geoSolid].map(([n, ids]) => [n, ids[0]])));
-        while (!job.next().done)
-          if (!(await turn())) {
-            job.return();
-            throw new Error('not wanted any more');
-          }
-        for (const p of this.packs.values()) p.later = null;
-      } finally {
-        w.terminate();
-      }
+      const s = await fetchNear(new URL(`${BASE}world/near.bin`, document.baseURI).href, this.solid.corners);
+      const job = this.solid.grow(r, s, new Map([...this.geoSolid].map(([n, ids]) => [n, ids[0]])));
+      while (!job.next().done)
+        if (!(await turn())) {
+          job.return();
+          throw new Error('not wanted any more');
+        }
+      for (const p of this.packs.values()) p.later = null;
     })().catch((e) => {
       this.coming = null;
       console.warn('finer shapes did not load', e);
@@ -488,6 +475,23 @@ function levels(name: string, kind: Item['kind'], size: number) {
     fromL = [near, near * 3, near * 5];
   // the leaves hide most of the branches; everything else has been looked at, see tools/scenery/levels.mjs
   return { from: kind === 'tree' ? [near * 0.55, near * 2, near * 5] : ((LEVELS as Record<string, number[]>)[name] ?? fromL), fromL };
+}
+/** On another thread, or on this one where the page may not have any. */
+async function fetchNear(url: string, base: number): Promise<NearShapes> {
+  const built = import.meta.env.PROD;
+  let w: Worker | null = null;
+  try {
+    w = new Worker(new URL('./near.worker.ts', import.meta.url), { type: 'module' });
+    return await new Promise<NearShapes>((yes, no) => {
+      w!.onmessage = ({ data: a }: MessageEvent<NearAnswer>) => ('error' in a ? no(new Error(a.error)) : yes(a));
+      w!.onerror = (e) => no(new Error(e.message || 'no second thread'));
+      w!.postMessage({ url, built, base } satisfies NearOrder);
+    });
+  } catch {
+    return unpackNear(await fetchPacked(url, built), base);
+  } finally {
+    w?.terminate();
+  }
 }
 const ballOf = ([, , x, y, z, r]: Later) => new THREE.Sphere(new THREE.Vector3(x, y, z), r);
 /** Lets go of numbers that have been handed over. The kind of the array still tells how they are stored. */

@@ -1112,7 +1112,15 @@ const cases = {
     p.check('it starts at the fourth attempt', await p.page.evaluate(() => !!game.app.game && !game.ui.error.value));
   },
   /** The finest shapes come from a file of their own while the game already runs. */
-  async finer(p) {
+  async finer(p, threads = true) {
+    if (!threads)
+      await p.page.addInitScript(() => {
+        globalThis.Worker = class {
+          constructor() {
+            throw new Error('not allowed here');
+          }
+        };
+      });
     await p.page.goto(p.url);
     await p.page.waitForFunction(() => globalThis.game?.app.game, null, { timeout: 60000 });
     const had = await p.page.evaluate(() => game.app.game.world.scenery.solid.corners);
@@ -1126,6 +1134,8 @@ const cases = {
       }),
     );
   },
+  /** The same on a page that may not have other threads. */
+  alone: (p) => cases.finer(p, false),
 };
 const VIEW = {
   // screens with more pixels than the page has: the usual thing today
