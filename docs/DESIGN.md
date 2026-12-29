@@ -65,9 +65,13 @@
 - Every hour has its photographed sky. The photograph of an overcast day is laid over it as far as `Sky.storm` says; the
   same number takes strength from the sun, gives some to the light from above and shortens the view. Each operation has
   its own weather, a round of Last Squad draws lots for it, and in the campaign it changes from hour to hour.
+- By night the light from the sky is lifted a little, because that is what eyes do. Smooth things still mirror the sky as
+  dark as it is. The photographed moon is taken out while the sky is prepared (`tools/scenery/sky.mjs`), since the game
+  has its own, in the place that the shadows come from.
 - Cliffs and boulders have no texture coordinates. Their picture is laid on from three sides, blended pixel by pixel.
 - The loch mirrors its shores without drawing them twice: `src/world/mirror.ts` keeps a plan of the valley, heights and
   colours, and the water follows each ray across it. What it meets asks the shadow map of the valley for sunlight.
+  Puddles only look along their ray for a hill that would hide the sky.
 - The scans have few corners and get their detail from relief. `src/actors/tangents.ts` works out while loading how the
   picture lies on every corner, so that cheeks do not show the edges of triangles.
 - Smoke, fire and explosions are short films made with a small fluid simulation (`tools/fx/fluid.py`).

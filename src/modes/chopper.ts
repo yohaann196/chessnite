@@ -93,9 +93,10 @@ export class Chopper {
     this.state = 'down';
     this.pose();
   }
+  /** Off again, over the lowest ground there is around. Returns the direction. */
   leave() {
-    if (this.state === 'gone') return;
-    this.state = 'leave';
+    if (this.state !== 'gone') this.state = 'leave';
+    return (this.out ??= this.sky.way(this.at, this.yaw, 3));
   }
   remove() {
     this.mesh.removeFromParent();
@@ -114,7 +115,7 @@ export class Chopper {
     dim(g.world.sky.sun.intensity);
     let face = this.yaw;
     if (this.state === 'fly' || this.state === 'leave')
-      this.sky.look(dt, (s, side, o) => {
+      this.sky.look((s, side, o) => {
         // not beyond the place where it comes down
         const t = this.state === 'fly' ? Math.min(s, Math.hypot(lz.x - at.x, lz.z - at.z) / (Math.hypot(vel.x, vel.z) || 1)) : s;
         o.set(at.x + vel.x * t + Math.cos(this.yaw) * side, 0, at.z + vel.z * t - Math.sin(this.yaw) * side);
@@ -147,7 +148,7 @@ export class Chopper {
       const { clamp } = THREE.MathUtils,
         up = this.high < 14,
         more = this.over(at.x, at.z, 42) - at.y;
-      if (this.high > 2) face = this.out ??= this.sky.way(at, this.yaw, 3);
+      if (this.high > 2) face = this.leave();
       const s = (up ? 3 : 48 * clamp(1.4 - more / 30, 0.2, 1)) * clamp(1.3 - Math.abs(turn(face - this.yaw)), 0, 1);
       v.set(Math.sin(this.yaw) * s, up ? 7 : Math.max(4, Math.min(20, more * 0.8)), Math.cos(this.yaw) * s);
       vel.lerp(v, 1 - Math.exp(-dt * 0.8));

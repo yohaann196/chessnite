@@ -147,6 +147,7 @@ export class Sky {
     uSunDir: worldU.uSunDir,
     uSunColor: worldU.uSunColor,
     uSunDisc: { value: 1 },
+    uMoon: { value: 0 },
     uNoise: { value: null as THREE.Texture | null },
     uFogCol: { value: new THREE.Color() },
     uGlow: fogU.uFogGlow,
@@ -185,7 +186,7 @@ export class Sky {
       uniforms: this.u,
       vertexShader:
         'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
-      fragmentShader: /* glsl */ `varying vec3 vD; uniform sampler2D uSkyA, uSkyB, uSkyC; uniform vec3 uMapA, uMapB, uMapC, uTintA, uTintB, uTintC, uSunDir, uSunColor, uFogCol, uGlow; uniform float uMix, uCloud, uSunDisc; uniform sampler2D uNoise;\n#include <common>
+      fragmentShader: /* glsl */ `varying vec3 vD; uniform sampler2D uSkyA, uSkyB, uSkyC; uniform vec3 uMapA, uMapB, uMapC, uTintA, uTintB, uTintC, uSunDir, uSunColor, uFogCol, uGlow; uniform float uMix, uCloud, uSunDisc, uMoon; uniform sampler2D uNoise;\n#include <common>
       vec3 photo(sampler2D t, vec3 m, vec3 d) {
         vec2 uv = vec2(atan(d.z, d.x) * .15915494 + .5 + m.x, (.5 - asin(clamp(d.y, -1., 1.)) * .31830989) / m.y);
         // clouds keep crisp, broken edges although the photograph is small: bend the lookup a little by noise, then filter smoothly
@@ -208,7 +209,15 @@ export class Sky {
         if (uCloud > .001) col = mix(col, photo(uSkyC, uMapC, q) * uTintC, uCloud);
         // the haze of the land meets the sky without an edge
         vec3 haze = uFogCol + uGlow * pow(s, 6.); col = mix(col, haze, exp(-max(d.y, 0.) * 15.) * .96);
-        col += uSunColor * uSunDisc * (smoothstep(.99985, .99996, s) * 30. + pow(s, 1200.) * 2.2) * smoothstep(-.01, .02, d.y);
+        vec3 disc = vec3(pow(s, 1200.) * 2.2);
+        if (uMoon < .5) disc += smoothstep(.99985, .99996, s) * 30.;
+        else if (s > .999) {
+          // a disc with its dark seas
+          vec3 x = normalize(vec3(-uSunDir.z, 0., uSunDir.x)), y = cross(x, uSunDir); vec2 p = vec2(dot(d, x), dot(d, y)) / .0112;
+          float r = length(p), seas = smoothstep(.4, .64, texture(uNoise, p * .34 + vec2(.03, .87)).r);
+          disc += vec3(1.25, 1.1, .82) * smoothstep(1.05, .93, r) * mix(17., 7., seas) * (1. - .3 * r * r);
+        }
+        col += uSunColor * uSunDisc * disc * smoothstep(-.01, .02, d.y);
         gl_FragColor = vec4(min(col, vec3(40.)), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -272,7 +281,8 @@ export class Sky {
     dirOf(k < 0.5 ? A : B, worldU.uSunDir.value);
     col('sun', this.sun.color);
     this.sun.intensity = num('power') * day;
-    u.uSunDisc.value = same * (1 - cloud) ** 2 * (k < 0.5 ? (a === 'night' ? 0.25 : 1) : b === 'night' ? 0.25 : 1);
+    u.uMoon.value = +((k < 0.5 ? a : b) === 'night');
+    u.uSunDisc.value = same * (1 - cloud) ** 2 * (u.uMoon.value ? 0.25 : 1);
     worldU.uSunColor.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / 4);
     fogU.uFogSun.value.copy(worldU.uSunDir.value);
     col('fog', u.uFogCol.value);

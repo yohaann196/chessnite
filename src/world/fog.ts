@@ -48,6 +48,11 @@ export function installFog() {
     /getShadow\( directionalShadowMap\[ i \][^;]*?vDirectionalShadowCoord\[ i \] \)/,
     'sunShadow( directionalShadowMap[ i ], directionalLightShadow, vDirectionalShadowCoord[ i ] )',
   );
+  // by night the light from the sky is lifted, as eyes do it; but whatever mirrors the sky shows it as it is
+  C.envmap_physical_pars_fragment = C.envmap_physical_pars_fragment.replace(
+    /(\* reflectVec, roughnessToMip\( roughness \) \);\s*return envMapColor\.rgb) \* envMapIntensity;/,
+    '$1 * mix( min( envMapIntensity, 1. ), envMapIntensity, smoothstep( .1, .5, roughness ) );',
+  );
   // street lamps and floodlights
   C.lights_fragment_begin = C.lights_fragment_begin.replace(
     '#if defined( RE_IndirectDiffuse )',

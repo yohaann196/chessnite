@@ -10,19 +10,55 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 const ROOT = path.join(import.meta.dirname, '../..'),
   OUT = path.join(ROOT, 'public/assets/sky'),
-  // name in the game, photograph, sunniest brightness kept
+  // name in the game, photograph, and from how many degrees on the haze around its moon stays: the game's own moon stands higher
   LIST = [
     ['morning', 'kloofendal_38d_partly_cloudy_puresky'],
     ['day', 'kloofendal_48d_partly_cloudy_puresky'],
     ['evening', 'evening_road_01_puresky'],
-    ['night', 'qwantani_moonrise_puresky'],
+    ['night', 'qwantani_moonrise_puresky', 24],
     ['storm', 'overcast_soil_puresky'],
   ],
   BELOW = 5;
+/**
+ * Takes the sun or moon out of a sky and leaves its haze: near it nothing gets brighter than it is `r` degrees away.
+ * What counts as glow is the difference to the same height on the other side of the sky.
+ */
+function dim(data, W, H, C, at, r) {
+  const deg = H / 180,
+    RAD = Math.PI / 180,
+    cx = at % W,
+    el = 90 - (Math.floor(at / W) + 0.5) / deg,
+    mid = (v) => v.sort((a, b) => a - b)[v.length >> 1],
+    away = (x, e) => {
+      const d = ((x - cx) / deg) * RAD;
+      return Math.acos(Math.min(1, Math.sin(e * RAD) * Math.sin(el * RAD) + Math.cos(e * RAD) * Math.cos(el * RAD) * Math.cos(d))) / RAD;
+    },
+    base = Array.from({ length: H }, (_, y) =>
+      [0, 1, 2].map((q) => mid(Array.from({ length: W / 4 }, (_, i) => data[(y * W + ((cx + (W * 3) / 8 + i) % W)) * C + q]))),
+    ),
+    ring = [0, 1, 2].map((q) => {
+      const v = [];
+      for (let y = Math.floor((84 - el) * deg); y < (96 - el) * deg; y++)
+        for (let x = 0; x < W; x++) if (Math.abs(away(x, 90 - (y + 0.5) / deg) - r) < 1) v.push(data[(y * W + x) * C + q] - base[y][q]);
+      return mid(v);
+    });
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const a = away(x, 90 - (y + 0.5) / deg),
+        k = Math.min(1, Math.max(0, (r * 3 - a) / r)),
+        w = k * k * (3 - 2 * k);
+      if (w > 0)
+        for (let q = 0; q < 3; q++) {
+          const i = (y * W + x) * C + q,
+            g = (data[i] - base[y][q]) / ring[q];
+          if (g > 0) data[i] += (base[y][q] + (ring[q] * g) / (1 + g ** 3) ** (1 / 3) - data[i]) * w;
+        }
+    }
+}
 mkdirSync(OUT, { recursive: true });
 const info = {};
 await Promise.all(
-  LIST.map(async ([id, file]) => {
+  LIST.map(async ([id, file, clear]) => {
     const l = new HDRLoader();
     l.type = FloatType;
     const b = readFileSync(path.join(process.argv[2], `${file}.hdr`)),
@@ -32,6 +68,7 @@ await Promise.all(
       lum = (i) => 0.2126 * data[i * C] + 0.7152 * data[i * C + 1] + 0.0722 * data[i * C + 2];
     let at = 0;
     for (let i = 0; i < W * rows; i++) if (lum(i) > lum(at)) at = i;
+    if (clear) dim(data, W, H, C, at, clear);
     const all = Float32Array.from({ length: (W * H) / 2 }, (_, i) => lum(i)).sort(),
       gain = 0.42 / all[all.length >> 1],
       avg = (a, z) => {

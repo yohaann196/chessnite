@@ -179,9 +179,9 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         vec3 transformed = vec3(gg.x - 512., mix(ha, hb, k), gg.y - 512.); vWPos = transformed;`,
       );
     s.fragmentShader =
-      /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uSurfC, uSurfN; uniform sampler2D uNA, uWA, uWB, uT0, uT1, uT2, uNoise; uniform float uTime; varying vec3 vWPos;
+      /* glsl */ `precision highp sampler2DArray; uniform sampler2DArray uSurfC, uSurfN; uniform sampler2D uNA, uWA, uWB, uT0, uT1, uT2, uNoise; uniform highp sampler2D uHeight; uniform float uTime; varying vec3 vWPos;
       ${SUNLIT}
-      vec3 tN; float tAO, tRough, tGlint, tNear; vec3 tDx, tDy;
+      vec3 tN; float tAO, tRough, tGlint, tNear, tPool; vec3 tDx, tDy;
       /** one ground: colour relative to its own mean, roughness in a; bends n */
       vec4 lay(int l, float size, vec3 inv, vec2 p, vec2 dx, vec2 dy, out vec2 n) {
         p /= size; dx /= size; dy /= size; float k = textureLod(uNoise, p * size * .0117 + float(l) * .37, 0.).r * 11., f = fract(k), a = floor(k), w = smoothstep(.32, .68, f);
@@ -244,7 +244,7 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         alb *= .8 + .24 * big + .18 * mid;
         // water leaves the ground dark and smooth: at the shore, and in pools on the moor
         float wet = smoothstep(.75, -.1, vWPos.y + mid * .5) * (1. - step(${(DAM.x + 2.5).toFixed(1)}, vWPos.x) * step(abs(vWPos.z - ${DAM.z.toFixed(1)}), 96.)), pool = W[6] / sum * t1.a * smoothstep(.56, .64, fine * .5 + mid * .5) * step(.05, vWPos.y);
-        wet = max(wet, W[6] / sum * t1.a * .5); alb *= mix(vec3(1.), vec3(.56, .53, .49), wet) * (1. - .45 * pool); tRough = mix(mix(clamp(tRough * 1.05, .3, 1.), .42, wet * .8), .06, pool);
+        wet = max(wet, W[6] / sum * t1.a * .5); alb *= mix(vec3(1.), vec3(.56, .53, .49), wet) * (1. - .45 * pool); tPool = pool; tRough = mix(mix(clamp(tRough * 1.05, .3, 1.), .42, wet * .8), .06, pool);
         tN = normalize(tN + dn * .75 * (1. - .4 * wet)); tN = normalize(mix(tN, vec3(0., 1., 0.), pool * .97));
         diffuseColor.rgb = alb * mix(1., tAO, .3);`,
         )
@@ -256,7 +256,14 @@ function terrainMaterial(tx: TerrainTextures, noise: THREE.Texture, uEye: { valu
         .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nreflectedLight.directSpecular *= .6;')
         .replace(
           '#include <aomap_fragment>',
-          '{ float o = clamp(tAO, 0., 1.); reflectedLight.indirectDiffuse *= o; reflectedLight.indirectSpecular *= o * o * smoothstep(1., .35, tRough); }',
+          /* glsl */ `{ float o = clamp(tAO, 0., 1.); reflectedLight.indirectDiffuse *= o; float seen = o * o * smoothstep(1., .35, tRough);
+          // a pool mirrors the hill behind it, not the sky that the hill hides
+          if (tPool > .004) {
+            vec3 r = normalize(vWPos - cameraPosition); r.y = max(abs(r.y), .02); float open = 1., t = 2.5;
+            for (int i = 0; i < 9; i++, t *= 1.6) { vec3 p = vWPos + r * t; open = min(open, smoothstep(-.05, .02, (p.y - texelFetch(uHeight, ivec2(clamp(p.xz + 512.5, vec2(0.), vec2(1024.))), 0).r) / t)); }
+            seen *= mix(1., mix(.16, 1., open), smoothstep(.004, .06, tPool));
+          }
+          reflectedLight.indirectSpecular *= seen; }`,
         );
   };
   m.customProgramCacheKey = () => 'terrain';

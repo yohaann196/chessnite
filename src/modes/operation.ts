@@ -214,9 +214,9 @@ export class Operation extends Field {
     const { g, me } = this;
     this.state = 'off';
     this.t = 0;
-    this.stand.copy(this.clearing(19, this.chopper!.yaw));
     me.invulnerable = true;
     const c = this.chopper!;
+    this.stand.copy(this.clearing(19, c.leave()));
     [me, ...this.mates].forEach((m, i) => {
       m.invulnerable = true;
       if (!m.alive) g.sim.revive(m, 1);
@@ -224,7 +224,6 @@ export class Operation extends Field {
     });
     this.down.clear();
     ui.dead.value = null;
-    c.leave();
     this.film(true);
     g.audio.music('victory', 1);
     const p = payFor(this.op, this.grade),

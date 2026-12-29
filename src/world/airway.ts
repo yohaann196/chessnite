@@ -9,8 +9,9 @@ const DOWN = new THREE.Vector3(0, -1, 0),
 
 /** Eyes for whatever flies low: over roofs and towers instead of through them, and out between the hills. */
 export class Airway {
-  /** the tallest thing in the next seconds; it sinks slowly once that has been passed */ roof = -1e3;
+  /** the tallest thing in the next seconds */ roof = -1e3;
   private n = 0;
+  /** what the latest looks met */ private seen = new Float32Array(200).fill(-1e3);
   constructor(private world: World) {}
   /** How high whatever stands there reaches, trees not counted. */
   private top(x: number, z: number) {
@@ -20,13 +21,13 @@ export class Airway {
     return h ? h.point.y : ground;
   }
   /** A few looks ahead in every frame. `at` says where one will be in so many seconds, and what lies so far beside that. */
-  look(dt: number, at: (seconds: number, side: number, out: THREE.Vector3) => void) {
-    this.roof -= dt * 5;
+  look(at: (seconds: number, side: number, out: THREE.Vector3) => void) {
     for (let i = 0; i < 4; i++) {
       const n = ++this.n;
       at(((n * 0.7549) % 1) * 3.4, (((n * 0.5698) % 1) - 0.5) * 20, p);
-      this.roof = Math.max(this.roof, this.top(p.x, p.z));
+      this.seen[n % this.seen.length] = this.top(p.x, p.z);
     }
+    this.roof = Math.max(...this.seen);
   }
   /** Of all ways that lead roughly in one direction, `turn` radians to either side, the one over the lowest ground. */
   way(from: THREE.Vector3, yaw: number, turn = 1.4) {

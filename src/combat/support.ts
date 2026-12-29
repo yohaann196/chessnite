@@ -361,7 +361,7 @@ export class Support {
         if (!leave) mid.lerp(a.pos, Math.min(1, dt * 0.6));
         ang += dt * 0.34;
         const round = !leave && d.subVectors(mid, at).setY(0).length() < R * 1.9;
-        sky.look(dt, (s, side, o) => {
+        sky.look((s, side, o) => {
           const an = ang + s * 0.34;
           if (round) o.set(mid.x + Math.sin(an) * (R + side), 0, mid.z + Math.cos(an) * (R + side));
           else o.set(at.x + vel.x * s + Math.cos(yaw) * side, 0, at.z + vel.z * s - Math.sin(yaw) * side);
