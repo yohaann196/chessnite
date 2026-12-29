@@ -147,16 +147,20 @@ describe('files', () => {
     }
     for (const { p } of LAYOUT) if (pack.entries.get(p)?.meshes.length) expect(LEVELS, p).toHaveProperty(p);
   });
-  it('everything stands on the same ground at every level', () => {
+  it('things keep their size and their ground from one level to the next; only aerials go, and what is thin from afar', () => {
     for (const name of new Set(LAYOUT.map((l) => l.p))) {
-      const { meshes } = pack.entries.get(name)!;
+      const { meshes } = pack.entries.get(name)!,
+        from = (LEVELS as Record<string, number[]>)[name];
       if (!meshes.length) continue;
       const near = meshes[0].boundingBox!,
         size = near.getSize(new THREE.Vector3()).length();
-      for (const g of meshes.slice(1)) {
-        expect(g.boundingBox!.min.distanceTo(near.min) / size, `${name}, least corner`).toBeLessThan(0.3);
-        expect(g.boundingBox!.max.distanceTo(near.max) / size, `${name}, greatest corner`).toBeLessThan(0.3);
-      }
+      meshes.slice(1).forEach((g, i) => {
+        if (from[i] > 100) return;
+        const { min, max } = g.boundingBox!;
+        expect(Math.abs(min.y - near.min.y) / size, `${name}, ground`).toBeLessThan(0.05);
+        expect(min.distanceTo(near.min) / size, `${name}, least corner`).toBeLessThan(0.3);
+        expect(max.distanceTo(near.max) / size, `${name}, greatest corner`).toBeLessThan(0.3);
+      });
     }
   });
 });

@@ -32,12 +32,19 @@ export const farU = {
   uLampMap: { value: null as THREE.Texture | null },
   uLampOn: { value: 0 },
 };
-export const FAR_SUN = /* glsl */ `
+const FAR = /* glsl */ `
 uniform highp sampler2DShadow uFarMap; uniform mat4 uFarMat; uniform vec4 uFarNear; uniform vec3 uFarBias; uniform sampler2D uRange; uniform vec2 uRangeAt; uniform sampler2D uLampMap; uniform float uLampOn;
+// Direct3D compares depths in a vertex shader only if it is told outright that nothing changes from pixel to pixel;
+// anything else it refuses, and the whole picture with it
+#ifdef FAR_SLOPE
+  #define FAR_LOOK( x, y ) textureGrad( uFarMap, vec3( x, y, z ), vec2( 0. ), vec2( 0. ) )
+#else
+  #define FAR_LOOK( x, y ) textureLod( uFarMap, vec3( x, y, z ), 0. )
+#endif
 float farLook(vec3 p, float under) {
   // a cubic spline over four by four texels from four looks, or slanting edges would have teeth
   vec2 b = floor(p.xy / uFarBias.z - .5) + .5, f = p.xy / uFarBias.z - b, g = 1. - f, d = f * f * f, m = 4. - 6. * f * f + 3. * d, k = (g * g * g + m) / 6.; vec4 at = vec4(b + m / (6. * k) - 1., b + d / (6. - 6. * k) + 1.) * uFarBias.z; float z = min(p.z, 1.) - under;
-  return mix(mix(textureLod(uFarMap, vec3(at.zw, z), 0.), textureLod(uFarMap, vec3(at.xw, z), 0.), k.x), mix(textureLod(uFarMap, vec3(at.zy, z), 0.), textureLod(uFarMap, vec3(at.xy, z), 0.), k.x), k.y);
+  return mix(mix(FAR_LOOK(at.z, at.w), FAR_LOOK(at.x, at.w), k.x), mix(FAR_LOOK(at.z, at.y), FAR_LOOK(at.x, at.y), k.x), k.y);
 }
 /** How far the sun reaches a place; asked with all = 0, near the camera only what stands far off counts, because there are finer shadows for the rest. */
 float farSun(vec3 w, float all) {
@@ -58,8 +65,11 @@ vec3 lampAt(vec3 w, vec3 n, out vec3 l) {
 vec3 lampBy(vec2 p) {
   vec2 q = p / 840. + .5; return vec3(0., textureLod(uLampMap, vec2(q.x, q.y * .5), 0.).a * 176. - 48., 0.) + vec3(p, 0.).xzy + vec3((textureLod(uLampMap, vec2(q.x, q.y * .5 + .5), 0.).rg * 255. - 127.5) / 127.5 * 28., 0.).xzy;
 }`;
+/** Its code depends on the driver, which is known once there is a renderer: three.js puts it in when a shader is made. */
+export const FAR_SUN = '#include <far_sun>\n';
+export const farSunCode = () => (driver.d3d ? '#define FAR_SLOPE\n' : '') + FAR;
 /**
  * For materials that three.js lights: put this before the fragment shader and add farU to the uniforms. Sunlight then
  * also stops at whatever stands farther away than the ordinary shadows reach. Needs a world position called vWPos.
  */
-export const SUNLIT = `#define FAR_SUN_AT vWPos\n${FAR_SUN}\n`;
+export const SUNLIT = `#define FAR_SUN_AT vWPos\n${FAR_SUN}`;

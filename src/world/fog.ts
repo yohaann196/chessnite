@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { driver } from './light';
+import { driver, farSunCode } from './light';
 import { SUN_SHADOW } from './sunshadow';
 
 /** Shared by the sky and every fogged material: distance haze that thins with height and glows toward the sun. */
@@ -17,6 +17,7 @@ export function installFog() {
   if (done) return;
   done = true;
   const C = THREE.ShaderChunk as unknown as Record<string, string>;
+  C.far_sun = farSunCode();
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogView;\n#endif';
   C.fog_vertex = '#ifdef USE_FOG\n vFogView = mvPosition.xyz;\n#endif';
   C.fog_pars_fragment = /* glsl */ `#ifdef USE_FOG
