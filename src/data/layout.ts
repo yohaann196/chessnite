@@ -266,7 +266,8 @@ at('sidings');
     ['tyres', 34, 6],
   ]);
   run('chainlink', [44, 28], [-20, 28], { gap: 9 });
-  run('chainlink', [44, -18], [44, 28], { gap: 4 });
+  run('chainlink', [44, -18], [44, -8.6]);
+  run('chainlink', [44, -2.6], [44, 28]);
   ground('path', 4, -4, { w: 78, d: 26, soft: 5 });
   ground('litter', -30, Z, { w: 150, d: 7, soft: 2 });
 }
@@ -282,8 +283,8 @@ all([
   ['jerrycan', 5.6, -7.4, 10],
   ['floodlight', -5, 9, 300],
   ['generator', -6.6, -8, 40],
-  ['boat', 13.4, 9, 60, { y: 0, tag: 'water' }],
-  ['boat', 10, 14, 30, { y: 0, tag: 'water' }],
+  ['boat', 17.6, 9.4, 60, { y: 0, tag: 'water' }],
+  ['boat', 13.6, 15.8, 30, { y: 0, tag: 'water' }],
 ]);
 ground('path', 0, 0, { r: 9, soft: 4 });
 
@@ -307,19 +308,19 @@ at('dam');
   ]);
   all([
     ['pillbox', 8, 61, 40],
-    ['pillbox', -11, -60, 210],
+    ['pillbox', -13, -59.6, 210],
     ['cabin', 12, -63, 300],
     ['twall', -4, 53, 0],
-    ['nest', 4.8, -60.4, 200],
+    ['nest', 2, -56, 200],
     ['floodlight', -5, -52, 160],
     ['floodlight', 1.2, 43.8, 340],
-    ['booth', -6, 57, 90],
+    ['booth', -0.8, 57.4, 270],
     ['notice', 5, 58, 0],
     ['generator', 13, -59, 0],
     ['mrap_grey', -8, 66, 170],
   ]);
   ground('path', 0, 60, { r: 12, soft: 4 });
-  ground('path', 0, -58, { r: 12, soft: 4 });
+  ground('path', 0, -56, { r: 7, soft: 4 });
 }
 
 // ---------------------------------------------------------------- Station Nine
@@ -456,7 +457,7 @@ all([
   ['haybale', 15.8, -15.1, 20],
   ['haybale', 18.2, -15.6, 25],
   ['haybale', 17, -13.6, 70],
-  ['haybale', 0, -30, 80],
+  ['haybale', -9.4, -31, 80],
   ['haybale', 21, 1.5, 30],
   ['haybale', 27, 12.6, 110],
   ['haybale', 14.6, 21, 60],
@@ -506,7 +507,8 @@ loop(
   ],
   { 0: 2, 3: 4 },
 );
-run('fence', [-6, -36], [28, -40]);
+run('fence', [-10, -35.5], [-4.4, -36.2]);
+run('fence', [4.4, -37.2], [28, -40]);
 run('fence', [-40, -14], [-34, -36]);
 ground('path', 0, -11, { w: 46, d: 10, ry: -4, soft: 3 });
 ground('wheat', -26, 25, { w: 36, d: 30, soft: 0.4 });
@@ -542,7 +544,7 @@ all([
   ['nest', -14, -1, 262],
   ['nest', 12, 9, 60],
   ['sandwall', 8.4, 13, 100],
-  ['sandwall', -8.6, 15.4, 10],
+  ['sandwall', -5.4, 15.2, 10],
   ['carwreck', 25, 14, 120],
   ['stores', -4.4, -9, 4],
   ['camonet', -14.4, -9, 10],
@@ -554,7 +556,7 @@ all([
   ['rubble', 23.6, 17, 40],
   ['wire', -20, 0, 80],
   ['wire', -21, 4, 86],
-  ['barrier', 16, 2.6, 80],
+  ['barrier', 16, -1.4, 80],
   ['radioset', 1.4, -9.6, 10],
 ]);
 for (let i = 0; i < 17; i++)
@@ -725,7 +727,7 @@ all([
   ['abbey', -6, -6, 52, { tag: 'abbey' }],
   ['vault', 8, -26, 230],
   ['cottage2', 24, 20, 230, { tint: '#d9d5cc' }],
-  ['statue_angel', 13.3, -15.9, 220],
+  ['statue_angel', 29.6, -15.2, 220],
   ['statue_angel', -20, 18, 100, { tilt: 7, tiltDir: 30 }],
   ['pier', 13.4, 16.4, 52],
   ['pier', 17.4, 11.3, 52],
@@ -763,14 +765,22 @@ for (let i = 0; i < 24; i++) {
     r = Math.floor(i / 6);
   put(
     `grave${1 + ((i * 2) % 5)}`,
-    13 + c * 2.9 + ((i * 7) % 3) * 0.4 - r * 1.6,
-    -30 + r * 4.4 + ((i * 5) % 3) * 0.4,
+    22.4 + c * 2.35 + ((i * 7) % 3) * 0.4 - r * 0.7,
+    -30.6 + r * 4.2 + ((i * 5) % 3) * 0.4,
     20 + ((i * 47) % 21) - 10,
     { tilt: (i * 5) % 11, tiltDir: i * 67 },
   );
 }
-run('ironfence', [2, -36], [32, -32]);
-run('ironfence', [33, -31], [30, -10], { gap: 3 });
+loop(
+  'ironfence',
+  [
+    [20.4, -33.4],
+    [36.2, -32.2],
+    [33.2, -12.4],
+    [17.4, -14.8],
+  ],
+  { 2: 2 },
+);
 run('drystone', [-30, 24], [-8, 34], { gap: 2 });
 ground('path', 10, 10, { w: 7, d: 26, ry: 52, soft: 2 });
 
@@ -779,7 +789,7 @@ at('quarry');
 all([
   // the ammunition dump on the quarry floor
   ['quonset', -15, -13, 0],
-  ['quonset', -5.4, -13.6, 0],
+  ['quonset', 8, 12, 270],
   ['iso', 5, -15, 90, { tint: '#6c7f86' }],
   ['iso', 8, -15.2, 90, { tint: '#8a5a48' }],
   ['iso_open', 13.4, -14, 270, { tint: '#8d8a6c' }],
@@ -795,12 +805,11 @@ all([
   ['sandwall', -19.4, 9, 90],
   ['sandwall', -19.8, 16, 88],
   ['stores', -8.4, 12.4, 80],
-  ['truck_grey', 14, 3, 200],
+  ['truck_grey', 13.6, 0.8, 200],
   ['truck_grey', 18, 2, 196],
-  ['jeep_grey', 9.6, 10, 130],
+  ['jeep_grey', 5, -0.6, 150],
   ['crane', 20, -8, 260],
   ['cabin', 10, 18.6, 190],
-  ['gp_tent', 0, 21, 180],
   ['shed', 21, 12, 262],
   ['watchtower', -23.2, -7.5, 90],
   ['pillbox', -25, 2, 262],
@@ -815,7 +824,7 @@ all([
   ['drum', 14.4, 9.4],
   ['drum2', 15, 10],
   ['drum', 14, 10.4],
-  ['jerrycan', 13.4, 9.2, 0],
+  ['jerrycan', 15.4, 8.8, 0],
   ['gastank', 16.4, 13.8, 0],
   ['reel', 22, -2, 20],
   ['notice', -24, 8, 262],
@@ -830,7 +839,7 @@ ground('path', 0, 2, { r: 27, soft: 8 });
 at('moss');
 all([
   ['heliwreck', 15, -7, 238, { tag: 'wreck' }],
-  ['cottage2', -14, -22, 160, { tilt: 3, tiltDir: 80, tint: '#a9a795' }],
+  ['cottage2', -10, -24, 160, { tilt: 3, tiltDir: 80, tint: '#a9a795' }],
   ['crater', 21, -13, 40],
   ['crater', 9, -13, 10],
   ['stores', 20, -2, 40],
@@ -847,21 +856,15 @@ all([
   ['jeep_grey', 40, 7.4, 214],
   ['radioset', 27.6, -0.4, 160],
   ['notice', 17.4, 0.4, 90],
-  ['boat', -9, 9, 50, { y: 0, tag: 'water' }],
-  ['boat', 8, 17, 200, { y: 0, tag: 'water' }],
+  ['boat', -28, -4.4, 70, { y: 0, tag: 'water' }],
+  ['boat', 12.6, 10.6, 200, { y: 0, tag: 'water' }],
   ['cart', 27, -14, 20, { tilt: 8, tiltDir: 200, y: -0.25 }],
   ['shed', -26, -14, 60, { tilt: 4, tiltDir: 260 }],
   ['fence', 24, -18, 40, { tilt: 7, tiltDir: 60 }],
 ]);
-for (const [x, z, r] of [
-  [-20.6, 0.2, 90],
-  [-9, 0, 90],
-  [2.6, 0.4, 92],
-  [14, 1.2, 95],
-  [-3, -9.6, 8],
-  [-4.6, -21, 8],
-])
-  put('boardwalk', x, z, r, { y: 0.62, tag: 'flat' });
+// planks over the water to the shed, and a jetty
+put('boardwalk', -23.4, -3.6, 8, { y: 0.62, tag: 'flat' });
+put('boardwalk', 16.4, 6.6, 10, { y: 0.62, tag: 'flat' });
 
 // ---------------------------------------------------------------- Pine End
 at('sawmill');
@@ -1035,7 +1038,7 @@ all([
   ['tent', -4, 8, 160],
   ['stores', -1.3, 9.4, 40],
   ['radioset', 2, -1.6, 220],
-  ['jeep_grey', 10, -2.6, 40],
+  ['jeep_grey', -5, -6, 40],
   ['logs', 13, -12, 40],
   ['lamp', -1, 8],
   ['notice', -12.4, 0.6, 60],
@@ -1176,8 +1179,6 @@ const CLIFF: [string, number, number][] = [
   ['chainlink', -301.7, -301.7],
   ['chainlink', -295.8, -312],
   ['chainlink', -295.1, -316],
-  ['ironfence', -229.4, -109.3],
-  ['ironfence', -244.4, -111.3],
   ['fence', -245, -264.3],
   ['fence', -241.4, -262.4],
   ['fence', -238.4, -259.7],
@@ -1188,14 +1189,15 @@ const LOWER: [string, number, number, number][] = [
   ['sandwall', -308.4, -309, 0.25],
   ['wire', -300.5, -212.2, 0.25],
   ['gp_tent', 244.6, -226.2, -0.04],
+  ['chainlink', 169.7, -294, 0.25],
+  ['chainlink', 173.6, -294, 0.25],
+  ['chainlink', 177.6, -294, 0.2],
   ['chainlink', 221, -294, 0.2],
   ['chainlink', 217.1, -294, 0.2],
   ['wire', -128.3, -100.5, 0.2],
   ['heliwreck', -125, -193, 0.15],
-  ['ironfence', -240.6, -110.8, 0.15],
   ['hesco2', 10, 288, 0.15],
   ['telegraph', 150, -68, 0.2],
-  ['ironfence', -233.1, -109.8, 0.15],
 ];
 const the = (p: string, x: number, z: number) => {
   const i = out.findIndex((o) => o.p === p && Math.hypot(o.x - x, o.z - z) < 0.5);

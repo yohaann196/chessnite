@@ -120,12 +120,13 @@ vec3 sfPerturb(vec3 N, vec3 p, vec2 uv, vec2 n) {
 /** Sheets and cloth; everything else is at least as thick as a board. */
 const THIN_SHEET = /^(flat|glass|paint|corrugated|profile|gabion|rust|plating|cloth|carpet|bark|scan\d+)$/;
 /** No direct light inside rooms, beyond the reach of shadows. */
-const LIGHT = /* glsl */ `sunSink.x = SF_THICK[vLayer] * step(.97, sfUp);
+const LIGHT = /* glsl */ `sunSink.x = vLay > 127 ? 0. : SF_THICK[vLayer] * step(.97, sfUp);
 #include <lights_fragment_begin>
 { float sm = smoothstep(.03, .2, vSky); reflectedLight.directDiffuse *= sm; reflectedLight.directSpecular *= sm; }`;
 
 /**
- * Buildings and props. Corner data: surface, glow, baked daylight, baked lamp light (0 to 31) plus 32 for each step in THIN.
+ * Buildings and props. Corner data: surface (plus 128 where a second side lies in the very same place), glow, baked daylight,
+ * baked lamp light (0 to 31) plus 32 for each step in THIN.
  * Instance alpha below 1 adds snow. Dirt gathers where little daylight reaches and runs down walls.
  */
 export function surfaceMaterial(noise: THREE.Texture) {
@@ -134,10 +135,10 @@ export function surfaceMaterial(noise: THREE.Texture) {
     withFog(s);
     Object.assign(s.uniforms, surfU, farU, { uNoise: { value: noise }, uLamp: worldU.uLamp, uHigh: worldU.uHigh });
     s.vertexShader =
-      `attribute vec4 _data;\nuniform float uHigh;\nconst float SF_THIN[${THIN.length}] = float[${THIN.length}](${THIN.map((r) => (r / 1000).toFixed(5)).join(',')});\nconst float SF_GONE[${THIN.length}] = float[${THIN.length}](${GONE.map((g) => g.toFixed(3)).join(',')});\nfloat sfGone = 0.;\nflat out int vLayer; out float vGlow, vSky, vWarm; out vec2 vSUv; out vec3 vWPos;\n${s.vertexShader}`
+      `attribute vec4 _data;\nuniform float uHigh;\nconst float SF_THIN[${THIN.length}] = float[${THIN.length}](${THIN.map((r) => (r / 1000).toFixed(5)).join(',')});\nconst float SF_GONE[${THIN.length}] = float[${THIN.length}](${GONE.map((g) => g.toFixed(3)).join(',')});\nfloat sfGone = 0.;\nflat out int vLay; out float vGlow, vSky, vWarm; out vec2 vSUv; out vec3 vWPos;\n${s.vertexShader}`
         .replace(
           '#include <begin_vertex>',
-          `#include <begin_vertex>\nvLayer = int(_data.x + .5); vGlow = _data.y / 255.; vSky = _data.z / 255.; vSUv = uv;
+          `#include <begin_vertex>\nvLay = int(_data.x + .5); int vLayer = vLay & 127; vGlow = _data.y / 255.; vSky = _data.z / 255.; vSUv = uv;
         float sfThin = floor(_data.w / 32.); vWarm = (_data.w - sfThin * 32.) / 31.;
         if (sfThin > 0.) {
           // a wire narrower than a pixel would break up into dashes, so it keeps that width until next to nothing is left of it
@@ -177,7 +178,7 @@ export function surfaceMaterial(noise: THREE.Texture) {
         if (sfGone > .999) gl_Position.z = 2. * gl_Position.w; // what is as thin as nothing would still leave specks`,
         );
     s.fragmentShader =
-      `${SURF_GLSL}\nuniform sampler2D uNoise; uniform float uLamp;\nflat in int vLayer; in float vGlow, vSky, vWarm; in vec2 vSUv; in vec3 vWPos;
+      `${SURF_GLSL}\nuniform sampler2D uNoise; uniform float uLamp;\nflat in int vLay;\n#define vLayer (vLay & 127)\nin float vGlow, vSky, vWarm; in vec2 vSUv; in vec3 vWPos;
 const float SF_METAL[${N}] = ${list((q) => q.metal ?? 0)}, SF_THICK[${N}] = ${list((q) => (THIN_SHEET.test(q.id) ? 0 : 1))};
 vec3 sfN, sfBend; float sfSnow, sfDirt;\n#define LAMP_FACE nonPerturbedNormal\n${SUNLIT}${s.fragmentShader}`
         .replace(

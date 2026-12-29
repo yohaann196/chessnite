@@ -69,12 +69,34 @@ if (!isMainThread) {
         new Promise((ok) => new Worker(new URL(import.meta.url), { workerData: order.filter((_, i) => i % n === k) }).on('exit', ok)),
     ),
   );
+  /** Level faces with a second side in the very same place are marked (128 on top of the surface): they must not take it for a roof. */
+  const doubled = ({ pos, data, index }: ReturnType<typeof build>['lods'][number]) => {
+    const seen = new Map<string, number>();
+    for (let t = 0; t < index.length; t += 3) {
+      const v = [index[t], index[t + 1], index[t + 2]],
+        at = v.map((i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]),
+        [ax, ay, az, bx, by, bz] = [0, 1].flatMap((k) => [0, 1, 2].map((c) => at[k + 1][c] - at[0][c])),
+        up = az * bx - ax * bz,
+        all = Math.hypot(ay * bz - az * by, up, ax * by - ay * bx);
+      if (all < 1e-8 || Math.abs(up) < all * 0.95) continue;
+      const key = at
+          .map((p) => p.map((c) => Math.round(c * 5000)).join())
+          .sort()
+          .join(' '),
+        other = seen.get(key);
+      if (other === undefined) seen.set(key, up > 0 ? t : -t - 1);
+      else if (other < 0 !== up < 0) for (const i of up > 0 ? v : [0, 1, 2].map((c) => index[other + c])) data[i * 4] |= 128;
+    }
+  };
   const geoms = [],
     spots: Record<string, number[][]> = {},
     size: [string, number, number][] = [];
   for (const q of names) {
     const b = deserialize(readFileSync(file(q))) as ReturnType<typeof build> & { ms: number };
-    b.lods.forEach((m, lod) => geoms.push({ ...m, name: q, lod, kind: 'mesh' }));
+    b.lods.forEach((m, lod) => {
+      doubled(m);
+      geoms.push({ ...m, name: q, lod, kind: 'mesh' });
+    });
     if (b.col) geoms.push({ ...b.col, name: q, kind: 'col' });
     if (b.net) geoms.push({ ...b.net, name: q, kind: 'net' });
     if (b.spots.length)

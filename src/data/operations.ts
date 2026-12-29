@@ -193,7 +193,7 @@ export const OPS: Op[] = [
     ],
     lz: { at: [173, -65], from: 300, face: 120 },
     par: 11,
-    papers: [by('quonset', 265, -139, 1.9, 1.4), by('pillbox', 255, -124, 0.6, 0.6), by('gp_tent', 280, -105, 2.2, -2.5)],
+    papers: [by('quonset', 265, -139, 1.9, 1.4), by('pillbox', 255, -124, 0.6, 0.6), by('quonset', 288, -114, 1.9, 1.4)],
     steps: [
       {
         do: 'go',
