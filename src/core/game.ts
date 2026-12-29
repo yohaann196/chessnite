@@ -22,7 +22,7 @@ import { Overlay } from '../ui/overlay';
 import { hearRadio, resetHud, toast, ui, type ModeId } from '../ui/state';
 import { fogU } from '../world/fog';
 import { worldU } from '../world/light';
-import { settleSurfaces, sharpenSurfaces } from '../world/surfaces';
+import { settleSurfaces, sharpenSurfaces, slant } from '../world/surfaces';
 import { Whirl } from '../world/whirl';
 import { loadWorldAssets, World, WORLD_STEPS } from '../world/world';
 import { CameraRig } from './cameraRig';
@@ -202,6 +202,7 @@ export class Game {
     ]);
     await breathe();
     await settleSurfaces(renderer.gl, await packs);
+    slant(renderer.gl, q.slant);
     await breathe();
     const world = await inTurns(World.make(wa, q));
     step('Building the valley')();
@@ -261,6 +262,7 @@ export class Game {
     this.qualityId = id;
     this.quality = QUALITY[id];
     this.world.setQuality(this.quality);
+    slant(this.renderer.gl, this.quality.slant);
     this.resize();
   }
   resize() {

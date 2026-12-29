@@ -73,6 +73,21 @@ export async function settleSurfaces(r: THREE.WebGLRenderer, s: Squeezer | null)
   }
 }
 
+/** How often both stacks may be read for a pixel where one looks along a surface; a small graphics card takes its time for it. */
+export function slant(r: THREE.WebGLRenderer, n: number) {
+  const gl = r.getContext() as WebGL2RenderingContext,
+    any = gl.getExtension('EXT_texture_filter_anisotropic');
+  for (const { value: t } of Object.values(surfU)) {
+    if (!t) continue;
+    t.anisotropy = n;
+    const at = (r.properties.get(t) as { __webglTexture?: WebGLTexture }).__webglTexture;
+    if (!any || !at) continue;
+    r.state.bindTexture(gl.TEXTURE_2D_ARRAY, at);
+    gl.texParameterf(gl.TEXTURE_2D_ARRAY, any.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(n, r.capabilities.getMaxAnisotropy()));
+    r.state.unbindTexture();
+  }
+}
+
 let sharp: Promise<void> | null = null;
 /** Bring in pictures of four times the size while the game runs, and switch over when all have arrived. */
 export function sharpenSurfaces(s: Squeezer) {
