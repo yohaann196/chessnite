@@ -1,8 +1,8 @@
-"""Lays the surface of worn gear out in a picture, hundreds of small pieces with as few pixels wasted as possible.
+"""Lays the surface of gear and weapons out in a picture, hundreds of small pieces with as few pixels wasted as possible.
 
 Blender's own packer leaves two thirds of the picture empty here. This one knows how large the picture is and keeps the
-pieces exactly GAP pixels apart. Rings, such as the edge of a strap, are cut into short straight pieces, and all faces of a
-material that nobody can see (backs of pouches, undersides of straps) share one small patch.
+pieces exactly GAP pixels apart. Rings, such as the edge of a strap, and what is too long are cut into short straight pieces,
+and all faces of a material that nobody can see (backs of pouches, undersides of straps) share one small patch.
 """
 import math
 import bpy
@@ -11,7 +11,6 @@ from bpy_extras import mesh_utils
 from mathutils.bvhtree import BVHTree
 
 GAP, PATCH = 3, 24  # pixels between two pieces, and across the patch for hidden faces
-FINEST = .0009  # metres that a pixel covers at least
 FULL = .36  # a piece is cut in two as long as it fills less of its box than this
 
 
@@ -102,20 +101,21 @@ def _together(faces, me):
     return list(out.values())
 
 
-def lay_out(me, unseen, W, H, these, layer='bake'):
-    """turns, scales and packs these faces, which are cut into pieces already, for a picture of W by H pixels"""
+def lay_out(me, unseen, W, H, these, layer='bake', finest=.0009):
+    """turns, scales and packs these faces, which are cut into pieces already, for a picture of W by H pixels that each cover
+    `finest` metres at least"""
     uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers[layer].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2).astype(float)
     loops = [np.arange(p.loop_start, p.loop_start + p.loop_total) for p in me.polygons]
     flat = np.array([abs(float((uv[l, 0] * np.roll(uv[l, 1], -1) - uv[l, 1] * np.roll(uv[l, 0], -1)).sum())) / 2 for l in loops])
     area = np.array([p.area for p in me.polygons]); stuff = np.array([p.material_index for p in me.polygons])
-    pieces, covered = [], []
+    pieces, covered, long = [], [], .7 * W * max(finest, math.sqrt(area[these & ~unseen].sum() / (.6 * W * H)))
     todo = [list(f) for f in mesh_utils.mesh_linked_uv_islands(me) if these[f[0]]]
     while todo:
         faces = todo.pop(); l = np.concatenate([loops[f] for f in faces]); a, b = area[faces].sum(), flat[faces].sum()
         if a < 1e-10 or b < 1e-12: uv[l] = 0; continue
         q = uv[l] * math.sqrt(a / b); R = _upright(q); q = q @ R; low = q.min(0); q -= low; w, h = q.max(0)
         if unseen[faces].all(): covered.append((l, q, stuff[faces[0]])); continue
-        if len(faces) > 1 and a < FULL * w * h:
+        if len(faces) > 1 and (a < FULL * w * h or w > long):
             # along its longer side, which leaves two or more pieces that each lie straighter
             x = np.array([(uv[loops[f]] @ R)[:, 0].mean() for f in faces]); m = np.median(x); one = x < m
             if one.any() and not one.all():
@@ -130,14 +130,14 @@ def lay_out(me, unseen, W, H, these, layer='bake'):
         s = boxes(d); o = np.lexsort((-s[:, 0], kind, -s[:, 1]))
         r = _place(s[o].tolist(), W + GAP, H + GAP) if s[:, 0].max() <= W + GAP else None
         return r and dict(zip(o.tolist(), r))
-    lo, hi, got = 0., 1 / FINEST, attempt(1 / FINEST)
+    lo, hi, got = 0., 1 / finest, attempt(1 / finest)
     if got: lo = hi
     else:
         lo = math.sqrt(W * H / max(1e-9, size.prod(1).sum())) * .5
         got = attempt(lo)
         while not got: hi = lo; lo *= .8; got = attempt(lo)
         for _ in range(9):
-            mid = (lo + hi) / 2 if hi < 1 / FINEST or lo * 1.35 > hi else lo * 1.35
+            mid = (lo + hi) / 2 if hi < 1 / finest or lo * 1.35 > hi else lo * 1.35
             r = attempt(mid)
             if r: lo, got = mid, r
             else: hi = mid

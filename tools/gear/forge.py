@@ -195,9 +195,9 @@ class Forge:
         return out
 
     # ------------------------------------------------------------ finishing
-    def join(self, name='gear', size=None, near=()):
-        """All parts as one, unwrapped. size: pixels of the picture if it has to be used to the last corner, near: what the
-        gear lies on, as BVH trees, to find faces that nobody sees."""
+    def join(self, name, size, near=(), close=.012, finest=.0009):
+        """All parts as one, unwrapped for a picture of this size in pixels. near: what the gear lies on, as BVH trees; faces
+        that lie on something, `close` metres at most, go; finest: metres that a pixel covers at least."""
         for o in bpy.data.objects: o.select_set(False)
         dg = bpy.context.evaluated_depsgraph_get()
         for o in self.parts:
@@ -224,27 +224,24 @@ class Forge:
         ids = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', ids); tied = np.isin(ids, shared)
         bpy.context.tool_settings.mesh_select_mode = (False, False, True)
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
-        unseen = np.zeros(len(ids), bool)
-        if size:
-            # what lies on something is never seen, what only hangs in front of it sometimes, and not from afar
-            unseen, lies = unwrap.hidden(me, near); stay = ~lies | tied
-            bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
-            bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.flatnonzero(~stay)], context='FACES'); bm.to_mesh(me); bm.free()
-            ids, tied, unseen = ids[stay], tied[stay], unseen[stay]
-            spare = unseen.astype(np.float32); a = me.attributes.get('lining')
-            if a: inside = np.empty(len(ids), np.int32); a.data.foreach_get('value', inside); spare = np.maximum(spare, inside); me.attributes.remove(a)
-            me.attributes.new('_spare', 'FLOAT', 'FACE').data.foreach_set('value', spare.astype(np.float32))
+        # what lies on something is never seen, what only hangs in front of it sometimes, and not from afar
+        unseen, lies = unwrap.hidden(me, near, close=close); stay = ~lies | tied
+        bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[bm.faces[i] for i in np.flatnonzero(~stay)], context='FACES'); bm.to_mesh(me); bm.free()
+        ids, tied, unseen = ids[stay], tied[stay], unseen[stay]
+        spare = unseen.astype(np.float32); a = me.attributes.get('lining')
+        if a: inside = np.empty(len(ids), np.int32); a.data.foreach_get('value', inside); spare = np.maximum(spare, inside); me.attributes.remove(a)
+        me.attributes.new('_spare', 'FLOAT', 'FACE').data.foreach_set('value', spare.astype(np.float32))
         for some in (~tied & ~unseen, ~tied & unseen):
             if not some.any(): continue
             me.polygons.foreach_set('select', some)
             bpy.ops.object.mode_set(mode='EDIT')
             bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.006, area_weight=.2, correct_aspect=False)
-            if not size: bpy.ops.uv.pack_islands(rotate=True, margin=.006)
             bpy.ops.object.mode_set(mode='OBJECT')
-        band = 48 if size else .10
-        if size: unwrap.lay_out(me, unseen, size[0], size[1] - (band if tied.any() else 0), ~tied)
+        band = 48 * tied.any()
+        unwrap.lay_out(me, unseen, size[0], size[1] - band, ~tied, finest=finest)
         if tied.any():
-            if size: band /= size[1]
+            band /= size[1]
             n = len(me.loops); uv = np.empty(n * 2, np.float32); own = uv.copy(); total = np.empty(len(ids), np.int32); me.polygons.foreach_get('loop_total', total)
             me.uv_layers['bake'].data.foreach_get('uv', uv); me.uv_layers['own'].data.foreach_get('uv', own); uv, own = uv.reshape(-1, 2), own.reshape(-1, 2)
             of = np.repeat(ids, total)

@@ -6,7 +6,7 @@ paint: colours, camouflage, patches and dirt, see paint.py
 """
 import numpy as np
 from mathutils import Matrix, Vector
-from paint import patch, rgb, tape
+from paint import patch, rgb, step, tape
 
 LOOKS = {}
 
@@ -127,17 +127,26 @@ def mulan3_gear(g):
     g.nvg('lens_green', tubes=2)
 
 
-def nape(c):
-    """the collar of the T-shirt that the head was scanned in"""
-    c.erase(c.on(piece='head', y=(1.38, 1.54), z=(-.30, -.03)) & (c.src.min(-1) > .38), 3)
+def lashes(f, k):
+    """no loose strips of hair: their edges are ragged, and they throw hard shadows"""
+    return (k != 'opacity') | ((f.c[:, 2] > .036) & (np.abs(f.c[:, 1] - 1.611) < .012))
 
 
-look('mulan', scan('Military_Female_02', ['body', 'equipment']), scan('Female_Adult_03', ['head', 'opacity']), gear=mulan_gear, gear_size=(384, 256))(
-    lambda c: (nape(c), fatigues(c, 'mtp', '#6a6146'), badges(c, 'LIN', chest=(-.075, 1.345, .13)), c.mud(.4, .5)))
+def mulan_hair(c):
+    """combed at the back, where the scan is stretched; the collar of the T-shirt that she was scanned in is gone"""
+    neck = c.on(piece='head', y=(1.36, 1.54), z=(-.30, -.03))
+    c.paint(c.grow(neck & (c.lum > .17), 2) & neck, '#2a2420', rough=.8)
+    x, y, z = np.moveaxis(c.m.pos, -1, 0)
+    hair = c.on(piece='head') & (c.lum < .17) & ~((z > .02) & (y < 1.65) & (np.abs(x) < .064))
+    c.strands(hair * (.35 + .65 * step(.03, -.05, z)), (0, -.06), lean=lambda y: 1.1 * step(1.50, 1.36, y))
+
+
+look('mulan', scan('Military_Female_02', ['body', 'equipment']), scan('Female_Adult_03', ['head', 'opacity'], keep=lashes), gear=mulan_gear, gear_size=(384, 256))(
+    lambda c: (mulan_hair(c), fatigues(c, 'mtp', '#6a6146'), badges(c, 'LIN', chest=(-.075, 1.345, .13)), c.mud(.4, .5)))
 look('mulan_2', scan('Military_Female_02', ['body', 'equipment', 'helmet']), scan('Female_Adult_03', ['head']), gear=mulan2_gear, gear_size=(384, 256))(
-    lambda c: (nape(c), fatigues(c, 'urban', '#3c4144', '#232527', '#26272a'), c.cloth(c.on(piece='helmet') & (c.lum > .2), 'urban', blur=1, tones=3), badges(c, 'LIN', '#2f3335', '#a9adad', chest=(-.075, 1.345, .13)), c.mud(.4, .4)))
-look('mulan_3', scan('Military_Female_02', ['body', 'equipment']), scan('Female_Adult_03', ['head', 'opacity']), gear=mulan3_gear, gear_size=(512, 384))(
-    lambda c: (nape(c), fatigues(c, 'night', '#1d1f22', '#151617', '#17181a'), badges(c, 'LIN', '#1f2123', '#7d8488', chest=(-.075, 1.345, .13)), c.mud(.35, .35)))
+    lambda c: (mulan_hair(c), fatigues(c, 'urban', '#3c4144', '#232527', '#26272a'), c.cloth(c.on(piece='helmet') & (c.lum > .2), 'urban', blur=1, tones=3), badges(c, 'LIN', '#2f3335', '#a9adad', chest=(-.075, 1.345, .13)), c.mud(.4, .4)))
+look('mulan_3', scan('Military_Female_02', ['body', 'equipment']), scan('Female_Adult_03', ['head', 'opacity'], keep=lashes), gear=mulan3_gear, gear_size=(512, 384))(
+    lambda c: (mulan_hair(c), fatigues(c, 'night', '#1d1f22', '#151617', '#17181a'), badges(c, 'LIN', '#1f2123', '#7d8488', chest=(-.075, 1.345, .13)), c.mud(.35, .35)))
 
 
 # ================================================================ RED, breacher, shotgun
@@ -196,7 +205,8 @@ def nemo_gear(k, web, down=False, straps=False, metal='paintmetal#4c5048', glass
 
 def nemo_paint(suit, hands='#17191a', tank=None, cap='#1b1d1e'):
     def paint(c):
-        yellow = c.hue('#b89a20', .13) & c.on(piece='body') & (c.lum > .25)
+        old = c.tex('body', (.128, .575, .184, .645), (.822, .572, .882, .645)); c.erase(old, 1); c.iron(old, 1)  # fire brigade
+        c.cloth(c.tex('head', (.2, .8, 1, 1), (.28, .7, 1, .8)), cap, folds=.9, blur=3)
         cyl = c.tex('body', (.27, .12, .38, .46), (.61, .12, .73, .46))
         b = c.on(piece='body') & ~c.on('hand', 'foot', piece='body')
         c.cloth(b & ~cyl, suit, folds=1.15, blur=1, tones=4, rough=.7)

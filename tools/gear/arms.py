@@ -34,7 +34,7 @@ def handle(f, y0, y1, r, mat, swell=1.25, sweep=.0, flat=(.8, 1.12)):
 # ---------------------------------------------------------------- what is thrown, set down and fired
 def arrow(f, tip='steel', shaft='black', vane='feather#6a6f45', charge=None):
     """a carbon hunting arrow; `charge`: colour of the band on an explosive or burning tip"""
-    f.cyl(.0036, .70, (0, 0, -.02), shaft, 'z', 8, bevel=0)
+    f.lathe([(0, -.37)] + [(.0036, -.37 + .70 * k / 6) for k in range(7)] + [(0, .33)], (0, 0, 0), shaft, 'z', 8)  # short lengths make a sharper picture
     if charge:
         f.lathe([(.0036, .285), (.0105, .296), (.0112, .305), (.0112, .372), (.0085, .386), (.0030, .398), (0, .399)], (0, 0, 0), 'gunmetal', 'z', 14)
         for z in (.318, .350): f.lathe([(.0113, -.0035), (.0116, 0), (.0113, .0035)], (0, 0, z), charge, 'z', 14)

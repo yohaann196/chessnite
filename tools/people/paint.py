@@ -259,6 +259,14 @@ class Canvas:
         self.lum = self.src @ np.array([.3, .55, .15], np.float32)
         return self
 
+    def iron(self, sel, r=2, wide=14):
+        """the same for what is embroidered: its relief goes"""
+        s = self.grow(sel, r) & self.m.ok
+        k = (self.m.ok & ~s).astype(np.float32)
+        w = np.maximum(_box(k, wide), 1e-4)
+        for i in (0, 1): self.nor[s, i] = (_box(self.nor[..., i] * k, wide) / w)[s]
+        return self
+
     # ------------------------------------------------------------ laying on
     def shade(self, sel, blur=0, wide=40):
         """light and dark of the folds in the photograph, free of its own colour"""
@@ -336,6 +344,27 @@ class Canvas:
         self.a[sel, :3] += (rgb(colour) - self.a[sel, :3]) * k
         if rough is not None:
             self.rough[sel] = rough
+        return self
+
+    def strands(self, sel, axis, lean=None, width=.0026, deep=.0003, k=.34, gain=.7, rough=.68, seed=4):
+        """hair, strand by strand: colour, gloss and relief. It falls around an upright axis through `axis` (x, z); lean(y): by how
+        many radians it is swept round at a height. sel may be a weight between 0 and 1."""
+        w = sel.astype(np.float32); P = self.m.pos; y = P[..., 1]
+        x, z = P[..., 0] - axis[0], P[..., 2] - axis[1]
+        s = (np.arctan2(x, -z) - (lean(y) if lean else 0)) * .09
+        at = lambda wide, tall, o: noise(np.stack([s / wide + .5 * noise(np.stack([s / .016, y / .05, np.full_like(y, o)], -1), seed), y / tall, np.full_like(y, o)], -1), seed)
+        h = np.clip(.62 * at(width, .10, 1.3) + .5 * at(width * 2.7, .16, 5.1), -1, 1)
+        fine, slope = np.zeros_like(h), []
+        for i in (1, 0):  # from dot to dot, on the near side only where the picture has a seam
+            f, b = (np.linalg.norm(np.roll(P, o, i) - P, axis=-1) + 1e-5 for o in (-1, 1))
+            hf, hb = (np.roll(h, -1, i) - h) / f, (h - np.roll(h, 1, i)) / b
+            slope.append(np.where(np.maximum(f, b) < 3 * np.minimum(f, b), (hf + hb) / 2, np.where(f < b, hf, hb)) * deep)
+            fine = np.maximum(fine, np.minimum(np.abs(np.roll(s, -1, i) - s), np.abs(np.roll(s, 1, i) - s)) / width)
+        w = w * self.m.ok * (1 - step(.3, .6, fine))  # no finer than the picture can show
+        self.nor[..., 0] = np.clip(self.nor[..., 0] - slope[0] * w * .5, 0, 1)
+        self.nor[..., 1] = np.clip(self.nor[..., 1] + slope[1] * w * .5, 0, 1)
+        self.a[..., :3] = np.clip(self.a[..., :3] * (1 + w * (gain * (1 + k * h) - 1))[..., None], 0, 1)
+        self.rough += (np.clip(rough - .10 * h, .2, .95) - self.rough) * w
         return self
 
     def decal(self, img, at, look, w, h, up=(0, 1, 0), reach=.05, k=1., sel=None):

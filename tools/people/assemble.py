@@ -23,18 +23,13 @@ GAME = np.array(((1, 0, 0), (0, 0, 1), (0, -1, 0)), np.float32)  # Blender's axe
 WANT = {'body': 1024, 'head': 768, 'helmet': 480, 'mask': 420, 'equipment': 440, 'opacity': 288, 'hat': 300, 'flashlight': 96, 'pistol': 200}
 
 
-# where the eye lies in the picture of a head: left, right, top, bottom
-EYE = {'Male_Adult_17': (.115, .265, .64, .79), 'Police_Female_01': (.43, .57, 0, .11), 'Police_Male_02': (.43, .57, 0, .11)}
+# where the eye lies in the picture of a head: left, top, right, bottom
+EYE = {'Male_Adult_17': (.115, .64, .265, .79), 'Police_Female_01': (.43, 0, .57, .11), 'Police_Male_02': (.43, 0, .57, .11)}
 
 
-def rough(spec, k, avatar):
+def rough(spec):
     s = np.asarray(spec.convert('L'), np.float32) / 255
-    r = 0.96 - 0.92 * np.sqrt(np.clip(s, 0, 1))
-    if k == 'head':  # wet eyes
-        h, w = r.shape
-        x0, x1, y0, y1 = EYE.get(avatar, (.19, .36, .84, 1))
-        r[int(h * y0):int(h * y1), int(w * x0):int(w * x1)] = .12
-    return np.clip(r, .16, .95)
+    return np.clip(0.96 - 0.92 * np.sqrt(np.clip(s, 0, 1)), .16, .95)
 
 
 class Faces:
@@ -199,7 +194,7 @@ class Person:
             x0, y0, x1, y1 = s['box']
             crop = lambda im: im.crop((int(x0 * im.width), int((1 - y1) * im.height), int(x1 * im.width), int((1 - y0) * im.height)))
             spec = f('specular')
-            ro = Image.fromarray((rough(Image.open(spec), s['kind'], s['avatar']) * 255).astype(np.uint8), 'L') if spec else Image.new('L', c.size, 204)
+            ro = Image.fromarray((rough(Image.open(spec)) * 255).astype(np.uint8), 'L') if spec else Image.new('L', c.size, 204)
             c = crop(c)
             if s['kind'] == 'opacity':  # hair colour runs on under the clear parts, or edges turn black
                 v = np.asarray(c, np.float32); a = v[..., 3:] / 255; hair = v[..., :3].copy(); have = a.copy()
@@ -263,6 +258,29 @@ def inside(p):
             if e > 0:
                 for i in f: d = Vector(co[i]) - c; co[i] = c + d * (1 - e / d.length)
     me.vertices.foreach_set('co', co.ravel()); me.update()
+
+
+def over(p, air=.004):
+    """the straps of a mask lie on top of a cap, not half inside it"""
+    if not {'mask', 'head'} <= set(p.names):
+        return
+    me = p.mesh.data
+    piece = np.empty(len(me.polygons), np.int32); me.attributes['piece'].data.foreach_get('value', piece)
+    head = [tuple(f.vertices) for f in me.polygons if piece[f.index] == p.names.index('head')]
+    tree = BVHTree.FromPolygons([v.co.copy() for v in me.vertices], head)
+    top = p.arm.data.bones['Bip01 LEye'].head_local.z + .035
+    faces = [tuple(f.vertices) for f in me.polygons if piece[f.index] == p.names.index('mask') and min(me.vertices[v].co.z for v in f.vertices) > top]
+    for _ in range(5):
+        lift = {}
+        for f in faces:
+            q = [me.vertices[v].co for v in f]
+            for m in (*q, sum(q, Vector()) / len(q), *((a + b) / 2 for a, b in zip(q, q[1:] + q[:1]))):
+                at, n, _, _ = tree.find_nearest(m, .03)
+                deep = air - (m - at).dot(n) if at else 0
+                for v in f:
+                    if deep > lift.get(v, (0,))[0]: lift[v] = deep, n
+        for v, (deep, n) in lift.items(): me.vertices[v].co += n * deep
+    me.update()
 
 
 def comb(p):
@@ -333,7 +351,7 @@ def build(root, look):
     for piece in look['take']:
         piece = dict(piece)
         p.take(piece.pop('from'), **piece)
-    inside(p)
+    inside(p); over(p)
     gear, extra = None, []
     if look.get('gear'):
         gear = Gear(p.mesh, p.arm, p.names)
@@ -364,6 +382,10 @@ def build(root, look):
     c.joints = {b.name.replace('Bip01 ', ''): GAME @ np.array(b.head_local) for b in p.arm.data.bones}
     c.marks = gear.marks if gear else {}
     c.rects = {n: (where[i], p.src[i]['box']) for i, n in enumerate(p.names[:len(p.src)])}
+    for n, s in zip(p.names, p.src):  # wet eyes
+        if s['kind'] == 'head':
+            near = np.minimum(*(np.linalg.norm(c.m.pos - c.joints[e], axis=-1) for e in ('LEye', 'REye'))) < .035
+            c.rough[c.tex(n, EYE.get(s['avatar'], (.19, .84, .36, 1))) & near] = .16
     if look.get('paint'):
         look['paint'](c)
     if 'gaiter' in c.marks:  # the face below a mask of cloth takes its colour, so nothing can shine through

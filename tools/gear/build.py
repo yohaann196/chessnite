@@ -15,9 +15,9 @@ for name in names or ARMS:
     make, size = ARMS[name][:2]
     forge.reset(); forge._cache.clear()
     f = forge.Forge(); make(f)
-    o = f.join(name)
-    k = 2 if os.environ.get('DRAFT') else 1  # a quick look while working on a piece
-    c, n = f.bake(o, size // k, size // k)
+    if os.environ.get('DRAFT'): size //= 2  # a quick look while working on a piece
+    o = f.join(name, (size, size), close=.004, finest=.0004)
+    c, n = f.bake(o, size, size)
     c.save(f'{out}/{name}_c.png', compress_level=1); n.save(f'{out}/{name}_n.png', compress_level=1)
     o.data.uv_layers.remove(o.data.uv_layers['own'])
     o.data.materials.clear(); o.data.materials.append(bpy.data.materials.new('gear')); o.data.polygons.foreach_set('material_index', [0] * len(o.data.polygons))

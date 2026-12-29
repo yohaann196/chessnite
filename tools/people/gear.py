@@ -76,7 +76,7 @@ class Gear(Forge):
         self._trees = {}
         self.J = {b.name.replace('Bip01 ', ''): Vector(GAME @ np.array(b.head_local, np.float32)) for b in arm.data.bones}
         self.frame = None
-        self.marks, self.covers, self.capes = {}, [], []
+        self.marks, self.covers, self.capes, self.moved = {}, [], [], False
         self.tags, self.rules = [], []
         self.female = self.J['Head'].y < 1.55
         self.wear('gear', near=SPINE)
@@ -614,7 +614,8 @@ class Gear(Forge):
             # over straps all around, over the collar in front; behind and at the sides it sinks into the shoulders
             over = lambda trees: np.maximum(np.array([max(reach(trees, t, h - b * i, e + .06) for i in (-.6, 0, .6)) - e for t, h, b, e in zip(a, yy, th, r0 + k * out)]) + .004, 0)
             lift = np.maximum(over(worn), over([self.tree('neck', 'torso', '=body')]) * np.clip((np.cos(a) - .1) / .4, 0, 1))
-            for _ in range(4): lift = np.maximum(lift, (np.roll(lift, 1) + np.roll(lift, -1) + 2 * lift) / 4)
+            for _ in range(2): lift = np.maximum(lift, np.maximum(np.roll(lift, 1), np.roll(lift, -1)))  # one buckle lifts the cloth around it
+            for _ in range(3): lift = (np.roll(lift, 1) + np.roll(lift, -1) + 2 * lift) / 4
             r = r0 + lift + k * (out + thick) + ex * np.cos(T) - ey * np.sin(T)
             P = np.stack([np.sin(a) * r, yy + ex * np.sin(T) + ey * np.cos(T), cz + np.cos(a) * r], -1)
             bm = bmesh.new(); vs = [[bm.verts.new(v) for v in ring] for ring in P]
@@ -930,6 +931,13 @@ class Gear(Forge):
             self.box((.006, ry * 1.8, .006), (0, notch * .3, .003), frame, bevel=.001)
         return self
 
+    def _press(self, rx, ry, R, on, air=.004):
+        """cap and hood give way behind a lens"""
+        M = np.array(self.frame); T = np.linalg.inv(M); v = np.unique(self.pick(on))
+        q = self.V[v] @ T[:3, :3].T + T[:3, 3]; z = -q[:, 0] ** 2 / (2 * R) - air
+        s = (np.abs(q[:, 0]) < rx) & (np.abs(q[:, 1]) < ry * 1.15) & (q[:, 2] > z)
+        q[s, 2] = z[s]; self.V[v[s]] = q[s] @ M[:3, :3].T + M[:3, 3]; self.moved = True
+
     def goggles(self, up=True, glass='lens_amber', frame='polymer', strap='webbing#26272a', tag='goggles', y=None, size=1.):
         e = self.J['LEye']
         y = y if y is not None else (.066 if up else .002)
@@ -938,6 +946,7 @@ class Gear(Forge):
         self.wear(tag, bone='Bip01 Head')
         self.on(p + Vector((0, 0, .020 if up else .017)), (0, .42 if up else -.06, 1))
         self.visor(.086 * size, .036 * size, .085, .010, glass, frame, 'rubber', .026, .0055, 3.2)
+        self._press(.086 * size, .036 * size, .085, ('=hood.body', '=head') if up else ('=hood.body',))
         for s in (1, -1):
             self.box((.012, .034, .020), (s * .088 * size, 0, -.048), frame, rot=(0, s * 45, 0), bevel=.002)
         return self.off()
@@ -949,6 +958,7 @@ class Gear(Forge):
         self.wear(tag, bone='Bip01 Head')
         self.on(p + Vector((0, 0, .040)), (0, .55 if up else 0, 1))
         self.visor(.078, .048, .16, .020, glass, frame, 'rubber', .044, .0062, 2.7)
+        if up: self._press(.078, .048, .16, ('=hood.body', '=head'))
         return self.off()
 
     def nvg(self, glow='lens_green', tag='nvg', strap='webbing#1f2022', up=False, tubes=4):
@@ -1226,6 +1236,7 @@ class Gear(Forge):
         """bake the gear into its rectangle, hang it on the bones, join it to the person → names of its pieces"""
         x, y, w, h = rect
         rules = self.rules
+        if self.moved: mesh.data.vertices.foreach_set('co', (self.V @ np.linalg.inv(GAME.T)).astype(np.float32).ravel()); mesh.data.update()
         for tree, centre in self.covers: self._tuck(mesh, tree, centre)
         o = self.join('gear', (w, h), (self.tree(),))
         k = 2 if os.environ.get('DRAFT') else 1  # a quick look while working on a piece
