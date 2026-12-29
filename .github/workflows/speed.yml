@@ -45,26 +45,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Chromium
-            browser: --gl d3d11-warp
-          - name: Chrome with a window
-            browser: --gl d3d11-warp --channel chrome --head
-          - name: Edge with a window
-            browser: --gl d3d11 --channel msedge --head
-          - name: the version of today
-            browser: --gl d3d11 --channel chrome --head
-            old: 33fbaf63e326b9f12aed75a21c04e2c03742f864
+          - name: pictures in Chrome
+            run: node tests/speed/run.mjs --gl d3d11-warp --channel chrome --head --look --pack --size 480x300 --quality low,medium,high,ultra --place woods,harrow
+          - name: pictures in Edge
+            run: node tests/speed/run.mjs --gl d3d11 --channel msedge --head --look --size 480x300 --quality low,high --place woods,harrow
+          - name: play, first half
+            run: ANGLE=d3d11-warp WORKERS=2 node tests/e2e/run.mjs menus outfits range operation quiet campaign squad
+          - name: play, second half
+            run: ANGLE=d3d11-warp WORKERS=2 node tests/e2e/run.mjs gamepad phone private ready screen update nowebgl
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ matrix.old }}
-      - if: matrix.old
-        run: git fetch --depth 1 origin $GITHUB_SHA && git checkout FETCH_HEAD -- tests/speed/run.mjs
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -72,4 +67,4 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm i --no-save --no-package-lock playwright && npx playwright install chromium
-      - run: node tests/speed/run.mjs ${{ matrix.browser }} --look --size 480x300 --quality low,medium,high --place woods,harrow
+      - run: ${{ matrix.run }}

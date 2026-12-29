@@ -6,6 +6,7 @@
  *   npm run test:e2e -- operation phone    only some
  *   npm run test:e2e -- --shots out        keep a picture of every step
  *   WORKERS=1 npm run test:e2e             one browser at a time instead of three
+ *   ANGLE=d3d11-warp npm run test:e2e      through Direct3D, on Windows
  *
  * Needs Playwright with Chromium: npm i -D playwright && npx playwright install chromium
  */
@@ -1105,7 +1106,13 @@ await Promise.all(
     for (let n = queue.shift(); n; n = queue.shift()) {
       const t0 = Date.now(),
         browser = await pw.chromium.launch({
-          args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+          args: [
+            '--use-gl=angle',
+            `--use-angle=${process.env.ANGLE ?? 'swiftshader'}`,
+            '--enable-unsafe-swiftshader',
+            '--ignore-gpu-blocklist',
+            '--disable-gpu-watchdog',
+          ],
         }),
         page = await browser.newPage(VIEW[n] ?? { viewport: { width: 1280, height: 720 } }),
         p = new Player(n, page, url);

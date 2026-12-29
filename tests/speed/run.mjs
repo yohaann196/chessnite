@@ -9,6 +9,7 @@
  *   npm run test:speed -- --gl metal                metal, d3d11, d3d11-warp, gl, vulkan or swiftshader
  *   npm run test:speed -- --browser webkit          Safari's engine instead of Chrome
  *   npm run test:speed -- --look                    no times: pictures instead, as text that can be taken from a log
+ *   npm run test:speed -- --pack                    pack textures on the graphics card even if there is none
  *
  * Needs Playwright, see tests/e2e/run.mjs. Numbers from a computer without a graphics card only compare parts with each other.
  */
@@ -261,13 +262,30 @@ await page.addInitScript(() =>
 await page.addInitScript(([q]) => localStorage.setItem('grid-north.save.v1', JSON.stringify({ settings: { quality: q } })), [qualities[0]]);
 const t0 = Date.now(),
   took = () => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
+if (opt('pack', false))
+  await page.addInitScript(() =>
+    Object.defineProperty(globalThis, 'game', {
+      configurable: true,
+      set(value) {
+        let engine = null;
+        Object.defineProperty(globalThis, 'game', { value });
+        Object.defineProperty(value.app, 'engine', {
+          get: () => engine,
+          set(e) {
+            engine = e;
+            if (e) e.Renderer.packs = true;
+          },
+        });
+      },
+    }),
+  );
 await page.goto(url);
 await page.locator('.home .go').click();
 await page.waitForFunction(() => globalThis.game?.app.game?.mode?.id === 'operation');
 const loaded = took();
 await page.waitForFunction(() => game.ui.screen.value === 'game' && !game.ui.starting.value);
 console.log(`the engine was there after ${loaded}, the operation after ${took()}`);
-const about = await page.evaluate(() => {
+const about = await page.evaluate(async () => {
   const g = game.app.game,
     c = g.renderer.gl.getContext();
   g.halt();
@@ -283,10 +301,14 @@ const about = await page.evaluate(() => {
     browser: navigator.userAgent,
     timer: !!c.getExtension('EXT_disjoint_timer_query_webgl2'),
     film: !!game.ui.film.value,
+    packs: await g.renderer.squeezer().then((s) => s && [s.kind, s.sound]),
   };
 });
 console.log(`${about.card}\n${about.browser}\nthe graphics card ${about.timer ? 'tells its own time' : 'does not tell its own time'}`);
 if (about.film) console.log('the film is still running');
+console.log(
+  about.packs ? `textures are packed as ${about.packs[0]}${about.packs[1] ? '' : ', but some came out wrong'}` : 'textures are not packed',
+);
 for (const quality of qualities) {
   const r = await page.evaluate(measure, {
     quality,
