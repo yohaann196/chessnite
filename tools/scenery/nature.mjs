@@ -496,9 +496,11 @@ tree('pine5', {
   },
 });
 const BARE = { bare: true, bark: '#8f877c', bark2: '#a39c92' };
-tree('dead1', { ...BARE, preset: 'oak_medium', seed: 77, h: 8.5, set: { branch: { gnarliness: { 1: 0.22, 2: 0.3, 3: 0.3 } } } });
+// without leaves one sees that the presets make their last twigs of a single straight piece
+const crooked = (gnarliness) => ({ branch: { gnarliness, sections: { 2: 7, 3: 5 }, length: { 2: 10, 3: 4.4 }, children: { 2: 4 } } });
+tree('dead1', { ...BARE, preset: 'oak_medium', seed: 77, h: 8.5, set: crooked({ 1: 0.22, 2: 0.2, 3: 0.16 }) });
 tree('dead2', { ...BARE, preset: 'ash_medium', seed: 303, h: 9.5 });
-tree('dead3', { ...BARE, preset: 'oak_small', seed: 12, h: 6.5, set: { branch: { gnarliness: { 0: 0.12, 1: 0.3, 2: 0.3 } } } });
+tree('dead3', { ...BARE, preset: 'oak_small', seed: 12, h: 6.5, set: crooked({ 0: 0.12, 1: 0.3, 2: 0.2, 3: 0.16 }) });
 const BUSH = { n0: 210, n1: 80, n2: 18, bark: '#9a8d7c' };
 tree('bush1', { ...BUSH, preset: 'bush_1', leaf: 'oak', seed: 45590, h: 1.9 });
 tree('bush2', { ...BUSH, preset: 'bush_2', leaf: 'ash', seed: 81, h: 2.3 });

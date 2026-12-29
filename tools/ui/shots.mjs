@@ -22,14 +22,14 @@ const PLACES = {
   town: {
     page: 'mode=operation&op=market&outfit=mulan',
     hour: 9,
-    eye: [0.7, 18, -11.2],
-    look: [0.2, 18.3, -20],
+    eye: [0.7, 18, -4.7],
+    look: [0.2, 18.3, -13.5],
     fov: 42,
     // who, from where, looking how far to the side of their way: all of them walk south
     walk: [
-      ['mulan', 0.4, -18.2, 0],
-      ['hood', -2.3, -20.2, -0.3],
-      ['red', 2.5, -21, 0.35],
+      ['mulan', 0.4, -11.7, 0],
+      ['hood', -2.3, -13.7, -0.3],
+      ['red', 2.5, -14.5, 0.35],
     ],
   },
   dam: { page: 'mode=campaign&mission=north', hour: 10.6, eye: [392, 20, 120], look: [328, -6, 72], fov: 60 },

@@ -44,6 +44,11 @@
   are drawn as two batches, whatever their number.
 - The sun has two shadow maps: a sharp one near the camera, and one of the whole valley that is drawn once per time of
   day. Lamps are added up into a single map; which places a lamp can see was worked out beforehand.
+- In the open, a side in the sun is about three and a half times as bright as one in the shade. People feel for a roof
+  with one ray every third frame and are as dim as the room they stand in. `src/fx/contact.ts` darkens the ground right
+  below them, from the places of nine bones; the usual contact shading works on everything else. How much of that a
+  pixel takes is written in its alpha: nothing for blades of grass, a little for leaves.
+- Cliffs and boulders have no texture coordinates. Their picture is laid on from three sides, blended pixel by pixel.
 - The loch mirrors its shores without drawing them twice: `src/world/mirror.ts` keeps a plan of the valley, heights and
   colours, and the water follows each ray across it.
 - Smoke, fire and explosions are short films made with a small fluid simulation (`tools/fx/fluid.py`).
