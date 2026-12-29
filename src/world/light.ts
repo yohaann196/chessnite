@@ -8,6 +8,7 @@ export const worldU = {
   uSunDir: { value: new THREE.Vector3(0.4, 0.7, 0.5) },
   uSunColor: { value: new THREE.Color('#fff2d9') },
   /** height of the picture in pixels */ uHigh: { value: 1080 },
+  /** 1: leave out what is hardly seen, for a slow graphics card */ uEase: { value: 0 },
 };
 /** The sun's view of the whole valley, and which part of it has finer shadows of its own. */
 export const farU = {

@@ -58,8 +58,13 @@ async function measure({ quality, places, parts, seconds }) {
     /** wait until everything has been drawn */
     sync = () => c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, px),
     middle = (a) => a.sort((x, y) => x - y)[a.length >> 1] ?? 0,
-    round = (v) => Math.round(v * 100) / 100,
-    draw = () => r.render(1 / 60);
+    round = (v) => Math.round(v * 100) / 100;
+  /** the shadows of what stands still are kept from one picture to the next, unless this is set */
+  let anew = false;
+  const draw = () => {
+    if (anew) w.sky.shadow.touch();
+    r.render(1 / 60);
+  };
   if (g.qualityId !== quality) {
     g.auto = false;
     g.forced = true;
@@ -179,10 +184,10 @@ async function measure({ quality, places, parts, seconds }) {
     const see = (...o) => [() => o.forEach((q) => (q.visible = false)), () => o.forEach((q) => (q.visible = true))],
       cast = (...o) => [() => o.forEach((q) => (q.castShadow = false)), () => o.forEach((q) => (q.castShadow = true))],
       cases = {
+        'everything there is to see': see(...w.scene.children.filter((o) => o.visible)),
         'all shadow pictures': [() => (r.gl.shadowMap.autoUpdate = false), () => (r.gl.shadowMap.autoUpdate = true)],
         '  shadows of people': cast(...skins, ...things),
-        '  shadows of buildings and trunks': cast(scenery.solid),
-        '  shadows of leaves': cast(scenery.leaf),
+        '  drawing the kept shadows anew': [() => (anew = false), () => (anew = true)],
         grass: see(w.grass.group),
         '  its blades': see(w.grass.group.children[0]),
         ground: see(w.terrain.mesh),
@@ -205,7 +210,11 @@ async function measure({ quality, places, parts, seconds }) {
       r.scale = scale;
       g.resize();
       const o = (at.parts[scale] = { all: await time() });
-      for (const [k, [off, on]] of Object.entries(cases)) if (parts === true || k.includes(parts)) o[k] = await versus(off, on);
+      for (const [k, [off, on]] of Object.entries(cases)) {
+        if (parts !== true && !k.includes(parts)) continue;
+        o[k] = await versus(off, on);
+        anew = false;
+      }
     }
     r.scale = 1;
     g.resize();

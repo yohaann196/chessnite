@@ -138,6 +138,7 @@ export class World {
     this.sky.shadowRadius = this.scenery.near = q.shadowR;
     this.sky.shadow.sway = q.sway;
     this.water.mirror(q.mirror);
+    worldU.uEase.value = +q.ease;
     const s = this.sky.sun;
     s.castShadow = q.shadow > 0;
     if (q.shadow) s.shadow.mapSize.set(q.shadow, q.shadow);
