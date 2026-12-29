@@ -164,7 +164,8 @@ const M =
   };
 const GUN = { yaw: -90, line: 3.2, step: 0.006, crease: 62, scale: 420 };
 const LOOKS: Record<string, Look> = {};
-for (const id of Object.keys(WEAPONS)) if (id !== 'mg') LOOKS[id] = { make: G(id === 'pistol_army' ? 'pistol_army' : id), ...GUN };
+// a bow lies on its string: upright next to nothing of it would be left in a row of rifles
+for (const id of Object.keys(WEAPONS)) if (id !== 'mg') LOOKS[id] = { make: G(id), ...GUN, roll: holdOf(id).style === 'bow' ? 90 : 0 };
 Object.assign(LOOKS, {
   knife: { make: G('knife'), ...GUN, roll: 0 },
   spade: { make: G('spade'), ...GUN, yaw: 0, roll: -90 },

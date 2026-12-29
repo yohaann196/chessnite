@@ -31,10 +31,10 @@ export function Icon({ id, class: c = '', label }: { id: string; class?: string;
     </svg>
   );
 }
-/** A weapon at the scale of all the others: `m` metres of it are as wide as the box. A bow stands, so it has to be smaller. */
+/** A weapon at the scale of all the others: `m` metres of it are as wide as the box. */
 export function Outline({ id, m = 1.25 }: { id: string; m?: number }) {
   const s = shape(id),
-    wide = s ? (s[1] > s[0] ? (30 * s[0]) / s[1] : Math.min(100, (s[0] / 4200 / m) * 100)) : 0;
+    wide = s ? Math.min(100, (s[0] / 4200 / m) * 100) : 0;
   return (
     <svg
       class="outline"

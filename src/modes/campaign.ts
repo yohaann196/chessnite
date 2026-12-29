@@ -690,7 +690,7 @@ export class Campaign extends Field {
       gun = (id: string, grade: Grade, price: number): Ware => ({
         id: `gun_${id}`,
         name: weapon(id).name,
-        text: `${GRADES[grade].name}. ${me.slots[1] ? `Replaces the ${me.slots[1].w.name}` : 'Goes on your back'}`,
+        text: `${GRADES[grade].name}. ${me.slots[1] ? `Replaces the ${me.slots[1].w.name}` : 'Goes on your back'}.`,
         price,
         icon: id,
         no: me.slots[1]?.w.id === id && me.slots[1].grade >= grade ? 'You have one' : null,
@@ -707,8 +707,8 @@ export class Campaign extends Field {
           name: `Work on the ${own.w.name}`,
           text:
             own.grade < 4
-              ? `From ${GRADES[own.grade].name.toLowerCase()} to ${GRADES[own.grade + 1].name.toLowerCase()}`
-              : 'Nothing left to improve',
+              ? `From ${GRADES[own.grade].name.toLowerCase()} to ${GRADES[own.grade + 1].name.toLowerCase()}.`
+              : 'Nothing left to improve.',
           price: [350, 700, 1300, 2400, 0][own.grade],
           icon: own.w.id,
           no: own.grade >= 4 ? 'As good as it gets' : null,
@@ -725,8 +725,8 @@ export class Campaign extends Field {
         gun('shotgun', stage, 220 + stage * 150),
         gun('sniper', stage, 320 + stage * 180),
         gun('lmg', stage, 360 + stage * 200),
-        mat('wood', 'Timber', 'Fifty pieces. For sandbag walls and steps', 25),
-        mat('metal', 'Steel', 'Fifty pieces. For plates that stop everything', 60),
+        mat('wood', 'Timber', 'Fifty pieces. For sandbag walls and steps.', 25),
+        mat('metal', 'Steel', 'Fifty pieces. For plates that stop everything.', 60),
       ];
     ui.wares.value = wares.map((q) => ({
       ...q,
