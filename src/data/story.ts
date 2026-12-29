@@ -865,7 +865,7 @@ export const JOBS: Job[] = [
         on: [
           { at: by('gp_tent', -268, -49, 1.2, 0), label: 'Take the medicine', hold: 0.8, sound: 'take', model: 'aidkit', gone: true },
           { at: by('radioset', -256, -55, -0.4, 1), label: 'Take the medicine', hold: 0.8, sound: 'take', model: 'aidkit', gone: true },
-          { at: by('stores', -273, -86, 1.6, 0.8), label: 'Take the medicine', hold: 0.8, sound: 'take', model: 'aidkit', gone: true },
+          { at: by('stores', -273, -81, 0.8, 1.5), label: 'Take the medicine', hold: 0.8, sound: 'take', model: 'aidkit', gone: true },
         ],
         text: 'Find the medicine',
         then: [['mulan', 'Good. I’ll do the talking myself.']],
@@ -1116,7 +1116,7 @@ export const WARD: string[] = [
  */
 export const STAFF: Record<string, { unit: string; at: At; yaw: number; clip: string }> = {
   control: { unit: 'control', at: [60, 265.5], yaw: 180, clip: 'stand' },
-  okafor: { unit: 'quartermaster', at: [13.85, 274], yaw: 90, clip: 'rail' },
+  okafor: { unit: 'quartermaster', at: [14.95, 273.4], yaw: 90, clip: 'rail' },
   crew: { unit: 'crew', at: [24.6, 231.2], yaw: 25, clip: 'foldarms' },
 };
 export const SOLDIERS: {

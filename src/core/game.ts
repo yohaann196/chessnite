@@ -266,10 +266,11 @@ export class Game {
     this.sim.maxViews = q.lod > 0.7 ? 40 : 26;
     ActorView.reach = q.lod > 1 ? 1.2 : q.lod > 0.7 ? 1 : 0.8;
   }
-  /** Set the clock: sky, light, fog and what people can still see. */
-  hour(h: number) {
+  /** Set the clock and the weather: sky, light, haze and what people can still see. */
+  hour(h: number, cloud = this.world.sky.storm) {
     const s = this.world.sky;
-    if (Math.abs(h - s.hour) < 0.002) return;
+    if (Math.abs(h - s.hour) < 0.002 && cloud === s.storm) return;
+    s.storm = cloud;
     s.setHour(h);
     this.fx.sky(s);
     this.mind.dark = Math.max(0, Math.min(1, h < 12 ? (6 - h) / 1.4 : (h - 19.4) / 1.4));

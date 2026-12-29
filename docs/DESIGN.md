@@ -48,6 +48,9 @@
   with one ray every third frame and are as dim as the room they stand in. `src/fx/contact.ts` darkens the ground right
   below them, from the places of nine bones; the usual contact shading works on everything else. How much of that a
   pixel takes is written in its alpha: nothing for blades of grass, a little for leaves.
+- Every hour has its photographed sky. The photograph of an overcast day is laid over it as far as `Sky.storm` says; the
+  same number takes strength from the sun, gives some to the light from above and shortens the view. Each operation has
+  its own weather, a round of Last Squad draws lots for it, and in the campaign it changes from hour to hour.
 - Cliffs and boulders have no texture coordinates. Their picture is laid on from three sides, blended pixel by pixel.
 - The loch mirrors its shores without drawing them twice: `src/world/mirror.ts` keeps a plan of the valley, heights and
   colours, and the water follows each ray across it.

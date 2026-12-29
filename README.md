@@ -35,8 +35,8 @@ bounce, arrows that burn, missiles that split. All 27 can be tried on the range 
 
 ## Three ways to play
 
-**Operations.** Nine of them, from a rail yard at dawn to an airfield at sunset. Fly in by helicopter, do what the
-orders say, get out. Three grades of difficulty, secondary objectives, a record of your best times.
+**Operations.** Nine of them, from a rail yard on a grey morning to an airfield at sunset. Fly in by helicopter, do
+what the orders say, get out. Three grades of difficulty, secondary objectives, a record of your best times.
 
 **Last Squad.** Eight squads of three jump out of a transport. Loot, fight, dig in with sandbags and steel
 plate, and stay ahead of the artillery that closes in on the valley. The others are played by the computer; there is no

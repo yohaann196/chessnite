@@ -6,11 +6,11 @@ import { worldU } from './light';
 import type { Mirror } from './mirror';
 import type { Sky } from './sky';
 
-const HEAD = /* glsl */ `uniform highp sampler2D uH; uniform highp sampler2D uPlan, uRim; uniform sampler2D uNoise, uSkyA, uSkyB; uniform float uTime, uMix; uniform vec3 uSunDir, uSunColor, uZenith, uHorizon, uMapA, uMapB, uTintA, uTintB;
+const HEAD = /* glsl */ `uniform highp sampler2D uH; uniform highp sampler2D uPlan, uRim; uniform sampler2D uNoise, uSkyA, uSkyB, uSkyC; uniform float uTime, uMix, uCloud; uniform vec3 uSunDir, uSunColor, uZenith, uHorizon, uMapA, uMapB, uMapC, uTintA, uTintB, uTintC;
 #include <common>
 #include <fog_pars_fragment>
 vec3 photo(sampler2D t, vec3 m, vec3 d, float soft) { return pow(max(textureLod(t, vec2(atan(d.z, d.x) * .15915494 + .5 + m.x, min(.99, (.5 - asin(clamp(d.y, -1., 1.)) * .31830989) / m.y)), soft).rgb, 0.), vec3(2.4)) * 8. * m.z; }
-vec3 skyAt(vec3 d, float soft) { d.y = max(d.y, .02); vec3 c = photo(uSkyA, uMapA, d, soft) * uTintA; if (uMix > .01) c = mix(c, photo(uSkyB, uMapB, d, soft) * uTintB, uMix); return min(c, vec3(6.)); }
+vec3 skyAt(vec3 d, float soft) { d.y = max(d.y, .02); vec3 c = photo(uSkyA, uMapA, d, soft) * uTintA; if (uMix > .01) c = mix(c, photo(uSkyB, uMapB, d, soft) * uTintB, uMix); if (uCloud > .01) c = mix(c, photo(uSkyC, uMapC, d, soft) * uTintC, uCloud); return min(c, vec3(6.)); }
 /** a hillside, a wood or a wall as the sun and the sky light it, seen against the way the ray goes */
 vec3 shoreLit(vec3 albedo, vec2 dir, float d, vec3 R) {
   float sun = max(.12, dot(normalize(vec3(-dir.x * .55, .8, -dir.y * .55)), uSunDir)) * smoothstep(-.02, .1, uSunDir.y);
@@ -62,7 +62,7 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
       ...more,
     });
     withFog(m);
-    const { uSkyA, uSkyB, uMapA, uMapB, uTintA, uTintB, uMix, uZenith, uHorizon } = sky.u;
+    const { uSkyA, uSkyB, uSkyC, uMapA, uMapB, uMapC, uTintA, uTintB, uTintC, uMix, uCloud, uZenith, uHorizon } = sky.u;
     Object.assign(m.uniforms, {
       uH: { value: h16 },
       uPlan: { value: mirror.plan },
@@ -73,11 +73,15 @@ export function makeWater(height: THREE.DataTexture, field: Heightfield, noise: 
       uSunColor: worldU.uSunColor,
       uSkyA,
       uSkyB,
+      uSkyC,
       uMapA,
       uMapB,
+      uMapC,
       uTintA,
       uTintB,
+      uTintC,
       uMix,
+      uCloud,
       uZenith,
       uHorizon,
     });

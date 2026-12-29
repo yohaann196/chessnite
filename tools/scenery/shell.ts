@@ -101,6 +101,10 @@ export function shell(k: Kit, o: Shell) {
       o.foot.p,
       (o.doors ?? []).filter((q) => !q.floor).map((q) => [q.side, q.x - (q.w ?? 1.3) / 2, q.x + (q.w ?? 1.3) / 2]),
     );
+  if (rooms < o.h.length) {
+    const y0 = o.h.slice(0, rooms).reduce((a, b) => a + b, 0);
+    k.core([-X, rooms ? y0 + 0.02 : -1, -Z], [X, top, Z], t);
+  }
   if (!open) return top;
   // floors
   const st = o.stair,

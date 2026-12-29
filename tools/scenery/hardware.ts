@@ -115,27 +115,60 @@ export const round = (w: number, y0: number, y1: number, r: number, n = 3): Out 
   out.push([0, y1]);
   return out;
 };
-export function wheel(k: Kit, x: number, y: number, z: number, r: number, w: number, rim = OD, o: { flat?: boolean; col?: boolean } = {}) {
+export function wheel(
+  k: Kit,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  w: number,
+  rim = OD,
+  o: { flat?: boolean; col?: boolean; ribbed?: boolean } = {},
+) {
   const s = Math.sign(x) || 1,
     n = [22, 14, 9][k.lod];
   k.at(x, y, z, 0, () => {
+    // on aircraft: round shoulders and four grooves instead of blocks
+    const groove = [-0.24, -0.08, 0.08, 0.24].flatMap((q): [number, number][] => [
+      [r, w * (q - 0.022)],
+      [r - 0.014, w * (q - 0.016)],
+      [r - 0.014, w * (q + 0.016)],
+      [r, w * (q + 0.022)],
+    ]);
     k.lathe(
-      [
-        [r * 0.56, -w / 2],
-        [r * 0.9, -w / 2],
-        [r * 0.985, -w * 0.4],
-        [r, -w * 0.3],
-        [r, w * 0.3],
-        [r * 0.985, w * 0.4],
-        [r * 0.9, w / 2],
-        [r * 0.56, w / 2],
-      ],
+      o.ribbed
+        ? [
+            [r * 0.56, -w * 0.42],
+            [r * 0.72, -w / 2],
+            [r * 0.86, -w * 0.49],
+            [r * 0.96, -w * 0.42],
+            ...(k.lod
+              ? ([
+                  [r, -w * 0.28],
+                  [r, w * 0.28],
+                ] as [number, number][])
+              : groove),
+            [r * 0.96, w * 0.42],
+            [r * 0.86, w * 0.49],
+            [r * 0.72, w / 2],
+            [r * 0.56, w * 0.42],
+          ]
+        : [
+            [r * 0.56, -w / 2],
+            [r * 0.9, -w / 2],
+            [r * 0.985, -w * 0.4],
+            [r, -w * 0.3],
+            [r, w * 0.3],
+            [r * 0.985, w * 0.4],
+            [r * 0.9, w / 2],
+            [r * 0.56, w / 2],
+          ],
       [0, 0, 0],
       TYRE,
-      n,
+      o.ribbed && !k.lod ? 32 : n,
       { rz: 90 },
     );
-    if (k.lod === 0)
+    if (k.lod === 0 && !o.ribbed)
       for (let i = 0; i < 20; i++) {
         const a = (i / 20) * 360;
         for (const e of [-1, 1])
@@ -620,7 +653,7 @@ function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
     k.rod([s * 1.14, 1.42, 2.06], [s * 1.33, 0.44, 2.0], 0.062, p2, 8);
     k.rod([s * 1.25, 0.86, 2.03], [s * 1.34, 0.4, 2.0], 0.036, steel, 7);
     k.rod([s * 1.24, 0.36, 2.0], [s * 1.5, 0.36, 2.0], 0.05, steel, 7, true);
-    if (!o.wreck || s < 0) wheel(k, s * 1.52, 0.36, 2.0, 0.36, 0.24, '#6f7267');
+    if (!o.wreck || s < 0) wheel(k, s * 1.52, 0.36, 2.0, 0.36, 0.24, '#6f7267', { ribbed: true });
     // stabiliser: thick in front, thin behind
     const st = (x: number, u: number): V3[] => [
       [s * x, 1.95 + u * 0.02, -8.95 - (x - 0.1) * 0.12],
@@ -860,7 +893,7 @@ function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
   );
   k.rod([0, 1.9, -8.7], [0, 0.6, -9.1], 0.055, p2, 8);
   k.rod([0, 1.0, -8.98], [0, 0.34, -9.18], 0.032, steel, 7);
-  if (!o.wreck) wheel(k, 0.02, 0.26, -9.2, 0.26, 0.15, '#6f7267');
+  if (!o.wreck) wheel(k, 0.02, 0.26, -9.2, 0.26, 0.15, '#6f7267', { ribbed: true });
   k.at(-0.14, 3.62, -10.5, 0, () => {
     k.lathe(
       [
@@ -909,11 +942,11 @@ function heliBody(k: Kit, c: string, o: { wreck?: boolean } = {}) {
       k.at(s * x, y, -6.2, s * 90, () => text(k, '4107', 0.24, stencil, 'sans', undefined, { round: 0.15 }));
       if (k.lod) continue;
       k.at(s * 0.235, 2.06, -7.9, s * 90, () => text(k, 'DANGER', 0.1, P('flat', '#a8432f'), 'sans', undefined, { round: 0.15 }));
-      k.at(s * 1.184, 1.02, 2.06, s * 90, () => text(k, 'RESCUE', 0.055, P('flat', '#b9a45c'), 'sans'));
+      k.at(s * 1.17, 1.02, 2.95, s * 90, () => text(k, 'RESCUE', 0.055, P('flat', '#b9a45c'), 'sans', undefined, { round: 0.2 }));
       k.at(s * 1.242, 1.16, -2.3, s * 90, () => text(k, 'KEEP CLEAR OF DOOR', 0.04, P('flat', '#b9b8a6'), 'sans'));
       // strips that glow faintly for the aircraft behind
       for (const [bx, by, bz, l] of [
-        [1.184, 1.12, 2.06, 0.25],
+        [1.17, 1.12, 2.95, 0.25],
         [0.36, 2.02, -5.35, 0.35],
       ])
         k.at(s * bx, by, bz, s * 90, () =>
@@ -1251,8 +1284,8 @@ export const airlifter: Plan = (k) => {
       ),
     );
     k.cbox([1.3, 1.5, 6], [s * 2.15, 1.3, -0.6]);
-    for (const z of [0.4, -1.5]) wheel(k, s * 2.1, 0.6, z, 0.6, 0.46, '#9a9e97');
-    wheel(k, s * 0.26, 0.45, 10.2, 0.45, 0.24, '#9a9e97');
+    for (const z of [0.4, -1.5]) wheel(k, s * 2.1, 0.6, z, 0.6, 0.46, '#9a9e97', { ribbed: true });
+    wheel(k, s * 0.26, 0.45, 10.2, 0.45, 0.24, '#9a9e97', { ribbed: true });
   }
   k.rod([0, 0.5, 10.2], [0, 1.4, 10.2], 0.1, steel, 8);
   if (k.lod === 0)

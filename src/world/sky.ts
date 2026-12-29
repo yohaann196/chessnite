@@ -124,8 +124,11 @@ export class Sky {
   hour = -1;
   exposure = 1;
   envIntensity = 1;
-  /** 0 clear, 1 heavy cloud; used by the last circles of a match */
-  storm = 0;
+  /** what level ground gets from the sky now, and what it got when the light was last collected */
+  private light = 1;
+  private envLight = 1;
+  private cover = 0;
+  private last: [SkyId, SkyId, number] = ['day', 'day', 0];
   readonly u = {
     uSkyA: { value: null as THREE.Texture | null },
     uSkyB: { value: null as THREE.Texture | null },
@@ -135,6 +138,11 @@ export class Sky {
     uTintA: { value: new THREE.Color() },
     uTintB: { value: new THREE.Color() },
     uMix: { value: 0 },
+    /** the overcast sky in front of the others, and how much of it */
+    uSkyC: { value: null as THREE.Texture | null },
+    uMapC: { value: new THREE.Vector3() },
+    uTintC: { value: new THREE.Color() },
+    uCloud: { value: 0 },
     uSunDir: worldU.uSunDir,
     uSunColor: worldU.uSunColor,
     uSunDisc: { value: 1 },
@@ -176,7 +184,7 @@ export class Sky {
       uniforms: this.u,
       vertexShader:
         'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
-      fragmentShader: /* glsl */ `varying vec3 vD; uniform sampler2D uSkyA, uSkyB; uniform vec3 uMapA, uMapB, uTintA, uTintB, uSunDir, uSunColor, uFogCol, uGlow; uniform float uMix, uSunDisc; uniform sampler2D uNoise;\n#include <common>
+      fragmentShader: /* glsl */ `varying vec3 vD; uniform sampler2D uSkyA, uSkyB, uSkyC; uniform vec3 uMapA, uMapB, uMapC, uTintA, uTintB, uTintC, uSunDir, uSunColor, uFogCol, uGlow; uniform float uMix, uCloud, uSunDisc; uniform sampler2D uNoise;\n#include <common>
       vec3 photo(sampler2D t, vec3 m, vec3 d) {
         vec2 uv = vec2(atan(d.z, d.x) * .15915494 + .5 + m.x, (.5 - asin(clamp(d.y, -1., 1.)) * .31830989) / m.y);
         // clouds keep crisp, broken edges although the photograph is small: bend the lookup a little by noise, then filter smoothly
@@ -196,6 +204,7 @@ export class Sky {
       void main() {
         vec3 d = normalize(vD), q = normalize(vec3(d.x, max(d.y, .004), d.z)); float s = max(dot(d, uSunDir), 0.);
         vec3 col = photo(uSkyA, uMapA, q) * uTintA; if (uMix > .001) col = mix(col, photo(uSkyB, uMapB, q) * uTintB, uMix);
+        if (uCloud > .001) col = mix(col, photo(uSkyC, uMapC, q) * uTintC, uCloud);
         // the haze of the land meets the sky without an edge
         vec3 haze = uFogCol + uGlow * pow(s, 6.); col = mix(col, haze, exp(-max(d.y, 0.) * 15.) * .96);
         col += uSunColor * uSunDisc * (smoothstep(.99985, .99996, s) * 30. + pow(s, 1200.) * 2.2) * smoothstep(-.01, .02, d.y);
@@ -215,6 +224,15 @@ export class Sky {
     s.shadow.radius = 2;
     this.setHour(12);
   }
+  /** 0 clear, 1 heavy cloud. */
+  get storm() {
+    return this.cover;
+  }
+  set storm(v: number) {
+    if (Math.abs(v - this.cover) < 0.004) return;
+    this.cover = v;
+    this.blend(...this.last);
+  }
   setHour(h: number) {
     h = ((h % 24) + 24) % 24;
     if (Math.abs(h - this.hour) < 0.002) return;
@@ -228,6 +246,7 @@ export class Sky {
   }
   /** Show one time of day, or the way from one to another. */
   blend(a: SkyId, b: SkyId, k: number) {
+    this.last = [a, b, k];
     k = k * k * (3 - 2 * k);
     const A = PHASE[a],
       B = PHASE[b],
@@ -242,36 +261,50 @@ export class Sky {
     map(a, A, u.uSkyA, u.uMapA.value, u.uTintA.value);
     map(b, B, u.uSkyB, u.uMapB.value, u.uTintB.value);
     u.uMix.value = k;
+    const cloud = THREE.MathUtils.smoothstep(this.cover, 0.08, 0.6);
+    map('storm', PHASE.storm, u.uSkyC, u.uMapC.value, u.uTintC.value);
+    u.uCloud.value = cloud;
     // a cloud covers the sun while it moves on
     const same = a === b ? 1 : Math.min(1, Math.abs(k * 2 - 1) * 1.25),
-      day = same * (1 - this.storm * 0.75);
+      day = same * (1 - cloud * 0.8);
     dirOf(k < 0.5 ? A : B, worldU.uSunDir.value);
     col('sun', this.sun.color);
     this.sun.intensity = num('power') * day;
-    u.uSunDisc.value = day * (k < 0.5 ? (a === 'night' ? 0.25 : 1) : b === 'night' ? 0.25 : 1);
+    u.uSunDisc.value = same * (1 - cloud) ** 2 * (k < 0.5 ? (a === 'night' ? 0.25 : 1) : b === 'night' ? 0.25 : 1);
     worldU.uSunColor.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / 4);
     fogU.uFogSun.value.copy(worldU.uSunDir.value);
     col('fog', u.uFogCol.value);
-    if (this.storm) u.uFogCol.value.lerp(c1.set(PHASE.storm.fog), this.storm * 0.7);
-    this.fog.color.copy(u.uFogCol.value);
-    this.fog.density = 1 / (num('view') * (1 - this.storm * 0.35));
     col('glow', fogU.uFogGlow.value);
     fogU.uFogGlow.value.multiplyScalar(day);
     col('ground', this.ground);
     worldU.uLamp.value = num('lamp');
     farU.uLampOn.value = THREE.MathUtils.smoothstep(num('lamp'), 0.3, 1);
-    this.envIntensity = num('env');
-    this.exposure = num('exposure');
-    const avg = (q: 'top' | 'low', o: THREE.Color) => {
-      const f = (id: SkyId, p: Phase, c: THREE.Color) =>
+    // the eye opens a little under a grey sky
+    this.envIntensity = num('env') * (1 + cloud * 0.1);
+    this.exposure = num('exposure') * (1 + cloud * 0.25);
+    const f = (id: SkyId, p: Phase, q: 'top' | 'low' | 'level', c: THREE.Color) =>
         c
           .set(p.tint)
           .multiply(new THREE.Color(...(SKIES[id][q] as [number, number, number])))
-          .multiplyScalar(p.gain);
-      f(a, A, o).lerp(f(b, B, c2), k);
-    };
-    avg('top', u.uZenith.value);
-    avg('low', u.uHorizon.value);
+          .multiplyScalar(p.gain),
+      lum = (c: THREE.Color) => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722,
+      [top, low] = [u.uZenith.value, u.uHorizon.value];
+    f(a, A, 'top', top).lerp(f(b, B, 'top', c2), k);
+    f(a, A, 'low', low).lerp(f(b, B, 'low', c2), k);
+    this.light = lum(f(a, A, 'level', c1).lerp(f(b, B, 'level', c2), k));
+    if (cloud > 0) {
+      // clouds are as bright as the hour allows, by night and by day
+      const S = PHASE.storm,
+        light = (lum(top) + lum(low)) / (lum(f('storm', S, 'top', c1)) + lum(f('storm', S, 'low', c2)));
+      u.uTintC.value.multiplyScalar(light * 0.85);
+      this.light += (lum(f('storm', S, 'level', c1)) * light * 0.85 - this.light) * cloud;
+      top.lerp(f('storm', S, 'top', c1).multiplyScalar(light * 0.85), cloud);
+      low.lerp(f('storm', S, 'low', c1).multiplyScalar(light * 0.85), cloud);
+      const fog = u.uFogCol.value;
+      fog.lerp(c1.set(S.fog).multiplyScalar((lum(fog) / lum(c2.set(PHASE.day.fog))) * 0.9), cloud * 0.8);
+    }
+    this.fog.color.copy(u.uFogCol.value);
+    this.fog.density = 1 / (num('view') * (1 - cloud * 0.3));
   }
   /** Keep the shadow box around a point, moving in whole texels so edges do not crawl. */
   follow(p: THREE.Vector3) {
@@ -301,11 +334,14 @@ export class Sky {
   }
   /** Reflections and soft light from the sky itself; made again when the sky has changed enough to notice. */
   environment(r: THREE.WebGLRenderer, scene: THREE.Scene, force = false) {
-    scene.environmentIntensity = this.envIntensity;
     const u = this.u,
-      key = `${u.uSkyA.value?.uuid}${u.uSkyB.value?.uuid}${Math.round(u.uMix.value * 6)}`;
+      key = `${u.uSkyA.value?.uuid}${u.uSkyB.value?.uuid}${Math.round(u.uMix.value * 24)}${Math.round(u.uCloud.value * 12)}`;
+    // in between, the light that was collected last grows and fades with the sky, so that dawn does not come in steps
+    scene.environmentIntensity = (this.envIntensity * this.light) / this.envLight;
     if (!force && key === this.envKey) return;
     this.envKey = key;
+    this.envLight = this.light;
+    scene.environmentIntensity = this.envIntensity;
     // kept for the next time: its shaders take long to make
     const e = (this.env ??= {
         maker: new THREE.PMREMGenerator(r),

@@ -133,7 +133,7 @@ export class LastSquad implements Mode, Match {
       { sim, world, loot, rig } = g;
     ui.mode.value = 'squad';
     ui.screen.value = 'game';
-    g.hour(8 + R() * 10.6);
+    g.hour(8 + R() * 10.6, R() < 0.4 ? 0 : R() * 0.62);
     sim.botDuel = 0.5 / this.soft; // rivals still finish each other off at the usual pace
     g.save.data.stats.rounds++;
     // the route: straight over the valley, a little off centre
@@ -211,6 +211,7 @@ export class LastSquad implements Mode, Match {
     this.plane?.removeFromParent();
     this.g.loot.onPick = null;
     this.ring.stop();
+    this.g.world.sky.storm = 0;
     this.g.player.canBuild = true;
     this.g.save.touch();
   }

@@ -41,7 +41,7 @@ const at = (id: string) => {
 type Row = [string, number, number, number?, Partial<Placed>?];
 /** Things that stand on wheels or lie about take on the slope of the ground. */
 const LIE =
-  /^(truck|mrap|jeep|apc|tankwreck|carwreck|car$|cart$|howitzer|sam$|mortar|mg$|crater|rubble|stores|pallet|nest|heliwreck|iso|bladder|barrier|logs)/;
+  /^(truck|mrap|jeep|apc|tankwreck|carwreck|car$|cart$|howitzer|sam$|mortar|mg$|crater|rubble|stores|pallet|nest|heliwreck|iso|bladder|barrier|logs|camonet)/;
 const RAKE = /^(chainlink|drystone|fence|ironfence|wire|sandwall)$/;
 const put = (p: string, x: number, z: number, ry = 0, o: Partial<Placed> = {}) => {
   out.push({ p, x: ox + x, z: oz + z, ry, ...(o.abs ? null : LIE.test(p) ? { lie: true } : RAKE.test(p) ? { rake: true } : null), ...o });
@@ -118,11 +118,11 @@ at('anvil');
     // landing pads
     ['helipad', -30, -24],
     ['helipad', -13, -24],
-    ['heli_parked', -30, -23, 20, { y: 0.06 }],
+    ['heli_parked', -29.5, -22.4, 20, { y: 0.06 }],
     ['windsock', -21.4, -33, 40],
     ['floodlight', -25.5, -32.4, 214],
     ['floodlight', -21.5, -15, 180],
-    ['bladder', -32, -8.4, 0],
+    ['bladder', -32.3, -10.9, 0],
     ['stores', -22, -9, 20],
     ['stores', -18.4, -8.4, 80],
     ['jeep', -12, -8, 100],
@@ -132,12 +132,12 @@ at('anvil');
     ['drum', -26, -12],
     ['drum2', -25.4, -12.6],
     // motor pool
-    ['quonset', 33, -24, 180, { tint: '#d8dccb' }],
+    ['quonset', 32.3, -23.9, 180, { tint: '#d8dccb' }],
     ['mrap', 8.4, -28, 0],
     ['mrap', 13, -28.4, 3],
     ['truck', 18, -28.2, -2],
     ['apc_tan', 23.6, -28, 0],
-    ['camonet', 15, -12, 4],
+    ['camonet2', 13.4, -11.9, 4],
     ['jeep', 13.4, -12, 92],
     ['toolcart', 26.6, -14.6, 40],
     ['toolchest', 28.4, -15.6, 180],
@@ -156,7 +156,7 @@ at('anvil');
     ['dish', 34, 14, 200],
     ['generator', 15, 21.6, 0],
     ['cabin', 34.4, 24, 270, { tint: '#c3c7b1' }],
-    ['iso', 34.6, 32, 90, { tint: '#9aa27f' }],
+    ['iso', 32.4, 32, 90, { tint: '#9aa27f' }],
     ['howitzer', 0, 31, 180],
     ['howitzer', 7.4, 31.6, 184],
     ['sandwall', -0.4, 24.8, 0],
@@ -172,10 +172,10 @@ at('anvil');
     ['gp_tent', -22.6, 31, 0],
     ['sandwall', -14.8, 9, 0],
     ['sandwall', -24.4, 9, 0],
-    ['picnic', -31, 27, 0],
+    ['picnic', -30.6, 27.3, 0],
     ['picnic', -31, 31.4, 4],
-    ['camonet', -32, 29.6, 0],
-    ['supply_point', -36.0, 24, 90, { tag: 'trader' }],
+    ['camonet2', -29.8, 29.9, 0],
+    ['supply_point', -34.9, 23.4, 90, { tag: 'trader' }],
     ['crate', -37.4, 19.6, 10],
     ['crate2', -36.2, 19.2, 60],
     ['bins', -35.6, 34.6, 90],
@@ -187,7 +187,7 @@ at('anvil');
     ['lightpole', -33.6, 19.4, 60],
     ['target', -6, 37, 180],
     ['target', -3, 37, 180],
-    ['notice', 8, -41.4, 180],
+    ['notice', 7.3, -41.3, 180],
   ]);
   ground('path', 0, 2, { w: 78, d: 74, soft: 4, green: 0.5 });
 }
@@ -238,7 +238,7 @@ at('sidings');
     ['iso', 20, -8, 90, { tint: '#6c7f86' }],
     ['iso', 23, -8.2, 90, { tint: '#8d8a6c' }],
     ['iso', 20, -8, 90, { y: 2.62, tint: '#9a6a52' }],
-    ['iso_open', 28, -4.6, 0, { tint: '#6c7f86' }],
+    ['iso_open', 28.7, -4.5, 0, { tint: '#6c7f86' }],
     ['iso', 32, -14, 4, { tint: '#8a5a48' }],
     ['iso', 32, -14, 6, { y: 2.62, tint: '#7a8a76' }],
     ['iso', 25, -15, 2, { tint: '#5f7079' }],
@@ -255,7 +255,7 @@ at('sidings');
     ['sandwall', 13, -14.4, 10],
     ['carwreck', -3, -17, 60],
     ['barrier', 0, -13.6, 80],
-    ['barrier', 1, -8.4, 96],
+    ['barrier', -0.7, -8.6, 96],
     ['floodlight', 14, 2, 210],
     ['floodlight', -30, 8, 120],
     ['generator', 15.6, 1.4, 0],
@@ -308,7 +308,7 @@ at('dam');
   all([
     ['pillbox', 8, 61, 40],
     ['pillbox', -11, -60, 210],
-    ['cabin', 11, -62, 300],
+    ['cabin', 12, -63, 300],
     ['twall', -4, 53, 0],
     ['nest', 4.8, -60.4, 200],
     ['floodlight', -5, -52, 160],
@@ -344,7 +344,7 @@ at('station');
     ['sandwall', 9.6, 9, 60],
     ['jeep_grey', 11, 4.4, 50],
     ['stores', -5, 7.6, 40],
-    ['floodlight', 17, 10, 230],
+    ['floodlight', 17, 12, 230],
     ['floodlight', -18, -5, 100],
     ['radioset', 6.6, 6.4, 200],
     ['drum', -10.4, 12.6],
@@ -391,7 +391,7 @@ oz = 0;
     ['mrap_grey', 116, -325, 252],
     ['apc', 84, -323, 160],
     ['jeep_grey', 141, -316, 200],
-    ['jeep_grey', 138, -360.6, 90],
+    ['jeep_grey', 138, -359.5, 90],
     ['stores', 73, -313, 10, { y: 0.06 }],
     ['stores', 113, -312.6, 90, { y: 0.06 }],
     ['stores', 161, -309, 40],
@@ -418,7 +418,7 @@ oz = 0;
     ['pillbox', 236, -330, 80],
     ['nest', 98, -286, 0],
     ['booth', 97.4, -292, 270],
-    ['boom', 92, -289.6, 0],
+    ['boom', 92, -289.6, 0, { rake: true }],
     ['barrier', 90, -283, 6],
     ['barrier', 94.4, -279, -8],
     ['wire', 103, -285.6, 10],
@@ -438,8 +438,6 @@ oz = 0;
   run('chainlink', [98, -289], [106, -285]);
   run('chainlink', [144, -294], [223, -294]);
   run('chainlink', [223, -294], [225, -336]);
-  run('chainlink', [225, -336], [238, -341]);
-  run('chainlink', [238, -341], [235, -352]);
   run('chainlink', [0, -300], [40, -293]);
   run('chainlink', [0, -300], [-6, -352]);
   ground('path', 120, -331, { w: 236, d: 70, soft: 7 });
@@ -455,7 +453,7 @@ all([
   ['well', -2, -12],
   ['cottage2', 38, 0, 262, { tint: '#f7f1e4' }],
   ['cart', 2, -14, 40],
-  ['haybale', 16, -15, 20],
+  ['haybale', 15.8, -15.1, 20],
   ['haybale', 18.2, -15.6, 25],
   ['haybale', 17, -13.6, 70],
   ['haybale', 0, -30, 80],
@@ -478,14 +476,14 @@ all([
   ['crater', -31, 33],
   ['crater', 20, 28],
   ['silo', 22, -30],
-  ['stores', 3.6, -20.6, 30],
+  ['stores', 2.6, -20.5, 30],
   ['ruin2', 34, -22, 230],
   ['rubble2', 28.6, -18, 40],
   ['lamp', -4, -5.6],
   ['lamp', -36, 6.6],
   ['telegraph', -44, 7, 90],
   ['car', 6, -8.6, 100],
-  ['ladder', 4.6, -20.4, 200],
+  ['ladder', 5.8, -20.9, 200],
   ['bale', 7.4, -19, 40],
 ]);
 loop(
@@ -621,7 +619,7 @@ at('harrow');
     ['clocktower', 19.5, 19, 225, { tag: 'clock' }],
     ['fountain', 0, 0],
     ['cabinet', 45.6, -7.6, 0],
-    ['cabinet', -9.2, 47, 90],
+    ['cabinet', -8.85, 47, 90],
     ['postbox', 9.4, -7.2, 0],
     ['bins', -17.4, 7.6, 180],
     ['bins', 40, 7.6, 180],
@@ -643,15 +641,15 @@ at('harrow');
     ['vault', -40, -36, 90, { tag: 'shelter' }],
     ['cottage2', 48, 34, 250],
     // the old front line runs across the square
-    ['tankwreck', 7, -14.5, 28],
+    ['tankwreck', 5, -14.4, 28],
     ['apc', -30, -2.4, 96],
     ['twall', -13.4, 3.2, 90],
     ['twall', -13.4, -3.2, 90],
     ['nest', 14, 1.4, 262],
     ['nest', -2.4, 14.6, 176],
     ['sandwall', 3.4, 12.4, 6],
-    ['sandwall', -10.6, 8.6, 45],
-    ['sandwall', 9.4, 9.2, 135],
+    ['sandwall', -10.4, 7.1, 45],
+    ['sandwall', 10.3, 10.4, 135],
     ['hesco', 0, 33, 2],
     ['hesco', 33.6, 0.6, 90],
     ['hesco', 1, -33.4, -4],
@@ -664,10 +662,9 @@ at('harrow');
     ['barrier', 28, -2.4, 70],
     ['mg', 14, 0.8, 262],
     ['stores', 11.6, 25, 80],
-    ['stores', -10.4, -11, 40],
-    ['ammobox', -4.8, 15.4, 30],
-    ['camonet', 25.4, 13.4, 0],
-    ['truck_grey', 25.6, 13, 92],
+    ['stores', -11, -11.4, 40],
+    ['ammobox', -5.5, 15.5, 30],
+    ['truck_grey', 24.2, 13.2, 92],
     ['radioset', 13.6, 12, 220],
     ['rubble', -9.6, 31.6, 20],
     ['rubble', 9.8, -40, 80],
@@ -685,8 +682,8 @@ at('harrow');
     ['crater', 27, 26, 60],
     ['floodlight', 9.6, 13.4, 200],
     ['generator', 9.8, 16, 90],
-    ['drum', -9.6, 14],
-    ['drum', -10.2, 14.6],
+    ['drum', 8.6, 17.2],
+    ['drum', 9, 18.1],
     ['tyres', 30.4, -6.4],
   ]);
   for (const s of [-1, 1]) {
@@ -728,7 +725,7 @@ all([
   ['abbey', -6, -6, 52, { tag: 'abbey' }],
   ['vault', 8, -26, 230],
   ['cottage2', 24, 20, 230, { tint: '#d9d5cc' }],
-  ['statue_angel', 14, -16, 220],
+  ['statue_angel', 13.3, -15.9, 220],
   ['statue_angel', -20, 18, 100, { tilt: 7, tiltDir: 30 }],
   ['pier', 13.4, 16.4, 52],
   ['pier', 17.4, 11.3, 52],
@@ -742,17 +739,17 @@ all([
   ['mortar', -27, -9, 110],
   ['sandwall', -22, -17.4, 30],
   ['sandwall', -29.6, -6, 100],
-  ['stores', -21, -10, 70],
+  ['stores', -21.4, -5.2, 70],
   ['stores', -25.6, -4.4, 20],
-  ['camonet', -25, -11, 24],
-  ['gp_tent', -16, 27, 140],
-  ['nest', 24, 13, 70],
+  ['camonet', -28.5, -9.7, 24],
+  ['gp_tent', -13.9, 24.5, 140],
+  ['nest', 24.2, 12, 70],
   ['nest', 12, 29.6, 20],
   ['sandwall', 18.6, 18.4, 52],
   ['jeep_grey', 28.6, 14, 100],
   ['truck_grey', 6, 34, 60],
-  ['wire', 28, 18.6, 60],
-  ['wire', 26, 22, 56],
+  ['wire', 29.9, 19.2, 60],
+  ['wire', 27.8, 23.4, 56],
   ['floodlight', 15, 23, 40],
   ['generator', 13.4, 24.6, 0],
   ['radioset', -4, 21, 20],
@@ -792,7 +789,7 @@ all([
   ['stores', 7.6, -8, 88],
   ['stores', -10, -5.4, 30],
   ['ammobox', -8, -4.6, 60],
-  ['camonet', 3.6, -8, 0],
+  ['camonet2', 6, -7.8, 0],
   ['howitzer_grey', -13, 9, 262],
   ['howitzer_grey', -13.6, 16, 258],
   ['sandwall', -19.4, 9, 90],
@@ -805,7 +802,7 @@ all([
   ['cabin', 10, 18.6, 190],
   ['gp_tent', 0, 21, 180],
   ['shed', 21, 12, 262],
-  ['watchtower', -21, -8, 90],
+  ['watchtower', -23.2, -7.5, 90],
   ['pillbox', -25, 2, 262],
   ['nest', -21, 24, 300],
   ['nest', 6, -24, 180],
@@ -872,7 +869,7 @@ all([
   ['sawmill', -2, -8, 14, { tag: 'mill' }],
   ['logs', 11, -7, 100],
   ['logs', 13.4, -2, 96],
-  ['logs', 11.6, -11.6, 84],
+  ['logs', 11.6, -12.1, 84],
   ['logs', -13, -3, 20],
   ['tent', -14, 8, 120],
   ['tent', -8, 14, 160],
@@ -889,12 +886,11 @@ all([
   ['sandwall', 3, -1.4, 14],
   ['mg', -17, 5, 262],
   ['stores', 1.6, 2.8, 30],
-  ['camonet', 6, 4.6, 60],
   ['radioset', 16.6, 7.6, 280],
   ['ladder', 5.4, -11, 104],
   ['toolchest', 6.6, -9, 104],
   ['barrel', 11.4, 5.6],
-  ['jerrycan', 11.6, 1.8, 0],
+  ['jerrycan', 10.9, 1.9, 0],
   ['drum', 7.6, -13],
   ['lamp', 0, 2.4],
   ['notice', 4, 9.4, 150],
@@ -950,9 +946,9 @@ at('gair');
     ['sandwall', 8.6, 1.6, 0],
     ['sandwall', -8.4, -4, 90],
     ['nest', -6, 40, 340],
-    ['nest', 7, 40.6, 20],
-    ['booth', 6.4, 35, 270],
-    ['boom', 0, 43, 0],
+    ['nest', 8, 38.6, 20],
+    ['booth', 7.3, 36.2, 270],
+    ['boom', 0, 43, 0, { rake: true }],
     ['barrier', -2.6, 48, 0],
     ['barrier', 3, 51, 10],
     ['barrier', -2, 54, -8],
@@ -1003,8 +999,8 @@ all([
   ['nest', -9, 40.6, 350],
   ['nest', 10, 40.6, 14],
   ['nest', -5.6, -4.6, 340],
-  ['nest', 6.6, -4.6, 20],
-  ['booth', 8.8, 34, 270],
+  ['nest', 6.2, -4.9, 20],
+  ['booth', 10, 33.5, 270],
   ['boom', 0, 42.4, 0],
   ['barrier', -3, 46, 20],
   ['barrier', 2.6, 49.4, -8],
@@ -1014,7 +1010,7 @@ all([
   ['radioset', -13.4, 11, 260],
   ['camonet', 16, 10, 24],
   ['watering', -25, 13, 90],
-  ['crater', 9, 22],
+  ['crater', 12.4, 23],
 ]);
 for (const s of [-1, 1]) {
   for (const z of [32, 22]) put('lamp', s * 5, z);
@@ -1034,13 +1030,13 @@ all([
   ['lodge', 7, 7, 300, { tag: 'lodge' }],
   ['firepit', -3, 1.6],
   ['stump', -5, 0],
-  ['nest', -10.4, 5, 300],
+  ['nest', -8.4, 4, 300],
   ['sandwall', -8.4, 10.4, 330],
   ['tent', -4, 8, 160],
-  ['stores', 0.6, 5.6, 40],
+  ['stores', -1.3, 9.4, 40],
   ['radioset', 2, -1.6, 220],
   ['jeep_grey', 10, -2.6, 40],
-  ['logs', 13, -6, 40],
+  ['logs', 13, -12, 40],
   ['lamp', -1, 8],
   ['notice', -12.4, 0.6, 60],
   ['telegraph', 14, 0, 30],
@@ -1072,21 +1068,24 @@ for (const c of CAMPS) {
   // earth walls on three sides, the way in at 205 degrees
   for (const a of c.tier > 2 ? [-28, 4, 36, 68, 100, 262, 294] : [-28, 4, 36, 100, 294]) round(c.tier > 2 ? 'hesco2' : 'hesco', a, 11.4, a);
   round('gp_tent', 12, 4.6, 102);
-  round('camonet', 262, 5, 262);
-  round(c.tier % 2 ? 'jeep_grey' : 'truck_grey', 262, 5, 172);
+  // a jeep under a net, or a truck
+  if (c.tier % 2) {
+    round('camonet2', 256, 6.9, 272);
+    round('jeep_grey', 253, 7.7, 152);
+  } else round('truck_grey', 261, 7.4, 172);
   round('nest', 186, 10.4, 186);
   round('nest', 226, 11, 226);
   if (c.tier > 1) round('mg', 186, 11, 186);
   if (c.tier > 2) round('mortar', 118, 7.4, 118);
   round('watchtower', 140, 9, 300);
-  round('radioset', 330, 7.6, 150);
-  round('stores', 60, 6.4, 330);
-  round('ammobox', 84, 5, r() * 360);
-  round('campfire', 200, 2.4, 0);
+  round('radioset', 326, 8.6, 150);
+  round('stores', 56, 9.1, 130);
+  round('ammobox', 95, 5.6, 20, { lie: true });
+  round('campfire', 144, 3.1, 0);
   round('floodlight', 312, 8.6, 132);
   round('generator', 320, 9.6, 212);
   round('drum', 74, 8.8, 0);
-  round('drum2', 78, 8.4, 0);
+  round('drum2', 80, 8.5, 0);
   round('barrier', 206, 13.6, 206);
   round('wire', 170, 13.2, 170);
   round('wire', 242, 13.4, 242);
@@ -1116,7 +1115,7 @@ all([
   ['campfire', -88, 243],
   ['lodge', -256, -160, 120],
   ['logs', -262, -166, 30],
-  ['stump', -250, -164],
+  ['stump', -249.4, -163.6],
   ['pillbox', -330, 304, 70],
   ['pillbox', 143, 48, 230],
   ['pillbox', -36, -127, 340],
@@ -1125,21 +1124,20 @@ all([
   // what the last convoy left behind
   ['truck_tan', 24, 172, 214, { tint: '#8d8378' }],
   ['mrap', 14, 142, 196, { tint: '#6d675f' }],
-  ['crater', 20, 160],
+  ['crater', 15, 162],
   ['crater', 6, 128, 60],
   ['tankwreck', -30, 6, 250],
   ['carwreck', 58, 8, 120],
   ['carwreck', -104, -10, 70],
   ['tankwreck', 58, -26, 90],
-  ['crater', 70, -20],
-  ['crater', 52, 14, 100],
+  ['crater', 74, -28],
   ['crater', -72, 8, 20],
   ['carwreck', 152, 262, 100],
   ['carwreck', -198, 222, 30],
   ['tankwreck', 224, -112, 120],
   ['crater', 212, -84, 40],
   ['carwreck', 10, -204, 14],
-  ['crater', 24, -168, 0],
+  ['crater', 20, -171, 0],
   ['jeep_grey', 262, 196, 200],
   ['barrier', 6, 92, 0],
   ['barrier', 10.6, 96, 10],
@@ -1150,7 +1148,7 @@ run('drystone', [168, 250], [196, 242]);
 run('drystone', [104, 262], [128, 268]);
 run('drystone', [18, 96], [20, 132]);
 run('drystone', [-6, 74], [-4, 104]);
-run('fence', [-44, 202], [-72, 194]);
+run('fence', [-44, 207], [-72, 199]);
 run('fence', [64, 20], [96, 34]);
 run('drystone', [-74, -14], [-108, -26]);
 run('drystone', [30, -66], [36, -100]);
@@ -1170,6 +1168,42 @@ for (const [x, z] of [
   [200, 256],
 ])
   put('telegraph', x, z, (x * 7 + z * 3) % 20);
+
+// This list knows no heights. Measured against the finished ground, these stood badly: nobody runs a fence up a rock face, so
+// those pieces are left out, and what hung in the air on one side is set down by so many metres.
+const CLIFF: [string, number, number][] = [
+  ['chainlink', -304.8, -299.2],
+  ['chainlink', -301.7, -301.7],
+  ['chainlink', -295.8, -312],
+  ['chainlink', -295.1, -316],
+  ['ironfence', -229.4, -109.3],
+  ['ironfence', -244.4, -111.3],
+  ['fence', -245, -264.3],
+  ['fence', -241.4, -262.4],
+  ['fence', -238.4, -259.7],
+  ['wire', -292.9, -198.6],
+];
+const LOWER: [string, number, number, number][] = [
+  ['relay', 146, -222, 0.25],
+  ['sandwall', -308.4, -309, 0.25],
+  ['wire', -300.5, -212.2, 0.25],
+  ['booth', 325.3, -263.8, 0.2],
+  ['chainlink', 221, -294, 0.2],
+  ['chainlink', 217.1, -294, 0.2],
+  ['wire', -128.3, -100.5, 0.2],
+  ['heliwreck', -125, -193, 0.15],
+  ['ironfence', -240.6, -110.8, 0.15],
+  ['hesco2', 10, 288, 0.15],
+  ['telegraph', 150, -68, 0.2],
+  ['ironfence', -233.1, -109.8, 0.15],
+];
+const the = (p: string, x: number, z: number) => {
+  const i = out.findIndex((o) => o.p === p && Math.hypot(o.x - x, o.z - z) < 0.5);
+  if (i < 0) throw new Error(`no ${p} at ${x}, ${z}`);
+  return i;
+};
+for (const [p, x, z, d] of LOWER) out[the(p, x, z)].y = (out[the(p, x, z)].y ?? 0) - d;
+for (const [p, x, z] of CLIFF) out.splice(the(p, x, z), 1);
 
 export const LAYOUT: Placed[] = out;
 export const GROUND: Patch[] = patches;

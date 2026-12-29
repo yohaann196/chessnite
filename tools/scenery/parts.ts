@@ -715,6 +715,17 @@ export function stairs(
       side,
       { cut: false },
     );
+    // the side of the step
+    if (k.lod < 2)
+      for (const s of [-1, 1]) {
+        const x = (s * w) / 2,
+          q: V3[] = [
+            [x, i * r, z],
+            [x, (i + 1) * r, z - g],
+            [x, (i + 1) * r, z],
+          ];
+        k.poly(s > 0 ? q : q.reverse(), side, { cut: false });
+      }
   }
   for (const s of [-1, 1]) {
     const x = (s * w) / 2,

@@ -222,12 +222,12 @@ export const wire: Plan = (k) => {
     if (k.lod === 0 && i % 2 === 0) k.box([0.05, 0.012, 0.004], b, g, { cut: false, ry: i * 40, rz: i * 25 });
     a = b;
   }
-  for (const x of [-1.9, 1.9]) k.rod([x, -0.3, 0], [x, 1.15, 0], 0.022, P('rust', '#8d6d5c'), 5);
+  for (const x of [-1.9, 1.9]) k.rod([x, -0.7, 0], [x, 1.15, 0], 0.022, P('rust', '#8d6d5c'), 5);
 };
 export const chainlink: Plan = (k) => {
     const g = P('plating', '#b4b7b4'),
       H = 2.4;
-    for (const x of [-2, 2]) k.rod([x, -0.5, 0], [x, H, 0], 0.035, g, k.lod ? 5 : 8);
+    for (const x of [-2, 2]) k.rod([x, -0.9, 0], [x, H, 0], 0.035, g, k.lod ? 5 : 8);
     if (k.lod < 2) for (const x of [-2, 2]) k.rod([x, H, 0], [x, H + 0.32, 0.3], 0.022, g, 5);
     k.rod([-2, H - 0.05, 0], [2, H - 0.05, 0], k.lod ? 0.03 : 0.022, g, 5);
     if (k.lod === 0) {
@@ -2645,23 +2645,27 @@ export const ruin1 = wreck(
     { seed: 31, stack: 6.9, out: P('stucco', '#cfc3ab'), rooms: ['#c9c1ae', '#b99f8c'], side: 1 },
   );
 /** Net on four poles: patches of cloth that let half of the sun through. */
-export const camonet: Plan = (k) => {
-  const S = 4.4,
-    n = [22, 14, 7][k.lod],
+/** A net on posts: `size` from the middle to a post, `up` high. Without the post in the middle there is room for a vehicle. */
+const net = (k: Kit, size: number, up: number, middle: boolean) => {
+  const S = size,
+    n = Math.round(([22, 14, 7][k.lod] * size) / 4.4),
     h = (x: number, z: number) =>
-      3.1 -
+      up -
       0.55 * (1 - Math.abs(x / S) ** 2) * 0 -
       0.7 * Math.sin((((x / S + 1) / 2) * Math.PI) % Math.PI) * Math.sin((((z / S + 1) / 2) * Math.PI) % Math.PI) * 0.55 -
       (Math.max(Math.abs(x), Math.abs(z)) > S - 0.01 ? 0.12 : 0);
   for (const a of [-1, 1])
     for (const b of [-1, 1]) {
-      k.rod([a * S, 0, b * S], [a * S, 3.14, b * S], 0.035, P('paint', '#5a5a45'), 6);
-      k.rod([a * S, 3.1, b * S], [a * (S + 1.7), 0, b * (S + 1.7)], 0.007, P('flat', '#8f8a70'), 3);
-      k.cbox([0.08, 3.1, 0.08], [a * S, 1.55, b * S]);
+      // both go on into the ground, for uneven places
+      k.rod([a * S, -0.9, b * S], [a * S, up + 0.04, b * S], 0.035, P('paint', '#5a5a45'), 6);
+      if (middle) k.rod([a * S, up, b * S], [a * (S + 2.2), -0.91, b * (S + 2.2)], 0.007, P('flat', '#8f8a70'), 3);
+      k.cbox([0.08, up, 0.08], [a * S, up / 2, b * S]);
     }
-  k.rod([0, 0, 0], [0, 3.2, 0], 0.04, P('paint', '#5a5a45'), 6);
-  k.cbox([0.08, 3.1, 0.08], [0, 1.55, 0]);
-  const lie = (x: number, z: number) => h(x, z) + 0.3 * Math.max(0, 1 - Math.hypot(x, z) / 1.6),
+  if (middle) {
+    k.rod([0, -0.9, 0], [0, up + 0.1, 0], 0.04, P('paint', '#5a5a45'), 6);
+    k.cbox([0.08, up, 0.08], [0, up / 2, 0]);
+  }
+  const lie = (x: number, z: number) => h(x, z) + (middle ? 0.3 : 0) * Math.max(0, 1 - Math.hypot(x, z) / 1.6),
     cord = P('flat', '#6d6a50');
   // cords, every other one farther away
   if (k.lod < 2)
@@ -2697,6 +2701,10 @@ export const camonet: Plan = (k) => {
       k.poly([q[0], ...q.slice(1).reverse()], P('cloth', tone, { u: 1.2 }), { cut: false, nor: [0, 1, 0] });
     }
 };
+/** For people and guns, for a jeep, for a truck. */
+export const camonet: Plan = (k) => net(k, 4.4, 3.1, true),
+  camonet2: Plan = (k) => net(k, 3.3, 3.2, false),
+  camonet3: Plan = (k) => net(k, 4.6, 4.1, false);
 /** Goods shed by the line: brick, big doors to the platform and to the yard. */
 export const depot: Plan = (k) => {
   const X = 11,

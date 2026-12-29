@@ -113,6 +113,8 @@ export class Campaign extends Field {
   private patrolT = 50;
   private dropT = 260;
   private chatT = 90;
+  /** hours that have passed since the sky was last changed */
+  private clock = 0;
   private cloud = 0;
   private cloudTo = 0.1;
   private place = '';
@@ -1116,10 +1118,12 @@ export class Campaign extends Field {
     }
     if (!me.alive) return;
     // a day in three quarters of an hour, and clouds that come and go
-    const h = g.world.sky.hour + (dt * 24) / DAY;
+    this.clock += (dt * 24) / DAY;
     this.cloud += Math.max(-dt * 0.012, Math.min(dt * 0.012, this.cloudTo - this.cloud));
-    g.world.sky.storm = this.cloud;
-    if (!this.dark) g.hour(h % 24);
+    if (!this.dark && this.clock > 0.004) {
+      g.hour((g.world.sky.hour + this.clock) % 24, this.cloud);
+      this.clock = 0;
+    }
     this.roads(dt);
     this.stray(dt);
     this.banter(dt);

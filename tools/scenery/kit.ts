@@ -69,6 +69,7 @@ export interface Built {
   name: string;
   lods: Mesh[];
   /** faces given a second side and faces turned round, for each level of detail */ healed: number[][];
+  /** slots closed after lifting, for each level of detail */ sealed: number[];
   /** what was put on what in the finest level because both shared a plane */ laid: Kit['laid'];
   col: { pos: Float32Array; index: Uint32Array } | null;
   spots: Spot[];
@@ -93,12 +94,14 @@ export class Kit {
   readonly spots: Spot[] = [];
   readonly lamps: { at: THREE.Vector3; r: number }[] = [];
   readonly glims: Glim[] = [];
+  private cores: Core[] = [];
   private m = new THREE.Matrix4();
   private nm = new THREE.Matrix3();
   private count = 0;
   /** colliders are only made once */
   solid = true;
   healed = [0, 0];
+  sealed = 0;
   /** Mud thrown up from the road: everything below this height takes on its colour. */
   mud: { to: number; c: THREE.Color } | null = null;
   /** Walls of cloth: this share of the daylight comes through them. */
@@ -514,11 +517,14 @@ export class Kit {
     };
     this.at(cx, cy, cz, o.ry ?? 0, go, o.rx, o.rz);
   }
-  /** Round things: cylinders, cones, pots. `prof` is (radius, height) from the bottom up. Coarser levels get fewer sides by themselves. */
+  /**
+   * Round things: cylinders, cones, pots. `prof` is (radius, height) from the bottom up, `paint` one for everything or one for
+   * each stretch between two points of it. Coarser levels get fewer sides by themselves.
+   */
   lathe(
     prof: [number, number][],
     [x, y, z]: V3,
-    paint: Paint,
+    paint: Paint | Paint[],
     seg = 16,
     o: { col?: boolean; rx?: number; rz?: number; ry?: number; hard?: boolean; arc?: [number, number]; cut?: boolean } = {},
   ) {
@@ -561,7 +567,7 @@ export class Kit {
               if (r1 > 1e-5) t.push(b, b + 3, b + 1);
             }
           }
-          this.mesh(vs, t, paint, o.cut);
+          this.mesh(vs, t, Array.isArray(paint) ? paint[i] : paint, o.cut);
           v0 += len;
         }
         if (o.col) {
@@ -648,6 +654,17 @@ export class Kit {
   }
 
   // ------------------------------------------------------------------ colliders
+  /**
+   * Floors of a house where nobody ever gets in, from corner to corner of the outer walls. Those need no inner side; a dark
+   * block keeps the sky from shining through the finest cracks between them. `t` is as deep as the windows go.
+   */
+  core([x0, y0, z0]: V3, [x1, y1, z1]: V3, t: number) {
+    this.cores.push({ back: this.m.clone().invert(), box: new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)) });
+    const d = t + 0.04;
+    this.box([x1 - x0 - d * 2, y1 - y0 - 0.1, z1 - z0 - d * 2], [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], P('flat', '#121315'), {
+      cut: false,
+    });
+  }
   cbox([sx, sy, sz]: V3, [cx, cy, cz]: V3) {
     if (!this.solid) return;
     const b = this.cp.length / 3;
@@ -1017,7 +1034,7 @@ export class Kit {
     const g = new THREE.BufferGeometry(),
       ix: number[] = [];
     for (let i = 0; i < this.tri.length; i += 4)
-      if (films || !this.thin.has(this.by[i / 4])) ix.push(this.tri[i], this.tri[i + 1], this.tri[i + 2]);
+      if (films || !this.thin.has(Math.abs(this.by[i / 4]))) ix.push(this.tri[i], this.tri[i + 1], this.tri[i + 2]);
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setIndex(ix);
     return g;
@@ -1028,7 +1045,7 @@ export class Kit {
    */
   heal(ground: boolean) {
     const crossed = this.uncross();
-    const eye = new Backs(this.geometry(), ground),
+    const eye = new Backs(this.geometry(), ground, this.cores),
       { p, tri } = this,
       t = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()],
       n = new THREE.Vector3(),
@@ -1090,8 +1107,9 @@ export class Kit {
         tri[i + 2] = b;
         turned++;
       } else {
+        // the minus marks it as the back of its piece
         tri.push(a, c, b, tri[i + 3]);
-        this.by.push(this.by[i / 4]);
+        this.by.push(-this.by[i / 4]);
         two++;
       }
     }
@@ -1133,7 +1151,7 @@ export class Kit {
    * one is in front, and from far away not even when there are millimetres between them. The upper one is lifted until it
    * can; of two at the same height that is the one built later.
    */
-  settle() {
+  settle(ground: boolean) {
     let size = 0;
     for (let h = 0; h < 3; h++) {
       let [lo, hi] = [1e9, -1e9];
@@ -1223,7 +1241,8 @@ export class Kit {
         for (let j = i + 1; j < list.length; j++) {
           const b = faces[list[j]];
           if (b.lo >= a.hi) break;
-          if (groups[a.g].by === groups[b.g].by || a.n[0] * b.n[0] + a.n[1] * b.n[1] + a.n[2] * b.n[2] < 0.9994) continue;
+          if (Math.abs(groups[a.g].by) === Math.abs(groups[b.g].by) || a.n[0] * b.n[0] + a.n[1] * b.n[1] + a.n[2] * b.n[2] < 0.9994)
+            continue;
           const id = list[i] < list[j] ? list[i] * 1e6 + list[j] : list[j] * 1e6 + list[i];
           if (tried.has(id)) continue;
           tried.add(id);
@@ -1270,7 +1289,9 @@ export class Kit {
     for (const { a, b, area, gap, at, odd } of pairs.values()) {
       if (area < LEAST / 5) continue;
       const same = Math.abs(gap) < 0.0022,
-        later = groups[b].by > groups[a].by,
+        // the back of a sheet gives way to a face that was made to be seen
+        [i, j] = [groups[a].by, groups[b].by],
+        later = i < 0 && j < 0 ? j < i : j > i,
         top = same ? later : gap > 0;
       lies.push(top ? [a, b, gap] : [b, a, -gap]);
       if (same && odd) {
@@ -1309,6 +1330,7 @@ export class Kit {
             if (l) l.push(m);
             else moves.set(t, [m]);
           }
+    const was = p.slice();
     for (const [k, l] of moves) {
       const m: V3 = [0, 0, 0];
       for (let r = 0; r < 4; r++)
@@ -1318,7 +1340,131 @@ export class Kit {
         }
       for (let i = 0; i < 3; i++) p[k * 3 + i] += m[i];
     }
+    this.sealed = this.seal(was, ground);
     return moves.size;
+  }
+  /**
+   * A piece that was lifted has parted from the ones it was joined to along an edge: the ground floor of a wall from the floor
+   * above it, a sheet from its own back. Through the slot one would see right through a house. A narrow strip closes it, unless
+   * nobody can look there or there is something else right behind.
+   */
+  private seal(was: number[], ground: boolean) {
+    interface Edge {
+      part: number;
+      /** of the triangle: where it starts in the list */ i: number;
+      a: number;
+      b: number;
+      /** along the line, from … to; the second is less than the first for one that runs the other way */ s: number;
+      e: number;
+      done: [number, number][];
+    }
+    const { p, n, uv, c, d, tri, by } = this,
+      spot = (k: number) => [0, 1, 2].map((h) => Math.round(was[k * 3 + h] * 2e4)).join(),
+      names = new Map<number, string>(),
+      name = (k: number) => names.get(k) ?? names.set(k, spot(k)).get(k)!,
+      edges = new Map<string, [number, number, number, number]>(),
+      lines = new Map<string, Edge[]>(),
+      shift = (k: number) => Math.hypot(p[k * 3] - was[k * 3], p[k * 3 + 1] - was[k * 3 + 1], p[k * 3 + 2] - was[k * 3 + 2]),
+      LEAST = [6e-4, 2e-3, 6e-3][this.lod],
+      SHORT = [0.06, 0.3, 0.9][this.lod],
+      DEEP = [0.05, 0.12, 0.4][this.lod],
+      end = tri.length;
+    for (let i = 0; i < end; i += 4)
+      for (let k = 0; k < 3; k++) {
+        const [a, b] = [tri[i + k], tri[i + ((k + 1) % 3)]],
+          part = by[i / 4],
+          back = `${part}:${name(b)}>${name(a)}`;
+        // an edge that a piece has twice is inside it
+        if (edges.has(back)) edges.delete(back);
+        else edges.set(`${part}:${name(a)}>${name(b)}`, [part, i, a, b]);
+      }
+    for (const [part, i, a, b] of edges.values()) {
+      const u = [0, 1, 2].map((h) => was[b * 3 + h] - was[a * 3 + h]),
+        l = Math.hypot(...u);
+      if (l < SHORT) continue;
+      const lead = u.find((x) => Math.abs(x) > l * 1e-3)!,
+        w = u.map((x) => x / (lead < 0 ? -l : l)),
+        at = (k: number) => w[0] * was[k * 3] + w[1] * was[k * 3 + 1] + w[2] * was[k * 3 + 2],
+        [s, e] = [at(a), at(b)],
+        key = `${w.map((x) => Math.round(x * 100 + 0.23))},${[0, 1, 2].map((h) => Math.round((was[a * 3 + h] - w[h] * s) * 40 + 0.31))}`,
+        list = lines.get(key),
+        me: Edge = { part, i, a, b, s, e, done: [] };
+      if (list) list.push(me);
+      else lines.set(key, [me]);
+    }
+    let strips = 0,
+      eye: Backs | null = null;
+    const on = (g: Edge, x: number, h: number, q: number[]) => {
+      const t = (x - g.s) / (g.e - g.s);
+      return q[g.a * 3 + h] * (1 - t) + q[g.b * 3 + h] * t;
+    };
+    for (const list of lines.values()) {
+      if (list.length < 2 || !list.some((g) => shift(g.a) > LEAST || shift(g.b) > LEAST)) continue;
+      for (let x = 0; x < list.length; x++)
+        for (let y = x + 1; y < list.length; y++) {
+          const [f, g] = [list[x], list[y]];
+          if (f.part === g.part || f.e > f.s === g.e > g.s) continue;
+          let spans: [number, number][] = [
+            [Math.max(Math.min(f.s, f.e), Math.min(g.s, g.e)), Math.min(Math.max(f.s, f.e), Math.max(g.s, g.e))],
+          ];
+          for (const [lo, hi] of [...f.done, ...g.done])
+            spans = spans.flatMap(([u, v]): [number, number][] =>
+              hi <= u || lo >= v
+                ? [[u, v]]
+                : [
+                    [u, lo],
+                    [hi, v],
+                  ],
+            );
+          for (const [lo, hi] of spans) {
+            if (hi - lo < SHORT) continue;
+            const far = (q: number[]) =>
+              Math.max(...[lo, hi].map((v) => Math.hypot(...[0, 1, 2].map((h) => on(f, v, h, q) - on(g, v, h, q)))));
+            if (far(was) > 6e-4 || far(p) < LEAST) continue;
+            // round the slot the way that continues both faces
+            const [from, to] = f.e > f.s ? [lo, hi] : [hi, lo],
+              q = [
+                [f, to],
+                [f, from],
+                [g, from],
+                [g, to],
+              ] as [Edge, number][],
+              v = q.map(([r, t]) => [0, 1, 2].map((h) => on(r, t, h, p))),
+              [i, j] = [[0, 1, 2].map((h) => v[1][h] - v[0][h]), [0, 1, 2].map((h) => v[2][h] - v[1][h] + v[3][h] - v[0][h])],
+              m = [i[1] * j[2] - i[2] * j[1], i[2] * j[0] - i[0] * j[2], i[0] * j[1] - i[1] * j[0]],
+              l = Math.hypot(...m);
+            f.done.push([lo, hi]);
+            g.done.push([lo, hi]);
+            if (l < 1e-9) continue;
+            eye ??= new Backs(this.geometry(), ground, this.cores);
+            const up = new THREE.Vector3(m[0] / l, m[1] / l, m[2] / l),
+              seen = [0.5, 0.1, 0.9, 0.3, 0.7].some((x) =>
+                [0.5, 0.2, 0.8].some((y) => {
+                  const w = [(1 - x) * (1 - y), x * (1 - y), x * y, (1 - x) * y],
+                    [a, b, c] = [0, 1, 2].map((h) => v.reduce((s, r, i) => s + r[h] * w[i], 0)),
+                    at = new THREE.Vector3(a, b, c);
+                  return eye!.hollow(at, up, DEEP) && eye!.open(at, up) > 0;
+                }),
+              );
+            if (!seen) continue;
+            const k = p.length / 3,
+              t = (x: number) => (x - f.s) / (f.e - f.s);
+            for (let r = 0; r < 4; r++) {
+              const z = t(q[r][1]);
+              p.push(...v[r]);
+              n.push(m[0] / l, m[1] / l, m[2] / l);
+              c.push(c[f.a * 3], c[f.a * 3 + 1], c[f.a * 3 + 2]);
+              uv.push(uv[f.a * 2] * (1 - z) + uv[f.b * 2] * z, uv[f.a * 2 + 1] * (1 - z) + uv[f.b * 2 + 1] * z);
+              d.push(d[f.a * 2], d[f.a * 2 + 1]);
+            }
+            const cut = hi - lo > 1.2 ? tri[f.i + 3] : 0;
+            tri.push(k, k + 1, k + 2, cut, k, k + 2, k + 3, cut);
+            by.push(f.part, f.part);
+            strips++;
+          }
+        }
+    }
+    return strips;
   }
   /** Bake how much sky every corner sees and how much lamp light reaches it, then weld. */
   finish(limit: number, shade: Shade, rays: number): Mesh {
@@ -1405,6 +1551,7 @@ export class Kit {
   }
 }
 const _p = new THREE.Vector3(),
+  _q = new THREE.Vector3(),
   _n = new THREE.Vector3(),
   _c = new THREE.Color(),
   OTHER = [
@@ -1530,6 +1677,11 @@ const CORNERS = [
   [0.15, 0.15, 0.7],
 ];
 /** Tells from which side the faces of one shape can be looked at. */
+/** A space that nobody can look into, in the frame it was made in. */
+interface Core {
+  back: THREE.Matrix4;
+  box: THREE.Box3;
+}
 class Backs {
   private bvh: MeshBVH;
   private ray = new THREE.Ray();
@@ -1537,7 +1689,9 @@ class Backs {
   private dirs: THREE.Vector3[] = [];
   private floor: number;
   /** a gap as wide as this counts in full */ private room: number;
-  constructor(g: THREE.BufferGeometry, ground: boolean) {
+  private cores: Core[];
+  constructor(g: THREE.BufferGeometry, ground: boolean, cores: Core[]) {
+    this.cores = cores;
     this.bvh = new MeshBVH(g, { strategy: SAH, targetLeafSize: 6 } as never);
     g.computeBoundingBox();
     this.room = THREE.MathUtils.clamp(g.boundingBox!.getSize(new THREE.Vector3()).length() * 0.2, 0.2, 1.2);
@@ -1558,17 +1712,37 @@ class Backs {
     this.ray.direction.copy(n);
     return (this.bvh.raycast(this.ray, THREE.DoubleSide, 0, 0.0205) as THREE.Intersection[]).some((h) => h.face!.normal.dot(n) < -0.5);
   }
+  /** Whether a point is in there, give or take so many metres. */
+  private within(c: Core, p: THREE.Vector3, more: number) {
+    const { min, max } = c.box,
+      q = _q.copy(p).applyMatrix4(c.back);
+    return q.x > min.x - more && q.x < max.x + more && q.y > min.y - more && q.y < max.y + more && q.z > min.z - more && q.z < max.z + more;
+  }
+  /** Whether one who looks in at this spot, against its normal, sees nothing nearer than that. */
+  hollow(p: THREE.Vector3, n: THREE.Vector3, deep: number) {
+    this.q.setFromUnitVectors(Z, n);
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI) / 2,
+        r = i ? 0.75 : 0;
+      this.ray.direction.set(Math.cos(a) * r, Math.sin(a) * r, -Math.sqrt(1 - r * r)).applyQuaternion(this.q);
+      this.ray.origin.copy(p).addScaledVector(this.ray.direction, 2e-4);
+      if (!this.bvh.raycastFirst(this.ray, THREE.FrontSide, 0, deep)) return true;
+    }
+    return false;
+  }
   /** How much of the half space above a point is room where somebody could be: 0 inside something solid. */
   open(p: THREE.Vector3, n: THREE.Vector3) {
     this.q.setFromUnitVectors(Z, n);
     this.ray.origin.copy(p).addScaledVector(n, 0.004);
-    const y = this.ray.origin.y;
+    const y = this.ray.origin.y,
+      shut = this.cores.find((c) => this.within(c, this.ray.origin, -0.002));
     let s = 0;
     for (const v of this.dirs) {
       const d = this.ray.direction.copy(v).applyQuaternion(this.q),
         g = d.y < -1e-3 ? (y - this.floor) / -d.y : 1e9,
         h = this.hit(400);
       if (h && h.distance < g) {
+        if (shut && this.within(shut, h.point, 0.01)) continue;
         if (h.face!.normal.dot(d) < 0 && h.distance > this.room * 0.1) s += Math.min(1, h.distance / this.room);
       } else if (g > 1e8) s++;
       else if (y - this.floor > 1.2 && g > 1) s++;
@@ -1649,7 +1823,7 @@ export function build(
     k.solid = l === 0;
     plan(k);
     k.healed = k.heal(o.ground !== false);
-    k.settle();
+    k.settle(o.ground !== false);
     return k;
   });
   const shade = new Shade(kits[0].geometry(false), kits[0].lamps, o.ground !== false),
@@ -1662,6 +1836,7 @@ export function build(
     lods,
     healed: kits.map((q) => q.healed),
     laid: k.laid,
+    sealed: kits.map((q) => q.sealed),
     col: k.ci.length ? { pos: Float32Array.from(k.cp), index: Uint32Array.from(k.ci) } : null,
     spots: k.spots,
   };

@@ -56,9 +56,7 @@ export class Operation extends Field {
     super.enter();
     const { g, op } = this,
       { x, z } = { x: op.lz.at[0], z: op.lz.at[1] };
-    g.hour(op.hour);
-    g.world.sky.storm = op.cloud * 0.8;
-    g.fx.sky(g.world.sky);
+    g.hour(op.hour, op.cloud * 0.8);
     g.save.data.stats.ops++;
     this.me = spawnPlayer(g, x, z, undefined, { train: true });
     this.me.data.keep = true;

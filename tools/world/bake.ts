@@ -424,7 +424,7 @@ log('roads');
 
 // ---------------------------------------------------------------- 4. level ground under buildings
 const SMALL =
-  /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat|hesco2?|twall|nest|sandwall|wire|chainlink|chaingate|boom|crater|rubble2?|pallet|stores|truck\w*|mrap\w*|jeep\w*|apc|tankwreck|carwreck|howitzer|mortar|sam|mg|relay|windsock|signal|radioset|maptable|opsdesk|cot|heliwreck|heli_parked|mast|camonet|lightpole|supply_point|buffer|shunter|boxcar|tanker|flatcar|barrier|iso|iso_open|uav|airlifter|dish)$/;
+  /^(footbridge|pier|hedge|cart|haybale|reel|minecart|logs|sandbags|lobsterpots|fence|picket|ironfence|drystone|gate|track|seat|hesco2?|twall|nest|sandwall|wire|chainlink|chaingate|boom|crater|rubble2?|pallet|stores|truck\w*|mrap\w*|jeep\w*|apc|tankwreck|carwreck|howitzer|mortar|sam|mg|relay|windsock|signal|radioset|maptable|opsdesk|cot|heliwreck|heli_parked|mast|camonet\d?|lightpole|supply_point|buffer|shunter|boxcar|tanker|flatcar|barrier|iso|iso_open|uav|airlifter|dish)$/;
 interface Rect {
   x: number;
   z: number;
@@ -503,7 +503,7 @@ const gentle = (x: number, z: number, g: number, max: number) => {
           n++;
         }
     h /= n;
-    const [a, b] = gentle(c.x, c.z, 9, 0.12),
+    const [a, b] = gentle(c.x, c.z, 9, 0.07),
       o = { x: c.x, z: c.z, c: 1, s: 0, x0: 0, x1: 0, z0: 0, z1: 0 };
     eachCell(o, 16.5, N, 1, 0, (i, j, d) => {
       const q = j * N + i;

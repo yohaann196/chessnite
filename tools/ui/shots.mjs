@@ -17,11 +17,12 @@ const [base = 'http://localhost:5199', ...only] = process.argv.slice(2),
   out = resolve(process.env.OUT ?? fileURLToPath(new URL('../../docs/images', import.meta.url)));
 mkdirSync(out, { recursive: true });
 
-/** Places: where the camera stands and looks, at what hour, and who walks past it. */
+/** Places: where the camera stands and looks, at what hour, under how much cloud, and who walks past it. */
 const PLACES = {
   town: {
     page: 'mode=operation&op=market&outfit=mulan',
     hour: 9,
+    cloud: 0.4,
     eye: [0.7, 18, -4.7],
     look: [0.2, 18.3, -13.5],
     fov: 42,
@@ -62,7 +63,7 @@ async function arrange(s) {
     ui.talk.value?.next?.();
     g.step(1 / 30, 15, false);
   }
-  g.hour(s.hour);
+  g.hour(s.hour, s.cloud ?? 0);
   g.overlay.show = false;
   g.rig.shot = { pos: new V(...s.eye), look: new V(...s.look), fov: s.fov };
   g.rig.shotK = 0;

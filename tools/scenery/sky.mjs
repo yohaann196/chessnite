@@ -40,6 +40,18 @@ await Promise.all(
           for (let x = 0; x < W; x++) for (let q = 0; q < 3; q++) s[q] += Math.min(8, data[(y * W + x) * C + q] * gain);
         return s.map((v) => +(v / ((z - a) * W)).toFixed(4));
       },
+      // what a level surface under it receives: high parts of the sky count for more than low ones
+      level = () => {
+        const s = [0, 0, 0];
+        let n = 0;
+        for (let y = 0; y < H / 2; y++) {
+          const e = ((y + 0.5) / H) * Math.PI,
+            w = Math.sin(e) * Math.cos(e);
+          for (let x = 0; x < W; x++) for (let q = 0; q < 3; q++) s[q] += w * Math.min(8, data[(y * W + x) * C + q] * gain);
+          n += w * W;
+        }
+        return s.map((v) => +(v / n).toFixed(4));
+      },
       px = Buffer.alloc(W * rows * 3);
     for (let i = 0; i < W * rows; i++)
       for (let q = 0; q < 3; q++) px[i * 3 + q] = Math.round(255 * (Math.min(8, data[i * C + q] * gain) / 8) ** (1 / 2.4));
@@ -54,6 +66,7 @@ await Promise.all(
       horizon: avg(Math.round(87 * deg), Math.round(89.6 * deg)),
       low: avg(Math.round(70 * deg), Math.round(84 * deg)),
       top: avg(0, Math.round(45 * deg)),
+      level: level(),
     };
     console.log(id, `${W}x${rows}`, (o.size / 1024).toFixed(0), 'KB', JSON.stringify(info[id]));
   }),

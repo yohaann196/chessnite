@@ -504,6 +504,8 @@ const cases = {
     const s = await p.state();
     p.check('and ends on firm ground', s.ground && s.hp > 0 && s.mode === 'operation', s);
     p.check('two others are there', await p.eval(() => game.ui.team.value.length === 2));
+    const grey = await p.eval(() => game.app.game.world.sky.u.uCloud.value);
+    p.check('the sky is as grey as the briefing said', grey > 0.8, grey);
     p.check('the orders are on screen', (await p.page.locator('.hud .task').count()) === 1);
     await p.shot('landed');
     await sights(p, 'the picture');
@@ -612,12 +614,15 @@ const cases = {
     await p.shot('loch');
     const s = await p.state();
     p.check('one comes out of the water', s.mode === 'campaign' && s.hp > 0 && s.move === 'swim', s);
+    const clock = () => p.eval(() => game.app.game.world.sky.hour),
+      early = await clock();
     const goal = await p.eval(() => {
       const w = game.app.game.mode.runner.ways()[0];
       return { x: w.x, z: w.z };
     });
     const d = await p.walk(goal.x, goal.z, 12, 60);
     p.check('swimming and walking gets to the shore', d < 13, d);
+    p.check('meanwhile the clock goes on', (await clock()) - early > 0.05, [early, await clock()]);
     const done = await p.orders(200, 4);
     p.check('the first orders can be carried out', done.length > 1, done);
     await p.shot('shore');

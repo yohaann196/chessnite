@@ -602,7 +602,8 @@ export const sawmill: Plan = (k) => {
 };
 /** Stacked trunks. */
 export const logs: Plan = (k) => {
-  const L = 4.6;
+  const L = 4.6,
+    cut = P('timber', '#e3c396', { u: 0.6 });
   for (const [n, y] of [
     [5, 0.27],
     [4, 0.74],
@@ -612,20 +613,18 @@ export const logs: Plan = (k) => {
       const r = 0.25 + k.rnd() * 0.04,
         z = (i - (n - 1) / 2) * 0.55,
         d = (k.rnd() - 0.5) * 0.35;
-      k.cyl(r, L, [d, y, z], P('bark', '#93775c'), 10, { rz: 90, caps: false });
-      for (const s of [-1, 1])
-        k.at(d + (s * L) / 2, y, z, s * 90, () =>
-          k.lathe(
-            [
-              [r, 0],
-              [0, 0.01],
-            ],
-            [0, 0, 0],
-            P('timber', '#e3c396', { u: 0.6 }),
-            10,
-            { rx: 90 },
-          ),
-        );
+      k.lathe(
+        [
+          [0, -L / 2 - 0.01],
+          [r, -L / 2],
+          [r, L / 2],
+          [0, L / 2 + 0.01],
+        ],
+        [d, y, z],
+        [cut, P('bark', '#93775c'), cut],
+        10,
+        { rz: 90 },
+      );
     }
   k.cbox([L, 0.55, 2.8], [0, 0.27, 0]);
   k.cbox([L, 0.95, 1.9], [0, 0.95, 0]);
