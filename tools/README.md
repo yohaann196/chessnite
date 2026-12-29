@@ -76,7 +76,14 @@ Bake the valley again after any of these. `/dev/kit.html?name=cottage` shows a s
 
 ## People
 
-`looks.py` lists everybody: whose scan, what is worn on top (`gear.py`), how it is painted (`paint.py`).
+`looks.py` lists everybody: whose scan, what is worn on top (`gear.py`), how it is painted (`paint.py`). While you work
+on gear, this shows somebody from four sides within seconds, unpainted:
+
+```bash
+python tools/people/preview.py "$ROCKETBOX" hood hood.png
+```
+
+And this builds people for the game, about a minute each:
 
 ```bash
 python tools/people/assemble.py "$ROCKETBOX" out mulan hood

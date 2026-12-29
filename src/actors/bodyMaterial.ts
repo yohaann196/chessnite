@@ -51,6 +51,8 @@ export class BodyMaterial extends THREE.MeshStandardMaterial {
     private kind: 'body' | 'gear' = 'body',
   ) {
     super({ roughness: 1, metalness: 0, side: THREE.DoubleSide, map: tex.color, normalMap: tex.surface });
+    // in the pictures green means up, while their rows count downwards
+    this.normalScale.set(1, -1);
   }
   wear(tex: SkinTextures) {
     this.map = tex.color;

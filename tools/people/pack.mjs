@@ -117,6 +117,12 @@ function reference(B) {
 }
 
 const r4 = (v) => Math.round(v * 16384) / 16384;
+/** Glass has no relief: at the rim of a lens the baked one tears up what is mirrored in it. */
+async function smoothGlass(file) {
+  const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < data.length; i += info.channels) if (data[i + 2] < 28) data[i] = data[i + 1] = 128;
+  return sharp(data, { raw: info }).png({ compressionLevel: 1 }).toBuffer();
+}
 async function pack(name) {
   const raw = await io.read(path.join(dir, `${name}.glb`)),
     R = raw.getRoot(),
@@ -290,7 +296,7 @@ async function pack(name) {
     sharp(path.join(dir, `${name}_c.png`))
       .webp({ quality: 84, alphaQuality: 80, smartSubsample: true, effort: 5 })
       .toFile(path.join(ROOT, `${name}_c.webp`)),
-    sharp(path.join(dir, `${name}_n.png`))
+    sharp(await smoothGlass(path.join(dir, `${name}_n.png`)))
       .webp({ quality: 86, smartSubsample: true, effort: 5 })
       .toFile(path.join(ROOT, `${name}_n.webp`)),
   ]);

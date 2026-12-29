@@ -8,6 +8,7 @@ import bpy, bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../gear'))
@@ -75,7 +76,7 @@ class Gear(Forge):
         self._trees = {}
         self.J = {b.name.replace('Bip01 ', ''): Vector(GAME @ np.array(b.head_local, np.float32)) for b in arm.data.bones}
         self.frame = None
-        self.marks = {}
+        self.marks, self.covers, self.capes = {}, [], []
         self.tags, self.rules = [], []
         self.female = self.J['Head'].y < 1.55
         self.wear('gear', near=SPINE)
@@ -175,6 +176,14 @@ class Gear(Forge):
         full = abs(abs(a[-1] - a[0]) - 2 * math.pi) < 1e-3
         return self.sheet(P, t, mat, close=full, hem=hem)
 
+    @staticmethod
+    def _field(bm, o, i):
+        """one field of a thick cloth, both sides split along the same diagonal: otherwise the lining pokes through where the cloth is twisted"""
+        if (o[0].co - o[2].co).length > (o[1].co - o[3].co).length:
+            o, i = o[1:] + o[:1], i[1:] + i[:1]
+        for a, b, c in ((0, 1, 2), (0, 2, 3)):
+            bm.faces.new((o[a], o[b], o[c])); bm.faces.new((i[c], i[b], i[a]))
+
     def sheet(self, P, t, mat, close=False, hem=0., out=None, bevel=0):
         """a thick cloth from a grid of points on its outer side; hem: how far the rim curls in (share of t)"""
         P = np.asarray(P, float)
@@ -201,8 +210,7 @@ class Gear(Forge):
         for j in range(nv - 1):
             for i in range(m):
                 k = (i + 1) % nu
-                bm.faces.new((vo[j][i], vo[j][k], vo[j + 1][k], vo[j + 1][i]))
-                bm.faces.new((vi[j + 1][i], vi[j + 1][k], vi[j][k], vi[j][i]))
+                self._field(bm, [vo[j][i], vo[j][k], vo[j + 1][k], vo[j + 1][i]], [vi[j][i], vi[j][k], vi[j + 1][k], vi[j + 1][i]])
         for i in range(m):
             k = (i + 1) % nu
             bm.faces.new((vi[0][i], vi[0][k], vo[0][k], vo[0][i]))
@@ -381,28 +389,60 @@ class Gear(Forge):
         self.fr, self.bk, self.vest = fr, bk, dict(w=w, h=h, top=top, t=t, mat=mat, web=web, back=back)
         return fr, bk
 
-    def over(self, x, a, b, w, t, mat, n=9, d=.004):
+    def strap(self, c, u, v, w, t, mat, d=.004, n=26, ends=None, on=('torso', 'neck', '=body'), more=None):
+        """a taut strap in the plane through c spanned by u and v: stretched over the highest points of the body and lying flat on it across its width.
+        ends: from one point to another by way of u, otherwise closed; more(direction): what else lies below it → (points of its outer side, their directions)"""
+        c, u, v = Vector(c), Vector(u).normalized(), Vector(v).normalized()
+        side, cross = u.cross(v), lambda a, b: a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+        flat = lambda p: math.atan2((p - c).dot(v), (p - c).dot(u))
+        fine = np.linspace(flat(ends[0]), flat(ends[1]), 73) if ends else np.linspace(0, math.tau, 97)[:-1]
+        D = [u * math.cos(q) + v * math.sin(q) for q in fine]
+
+        def taut(o, q):
+            """how far the strap is from c in the directions q, for the plane shifted by o"""
+            r = np.full(len(fine), np.nan)
+            for i, k in enumerate(D):
+                h = self.cast(c + side * o + k * .7, -k, *on, far=.7)
+                if h: r[i] = (h[0] - c - side * o).dot(k) + (more(k) if more else 0)
+            i, bad = np.arange(len(r)), np.isnan(r)
+            r[bad] = np.interp(i[bad], i[~bad], r[~bad], period=None if ends else len(r))
+            if ends: r[0], r[-1] = ((e - c).length - d for e in ends)
+            # the outline without its hollows: in every direction the farthest chord between two of its points
+            P = np.stack([r * np.cos(fine), r * np.sin(fine)], 1); A, B = P[:, None], P[None]
+            wide = (fine[None] - fine[:, None]) % math.tau; pair = (wide > 0) & (wide < math.pi - .02)
+            m, out = cross(A, B), np.interp(q, fine, r, period=None if ends else math.tau)
+            for i, x in enumerate(q):
+                e = np.array((math.cos(x), math.sin(x))); at = (x - fine) % math.tau
+                between = pair & (at[:, None] < wide)
+                out[i] = max(out[i], (m[between] / cross(e, B - A)[between]).max(initial=0))
+            return out + d
+        # steps of the same length
+        r = taut(0, fine); L = np.stack([r * np.cos(fine), r * np.sin(fine)], 1)
+        l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L if ends else np.concatenate([L, L[:1]]), axis=0), axis=1))])
+        q = np.interp(np.linspace(0, l[-1], n + 1), l, fine if ends else np.append(fine, math.tau))
+        if not ends: q = q[:-1]
+        R = np.stack([taut(o * w, q) for o in (-.5, 0, .5)])
+        R[1] = np.maximum(R[1], (R[0] + R[2]) / 2); R[[0, 2]] = np.clip(R[[0, 2]], R[1] - .10 * w, R[1] + .30 * w)
+        K = np.stack([np.array(u) * math.cos(x) + np.array(v) * math.sin(x) for x in q])
+        I = np.stack([np.array(c + side * o * w) + K * R[j][:, None] for j, o in enumerate((-.5, 0, .5))])
+        go = np.gradient(I[1], axis=0) if ends else np.roll(I[1], -1, 0) - np.roll(I[1], 1, 0)
+        out = np.cross(go, I[2] - I[0]); out /= np.linalg.norm(out, axis=1, keepdims=True); out *= np.sign((out * K).sum(1, keepdims=True))
+        across = lambda x: I[1] + (I[2] - I[1]) * x if x > 0 else I[1] + (I[1] - I[0]) * x
+        rings = np.stack([across(x) + out * (h * t) for x, h in ((-1, .35), (-.90, .95), (0, 1), (.90, .95), (1, .35), (.92, 0), (0, 0), (-.92, 0))], 1)
+        bm = bmesh.new(); vs = [[bm.verts.new(p) for p in ring] for ring in rings]
+        for e0, e1 in list(zip(vs, vs[1:])) + ([] if ends else [(vs[-1], vs[0])]):
+            for k in range(8): bm.faces.new((e0[k], e0[(k + 1) % 8], e1[(k + 1) % 8], e1[k]))
+        if ends:
+            bm.faces.new(vs[0]); bm.faces.new(vs[-1])
+        self._done(bm, mat, (0, 0, 0), (0, 0, 0), 0, 50)
+        return [Vector(p) for p in I[1] + out * t], [Vector(k) for k in K]
+
+    def over(self, x, a, b, w, t, mat, d=.004, on=('torso', 'neck', '=body')):
         """a strap over the shoulder from a in front to b behind"""
-        c = Vector((x, a.y - .07, lerp(a.z, b.z, .5)))
-        f0, f1 = math.atan2(a.z - c.z, a.y - c.y), math.atan2(b.z - c.z, b.y - c.y)
-        pts = [a]
-        R = []
-        for i in range(1, n):
-            f = lerp(f0, f1, i / n)
-            d3 = Vector((0, math.cos(f), math.sin(f)))
-            h = self.cast(c + d3 * .5, -d3, 'torso', 'neck', 'upperarm')
-            R.append(((h[0] - c).length if h else np.nan, d3))
-        r = np.array([q[0] for q in R]); k = np.arange(len(r)); bad = np.isnan(r)
-        if bad.any() and not bad.all():
-            r[bad] = np.interp(k[bad], k[~bad], r[~bad])
-        ends = np.array([(a - c).length, *r, (b - c).length])
-        for _ in range(3):
-            m = (np.roll(ends, 1) + np.roll(ends, -1)) / 2; ends[1:-1] = np.maximum(ends[1:-1], m[1:-1])
-        for i, (_, d3) in enumerate(R):
-            pts.append(c + d3 * (ends[i + 1] + d + t / 2))
-        pts.append(b)
-        self.tube(pts, 1, mat, seg=8, flat=(w / 2, t / 2), up=(1, 0, 0))
-        return pts
+        ridge = [h[0] for z in np.linspace(-.09, .05, 15) if (h := self.cast((x, a.y + .4, lerp(a.z, b.z, .5) + z), (0, -1, 0), *on))]
+        top, c = max(ridge, key=lambda p: p.y), a.lerp(b, .5)
+        u = (top - c).normalized(); v = (b - a) - u * (b - a).dot(u)
+        return self.strap(c, u, v, w, t, mat, d, ends=(a, b), on=on)[0]
 
     def bare_chest(self, top=None):
         """stand on the clothes themselves, without a carrier on top"""
@@ -502,8 +542,8 @@ class Gear(Forge):
             self.tube(pts, 1, 'cordura#26272a', seg=6, flat=(.016, .005), up=(0, 0, 1))
         return self
 
-    def gaiter(self, top=None, bottom=None, mat='scarf', d=.0035, folds=.004, tag='gaiter', seed=3, n=30, low=.03, on=('head', 'neck', 'torso')):
-        """a tube of cloth over chin and nose, bunched around the neck"""
+    def gaiter(self, top=None, bottom=None, mat='scarf', d=.0035, folds=.004, tag='gaiter', seed=3, n=30, low=.03, on=('head', 'neck', 'torso'), under=None):
+        """a tube of cloth over chin and nose, bunched around the neck, inside collar and hood; under: from this angle on (degrees) it runs below long hair"""
         e, nk = self.J['LEye'], self.J['Neck']
         top = top if top is not None else e.y - .040
         bottom = bottom if bottom is not None else nk.y - .015
@@ -518,7 +558,7 @@ class Gear(Forge):
         R = np.array([F[np.abs(fine - y) <= gap].max(0) for y in ys]); R = np.maximum(R, np.maximum(np.roll(R[:, :-1], 1, 1), np.roll(R[:, :-1], -1, 1))[:, list(range(2 * n)) + [0]])[:, ::2]
         c, a = [cz(y) for y in ys], np.radians(ang)
         self.marks['gaiter'] = (top - .007, '#' + mat.split('#')[1] if '#' in mat else '#2a2c2e')
-        P = np.zeros((*R.shape, 3))
+        P, over = np.zeros((*R.shape, 3)), self.tree('=body', '=hood.body')
         for j in range(R.shape[0]):
             v = j / (R.shape[0] - 1)
             for i in range(R.shape[1]):
@@ -526,33 +566,63 @@ class Gear(Forge):
                 back = .5 - .5 * math.cos(a[i])
                 y = ys[j] - v * v * (.012 * back + .0 * abs(math.sin(a[i])))
                 r = R[j, i] + d + f(i / n, v, a[i], ys[j])
-                P[j, i] = (c[j].x + math.sin(a[i]) * r, y, c[j].z + math.cos(a[i]) * r)
+                k = Vector((math.sin(a[i]), 0, math.cos(a[i])))
+                skin = self.cast(Vector((0, y, c[j].z)) + k * .3, -k, *on, far=.3)  # there is none below the hood of a scan
+                at = R[j, i] + .001 if skin else .045
+                h = over.ray_cast(Vector((0, y, c[j].z)) + k * at, k, max(.03, r - at))
+                if h[0] is not None: r = min(r, max(at, at + h[3] - .005))
+                if under: r = lerp(r, R[j, i] - .010, smooth(under, under + 14, abs(ang[i])))
+                P[j, i] = (c[j].x + k.x * r, y, c[j].z + k.z * r)
         return self.sheet(P, .003, mat, close=True)
 
-    def scarf(self, mat='scarf', y=None, fat=.034, tag='scarf', seed=5, bib=.0, n=44, m=16, folds=.0075, lean=.035, gap=.004):
-        """a shemagh wound around the neck: one thick roll with folds running along it, lower in front; bib: a corner hanging on the chest"""
-        nk = self.J['Neck']
+    WRAPS = ((.026, .000, .013, .024, .014, 6), (.008, .013, .014, .025, .028, 24), (.022, .020, .012, .017, .046, 18), (-.010, .025, .015, .023, .040, 42))
+
+    def scarf(self, mat='scarf', y=None, fat=.034, tag='scarf', seed=5, bib=.0, n=40, m=14, folds=.0052, lean=.035, gap=.003):
+        """a shemagh wound around the neck: wraps lying over each other, gathered into folds along their length, lower in front; bib: a corner hanging on the chest"""
+        nk, k = self.J['Neck'], fat / .034
         y = y if y is not None else nk.y + .012
         self.wear(tag, near=('Bip01 Neck', 'Bip01 Spine2'), on=('neck', 'torso'))
-        ang = np.linspace(-180, 180, n + 1)
         cz = nk.z + .006
-        R, _, a = self.field([y - .03, y, y + .03], ang, ('head', 'neck', 'torso'), 4, (0, cz))
-        # inner side of the roll: around the neck, not the shoulders
-        r0 = np.minimum(R[2], .098 if self.female else .108) + gap
-        for _ in range(3): r0[:-1] = (np.roll(r0[:-1], 1) + np.roll(r0[:-1], -1) + 2 * r0[:-1]) / 4
-        r0[-1] = r0[0]
-        phi = np.linspace(-150, 200, m + 1)
-        P = np.zeros((m + 1, n + 1, 3))
-        for i in range(n + 1):
-            t = a[i]; fr = .5 + .5 * math.cos(t)
-            f = fat * (1 + .30 * fr + .12 * math.sin(2 * t + seed))
-            for j, q in enumerate(np.radians(phi)):
-                k = (f * .5 if q < -1.9 or q > 3.0 else f)
-                wave = math.sin(4.0 * q + 1.5 * math.sin(t + seed) + seed) * .6 + math.sin(6.5 * q - 2.1 * math.sin(t * 1.0 + .7 * seed) + 1.7) * .4
-                nz = float(fbm(np.array([math.sin(t) * 2.6, q * .9 + seed, math.cos(t) * 2.6]), 2))
-                e = k + folds * (wave + .9 * nz)
-                P[j, i] = (math.sin(t) * (r0[i] + f * .75 + math.cos(q) * e), y - lean * fr ** 1.6 + math.sin(q) * e * 1.05, cz + math.cos(t) * (r0[i] + f * .75 + math.cos(q) * e))
-        self.sheet(P, .003, mat, close=True, out=(0, 0, 0))
+        R, _, a = self.field([y + .03], np.linspace(-180, 180, n + 1), ('head', 'neck', 'torso'), 4, (0, cz))
+        a, r0 = a[:-1], np.minimum(R[0, :-1], .098 if self.female else .108) + gap
+        for _ in range(3): r0 = (np.roll(r0, 1) + np.roll(r0, -1) + 2 * r0) / 4
+        rng, q = np.random.default_rng(seed), np.linspace(0, math.tau, m, endpoint=False)[:, None]
+        worn = [BVHTree.FromPolygons([v.co for v in o.data.vertices], [tuple(f.vertices) for f in o.data.polygons]) for o in self.parts if o not in self.capes] + [self.tree('neck', 'torso', '=equipment')]
+
+        def reach(trees, t, h, most):
+            """how far collar and straps come out at this angle and height"""
+            o, d, far = Vector((0, h, cz)), Vector((math.sin(t), 0, math.cos(t))), 0.
+            for tree in trees:
+                at = 0.
+                while True:
+                    hit = tree.ray_cast(o + d * at, d, most - at)
+                    if hit[0] is None: break
+                    at += hit[3] + .001; far = max(far, at)
+            return far
+        # from the neck outwards: height, way out, half its thickness, half its height, drop in front, how far the foot stands out (degrees)
+        for w, (up, out, thick, high, drop, tip) in enumerate(self.WRAPS):
+            p = rng.uniform(0, math.tau, 5)
+            fr = .5 + .5 * np.cos(a - .45 * math.sin(p[4]))
+            yy = y + k * (up + .005 * np.sin(a + p[0]) + .003 * np.sin(2 * a + p[1])) - (.014 + (drop - .014) * k) * (lean / .035) * fr ** 1.7
+            tw, th = k * thick * (1 + .16 * np.sin(2 * a + p[2])), k * high * (1 + .15 * np.sin(2 * a + p[1]) + .10 * np.sin(3 * a + p[0]))
+            T = np.radians(tip) + .16 * np.sin(a + p[3])
+            f = np.abs(np.sin(1.5 * q + p[0] + .8 * np.sin(a + p[1]))) ** .7 * .65 + np.abs(np.sin(2.5 * q + p[2] - 1.1 * np.sin(a + p[3]) + .4 * np.sin(3 * a))) ** .7 * .5 - .62
+            c, s = np.cos(q), np.sin(q)
+            nx, ny = c / tw, s / th; l = np.hypot(nx, ny)
+            ex = tw * np.sign(c) * np.abs(c) ** .85 + nx / l * f * folds * k; ey = th * np.sign(s) * np.abs(s) ** .9 + ny / l * f * folds * k
+            # over straps all around, over the collar in front; behind and at the sides it sinks into the shoulders
+            over = lambda trees: np.maximum(np.array([max(reach(trees, t, h - b * i, e + .06) for i in (-.6, 0, .6)) - e for t, h, b, e in zip(a, yy, th, r0 + k * out)]) + .004, 0)
+            lift = np.maximum(over(worn), over([self.tree('neck', 'torso', '=body')]) * np.clip((np.cos(a) - .1) / .4, 0, 1))
+            for _ in range(4): lift = np.maximum(lift, (np.roll(lift, 1) + np.roll(lift, -1) + 2 * lift) / 4)
+            r = r0 + lift + k * (out + thick) + ex * np.cos(T) - ey * np.sin(T)
+            P = np.stack([np.sin(a) * r, yy + ex * np.sin(T) + ey * np.cos(T), cz + np.cos(a) * r], -1)
+            bm = bmesh.new(); vs = [[bm.verts.new(v) for v in ring] for ring in P]
+            for j in range(m):
+                if w and abs((j + .5) / m - .5) < .16: continue  # lies on the wrap below
+                for i in range(n):
+                    bm.faces.new((vs[j][i], vs[j][(i + 1) % n], vs[(j + 1) % m][(i + 1) % n], vs[(j + 1) % m][i]))
+            for v in [v for v in bm.verts if not v.link_faces]: bm.verts.remove(v)
+            self._done(bm, mat, (0, 0, 0), (0, 0, 0), 0, 50, fix=not w)
         if bib:
             v0 = getattr(self, 'vest', None)
             at = getattr(self, 'fr', None) or self.plate_face(1, .24, nk.y - .06, .3)
@@ -579,7 +649,7 @@ class Gear(Forge):
         rr = (h[0] - c).dot(dd) if h else .06
         return c + dd * (rr + d), dd, ax
 
-    def limb_band(self, a, b, t0, t1, regions, d=.003, t=.004, mat='webbing', n=16, nv=2, tag=None, bone=None, near=None, pads=None):
+    def limb_band(self, a, b, t0, t1, regions, d=.003, t=.004, mat='webbing', n=16, nv=2, tag=None, bone=None, near=None, pads=None, most=.3):
         self.wear(tag or self.tags[self._rule['tag']], bone=bone, near=near)
         P = np.zeros((nv, n + 1, 3))
         for j in range(nv):
@@ -587,7 +657,7 @@ class Gear(Forge):
             for i in range(n):
                 p, dd, ax = self.limb(a, b, lerp(t0, t1, j / (nv - 1)), i / n * 360, regions)
                 c = self.J[a].lerp(self.J[b], lerp(t0, t1, j / (nv - 1)))
-                r.append(((p - c).length, dd, c))
+                r.append((min((p - c).length, most), dd, c))
             rr = np.array([q[0] for q in r])
             for _ in range(2):
                 rr = np.maximum(rr, (np.roll(rr, 1) + np.roll(rr, -1)) / 2)
@@ -608,7 +678,7 @@ class Gear(Forge):
         for j in range(nv - 1):
             for i in range(nu):
                 k = (i + 1) % nu
-                bm.faces.new((vo[j][i], vo[j][k], vo[j + 1][k], vo[j + 1][i])); bm.faces.new((vi[j + 1][i], vi[j + 1][k], vi[j][k], vi[j][i]))
+                self._field(bm, [vo[j][i], vo[j][k], vo[j + 1][k], vo[j + 1][i]], [vi[j][i], vi[j][k], vi[j + 1][k], vi[j + 1][i]])
         for i in range(nu):
             k = (i + 1) % nu
             bm.faces.new((vi[0][i], vi[0][k], vo[0][k], vo[0][i])); bm.faces.new((vo[-1][i], vo[-1][k], vi[-1][k], vi[-1][i]))
@@ -674,6 +744,7 @@ class Gear(Forge):
                     yq = a.y + yy
                     R, c, _ = self.field([yq], [s * an], TORSO, 0)
                     pts.append(c[0] + Vector((math.sin(math.radians(s * an)), 0, math.cos(math.radians(an)))) * (R[0, 0] + .022 + tt * .5))
+                pts.append(p + Vector((s * w * .46, -h * .44, -.022)))  # sewn to the foot of the pack
                 self.tube(pts, 1, web, seg=6, flat=(.014, .0025), up=(0, 1, 0))
         return p, n
 
@@ -711,31 +782,17 @@ class Gear(Forge):
         self.wear(tag, near=CHEST + ('Bip01 Spine',))
         return self
 
-    def sling(self, side=1, mat='leather', w=.036, y_top=None, y_low=None, d=.006, tag='sling', t=.004):
+    def sling(self, side=1, mat='leather', w=.036, y_top=None, y_low=None, d=.006, tag='sling', t=.004, on=('torso', 'pelvis', 'neck', '=body')):
         """a strap across the body: over one shoulder (side), under the other arm, closed"""
         self.wear(tag, near=SPINE + ('Bip01 L Clavicle', 'Bip01 R Clavicle'))
         nk = self.J['Neck']
         hi = Vector((side * .105, y_top or nk.y - .02, self.mid(nk.y - .1)))
         lo = Vector((-side * .155, y_low or self.J['Spine1'].y - .02, self.mid(self.J['Spine1'].y)))
-        ax = (lo - hi).normalized()
-        pts = []
-        c = hi.lerp(lo, .5)
-        f = Vector((0, 0, 1)); s = ax.cross(f).normalized()
-        n = 28
-        rr, dirs = [], []
-        for i in range(n):
-            a = i / n * math.tau
-            dd = (ax * math.cos(a) + f * math.sin(a)).normalized()
-            h = self.cast(c + dd * .8, -dd, 'torso', 'pelvis', 'neck', far=.8)
-            rr.append((h[0] - c).length if h else np.nan); dirs.append(dd)
-        rr = np.array(rr); k = np.arange(n); bad = np.isnan(rr)
-        if bad.any(): rr[bad] = np.interp(k[bad], k[~bad], rr[~bad], period=n)
-        for _ in range(1): rr = np.maximum(rr, (np.roll(rr, 1) + np.roll(rr, -1)) / 2)
-        v = getattr(self, 'vest', None); vt = v['t'] if v and v['back'] else 0
-        for i in range(n):
-            pts.append(c + dirs[i] * (rr[i] + d + vt * (abs(dirs[i].z) > .4)))
-        self.tube(pts, 1, mat, seg=6, close=True, flat=(w / 2, t / 2), up=tuple(s))
-        self.sling_at = lambda a: (pts[int(a / 360 * n) % n], (pts[int(a / 360 * n) % n] - c).normalized(), s)
+        ax = (lo - hi).normalized(); f = Vector((0, 0, 1)); f = (f - ax * f.dot(ax)).normalized()
+        v = getattr(self, 'vest', None); vt = v['t'] if v and v.get('back') else 0
+        pts, dirs = self.strap(hi.lerp(lo, .5), ax, f, w, t, mat, d, n=40, on=on, more=lambda k: vt * (abs(k.z) > .4))
+        self.sling_at = lambda a: (pts[int(a / 9) % 40], dirs[int(a / 9) % 40], ax.cross(f))
+        self.sling_points = pts
         return self
 
     def cape(self, mat='smock', length=.62, spread=.07, tag='cape', a0=62, seed=7, d=.014, y=None, n=34, rows=15, folds=.026, t=.003, ragged=.05):
@@ -761,7 +818,14 @@ class Gear(Forge):
                 f = folds * smooth(.10, .8, v) * (math.sin(u * 6.3 * math.tau + seed + 1.2 * math.sin(u * 9 + seed)) + float(fbm(np.array([u * 8, v * 1.4, seed]), 2)) * .7)
                 r = far[i] + d + spread * v ** 1.2 + f + vt * smooth(.02, .2, v) * (.4 + .6 * (1 - side[i]))
                 P[j, i] = (math.sin(a[i]) * r, ys[j] - ragged * jag[i] * smooth(.75, 1, v), cz + math.cos(a[i]) * r)
-        o = self.sheet(P, t, mat, out=(0, 0, 0))
+        # it comes out from under the scarf
+        top, _, _ = self.field([y + .022], ang, ('torso', 'neck'), 4, (0, cz))
+        r = np.minimum(np.minimum(top[0], .092) + .004, np.linalg.norm(P[0][:, [0, 2]] - (0, cz), axis=1) - .006)
+        P = np.concatenate([np.stack([np.sin(a) * r, 0 * a + y + .022, cz + np.cos(a) * r], -1)[None], P])
+        o = self.sheet(P, t, mat, out=(0, 0, 0)); self.capes.append(o)
+        inner = P - np.stack([np.sin(a), 0 * a, np.cos(a)], -1)[None] * (t + .004)
+        quads = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(P.shape[0] - 1) for i in range(n)]
+        self.covers.append((BVHTree.FromPolygons([Vector(q) for q in inner.reshape(-1, 3)], quads), lambda p: Vector((0, p.y, cz))))
         sw = o.data.attributes.new('_sway', 'FLOAT', 'POINT')
         co = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', co)
         sw.data.foreach_set('value', np.clip((y - .24 - co.reshape(-1, 3)[:, 1]) / (length - .24), 0, 1) ** 1.3)
@@ -822,14 +886,23 @@ class Gear(Forge):
         """a band around the head (over hood or hair)"""
         e = self.J['LEye']
         self.wear(tag or self.tags[self._rule['tag']], bone='Bip01 Head')
-        cz = e.z - .085
-        ang = np.linspace(-180, 180, 25)
-        R, c, a = self.field([e.y + y - w / 2, e.y + y + w / 2], ang, ('head', 'neck'), 3, (0, cz))
-        P = np.zeros((*R.shape, 3))
-        for j in range(2):
-            for i in range(25):
-                r = R[j, i] + d
-                P[j, i] = (math.sin(a[i]) * r, c[j].y - dip * (.5 - .5 * math.cos(a[i])), cz + math.cos(a[i]) * r)
+        cz, n, v = e.z - .085, 40, np.linspace(-.5, .5, 5)[:, None]
+        a = np.radians(np.linspace(-180, 180, n + 1))[None]
+        Y = e.y + y - dip * (.5 - .5 * np.cos(a)) + v * w
+        R = np.full(Y.shape, np.nan)
+        for j, i in np.ndindex(*Y.shape):
+            k, o = Vector((math.sin(a[0, i]), 0, math.cos(a[0, i]))), Vector((0, Y[j, i], cz))
+            h = self.cast(o + k * .4, -k, 'head', 'neck', far=.4)
+            if h: R[j, i] = (h[0] - o).dot(k)
+        R[np.isnan(R)] = np.nanmean(R)
+        # it bridges hollows, is straight across and lies on whatever stands out
+        lean = (R * v).sum(0) / (v ** 2).sum()
+        for _ in range(3): lean[:-1] = (np.roll(lean[:-1], 1) + np.roll(lean[:-1], -1) + 2 * lean[:-1]) / 4
+        r = (R - v * lean).max(0)
+        for _ in range(4): r[:-1] = np.maximum(r[:-1], (np.roll(r[:-1], 1) + np.roll(r[:-1], -1) + 2 * r[:-1]) / 4)
+        lean[-1], r[-1] = lean[0], r[0]
+        r = (r + v[[0, -1]] * lean + d)[..., None]
+        P = np.concatenate([np.sin(a)[..., None] * r, Y[[0, -1]][..., None], cz + np.cos(a)[..., None] * r], -1)
         return self.sheet(P, t, mat, close=True)
 
     def visor(self, rx, ry, R, notch=.012, glass='lens', frame='polymer', skirt='rubber', deep=.030, fr=.006, power=2.6, bars=False, n=32):
@@ -873,7 +946,7 @@ class Gear(Forge):
         p = self.face(y)
         self.head_strap(y - .002, .024, 'rubber', tag=tag, dip=.014 if up else 0, t=.004)
         self.wear(tag, bone='Bip01 Head')
-        self.on(p + Vector((0, 0, .034 if up else .040)), (0, .55 if up else 0, 1))
+        self.on(p + Vector((0, 0, .040)), (0, .55 if up else 0, 1))
         self.visor(.078, .048, .16, .020, glass, frame, 'rubber', .044, .0062, 2.7)
         return self.off()
 
@@ -918,9 +991,8 @@ class Gear(Forge):
     def bandolier40(self, side=1, mat='leather', n=8, tips=('brass',), w=.055, y_low=None):
         """40 mm rounds on a strap across the chest"""
         self.sling(side, mat, w, tag='bandolier', d=.008, y_low=y_low)
-        N = 28
-        pts = [self.sling_at(i / N * 360)[0] for i in range(N)]
-        front = [i for i in range(N) if pts[i].z > self.J['Spine2'].z + .055]
+        pts = self.sling_points
+        front = [i for i in range(len(pts)) if pts[i].z > self.J['Spine2'].z + .055]
         front.sort(key=lambda i: -pts[i].y)
         P = [pts[i] for i in front]
         L = np.concatenate([[0], np.cumsum([(b - a).length for a, b in zip(P, P[1:])])])
@@ -1047,7 +1119,7 @@ class Gear(Forge):
                 r, dd, _ = rad(t); c = A.lerp(B, t)
                 for i in (1, 5, 9):
                     self.ball(.0048, c + dd[i] * (r[i] + d + .0045 * (plates - k) + .006), 'steel', 8)
-        self.limb_band(up, fo, long * .70, long * .70 + .10, on, .003, .003, 'webbing#26241f', n=14, tag=tag, bone=f'Bip01 {up}')
+        self.limb_band(up, fo, long * .70, long * .70 + .10, ('upperarm',), .0075, .003, 'webbing#26241f', n=20, tag=tag, bone=f'Bip01 {up}', most=.085)
         return self
 
     def sheet_open(self, P, t, mat, axis):
@@ -1061,7 +1133,7 @@ class Gear(Forge):
         vo = [[bm.verts.new(p) for p in r] for r in P]; vi = [[bm.verts.new(p) for p in r] for r in P - M * t]
         for j in range(nv - 1):
             for i in range(nu - 1):
-                bm.faces.new((vo[j][i], vo[j][i + 1], vo[j + 1][i + 1], vo[j + 1][i])); bm.faces.new((vi[j + 1][i], vi[j + 1][i + 1], vi[j][i + 1], vi[j][i]))
+                self._field(bm, [vo[j][i], vo[j][i + 1], vo[j + 1][i + 1], vo[j + 1][i]], [vi[j][i], vi[j][i + 1], vi[j + 1][i + 1], vi[j + 1][i]])
         for i in range(nu - 1):
             bm.faces.new((vi[0][i], vi[0][i + 1], vo[0][i + 1], vo[0][i])); bm.faces.new((vo[-1][i], vo[-1][i + 1], vi[-1][i + 1], vi[-1][i]))
         for j in range(nv - 1):
@@ -1100,6 +1172,20 @@ class Gear(Forge):
         return self
 
     # ------------------------------------------------------------ onto the body
+    def _tuck(self, mesh, tree, centre):
+        """the trunk and what is on it stay below a cape, pouches further than cloth because they do not bend with it"""
+        me, T = mesh.data, GAME.T
+        trunk = np.zeros(len(self.V), np.float32)
+        for i, b in enumerate(self.bones):
+            if REG[region(b)] in TORSO + ('neck',): trunk += self.W[:, i]
+        V = self.V.copy(); air = np.full(len(V), .002); air[self.pick(('=equipment',))] = .011
+        for i in np.flatnonzero(trunk > .5):
+            p = Vector(V[i]); c = centre(p); d = p - c; r = d.length
+            if r < .02: continue
+            h = tree.ray_cast(c, d / r, r + float(air[i]))
+            if h[0] is not None: V[i] = c + d / r * max(.02, h[3] - float(air[i]))
+        me.vertices.foreach_set('co', (V @ np.linalg.inv(T)).astype(np.float32).ravel()); me.update()
+
     def _weights(self, me):
         n = len(me.vertices)
         co = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
@@ -1128,13 +1214,19 @@ class Gear(Forge):
             else:
                 for i in sel:
                     W[i] = of(co[i])
+                # both sides of a cloth move as one, or the lining shows through where somebody bends
+                near = KDTree(len(sel))
+                for k, i in enumerate(sel): near.insert(co[i], k)
+                near.balance()
+                W[sel] = [W[sel[[k for _, k, _ in near.find_range(co[i], .0045)]]].mean(0) for i in sel]
         return W
 
     def finish(self, mesh, arm, rect, atlas, col, nor, rgh, base):
         """bake the gear into its rectangle, hang it on the bones, join it to the person → names of its pieces"""
         x, y, w, h = rect
         rules = self.rules
-        o = self.join('gear')
+        for tree, centre in self.covers: self._tuck(mesh, tree, centre)
+        o = self.join('gear', w / h)
         k = 2 if os.environ.get('DRAFT') else 1  # a quick look while working on a piece
         c, n = self.bake(o, w // k, h // k, gather=.4)
         if k > 1:

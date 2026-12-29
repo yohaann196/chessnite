@@ -8,6 +8,8 @@ gear.py, and is then painted as a whole. See looks.py.
 import os, sys, time
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,12 +23,17 @@ GAME = np.array(((1, 0, 0), (0, 0, 1), (0, -1, 0)), np.float32)  # Blender's axe
 WANT = {'body': 1024, 'head': 768, 'helmet': 480, 'mask': 420, 'equipment': 440, 'opacity': 288, 'hat': 300, 'flashlight': 96, 'pistol': 200}
 
 
-def rough(spec, k):
+# where the eye lies in the picture of a head: left, right, top, bottom
+EYE = {'Male_Adult_17': (.115, .265, .64, .79), 'Police_Female_01': (.43, .57, 0, .11), 'Police_Male_02': (.43, .57, 0, .11)}
+
+
+def rough(spec, k, avatar):
     s = np.asarray(spec.convert('L'), np.float32) / 255
     r = 0.96 - 0.92 * np.sqrt(np.clip(s, 0, 1))
     if k == 'head':  # wet eyes
         h, w = r.shape
-        r[int(h * .84):, int(w * .19):int(w * .36)] = .12
+        x0, x1, y0, y1 = EYE.get(avatar, (.19, .36, .84, 1))
+        r[int(h * y0):int(h * y1), int(w * x0):int(w * x1)] = .12
     return np.clip(r, .16, .95)
 
 
@@ -107,7 +114,7 @@ class Person:
             if box[2] - box[0] > .93: box[0], box[2] = 0, 1
             if box[3] - box[1] > .93: box[1], box[3] = 0, 1
             self.names.append(f'{name}.{k}' if name else k)
-            self.src.append(dict(kind=k, base=b, folder=folder, box=box, want=(size or {}).get(k, WANT.get(k, 256))))
+            self.src.append(dict(kind=k, avatar=avatar, base=b, folder=folder, box=box, want=(size or {}).get(k, WANT.get(k, 256))))
         a = me.attributes.new('piece', 'INT', 'FACE'); a.data.foreach_set('value', ids)
         if not ok.all():
             bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
@@ -132,20 +139,26 @@ class Person:
 
     # ------------------------------------------------------------ one atlas
     def layout(self, extra=()):
-        """a place for every picture; extra: [(name, w, h)] of own gear"""
-        k, more = 1., [1.7, 1.55, 1.4, 1.25, 1.12, 1.] if extra else [1.]
+        """a place for every picture; extra: [(name, w, h)] of own gear, which takes whatever shape gives it most room"""
+        k = 1.
         while True:
-            items = []; e = more.pop(0) if len(more) > 1 else more[0]
+            items, best = [], (0, None)
             for i, s in enumerate(self.src):
                 bw, bh = (s['box'][2] - s['box'][0]) * s.get('aspect', 1), s['box'][3] - s['box'][1]
                 f = s['want'] / max(bw, bh) * (1 if s['kind'] == 'body' and s['want'] == 1024 else k)
                 items.append((i, max(16, int(bw * f) // 4 * 4), max(16, int(bh * f) // 4 * 4)))
-            for j, (_, w, h) in enumerate(extra):
-                items.append((len(self.src) + j, int(w * k * e) // 4 * 4, int(h * k * e) // 4 * 4))
-            r = self._fit(items)
-            if r:
-                return r
-            if len(more) == 1 and e == 1.: k *= .955
+            if not extra:
+                best = (1, self._fit(items))
+            for _, w, h in extra:
+                for shape in (w / h, 3.5, 3., 2.5, 2., 1.7, 1.4, 1.2, 1., .85, .7, .6, .5):
+                    for more in (3., 2.75, 2.5, 2.25, 2., 1.8, 1.6, 1.45, 1.3, 1.15, 1.):
+                        a = w * h * k * k * more; gw, gh = int((a * shape) ** .5) // 4 * 4, int((a / shape) ** .5) // 4 * 4
+                        if gw * gh <= best[0]: break
+                        r = self._fit(items + [(len(self.src), gw, gh)])
+                        if r: best = (gw * gh, r); break
+            if best[1]:
+                return best[1]
+            k *= .955
 
     @staticmethod
     def _fit(items):
@@ -186,10 +199,11 @@ class Person:
             x0, y0, x1, y1 = s['box']
             crop = lambda im: im.crop((int(x0 * im.width), int((1 - y1) * im.height), int(x1 * im.width), int((1 - y0) * im.height)))
             spec = f('specular')
-            ro = Image.fromarray((rough(Image.open(spec), s['kind']) * 255).astype(np.uint8), 'L') if spec else Image.new('L', c.size, 204)
+            ro = Image.fromarray((rough(Image.open(spec), s['kind'], s['avatar']) * 255).astype(np.uint8), 'L') if spec else Image.new('L', c.size, 204)
             c = crop(c)
             if s['kind'] == 'opacity':  # hair colour runs on under the clear parts, or edges turn black
                 v = np.asarray(c, np.float32); a = v[..., 3:] / 255; hair = v[..., :3].copy(); have = a.copy()
+                s['hair'] = (a < .2).mean() > .2
                 for rad in (3, 9, 27, 81):
                     b = np.maximum(_box(have, rad), 1e-4); g = _box(hair * have, rad) / b
                     hair = np.where(have > .5, hair, np.where(b > .01, g, hair)); have = np.maximum(have, (b > .01) * .6)
@@ -222,8 +236,77 @@ class Person:
         return np.repeat(p, tot)
 
 
-def contact(mesh, w, h, samples=20, reach=.35):
-    """how much sky every dot sees (shadows under straps, pouches, in folds)"""
+def inside(p):
+    """the head stays inside a hood that is worn over it, tied hair and all"""
+    if 'hood.body' not in p.names:
+        return
+    me = p.mesh.data
+    co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    piece = np.empty(len(me.polygons), np.int32); me.attributes['piece'].data.foreach_get('value', piece)
+    over = p.names.index('hood.body')
+    tree = BVHTree.FromPolygons([Vector(v) for v in co], [tuple(f.vertices) for f in me.polygons if piece[f.index] == over])
+    eye = p.arm.data.bones['Bip01 LEye'].head_local
+    c = Vector((0, eye.y + .085, eye.z + .01))
+    faces = [tuple(f.vertices) for f in me.polygons if p.names[piece[f.index]] in ('head', 'opacity')]
+
+    def excess(q, room):
+        """how much too far out a point is"""
+        d = Vector(q) - c; r = d.length
+        h = tree.ray_cast(c, d / r, r + room)
+        return 0. if h[0] is None else r - max(.03, h[3] - room)
+    for i in {v for f in faces for v in f}:
+        e = excess(co[i], .008)
+        if e > 0: d = Vector(co[i]) - c; co[i] = c + d * (1 - e / d.length)
+    for _ in range(4):  # a face between two points can still cut a fold
+        for f in faces:
+            q = co[list(f)]; e = max(excess(m, .005) for m in (q.mean(0), *((q + np.roll(q, 1, 0)) / 2)))
+            if e > 0:
+                for i in f: d = Vector(co[i]) - c; co[i] = c + d * (1 - e / d.length)
+    me.vertices.foreach_set('co', co.ravel()); me.update()
+
+
+def comb(p):
+    """strips of hair face outwards and are lit like the hair they lie on"""
+    hair = [i for i, s in enumerate(p.src) if s.get('hair')]
+    if not hair:
+        return
+    me = p.mesh.data
+    co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    piece = np.empty(len(me.polygons), np.int32); me.attributes['piece'].data.foreach_get('value', piece)
+    vn = np.empty(len(me.vertices) * 3, np.float32); me.vertex_normals.foreach_get('vector', vn); vn = vn.reshape(-1, 3)
+    head = p.names.index('head')
+    faces = [f for f in me.polygons if piece[f.index] == head]
+    tree = BVHTree.FromPolygons([Vector(v) for v in co], [tuple(f.vertices) for f in faces])
+
+    def out(q):
+        at, n, k, _ = tree.find_nearest(Vector(q))
+        w = np.array([1 / ((Vector(co[v]) - at).length + 1e-3) for v in faces[k].vertices])
+        m = Vector((vn[list(faces[k].vertices)] * w[:, None]).sum(0)); return m.normalized() if m.length > 1e-6 else n
+    turn = [f.index for f in me.polygons if piece[f.index] in hair and f.normal.dot(out(f.center)) < 0]
+    if turn:
+        import bmesh
+        bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+        bmesh.ops.reverse_faces(bm, faces=[bm.faces[i] for i in turn]); bm.to_mesh(me); bm.free()
+    cn = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get('vector', cn); cn = cn.reshape(-1, 3)
+    lv = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', lv)
+    tot = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('loop_total', tot)
+    known = {}
+    for l in np.flatnonzero(np.isin(np.repeat(piece, tot), hair)):
+        v = lv[l]
+        if v not in known: known[v] = out(co[v])
+        cn[l] = known[v]
+    me.normals_split_custom_set(cn.tolist())
+
+
+def contact(person, w, h, samples=20, reach=.35):
+    """how much sky every dot sees (shadows under straps, pouches, in folds); loose hair keeps nothing from it"""
+    whole = person.mesh
+    mesh = whole.copy(); mesh.data = whole.data.copy(); bpy.context.scene.collection.objects.link(mesh); whole.hide_render = True
+    hair = [i for i, s in enumerate(person.src) if s.get('hair')]
+    if hair:
+        import bmesh
+        bm = bmesh.new(); bm.from_mesh(mesh.data); of = bm.faces.layers.int['piece']
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[of] in hair], context='FACES'); bm.to_mesh(mesh.data); bm.free()
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples; sc.cycles.use_denoising = False
     if not sc.world: sc.world = bpy.data.worlds.new('w')
@@ -240,7 +323,7 @@ def contact(mesh, w, h, samples=20, reach=.35):
     me.uv_layers.active = me.uv_layers[0]; me.uv_layers[0].active_render = True
     bpy.ops.object.bake(type='AO')
     px = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(px)
-    me.materials.clear()
+    bpy.data.objects.remove(mesh, do_unlink=True); whole.hide_render = False
     return px.reshape(h, w, 4)[::-1, :, 0].copy()
 
 
@@ -250,6 +333,7 @@ def build(root, look):
     for piece in look['take']:
         piece = dict(piece)
         p.take(piece.pop('from'), **piece)
+    inside(p)
     gear, extra = None, []
     if look.get('gear'):
         gear = Gear(p.mesh, p.arm, p.names)
@@ -269,8 +353,12 @@ def build(root, look):
     t2 = time.time()
     me = p.mesh.data
     me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
-    ao = contact(p.mesh, ATLAS[0] // 2, ATLAS[1] // 2)
-    ao = np.asarray(Image.fromarray((np.clip(ao, 0, 1) * 255).astype(np.uint8), 'L').resize(ATLAS, Image.BICUBIC), np.float32) / 255
+    comb(p)
+    ao = contact(p, ATLAS[0] // 2, ATLAS[1] // 2)
+    ao = np.array(Image.fromarray((np.clip(ao, 0, 1) * 255).astype(np.uint8), 'L').resize(ATLAS, Image.BICUBIC), np.float32) / 255
+    for i, s in enumerate(p.src):
+        if s.get('hair'):
+            x, y, w, h = where[i]; ao[y:y + h, x:x + w] = .8
     t3 = time.time()
     c = Canvas(col, nor, rgh, Maps(p.mesh, *ATLAS, GAME), p.names)
     c.joints = {b.name.replace('Bip01 ', ''): GAME @ np.array(b.head_local) for b in p.arm.data.bones}

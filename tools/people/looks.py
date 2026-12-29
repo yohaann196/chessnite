@@ -36,7 +36,7 @@ def hood(woman=False, k=1.06, dy=0., dz=0.):
     a = Vector((0, 1.587, .008))
     b = Vector((0, 1.522, -.056)) if woman else a
     M = Matrix.Translation(b + Vector((0, dy, dz))) @ Matrix.Scale(k, 4) @ Matrix.Translation(-a)
-    return scan('Male_Adult_18', ['body'], name='hood', move=M, size={'body': 420}, keep=lambda f, kind: np.isin(f.reg, ['head', 'neck']) | ((f.reg == 'torso') & (f.c[:, 1] > 1.485)))
+    return scan('Male_Adult_18', ['body'], name='hood', move=M, size={'body': 420}, keep=lambda f, kind: np.isin(f.reg, ['head', 'neck']) | ((f.reg == 'torso') & (f.c[:, 1] > 1.485) & (np.hypot(f.c[:, 0], f.c[:, 2] + .02) < .125)))
 
 
 CLOTH = ('torso', 'pelvis', 'upperarm', 'forearm', 'thigh', 'calf', 'neck')
@@ -81,11 +81,11 @@ def hood_gear(cloth, face, leather, pads, fletch=('feather#4c5a37', 'feather#8a8
         bk = g.plate_face(-1, .26, g.J['Neck'].y - .05, .3)
         g.wear('strap', near=('Bip01 Spine1', 'Bip01 Spine2', 'Bip01 L Clavicle', 'Bip01 R Clavicle'))
         for s in (1, -1):
-            g.over(s * .095, g.fr(s * .095, t - .010, .008)[0], bk(-s * .02, g.J['Spine2'].y - .02, .004)[0], .036, .006, web)
+            g.over(s * .126, g.fr(s * .100, t - .010, .008)[0], bk(-s * .02, g.J['Spine2'].y - .02, .004)[0], .036, .006, web, on=('torso', 'upperarm'))
         g.wear('vest', near=('Bip01 Spine', 'Bip01 Spine1', 'Bip01 Spine2'))
         g.band([t - .130, t - .100], np.linspace(50, 310, 21), .004, .004, web, soft=3)
         g.quiver(-1, mat=leather, fletch=fletch)
-        g.sling(-1, leather, w=.030)
+        g.sling(-1, leather, w=.030, on=('torso', 'pelvis'))
         for s in (1, -1): g.kneepad(s, pads, 'webbing#332f24', cloth)
         for a in (112, -118): g.side_spot(g.belt_y - .02, a, -.004, tag='pouch').utility(.10, .12, .045, cloth, zipper=a < 0); g.off()
         if nvg: g.nvg(nvg, up=True, tubes=2)
@@ -123,7 +123,7 @@ def mulan2_gear(g):
 
 
 def mulan3_gear(g):
-    g.gaiter(mat='scarf#17181a', top=g.J['LEye'].y - .042, on=('=head',), low=.0, folds=.002)
+    g.gaiter(mat='scarf#17181a', top=g.J['LEye'].y - .042, on=('=head',), low=.0, folds=.002, under=64)
     g.nvg('lens_green', tubes=2)
 
 
@@ -397,7 +397,7 @@ def scout_gear(g):
         g.wear('pouch'); g.spot(1, x, t - .080).mag_pouch(.070, .125, .034, 1, STEEL, flap=False, seed=i + 1); g.off()
     bk = g.plate_face(-1, .26, g.J['Neck'].y - .05, .3)
     g.wear('strap', near=('Bip01 Spine1', 'Bip01 Spine2', 'Bip01 L Clavicle', 'Bip01 R Clavicle'))
-    for s in (1, -1): g.over(s * .095, g.fr(s * .095, t - .010, .008)[0], bk(-s * .02, g.J['Spine2'].y, .004)[0], .036, .006, 'webbing#2b2e31')
+    for s in (1, -1): g.over(s * .095, g.fr(s * .095, t - .010, .008)[0], bk(-s * .055, t - .108, .005)[0], .036, .006, 'webbing#2b2e31')
     g.wear('vest', near=('Bip01 Spine', 'Bip01 Spine1', 'Bip01 Spine2')); g.band([t - .130, t - .100], np.linspace(50, 310, 21), .004, .004, 'webbing#2b2e31', soft=3)
     g.holster(-1, .10); g.thigh_strap(-1, .26, mat=BLACK)
     g.headset('polymer', band=False)

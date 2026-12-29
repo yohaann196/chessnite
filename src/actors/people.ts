@@ -4,6 +4,7 @@ import { loadModel, picture } from '../core/assets';
 import { inTurns } from '../core/turns';
 import type { SkinTextures } from './bodyMaterial';
 import { bakeClips, type Clip, type RestPose, worldRest } from './rig';
+import { tangents } from './tangents';
 
 /** Everything one body needs: skeleton, three levels of detail, its pictures and the moves fitted to its proportions. */
 export interface PersonAsset {
@@ -81,6 +82,7 @@ export class PeopleLibrary {
     let back = -0.1;
     for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.15 && Math.abs(p.getY(i) - 1.26) < 0.14) back = Math.min(back, p.getZ(i));
     const a: PersonAsset = { id, template: scene, lods, tex: { color, surface }, back: Math.max(back, -0.3), ...(await moves) };
+    await inTurns(tangents(lods));
     await this.take([color, surface], lods);
     this.assets.set(id, a);
     return a;

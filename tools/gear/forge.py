@@ -194,7 +194,8 @@ class Forge:
         return out
 
     # ------------------------------------------------------------ finishing
-    def join(self, name='gear'):
+    def join(self, name='gear', shape=1.):
+        """all parts as one, unwrapped for a picture that is `shape` times as wide as high"""
         for o in bpy.data.objects: o.select_set(False)
         dg = bpy.context.evaluated_depsgraph_get()
         for o in self.parts:
@@ -214,6 +215,7 @@ class Forge:
         me = o.data
         bpy.ops.object.shade_smooth_by_angle(angle=math.radians(38))
         for m in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=m.name)
+        _soften(me)
         me.uv_layers.new(name='bake'); me.uv_layers.active = me.uv_layers['bake']; me.uv_layers['bake'].active_render = True
         # hundreds of like strips lie on top of each other in one patch per material, everything else gets a place of its own
         shared = [i for i, m in enumerate(me.materials) if m.name.startswith('burlap')]
@@ -223,12 +225,18 @@ class Forge:
         me.polygons.foreach_set('select', ~tied)
         bpy.ops.object.mode_set(mode='EDIT')
         bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.006, area_weight=.2, correct_aspect=False)
-        bpy.ops.uv.pack_islands(rotate=True, margin=.006)
+        gap = .006 if shape == 1 else .0032
+        if shape != 1:
+            # pieces as narrow as the picture will be stretched, and then none may be turned
+            bpy.ops.object.mode_set(mode='OBJECT')
+            uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers['bake'].data.foreach_get('uv', uv); uv[::2] /= shape; me.uv_layers['bake'].data.foreach_set('uv', uv)
+            bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.uv.pack_islands(rotate=shape == 1, margin=gap)
         bpy.ops.object.mode_set(mode='OBJECT')
         if tied.any():
             n = len(me.loops); uv = np.empty(n * 2, np.float32); own = uv.copy(); total = np.empty(len(ids), np.int32); me.polygons.foreach_get('loop_total', total)
             me.uv_layers['bake'].data.foreach_get('uv', uv); me.uv_layers['own'].data.foreach_get('uv', own); uv, own = uv.reshape(-1, 2), own.reshape(-1, 2)
-            of = np.repeat(ids, total); band = .10
+            of = np.repeat(ids, total); band = max(.05, min(.10, .05 * shape))
             uv[~np.repeat(tied, total), 1] *= 1 - band
             for k, i in enumerate(shared):
                 l = of == i; uv[l, 0] = (k + .03 + .94 * own[l, 0]) / len(shared); uv[l, 1] = 1 - band + .008 + (band - .016) * own[l, 1]
@@ -245,6 +253,7 @@ class Forge:
         sc.render.bake.normal_space = 'TANGENT'
         for q in bpy.data.objects: q.select_set(q == o)
         bpy.context.view_layer.objects.active = o
+        _calm(o, w, h)
         got = {}
         for kind in ('col', 'surf', 'normal', 'ao'):
             img = bpy.data.images.new(kind, w, h, alpha=False, float_buffer=True); img.colorspace_settings.name = 'Non-Color'
@@ -274,6 +283,39 @@ def _image(name, data=True):
     im = bpy.data.images.load(f'{TEX}/{name}.webp', check_existing=True)
     if data: im.colorspace_settings.name = 'Non-Color'
     return im
+
+
+def _soften(me):
+    """folded cloth has no hard edges, except at its hem"""
+    soft = {i for i, m in enumerate(me.materials) if m.name.startswith(('scarf', 'smock'))}
+    if not soft: return
+    bm = bmesh.new(); bm.from_mesh(me)
+    for e in bm.edges:
+        if len(e.link_faces) == 2 and all(f.material_index in soft for f in e.link_faces) and e.calc_face_angle(0) < 1.35: e.smooth = True
+    bm.to_mesh(me); bm.free()
+
+
+def _calm(o, w, h):
+    """Relief no finer than the picture: weave and pores that fall between two of its pixels would only be noise in it."""
+    me = o.data; me.calc_loop_triangles(); n = len(me.loop_triangles)
+    v, uv = np.empty(len(me.vertices) * 3, np.float32), np.empty(len(me.loops) * 2, np.float32)
+    iv, il = np.empty(n * 3, np.int32), np.empty(n * 3, np.int32)
+    me.vertices.foreach_get('co', v); me.uv_layers['bake'].data.foreach_get('uv', uv)
+    me.loop_triangles.foreach_get('vertices', iv); me.loop_triangles.foreach_get('loops', il)
+    p, q = v.reshape(-1, 3)[iv].reshape(-1, 3, 3), (uv.reshape(-1, 2) * (w, h))[il].reshape(-1, 3, 2)
+    a, b, c, d = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0], q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]
+    area, seen = np.linalg.norm(np.cross(a, b), axis=1), np.abs(c[:, 0] * d[:, 1] - c[:, 1] * d[:, 0])
+    pixel = math.sqrt(area.sum() / max(1e-9, seen.sum()))  # metres
+    for m in me.materials:
+        t, k = m.node_tree.nodes.get('HEIGHT'), m.node_tree.nodes.get('PORES')
+        if k: k.outputs[0].default_value *= min(1, max(0, (.0016 - pixel) / .0010))
+        if not t or t.image.size[0] * pixel * 1.6 <= t['metres']: continue
+        side = max(8, int(t['metres'] / pixel / 1.6)); name = f"{t['picture']} {side}"
+        if name not in bpy.data.images:
+            pic = Image.open(f"{TEX}/{t['picture']}.webp").convert('RGB').resize((side, side), Image.BOX)
+            px = np.dstack([np.asarray(pic, np.float32)[::-1] / 255, np.ones((side, side), np.float32)])
+            bpy.data.images.new(name, side, side).pixels.foreach_set(px.ravel())
+        t.image = bpy.data.images[name]
 
 
 def _base(name):
@@ -363,7 +405,10 @@ def material(name):
         base = N.mix((0, 0, 0), col, N.math('MULTIPLY', k, .5))  # factor .5 = the colour itself after doubling below
         dbl = new('ShaderNodeMix'); dbl.data_type = 'RGBA'; dbl.blend_type = 'ADD'; dbl.inputs[0].default_value = 1
         nt.links.new(base, dbl.inputs[6]); nt.links.new(base, dbl.inputs[7]); base = dbl.outputs[2]
-        height = lum
+        t = new('ShaderNodeTexImage'); t.name = 'HEIGHT'; t.image = im.image; t.projection = 'BOX'; t.projection_blend = .25
+        t['picture'], t['metres'] = f"{s['tex']}_diff", s['m']
+        grey = new('ShaderNodeRGBToBW'); nt.links.new(mp.outputs[0], t.inputs[0]); nt.links.new(t.outputs[0], grey.inputs[0])
+        height = N.math('DIVIDE', grey.outputs[0], max(.02, mean))
     n1 = N.noise(38, 5); n2 = N.noise(9, 4)
     if base is None: base = N.mix(tuple(c * .92 for c in col), tuple(min(1, c * 1.08) for c in col), n2)
     if s.get('veins'):  # pumpkin: paler towards the bottom of the grooves
@@ -387,7 +432,8 @@ def material(name):
     bv = new('ShaderNodeBevel'); bv.samples = 12; bv.inputs[0].default_value = s.get('round', .0022)
     if s.get('pores'):
         vo = new('ShaderNodeTexVoronoi'); vo.inputs['Scale'].default_value = 420; nt.links.new(N.pos(), vo.inputs['Vector'])
-        height = N.math('ADD', N.math('MULTIPLY', vo.outputs[0], s['pores']), n1)
+        deep = new('ShaderNodeValue'); deep.name = 'PORES'; deep.outputs[0].default_value = s['pores']
+        height = N.math('ADD', N.math('MULTIPLY', vo.outputs[0], deep.outputs[0]), n1)
     bump = new('ShaderNodeBump'); bump.inputs['Strength'].default_value = s.get('bump', .12); bump.inputs['Distance'].default_value = .004
     nt.links.new(height if height is not None else n1, bump.inputs['Height']); nt.links.new(bv.outputs[0], bump.inputs['Normal'])
     nt.links.new(bump.outputs[0], nt.nodes['BSDF'].inputs['Normal'])

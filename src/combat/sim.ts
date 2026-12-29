@@ -668,7 +668,7 @@ export class Sim {
           k = Math.sqrt(1 - up * up);
         feel.origin.set(a.pos.x, a.pos.y + a.height * 0.6, a.pos.z);
         feel.direction.set(Math.sin((i * Math.PI) / 3) * k, up, Math.cos((i * Math.PI) / 3) * k);
-        const open = !!a.seat || !this.world.physics.raycast(feel.origin, feel.direction, 16, felt);
+        const open = !this.world.physics.raycast(feel.origin, feel.direction, 16, felt);
         w.sky = open ? w.sky | (1 << i) : w.sky & ~(1 << i);
       },
       first = w.probe < 0;
@@ -677,9 +677,10 @@ export class Sim {
     w.probe = (w.probe + 1) % 21;
     let open = w.sky & 1 ? 0.28 : 0;
     for (let i = 1; i < 7; i++) if (w.sky & (1 << i)) open += 0.12;
-    const u = w.mat.u.uShade,
-      to = 0.3 + 0.7 * open;
-    u.value += (to - u.value) * (first ? 1 : 1 - Math.exp(-dt * 5));
+    // a cabin has a roof as well, though no ray meets it
+    if (a.seat) open = 0.4;
+    const u = w.mat.u.uShade;
+    u.value += (0.3 + 0.7 * open - u.value) * (first ? 1 : 1 - Math.exp(-dt * 5));
   }
   private views(dt: number, cam: THREE.PerspectiveCamera) {
     pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);

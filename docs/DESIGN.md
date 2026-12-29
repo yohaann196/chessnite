@@ -51,6 +51,8 @@
 - Cliffs and boulders have no texture coordinates. Their picture is laid on from three sides, blended pixel by pixel.
 - The loch mirrors its shores without drawing them twice: `src/world/mirror.ts` keeps a plan of the valley, heights and
   colours, and the water follows each ray across it.
+- The scans have few corners and get their detail from relief. `src/actors/tangents.ts` works out while loading how the
+  picture lies on every corner, so that cheeks do not show the edges of triangles.
 - Smoke, fire and explosions are short films made with a small fluid simulation (`tools/fx/fluid.py`).
 - Pictures travel as WebP and are packed on the graphics card when they arrive (`src/core/squeeze.ts`): BC7 on computers,
   ASTC on phones, a quarter of the memory either way. Each one is compared with its original before it takes over, because
@@ -66,8 +68,9 @@ know. `vite.config.ts` writes them, and `fetchBin` in `src/core/assets.ts` reads
 
 ## Adding an outfit
 
-1. Describe the look in `tools/people/looks.py`: whose scan, what is worn on top, how it is painted. Build it as
-   described in [tools/README.md](../tools/README.md).
+1. Describe the look in `tools/people/looks.py`: whose scan, what is worn on top, how it is painted.
+   `tools/people/preview.py` shows it from four sides within seconds, unpainted. Then build it as described in
+   [tools/README.md](../tools/README.md).
 2. Add the weapon to `src/data/weapons.ts`: copy the operator's weapon and change what is different (`pellets`, `burn`,
    `bounce`, `split`, `slow`, `leech` and others are there already).
 3. Add the outfit to `src/data/outfits.ts` with its price or how it is unlocked.

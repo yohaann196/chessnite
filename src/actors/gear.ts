@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadModel, picture } from '../core/assets';
+import { inTurns } from '../core/turns';
 import type { SkinTextures } from './bodyMaterial';
+import { tangents } from './tangents';
 
 /** A weapon, tool or charge: three levels of detail and its pictures. */
 export interface GearAsset {
@@ -64,6 +66,7 @@ export class GearLibrary {
     }
     m.multiplyScalar(1 / Math.max(1, n));
     const a: GearAsset = { id, lods, tex: { color, surface }, box, muzzle: m };
+    await inTurns(tangents(lods));
     await this.take([color, surface], lods);
     this.assets.set(id, a);
     return a;

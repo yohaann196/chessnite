@@ -110,6 +110,8 @@ for (const id of (q.get('who') ?? 'hood').split(',')) {
   img.src = pictures[id];
   await img.decode();
   document.body.append(img);
+  // for questions from the console: which triangle is that?
+  Object.assign(globalThis, { last: { THREE, body: b, cam } });
   scene.remove(m);
 }
 Object.assign(globalThis, { ready: true, pictures });
